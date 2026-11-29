@@ -57,6 +57,18 @@ else
   fail "c4 expected exit 1 naming other.py alone, got exit $status"
 fi
 
+for planted in "youtube.%s().list()" "URL = '/youtube/v3/%s'" "client.%s(q='biryani')" "# calls %s.list"; do
+  fresh
+  # shellcheck disable=SC2059  # the format is the planted line
+  printf "$planted\n" search >"$work/food/workers/other.py"
+  check
+  if [[ $status -eq 1 && "$out" == *"YouTube search"* ]]; then
+    pass "c5 workers/ may not contain: ${planted/\%s/search}"
+  else
+    fail "c5 expected exit 1 for '$planted', got exit $status"
+  fi
+done
+
 fresh
 out=$(RIPGREP=ripgrep-that-is-not-installed bash "$work/food/scripts/compliance-grep.sh" 2>&1)
 status=$?

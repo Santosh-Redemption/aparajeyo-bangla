@@ -1,0 +1,205 @@
+"""Indexes a curated channel's uploads (Guide §9.1)."""
+
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass
+from datetime import date, timedelta
+from typing import Any
+
+import psycopg
+from psycopg.rows import class_row, scalar_row
+
+from food_shared.clock import Clock, bst_date
+from food_youtube_index.client import Video, YouTubeClient
+from food_youtube_index.errors import YouTubeQuotaRejected
+from food_youtube_index.quota import QuotaBudgetExceeded, QuotaLedger
+
+ISO_DURATION_RE = re.compile(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?")
+STALE_AFTER = timedelta(minutes=30)
+
+log = logging.getLogger(__name__)
+
+
+def parse_iso_duration(duration: str) -> int:
+    match = ISO_DURATION_RE.fullmatch(duration)
+    if not match:
+        return 0
+    hours, minutes, seconds = (int(part or 0) for part in match.groups())
+    return hours * 3600 + minutes * 60 + seconds
+
+
+def is_publishable(video: Video) -> bool:
+    """Public, embeddable, processed and with a length: what a place card may show."""
+    return (
+        video.privacy_status == "public"
+        and video.embeddable
+        and video.upload_status == "processed"
+        and parse_iso_duration(video.duration or "") > 0
+    )
+
+
+@dataclass(frozen=True)
+class _Channel:
+    channel_id: str
+    uploads_playlist_id: str
+    backfill_page_token: str | None
+    backfill_complete: bool
+
+
+def _channel(conn: psycopg.Connection[Any], channel_id: str) -> _Channel:
+    with conn.transaction(), conn.cursor(row_factory=class_row(_Channel)) as cur:
+        cur.execute(
+            "SELECT channel_id, uploads_playlist_id, backfill_page_token, backfill_complete"
+            " FROM youtube_channels WHERE channel_id = %s",
+            (channel_id,),
+        )
+        channel = cur.fetchone()
+    if channel is None:
+        raise LookupError(f"unknown YouTube channel {channel_id}")
+    return channel
+
+
+def _known(conn: psycopg.Connection[Any], channel_id: str, video_ids: list[str]) -> set[str]:
+    with conn.transaction(), conn.cursor(row_factory=scalar_row) as cur:
+        cur.execute(
+            "SELECT video_id FROM youtube_videos WHERE channel_id = %s AND video_id = ANY(%s)",
+            (channel_id, video_ids),
+        )
+        return set(cur.fetchall())
+
+
+def _store(conn: psycopg.Connection[Any], clock: Clock, channel_id: str, video: Video) -> None:
+    conn.execute(
+        """
+        INSERT INTO youtube_videos (
+          video_id, channel_id, title, description,
+          published_at, duration_seconds, is_available, last_verified_at
+        ) VALUES (%s, %s, %s, %s, %s, %s, true, %s)
+        ON CONFLICT (video_id) DO NOTHING
+        """,
+        (
+            video.video_id,
+            channel_id,
+            video.title,
+            video.description,
+            video.published_at,
+            parse_iso_duration(video.duration or ""),
+            clock.now(),
+        ),
+    )
+
+
+def _claim_run(conn: psycopg.Connection[Any], clock: Clock, channel_id: str, day: date) -> bool:
+    """Whether this call owns the channel's run for the day: a new one, a failed one, or one
+    left running for so long that its worker must be gone."""
+    now = clock.now()
+    with conn.transaction():
+        claimed = conn.execute(
+            """
+            INSERT INTO youtube_index_runs AS r (channel_id, bst_date, status, started_at)
+            VALUES (%s, %s, 'running', %s)
+            ON CONFLICT (channel_id, bst_date) DO UPDATE SET
+              status = 'running', attempts = r.attempts + 1, started_at = EXCLUDED.started_at,
+              finished_at = NULL, error = NULL
+            WHERE r.status = 'failed' OR (r.status = 'running' AND r.started_at < %s)
+            RETURNING attempts
+            """,
+            (channel_id, day, now, now - STALE_AFTER),
+        ).fetchone()
+    return claimed is not None
+
+
+def _finish_run(
+    conn: psycopg.Connection[Any],
+    clock: Clock,
+    channel_id: str,
+    day: date,
+    status: str,
+    units: int,
+    error: str | None = None,
+) -> None:
+    with conn.transaction():
+        conn.execute(
+            "UPDATE youtube_index_runs SET status = %s, units_used = units_used + %s,"
+            " finished_at = %s, error = %s WHERE channel_id = %s AND bst_date = %s",
+            (status, units, clock.now(), error, channel_id, day),
+        )
+
+
+def _walk(
+    conn: psycopg.Connection[Any],
+    youtube: YouTubeClient,
+    ledger: QuotaLedger,
+    clock: Clock,
+    channel: _Channel,
+    day: date,
+) -> None:
+    """Reads the uploads playlist page by page, newest first.
+
+    Until the backfill is complete, the walk continues from the saved token to the last page.
+    Afterwards it starts at the top and ends at the first video already stored. A walk that is cut
+    short leaves its token behind, so the next one finishes it.
+    """
+    token = channel.backfill_page_token
+    while True:
+        ledger.reserve("playlistItems.list")
+        page = youtube.list_playlist_items(channel.uploads_playlist_id, token)
+        known = _known(conn, channel.channel_id, page.video_ids)
+        token = page.next_page_token
+        new_ids: list[str] = []
+        for video_id in page.video_ids:
+            if video_id not in known:
+                new_ids.append(video_id)
+            elif channel.backfill_complete:
+                token = None
+                break
+        videos: list[Video] = []
+        if new_ids:
+            ledger.reserve("videos.list")
+            videos = [v for v in youtube.list_videos(new_ids) if is_publishable(v)]
+        # The videos and the place to resume from are saved together.
+        with conn.transaction():
+            for video in videos:
+                _store(conn, clock, channel.channel_id, video)
+            conn.execute(
+                "UPDATE youtube_channels SET backfill_page_token = %s, backfill_complete = %s,"
+                " last_polled_at = %s WHERE channel_id = %s",
+                (token, token is None, clock.now(), channel.channel_id),
+            )
+            conn.execute(
+                "UPDATE youtube_index_runs SET pages_fetched = pages_fetched + 1,"
+                " videos_new = videos_new + %s WHERE channel_id = %s AND bst_date = %s",
+                (len(videos), channel.channel_id, day),
+            )
+        if token is None:
+            return
+
+
+def index_channel(
+    conn: psycopg.Connection[Any],
+    youtube: YouTubeClient,
+    clock: Clock,
+    channel_id: str,
+    *,
+    daily_budget: int,
+) -> None:
+    """Stores the channel's new uploads. `conn` must not be in a transaction."""
+    channel = _channel(conn, channel_id)
+    day = bst_date(clock)
+    if not _claim_run(conn, clock, channel_id, day):
+        return
+    ledger = QuotaLedger(conn, day, daily_budget)
+    status = "succeeded"
+    try:
+        _walk(conn, youtube, ledger, clock, channel, day)
+    except QuotaBudgetExceeded:
+        log.info("YouTube budget spent; channel %s is deferred", channel_id)
+        status = "deferred"
+    except Exception as error:
+        if isinstance(error, YouTubeQuotaRejected):
+            ledger.close()  # the channels still to run today are deferred
+        _finish_run(conn, clock, channel_id, day, "failed", ledger.spent, str(error))
+        raise
+    _finish_run(conn, clock, channel_id, day, status, ledger.spent)

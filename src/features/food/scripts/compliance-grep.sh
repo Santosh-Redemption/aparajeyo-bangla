@@ -19,7 +19,8 @@ forbid() {  # pattern, path, label, [the one file that may contain it]
 }
 # The exempt files are tests that need the string to show that it is refused.
 forbid 'maps\.googleapis\.com|places\.googleapis\.com|maps\.google\.'       .       'Google Maps/Places, R1'
-forbid 'search\.list|/youtube/v3/search|search\(\s*part='                    workers 'YouTube search, R2' '**/tests/unit/test_harness_strict.py'
+# `.search(` also refuses regex searches: use match, fullmatch or findall in workers/.
+forbid 'search\.list|/youtube/v3/search|search\(\s*part=|\.search\('         workers 'YouTube search, R2' '**/tests/unit/test_harness_strict.py'
 forbid 'upload\.wikimedia\.org'                                              api     'Commons hotlink, R4' '**/tests/contract/mocks.test.ts'
 forbid '(IMGPROXY_KEY|IMGPROXY_SALT|S3_SECRET_KEY|ADMIN_PASSWORD|RPC_SECRET):-' .     'secret default, R10'
 exit "$fail"

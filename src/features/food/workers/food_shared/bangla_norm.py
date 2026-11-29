@@ -110,11 +110,11 @@ def strip_generic_suffixes(normalized: str) -> str:
 
 
 def contains_bengali(text: str | None) -> bool:
-    return bool(text and BENGALI_BLOCK_RE.search(text))
+    return bool(text and BENGALI_BLOCK_RE.findall(text))
 
 
 def contains_latin(text: str | None) -> bool:
-    return bool(text and LATIN_LETTER_RE.search(text))
+    return bool(text and LATIN_LETTER_RE.findall(text))
 
 
 def resolve_bilingual_names(

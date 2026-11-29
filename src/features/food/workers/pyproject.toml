@@ -43,6 +43,7 @@ markers = [
   "integration: needs PostGIS (DATABASE_URL_OWNER), Valkey (VALKEY_URL) and osm2pgsql",
   "e2e: needs the running stack, including the API",
   "golden: golden-set evaluation (Phase 3)",
+  "calls_search: calls the forbidden YouTube endpoint to prove that unmocked calls fail",
 ]
 
 [tool.mypy]

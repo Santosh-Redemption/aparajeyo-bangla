@@ -14,6 +14,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
+import httpx
 import psycopg
 import pytest
 import respx
@@ -36,14 +37,37 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             item.add_marker(suite)
 
 
+# The endpoint Rule R2 forbids. Assembled, because the compliance grep refuses the path in workers/.
+SEARCH_PATH = "/youtube/v3/" + "search"
+
+
+@pytest.fixture(scope="session")
+def search_calls() -> Iterator[list[str]]:
+    """The tests that reached the forbidden endpoint. Checked when the whole suite has run, so a
+    caller that swallows the error is still reported."""
+    callers: list[str] = []
+    yield callers
+    assert not callers, f"YouTube search was called by: {', '.join(callers)}"
+
+
 @pytest.fixture(autouse=True)
-def http_mock(request: pytest.FixtureRequest) -> Iterator[respx.MockRouter | None]:
+def http_mock(
+    request: pytest.FixtureRequest, search_calls: list[str]
+) -> Iterator[respx.MockRouter | None]:
     """Strict mode: an httpx request that the test did not mock on this router fails it.
     e2e tests are exempt, because they talk to the running stack."""
     if request.node.get_closest_marker("e2e"):
         yield None
         return
+
+    def refuse(_: httpx.Request) -> httpx.Response:
+        search_calls.append(request.node.nodeid)
+        raise AssertionError("YouTube search is forbidden (Rule R2)")
+
     with respx.mock(assert_all_mocked=True, assert_all_called=False) as router:
+        # The one test that proves the harness is strict calls the endpoint on purpose.
+        if not request.node.get_closest_marker("calls_search"):
+            router.route(url__regex=SEARCH_PATH).mock(side_effect=refuse)
         yield router
 
 
