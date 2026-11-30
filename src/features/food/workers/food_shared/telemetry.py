@@ -32,19 +32,20 @@ class _Signals:
         self.youtube_units = meter.create_counter("food_youtube_units_used_total")
         self.worker_runs = meter.create_counter("food_worker_runs_total")
         self.dead_letters: int | None = None  # unknown until a step reports it
-        self.count_dead_letters: Callable[[], int] | None = None
         meter.create_observable_gauge("food_dead_letters_open", callbacks=[self._open_letters])
 
     def _open_letters(self, _: CallbackOptions) -> Iterable[Observation]:
-        if self.count_dead_letters:
+        if _count_dead_letters:
             try:
-                return [Observation(self.count_dead_letters())]
+                return [Observation(_count_dead_letters())]
             except Exception:  # nothing is better than a stale count
                 log.warning("cannot count the open dead letters", exc_info=True)
                 return []
         return [] if self.dead_letters is None else [Observation(self.dead_letters)]
 
 
+# Set by `watch_dead_letters`. Kept apart from the signals, so that `use` does not drop it.
+_count_dead_letters: Callable[[], int] | None = None
 _signals = _Signals([])
 
 
@@ -87,8 +88,9 @@ def dead_letters_open(count: int) -> None:
 
 def watch_dead_letters(count: Callable[[], int]) -> None:
     """Asks `count` at every export, for a process that outlives the rows: an operator resolves them
-    elsewhere. Call it after the readers are set."""
-    _signals.count_dead_letters = count
+    elsewhere."""
+    global _count_dead_letters
+    _count_dead_letters = count
 
 
 def worker_run(workflow: str, status: Literal["succeeded", "failed"]) -> None:

@@ -17,7 +17,8 @@ const signer = createImgproxySigner({
   baseUrl: required("IMGPROXY_BASE_URL"),
   keyHex: required("IMGPROXY_KEY"),
   saltHex: required("IMGPROXY_SALT"),
-  bucket: process.env.S3_BUCKET || "food-media",
+  // Required, not defaulted: the bucket must be the one the running API signs for.
+  bucket: required("S3_BUCKET"),
 });
 
 const urls = (await Bun.stdin.text()).split(/\r?\n/).filter(Boolean);

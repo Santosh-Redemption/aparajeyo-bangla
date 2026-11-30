@@ -18,13 +18,13 @@ json.dump([str(n) for n in range(500)], open(f"{sys.argv[1]}/detail_ids.json", "
 json.dump([[n, 23, n + 1, 24] for n in range(200)], open(f"{sys.argv[1]}/bboxes.json", "w"))
 PY
 chmod -R a+rX "$work" # k6 runs as its own user
+k6() { K6_DIR="$work/k6" bash scripts/k6.sh "$@"; }
 
 failures=0
 check() { # title, expected options as JSON, k6 inspect arguments...
   local title=$1 expected=$2
   shift 2
-  if out=$(docker run --rm -v "$work/k6:/perf/k6:ro" -w /perf grafana/k6:1.3.0 \
-    inspect "$@" k6/food.js 2>&1) &&
+  if out=$(k6 inspect "$@" k6/food.js 2>&1) &&
     why=$(python3 - "$expected" "$out" 2>&1 <<'PY'
 import json, sys
 expected, options = json.loads(sys.argv[1]), json.loads(sys.argv[2])
@@ -108,8 +108,7 @@ check "c3 SCENARIOS narrows a run to the ones perf-cold-loop.sh repeats" "$only"
   -e MODE=cold -e SCENARIOS=featured,dhaka
 
 for wrong in MODE=cld SCENARIOS=featured,dakha; do
-  if out=$(docker run --rm -v "$work/k6:/perf/k6:ro" -w /perf grafana/k6:1.3.0 \
-    inspect -e "$wrong" k6/food.js 2>&1); then
+  if out=$(k6 inspect -e "$wrong" k6/food.js 2>&1); then
     echo "FAIL - c4 a typo ($wrong) must not run a smaller gate"
     failures=$((failures + 1))
   else
@@ -146,8 +145,7 @@ for _ in $(seq 1 50); do
   sleep 0.1
 done
 
-out=$(docker run --rm --network host -v "$work/k6:/perf/k6:ro" -w /perf grafana/k6:1.3.0 \
-  run --quiet --no-thresholds -e MODE=cold -e "FOOD_API_BASE_URL=http://127.0.0.1:$(cat "$work/port")" \
+out=$(k6 run --quiet --no-thresholds -e MODE=cold -e "FOOD_API_BASE_URL=http://127.0.0.1:$(cat "$work/port")" \
   k6/food.js 2>&1) # no thresholds: how fast the stand-in answers is not under test
 status=$?
 asked=$(wc -l <"$work/paths")

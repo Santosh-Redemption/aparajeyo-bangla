@@ -13,7 +13,6 @@ import time
 import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
 
 import pytest
 from hatchet_sdk import ClientConfig, Hatchet
@@ -86,8 +85,9 @@ def collector() -> Iterator[Collector]:
 
 
 @pytest.fixture
-def worker(hatchet_token, seeded_db, valkey_db, namespace, collector) -> Iterator[subprocess.Popen]:
-    valkey_url = urlunsplit(urlsplit(os.environ["VALKEY_URL"])._replace(path="/10"))
+def worker(
+    hatchet_token, seeded_db, valkey_db, valkey_url, namespace, collector
+) -> Iterator[subprocess.Popen]:
     env = os.environ | {
         "HATCHET_CLIENT_NAMESPACE": namespace,
         "DATABASE_URL": seeded_db.url,

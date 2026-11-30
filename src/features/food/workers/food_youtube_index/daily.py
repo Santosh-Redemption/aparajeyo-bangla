@@ -15,6 +15,8 @@ from food_shared.cache import bump_epoch
 from food_shared.clock import Clock, bst_date
 from food_youtube_index.quota import QuotaLedger
 
+DAILY = "food_youtube_daily"  # the workflow, its dead letters and its epoch bumps
+
 
 @dataclass(frozen=True)
 class RunPlan:
@@ -39,5 +41,5 @@ def bump_and_warm(
 ) -> None:
     """Publishes the run's changes and fills the API's cache again."""
     if changed:
-        bump_epoch(valkey, "food_youtube_daily")
+        bump_epoch(valkey, DAILY)
     warm(api_base_url, district_ids)

@@ -11,7 +11,7 @@ import type { PinScope } from "./repository";
 const EPOCH_KEY = "food:epoch";
 const EPOCH_MEMO_MS = 5000;
 
-type Operation = "connect" | "get" | "set" | "incr" | "parse";
+export type ValkeyOperation = "connect" | "get" | "set" | "incr" | "parse";
 
 export function filterHash(filters: { category?: readonly string[]; has_video?: boolean }): string {
   const canonical = JSON.stringify({
@@ -50,8 +50,8 @@ export function createValkeyCache(url: string, deps: { logger: Logger; metrics: 
     retryStrategy: (attempt) => Math.min(attempt * 200, 5000),
   });
 
-  function report(op: Operation, err: unknown): void {
-    deps.metrics.increment("food_api_valkey_errors_total", { op });
+  function report(op: ValkeyOperation, err: unknown): void {
+    deps.metrics.valkeyError(op);
     deps.logger.warn({ err, op }, "valkey error");
   }
 
@@ -64,7 +64,7 @@ export function createValkeyCache(url: string, deps: { logger: Logger; metrics: 
   }
 
   /** Runs one command. A failure is reported and yields undefined, so the caller can fall back. */
-  async function attempt<T>(op: Operation, command: () => Promise<T>): Promise<T | undefined> {
+  async function attempt<T>(op: ValkeyOperation, command: () => Promise<T>): Promise<T | undefined> {
     try {
       await ready();
       return await command();
@@ -77,7 +77,7 @@ export function createValkeyCache(url: string, deps: { logger: Logger; metrics: 
   function readEntry<T extends z.ZodType>(key: string, raw: string, schema: T): { value: z.output<T> } | null {
     const parsed = parseJson(raw, schema);
     if (parsed.ok) return parsed;
-    deps.metrics.increment("food_api_valkey_errors_total", { op: "parse" });
+    deps.metrics.valkeyError("parse");
     deps.logger.warn({ err: parsed.error, key }, "unreadable cache entry");
     return null;
   }

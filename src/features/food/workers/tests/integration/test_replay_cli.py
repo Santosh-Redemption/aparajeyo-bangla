@@ -11,7 +11,7 @@ from youtube_api import API, FixedClock, YouTubeApi, add_channel, channel_id, up
 
 from food_shared.clock import BST
 from food_youtube_index.dead_letters import on_failure
-from food_youtube_index.index import main
+from food_youtube_index.replay import main
 
 CHANNEL = channel_id("a")
 NOW = datetime.now(BST)
@@ -19,12 +19,11 @@ TODAY = NOW.date()
 
 
 @pytest.fixture
-def db(food_db, valkey_db, monkeypatch):
+def db(food_db, valkey_db, valkey_url, monkeypatch):
     food_db.migrate()
     add_channel(food_db, CHANNEL)
-    connection = valkey_db.connection_pool.connection_kwargs
     environment = {
-        "VALKEY_URL": f"redis://{connection['host']}:{connection['port']}/{connection['db']}",
+        "VALKEY_URL": valkey_url,
         "YOUTUBE_API_KEY": "test-key",
         "YOUTUBE_DAILY_UNIT_BUDGET": "500",
         "FOOD_API_BASE_URL": "http://food-api.test",

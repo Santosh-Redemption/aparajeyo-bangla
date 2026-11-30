@@ -23,6 +23,7 @@ from pydantic import BaseModel
 from food_cache_warm.warm import run_configured_warm
 from food_hatchet.wiring import (
     classified,
+    concludes,
     open_dead_letters,
     record_dead_letter,
     reported,
@@ -41,10 +42,12 @@ from food_shared.config import (
 )
 from food_video_match.run import run_configured_match
 from food_youtube_index import daily
+from food_youtube_index.daily import DAILY
 from food_youtube_index.index import index_channel
 from food_youtube_index.revalidate import revalidate_videos
 
-DAILY = "food_youtube_daily"
+POI_IMPORT = "food_poi_import"
+PHOTO_SYNC = "food_photo_sync"
 RETRIES = 3
 
 
@@ -197,6 +200,7 @@ def match(_: EmptyModel, ctx: Context) -> Changed:
     name="bump_and_warm", parents=[revalidate, match], execution_timeout=QUICK, **RETRYING
 )
 @reported
+@concludes(DAILY)
 def publish(_: EmptyModel, ctx: Context) -> None:
     changed = ctx.task_output(revalidate).rows + ctx.task_output(match).rows
     with youtube_services() as services:
@@ -206,7 +210,6 @@ def publish(_: EmptyModel, ctx: Context) -> None:
             district_ids(services.config.geo_codes),
             changed=changed > 0,
         )
-    telemetry.worker_run(DAILY, "succeeded")
 
 
 @youtube_daily.on_failure_task(name="dead_letter", retries=RETRIES)
@@ -229,9 +232,9 @@ def daily_failed(_: EmptyModel, ctx: Context) -> None:
 # --- food_poi_import ------------------------------------------------------------------------
 
 poi_import = hatchet.workflow(
-    name="food_poi_import",
+    name=POI_IMPORT,
     on_crons=["0 18 1 * *"],  # monthly: 00:00 BST on the 2nd
-    concurrency=_at_most("food_poi_import", 1),
+    concurrency=_at_most(POI_IMPORT, 1),
 )
 
 
@@ -252,37 +255,35 @@ def match_all(_: EmptyModel, ctx: Context) -> Changed:
 
 @poi_import.task(name="warm_cache", parents=[match_all], retries=RETRIES, execution_timeout=QUICK)
 @reported
+@concludes(POI_IMPORT)
 def warm_after_import(_: EmptyModel, ctx: Context) -> dict[str, Any]:
-    warmed = run_configured_warm(os.environ)
-    telemetry.worker_run("food_poi_import", "succeeded")
-    return warmed
+    return run_configured_warm(os.environ)
 
 
 @poi_import.on_failure_task(name="report_failure")
 def import_failed(_: EmptyModel, ctx: Context) -> None:
-    telemetry.worker_run("food_poi_import", "failed")
+    telemetry.worker_run(POI_IMPORT, "failed")
 
 
 # --- food_photo_sync ------------------------------------------------------------------------
 
 photo_sync = hatchet.workflow(
-    name="food_photo_sync",
+    name=PHOTO_SYNC,
     on_crons=["0 18 3 * *"],  # monthly, after the import: 00:00 BST on the 4th
-    concurrency=_at_most("food_photo_sync", 1),
+    concurrency=_at_most(PHOTO_SYNC, 1),
 )
 
 
 @photo_sync.task(name="sync_photos", schedule_timeout=QUEUED, execution_timeout=timedelta(hours=1))
 @reported
+@concludes(PHOTO_SYNC)
 def sync_due_photos(_: EmptyModel, ctx: Context) -> dict[str, int]:
-    synced = run_configured_sync(load_photo_sync_config(os.environ))
-    telemetry.worker_run("food_photo_sync", "succeeded")
-    return synced
+    return run_configured_sync(load_photo_sync_config(os.environ))
 
 
 @photo_sync.on_failure_task(name="report_failure")
 def sync_failed(_: EmptyModel, ctx: Context) -> None:
-    telemetry.worker_run("food_photo_sync", "failed")
+    telemetry.worker_run(PHOTO_SYNC, "failed")
 
 
 def main() -> None:

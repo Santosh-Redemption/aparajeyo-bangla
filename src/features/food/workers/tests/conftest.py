@@ -195,13 +195,19 @@ class FoodDb:
 
 
 @pytest.fixture
-def valkey_db():
-    """An empty logical database. The API tests use 8, 9 and 11-14.
+def valkey_url() -> str:
+    """The URL of the workers' logical database, for code under test that connects by itself.
+    The API tests use 5-9 and 11-14.
 
     Also taken: DB 0 dev, 1 Directus runtime, 10 workers, 15 Directus tests.
     """
-    parts = urlsplit(service_url("VALKEY_URL"))
-    client = valkey.from_url(urlunsplit(parts._replace(path="/10")), decode_responses=True)
+    return urlunsplit(urlsplit(service_url("VALKEY_URL"))._replace(path="/10"))
+
+
+@pytest.fixture
+def valkey_db(valkey_url):
+    """That database, emptied before and after the test."""
+    client = valkey.from_url(valkey_url, decode_responses=True)
     client.flushdb()
     try:
         yield client

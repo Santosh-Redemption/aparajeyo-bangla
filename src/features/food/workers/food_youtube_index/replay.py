@@ -1,9 +1,16 @@
-"""Replays the dead letters of `food_youtube_daily` (Guide §10.4 runbook)."""
+"""Replays the dead letters of `food_youtube_daily` (Guide §10.4 runbook).
+
+`food-youtube-index --replay-dead-letters [--since YYYY-MM-DD]` redoes the work of the open dead
+letters and resolves those that now succeed.
+"""
 
 from __future__ import annotations
 
+import argparse
+import json
 import logging
-from dataclasses import dataclass
+import os
+from dataclasses import asdict, dataclass
 from datetime import date, datetime, time
 from typing import Any, LiteralString
 
@@ -13,17 +20,17 @@ from psycopg.rows import class_row
 from valkey import Valkey
 
 from food_shared import telemetry
-from food_shared.clock import BST, Clock, bst_date
-from food_shared.config import YouTubeConfig, district_ids
+from food_shared.clock import BST, Clock, SystemClock, bst_date
+from food_shared.config import YouTubeConfig, district_ids, load_env_files, load_youtube_config
+from food_shared.db import get_pg_connection
 from food_video_match.areas import load_gazetteer
 from food_video_match.match import match_incremental
 from food_youtube_index import daily
-from food_youtube_index.client import YouTubeClient
+from food_youtube_index.client import HttpxYouTubeClient, YouTubeClient
+from food_youtube_index.daily import DAILY
 from food_youtube_index.dead_letters import count_open, on_failure
 from food_youtube_index.index import index_channel
 from food_youtube_index.revalidate import revalidate_videos
-
-DAILY = "food_youtube_daily"
 
 log = logging.getLogger(__name__)
 
@@ -168,3 +175,32 @@ class Replay:
             payload=letter.payload,
             error=error,
         )
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    parser = argparse.ArgumentParser(prog="food-youtube-index", description=__doc__)
+    parser.add_argument("--replay-dead-letters", action="store_true", required=True)
+    parser.add_argument(
+        "--since",
+        type=date.fromisoformat,
+        help="only letters that last failed on or after this BST date",
+    )
+    args = parser.parse_args()
+    load_env_files()
+    telemetry.configure_from_env(os.environ)
+    config = load_youtube_config(os.environ)
+
+    with (
+        get_pg_connection(config.database_url, autocommit=True) as conn,
+        Valkey.from_url(config.valkey_url) as valkey,
+        HttpxYouTubeClient(config.api_key) as youtube,
+    ):
+        outcome = Replay(conn, valkey, youtube, SystemClock(), config).run(args.since)
+    print(json.dumps(asdict(outcome)))
+    if outcome.failed:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -21,6 +21,7 @@ import sentry_sdk
 from hatchet_sdk import NonRetryableException
 from valkey import Valkey
 
+from food_shared import telemetry
 from food_shared.clock import Clock
 from food_shared.config import YouTubeConfig, load_youtube_config
 from food_shared.db import get_pg_connection
@@ -77,6 +78,21 @@ def reported[**P, R](step: Callable[P, R]) -> Callable[P, R]:
             raise
 
     return run
+
+
+def concludes[**P, R](workflow: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    """Marks a workflow's last step: once it returns, the run counts as succeeded."""
+
+    def decorate(step: Callable[P, R]) -> Callable[P, R]:
+        @functools.wraps(step)
+        def run(*args: P.args, **kwargs: P.kwargs) -> R:
+            result = step(*args, **kwargs)
+            telemetry.worker_run(workflow, "succeeded")
+            return result
+
+        return run
+
+    return decorate
 
 
 def _reported(error: str) -> ReportedError:

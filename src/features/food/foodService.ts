@@ -90,10 +90,15 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 /** 200-400 ms, jittered so that clients do not all return at once. */
 const retryDelayMs = () => 200 + Math.random() * 200;
 
+const unavailable = (err: unknown) => {
+  const reason = err instanceof Error ? err.message : String(err);
+  return new FoodApiError(0, "UPSTREAM_UNAVAILABLE", `Food API request failed: ${reason}`);
+};
+
 /**
  * Retries a network error or a 5xx once. `timeoutMs` bounds both attempts together, so an unanswered
  * request fails after that long and is not sent again. Every request here is a GET, so a repeat is
- * safe.
+ * safe. A request that gets no response rejects with `UPSTREAM_UNAVAILABLE`, and with nothing else.
  */
 function withResilience(send: FoodFetch, timeoutMs: number): (request: Request) => Promise<Response> {
   return (request) => {
@@ -110,30 +115,34 @@ function withResilience(send: FoodFetch, timeoutMs: number): (request: Request) 
       signal.throwIfAborted();
       return attempt();
     };
-    return beforeAbort(withRetry(), signal);
+    return beforeAbort(withRetry(), signal).catch((err: unknown) => {
+      throw unavailable(err);
+    });
   };
 }
 
-const unavailable = (err: unknown) => {
-  const reason = err instanceof Error ? err.message : String(err);
-  return new FoodApiError(0, "UPSTREAM_UNAVAILABLE", `Food API request failed: ${reason}`);
-};
+interface Entry {
+  etag: string;
+  body: string;
+}
+
+const answerWith = ({ body }: Entry) =>
+  new Response(body, { status: 200, headers: { "Content-Type": "application/json" } });
 
 /**
  * Revalidates by ETag: a `304` is answered with the body stored for that URL. That body also answers
- * a request that got no response or a 5xx (stale-if-error), and `onStale` is then told why.
+ * a request that got no response or a 5xx (stale-if-error), and `onStale` is then told why. Any other
+ * answer is the API's word on that URL, so it replaces the entry: a 200 with its body, anything else
+ * (a 404 for a removed place, say) with nothing.
  */
 function withEtagCache(
-  send: FoodFetch,
+  send: (request: Request) => Promise<Response>,
   capacity: number,
   onStale: FoodServiceDeps["onStale"],
 ): (request: Request) => Promise<Response> {
-  const entries = new Map<string, { etag: string; body: string }>();
+  const entries = new Map<string, Entry>();
 
-  const answerWith = ({ body }: { body: string }) =>
-    new Response(body, { status: 200, headers: { "Content-Type": "application/json" } });
-
-  function store(url: string, entry: { etag: string; body: string }): void {
+  function store(url: string, entry: Entry): void {
     entries.delete(url);
     entries.set(url, entry);
     // A Map iterates in insertion order, so the first key is the oldest.
@@ -143,34 +152,47 @@ function withEtagCache(
     }
   }
 
+  async function remember(url: string, res: Response): Promise<Response> {
+    const etag = res.headers.get("ETag");
+    if (res.status !== 200 || !etag) {
+      entries.delete(url);
+      return res;
+    }
+    const body = await res.text();
+    store(url, { etag, body });
+    return new Response(body, res);
+  }
+
+  /** Answers with `entry` in place of a failure, or reports the failure when there is none. */
+  async function staleOr(url: string, entry: Entry | undefined, failure: Response | FoodApiError) {
+    if (!entry) {
+      if (failure instanceof Response) return failure;
+      throw failure;
+    }
+    onStale?.({ url, error: failure instanceof Response ? await toApiError(failure) : failure });
+    return answerWith(entry);
+  }
+
   return async (request) => {
-    const entry = entries.get(request.url);
+    const { url } = request;
+    const entry = entries.get(url);
     if (entry) request.headers.set("If-None-Match", entry.etag);
-    const serveStale = (error: FoodApiError) => {
-      onStale?.({ url: request.url, error });
-      return answerWith(entry!);
-    };
     let res: Response;
     try {
       res = await send(request);
     } catch (err) {
-      if (!entry) throw err;
-      return serveStale(unavailable(err));
+      return staleOr(url, entry, err instanceof FoodApiError ? err : unavailable(err));
     }
-    if (entry && res.status >= 500) return serveStale(await toApiError(res));
-    if (res.status === 304) {
-      if (entry) {
-        store(request.url, entry); // marks it most recently used
-        return answerWith(entry);
-      }
-      // Nothing here to answer it with: ask once more, unconditionally.
-      const retry = new Request(request);
-      retry.headers.delete("If-None-Match");
-      res = await send(retry);
+    if (res.status >= 500) return staleOr(url, entry, res);
+    if (res.status !== 304) return remember(url, res);
+    if (entry) {
+      store(url, entry); // marks it most recently used
+      return answerWith(entry);
     }
-    const etag = res.headers.get("ETag");
-    if (res.status === 200 && etag) store(request.url, { etag, body: await res.clone().text() });
-    return res;
+    // Nothing here to answer it with: ask once more, unconditionally.
+    const retry = new Request(request);
+    retry.headers.delete("If-None-Match");
+    return remember(url, await send(retry));
   };
 }
 
@@ -188,14 +210,8 @@ export function createFoodService({
   const cachedSend = withEtagCache(withResilience(send, timeoutMs), cacheCapacity, onStale);
   const client = hc<FoodApiApp>(baseUrl, {
     // This cache does the revalidation, so the browser's HTTP cache stays out of it.
-    fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = new Request(input, { ...init, cache: "no-store" });
-      try {
-        return await cachedSend(request);
-      } catch (err) {
-        throw unavailable(err);
-      }
-    },
+    fetch: (input: RequestInfo | URL, init?: RequestInit) =>
+      cachedSend(new Request(input, { ...init, cache: "no-store" })),
   });
 
   return {

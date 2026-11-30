@@ -43,9 +43,6 @@ export function createFoodApp(deps: FoodAppDeps) {
   // loadConfig rejects "*" in production, so the wildcard form exists only in development and tests.
   const { corsAllowedOrigins } = deps.config;
 
-  const countCache = (route: "pins" | "detail", hit: boolean) =>
-    deps.metrics.increment("food_api_cache_requests_total", { route, result: hit ? "hit" : "miss" });
-
   const routes = new Hono()
     // First, so that the time it takes includes the other middleware.
     .use("/api/v1/*", observeRequests(deps.metrics))
@@ -78,7 +75,7 @@ export function createFoodApp(deps: FoodAppDeps) {
         FoodPinsFeatureCollectionSchema,
         produce,
       );
-      countCache("pins", hit);
+      deps.metrics.cacheResult("pins", hit);
       c.header("Cache-Control", "public, max-age=60");
       c.header("Vary", "Origin");
       c.header("X-Cache", hit ? "HIT" : "MISS");
@@ -96,7 +93,7 @@ export function createFoodApp(deps: FoodAppDeps) {
           return found === null ? null : toPinDetail(found.place, found.photos, found.videos, deps.signer);
         },
       );
-      countCache("detail", hit);
+      deps.metrics.cacheResult("detail", hit);
       if (value === null) return c.json(errorBody("FOOD_PLACE_NOT_FOUND"), 404);
       c.header("Cache-Control", "public, max-age=300");
       c.header("Vary", "Origin");

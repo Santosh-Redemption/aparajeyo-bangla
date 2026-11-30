@@ -8,7 +8,7 @@ from food_photo_sync.purge import main
 
 
 def test_the_command_deletes_rows_and_objects_rebuilds_arrays_and_bumps_the_epoch(
-    food_db, valkey_db, media_stack, monkeypatch, capsys
+    food_db, valkey_db, valkey_url, media_stack, monkeypatch, capsys
 ):
     food_db.migrate()
     food_db.seed_geo()
@@ -25,7 +25,7 @@ def test_the_command_deletes_rows_and_objects_rebuilds_arrays_and_bumps_the_epoc
         store(media_stack).put(key, b"photo", "image/jpeg")
     for name, value in media_stack.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setenv("VALKEY_URL", _database_of(valkey_db))
+    monkeypatch.setenv("VALKEY_URL", valkey_url)
     monkeypatch.setattr("sys.argv", ["food-photo-purge-nonfree"])
 
     main()
@@ -39,9 +39,3 @@ def test_the_command_deletes_rows_and_objects_rebuilds_arrays_and_bumps_the_epoc
     main()  # nothing left to purge: the cache stays as it is
 
     assert valkey_db.get("food:epoch") == "1"
-
-
-def _database_of(client) -> str:
-    """The URL of the logical database the test client uses."""
-    connection = client.connection_pool.connection_kwargs
-    return f"redis://{connection['host']}:{connection['port']}/{connection['db']}"

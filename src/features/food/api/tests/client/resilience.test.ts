@@ -164,3 +164,23 @@ test("c5 an answer below 500 is never replaced by the cached payload", async () 
   await expect(call).rejects.toMatchObject({ status: 404 });
   expect(onStale).not.toHaveBeenCalled();
 });
+
+test("c5 a payload that the API has since answered 404 for is never served stale", async () => {
+  const faults: Array<() => Response> = [];
+  const onStale = vi.fn();
+  const service = createFoodService({
+    baseUrl: BASE_URL,
+    fetch: async (request) => faults.shift()?.() ?? t.app.fetch(request),
+    onStale,
+  });
+  await service.getFoodPins({ districtId: DHAKA });
+  const gone = () =>
+    Response.json({ error: { code: "FOOD_PLACE_NOT_FOUND", message: "Gone." } }, { status: 404 });
+  faults.push(gone, networkError, networkError);
+
+  await expect(service.getFoodPins({ districtId: DHAKA })).rejects.toMatchObject({ status: 404 });
+  const call = service.getFoodPins({ districtId: DHAKA });
+
+  await expect(call).rejects.toMatchObject({ code: "UPSTREAM_UNAVAILABLE", status: 0 });
+  expect(onStale).not.toHaveBeenCalled();
+});

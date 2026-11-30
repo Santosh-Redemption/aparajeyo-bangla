@@ -28,7 +28,7 @@ k6() {
   if [[ -n ${K6:-} ]]; then
     "$K6" "$@"
   else
-    docker run --rm --network host -v "$PWD/perf/k6:/perf/k6:ro" -w /perf grafana/k6:1.3.0 "$@"
+    bash scripts/k6.sh "$@"
   fi
 }
 
