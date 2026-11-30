@@ -13,6 +13,10 @@ export interface FoodServiceDeps {
   fetch?: FoodFetch;
   /** The most responses kept for ETag revalidation. */
   cacheCapacity?: number;
+  /** The longest an exchange with the API may take before it counts as unanswered. */
+  timeoutMs?: number;
+  /** Told each time a cached payload answers in place of a failed request. */
+  onStale?: (stale: { url: string; error: FoodApiError }) => void;
 }
 
 export interface FoodPinsFilter {
@@ -61,9 +65,73 @@ export function getFoodDisplayName(
   return place.name_en ?? place.name_bn ?? "";
 }
 
-/** Revalidates by ETag: a `304` is answered with the body stored for that URL. */
-function withEtagCache(send: FoodFetch, capacity: number): (request: Request) => Promise<Response> {
+/** Settles with `work`, or rejects as soon as `signal` aborts, even when `work` ignores the signal. */
+function beforeAbort<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+    if (signal.aborted) abort();
+    else signal.addEventListener("abort", abort, { once: true });
+  });
+}
+
+/** Statuses whose responses cannot carry a body. */
+const BODILESS_STATUSES: ReadonlySet<number> = new Set([101, 103, 204, 205, 304]);
+
+/** One exchange, body included, so that nothing is left to stall or fail afterwards. */
+async function exchange(send: FoodFetch, request: Request): Promise<Response> {
+  const res = await send(request);
+  const body = BODILESS_STATUSES.has(res.status) ? null : await res.arrayBuffer();
+  return new Response(body, { status: res.status, headers: res.headers });
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** 200-400 ms, jittered so that clients do not all return at once. */
+const retryDelayMs = () => 200 + Math.random() * 200;
+
+/**
+ * Retries a network error or a 5xx once. `timeoutMs` bounds both attempts together, so an unanswered
+ * request fails after that long and is not sent again. Every request here is a GET, so a repeat is
+ * safe.
+ */
+function withResilience(send: FoodFetch, timeoutMs: number): (request: Request) => Promise<Response> {
+  return (request) => {
+    const signal = AbortSignal.timeout(timeoutMs);
+    const attempt = () => exchange(send, new Request(request, { signal }));
+    const withRetry = async () => {
+      try {
+        const res = await attempt();
+        if (res.status < 500) return res;
+      } catch {
+        // Nothing to keep: the second attempt's outcome is the one reported.
+      }
+      await sleep(retryDelayMs());
+      signal.throwIfAborted();
+      return attempt();
+    };
+    return beforeAbort(withRetry(), signal);
+  };
+}
+
+const unavailable = (err: unknown) => {
+  const reason = err instanceof Error ? err.message : String(err);
+  return new FoodApiError(0, "UPSTREAM_UNAVAILABLE", `Food API request failed: ${reason}`);
+};
+
+/**
+ * Revalidates by ETag: a `304` is answered with the body stored for that URL. That body also answers
+ * a request that got no response or a 5xx (stale-if-error), and `onStale` is then told why.
+ */
+function withEtagCache(
+  send: FoodFetch,
+  capacity: number,
+  onStale: FoodServiceDeps["onStale"],
+): (request: Request) => Promise<Response> {
   const entries = new Map<string, { etag: string; body: string }>();
+
+  const answerWith = ({ body }: { body: string }) =>
+    new Response(body, { status: 200, headers: { "Content-Type": "application/json" } });
 
   function store(url: string, entry: { etag: string; body: string }): void {
     entries.delete(url);
@@ -78,11 +146,22 @@ function withEtagCache(send: FoodFetch, capacity: number): (request: Request) =>
   return async (request) => {
     const entry = entries.get(request.url);
     if (entry) request.headers.set("If-None-Match", entry.etag);
-    let res = await send(request);
+    const serveStale = (error: FoodApiError) => {
+      onStale?.({ url: request.url, error });
+      return answerWith(entry!);
+    };
+    let res: Response;
+    try {
+      res = await send(request);
+    } catch (err) {
+      if (!entry) throw err;
+      return serveStale(unavailable(err));
+    }
+    if (entry && res.status >= 500) return serveStale(await toApiError(res));
     if (res.status === 304) {
       if (entry) {
         store(request.url, entry); // marks it most recently used
-        return new Response(entry.body, { status: 200, headers: { "Content-Type": "application/json" } });
+        return answerWith(entry);
       }
       // Nothing here to answer it with: ask once more, unconditionally.
       const retry = new Request(request);
@@ -103,8 +182,10 @@ export function createFoodService({
   baseUrl,
   fetch: send = (request) => fetch(request),
   cacheCapacity = 64,
+  timeoutMs = 5000,
+  onStale,
 }: FoodServiceDeps) {
-  const cachedSend = withEtagCache(send, cacheCapacity);
+  const cachedSend = withEtagCache(withResilience(send, timeoutMs), cacheCapacity, onStale);
   const client = hc<FoodApiApp>(baseUrl, {
     // This cache does the revalidation, so the browser's HTTP cache stays out of it.
     fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -112,8 +193,7 @@ export function createFoodService({
       try {
         return await cachedSend(request);
       } catch (err) {
-        const reason = err instanceof Error ? err.message : String(err);
-        throw new FoodApiError(0, "UPSTREAM_UNAVAILABLE", `Food API request failed: ${reason}`);
+        throw unavailable(err);
       }
     },
   });

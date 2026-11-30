@@ -3,7 +3,7 @@
 import Redis from "ioredis";
 import { inject } from "vitest";
 
-export async function createFileValkey(index: 8 | 9 | 11 | 12 | 13 | 14) {
+export async function createFileValkey(index: 7 | 8 | 9 | 11 | 12 | 13 | 14) {
   const url = new URL(inject("valkeyUrl"));
   url.pathname = `/${index}`;
   const client = new Redis(url.toString());

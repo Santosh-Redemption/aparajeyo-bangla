@@ -12,6 +12,12 @@ workers/.venv/
 .env.local
 .env.local.tmp
 !.env.example
+!.env.ci
+.env.ci.local
+
+# Written by scripts/load-perf-dataset.sh.
+perf/k6/detail_ids.json
+perf/k6/bboxes.json
 CLAUDE.md
 
 # Importer test fixtures are committed.

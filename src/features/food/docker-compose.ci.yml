@@ -1,0 +1,47 @@
+# The CI stack (Guide §10 Slice 4.1): an override of docker-compose.yml, so the images, including the
+# Directus 11.17.4 pin, and the loopback port bindings come from there. Run it through
+# scripts/ci-compose.sh, which adds both files and both env files.
+name: aparajeyo-food-ci # its own containers, volumes and networks, never the dev stack's
+
+services:
+  postgres:
+    # docker-compose.yml publishes these two on every interface; CI keeps them on loopback.
+    ports: !override
+      - "127.0.0.1:${FOOD_PG_PORT:?required}:5432"
+    volumes:
+      # db/seeds/perf_dataset.sql reads the district and upazila names from it.
+      - ./data/geo_codes.v03.json:/perf/geo_codes.json:ro
+    healthcheck:
+      # Over TCP: the temporary server that runs during first-time setup listens on a socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U food -d aparajeyo_food"]
+      interval: 2s
+      retries: 60
+
+  valkey:
+    ports: !override
+      - "127.0.0.1:${FOOD_VALKEY_PORT:?required}:6379"
+
+  food-api:
+    healthcheck:
+      test:
+        - CMD
+        - bun
+        - -e
+        - "process.exit((await fetch('http://127.0.0.1:8002/api/v1/food/health')).ok ? 0 : 1)"
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Applies db/migrations to the CI database, so a fresh runner needs no dbmate of its own. The
+  # version must equal the one in api/bun.lock and in .github/workflows/food.yml.
+  dbmate:
+    image: ghcr.io/amacneil/dbmate:2.38.2
+    profiles: [tools]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./db/migrations:/db/migrations:ro
+    environment:
+      DATABASE_URL: postgresql://food:${POSTGRES_PASSWORD:?required}@postgres:5432/aparajeyo_food?sslmode=disable
+    command: ["--migrations-dir", "/db/migrations", "--no-dump-schema", "up", "--strict"]
