@@ -42,9 +42,10 @@ def seed_videos(db, api, count: int) -> None:
         )
 
 
-def run(db, valkey, *, budget: int = 500):
-    revalidate_videos(
-        db.conn, valkey, HttpxYouTubeClient("test-key"), FixedClock(), daily_budget=budget
+def run(db, valkey, *, day: int = 0, budget: int = 500) -> int:
+    clock = FixedClock(NOW + timedelta(days=day))
+    return revalidate_videos(
+        db.conn, valkey, HttpxYouTubeClient("test-key"), clock, daily_budget=budget
     )
 
 
@@ -66,6 +67,18 @@ def test_the_batch_is_a_twenty_fifth_of_the_videos_oldest_first(db, api, valkey_
 
     assert [sorted(ids) for ids in asked_for(api)] == [[vid(96), vid(97), vid(98), vid(99)]]
     assert verified_now(db) == [vid(96), vid(97), vid(98), vid(99)]
+
+
+def test_unavailable_videos_are_checked_too_after_the_available_ones(db, api, valkey_db):
+    seed_videos(db, api, 30)
+    db.conn.execute(
+        "UPDATE youtube_videos SET is_available = false WHERE video_id >= %s", (vid(26),)
+    )
+
+    run(db, valkey_db)
+
+    # A twenty-fifth of the 26 available videos, then of the 4 unavailable ones, oldest first.
+    assert asked_for(api) == [[vid(25), vid(24), vid(29)]]
 
 
 def on_a_place(db, video_id: str) -> None:
@@ -118,6 +131,45 @@ def test_a_video_that_is_unchanged_only_gets_a_new_verification_time(db, api, va
     assert availability(db, vid(0)) == {"is_available": True, "last_verified_at": NOW}
     assert shown(db) == [vid(0)]
     assert valkey_db.get("food:epoch") is None
+
+
+@pytest.mark.parametrize("edit", [{}, {"title": "New title"}], ids=["same-text", "edited"])
+def test_a_video_that_can_be_shown_again_returns_to_its_place(db, api, valkey_db, edit):
+    seed_videos(db, api, 1)
+    on_a_place(db, vid(0))
+    api.remove(vid(0))
+    run(db, valkey_db)
+    assert shown(db) == []
+    api.video(vid(0), **edit)
+
+    changed = run(db, valkey_db, day=1)
+
+    assert changed == 1
+    assert availability(db, vid(0)) == {
+        "is_available": True,
+        "last_verified_at": NOW + timedelta(days=1),
+    }
+    assert shown(db) == [vid(0)]
+    assert valkey_db.get("food:epoch") == "2"
+
+
+def test_a_video_that_stays_unavailable_is_not_removed_again(db, api, valkey_db):
+    seed_videos(db, api, 1)
+    api.remove(vid(0))
+    run(db, valkey_db)
+
+    changed = run(db, valkey_db, day=1)
+
+    assert changed == 0
+    assert availability(db, vid(0)) == {
+        "is_available": False,
+        "last_verified_at": NOW + timedelta(days=1),
+    }
+    assert valkey_db.get("food:epoch") == "1"
+    removed = db.conn.execute(
+        "SELECT videos_removed FROM youtube_revalidate_runs ORDER BY bst_date"
+    ).fetchall()
+    assert [row["videos_removed"] for row in removed] == [1, 0]
 
 
 def test_one_call_asks_for_at_most_fifty_videos(db, api, valkey_db):

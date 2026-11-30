@@ -82,3 +82,40 @@ def test_an_interrupted_incremental_walk_loses_no_video(db, http_mock):
 
     assert stored(db) == ["known000001", "new00000001", "new00000002"]
     assert channel_row(db) == {"token": None, "complete": True}
+
+
+def test_an_interrupted_incremental_walk_does_not_restart_the_backfill(db, http_mock):
+    api = YouTubeApi(http_mock)
+    indexed_history(db, api, "known000001")
+    api.playlist(uploads(CHANNEL), ["new00000002"], ["new00000001", "known000001"], ["older000001"])
+
+    run(db, budget=2)  # enough for the first page only
+
+    assert channel_row(db) == {"token": "page-1", "complete": True}
+    api.playlist_calls.reset()
+
+    run(db, day=1)
+
+    assert api.playlist_calls.call_count == 1  # it ends at the old video, not at the last page
+    assert stored(db) == ["known000001", "new00000001", "new00000002"]
+
+
+@pytest.mark.parametrize(
+    "first_page",
+    [["new00000002"], ["unfit000001", "new00000002"]],
+    ids=["all-stored", "with-an-unfit-video"],
+)
+def test_a_resumed_walk_passes_the_videos_that_new_uploads_pushed_down(db, http_mock, first_page):
+    api = YouTubeApi(http_mock)
+    indexed_history(db, api, "known000001")
+    api.video("unfit000001", embeddable=False)
+    older_page = ["new00000001", "known000001"]
+    api.playlist(uploads(CHANNEL), first_page, older_page)
+    run(db, budget=2)  # enough for the first page only
+    # An upload since then: the saved token now leads to the page that was already read.
+    api.playlist(uploads(CHANNEL), ["new00000003"], first_page, older_page)
+
+    run(db, day=1)
+    run(db, day=2)
+
+    assert stored(db) == ["known000001", "new00000001", "new00000002", "new00000003"]

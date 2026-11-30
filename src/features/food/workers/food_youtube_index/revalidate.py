@@ -16,19 +16,27 @@ from food_youtube_index.client import PAGE_SIZE, YouTubeClient
 from food_youtube_index.index import content_hash, is_publishable
 from food_youtube_index.runs import STALE_AFTER, RunStatus, metered_run
 
-# Every available video is verified within this many days, inside YouTube's 30.
+# Every stored video is verified within this many days, inside YouTube's 30.
 CYCLE_DAYS = 25
 
 
-def _oldest_batch(conn: psycopg.Connection[Any]) -> list[str]:
+def _oldest_share(conn: psycopg.Connection[Any], available: bool) -> list[str]:
+    """One day's share of the available or the unavailable videos, verified longest ago first."""
     with conn.transaction(), conn.cursor(row_factory=scalar_row) as cur:
         cur.execute(
-            "SELECT video_id FROM youtube_videos WHERE is_available"
+            "SELECT video_id FROM youtube_videos WHERE is_available = %(available)s"
             " ORDER BY last_verified_at, video_id"
-            " LIMIT (SELECT ceil(count(*)::numeric / %s) FROM youtube_videos WHERE is_available)",
-            (CYCLE_DAYS,),
+            " LIMIT (SELECT ceil(count(*)::numeric / %(days)s) FROM youtube_videos"
+            " WHERE is_available = %(available)s)",
+            {"available": available, "days": CYCLE_DAYS},
         )
         return cur.fetchall()
+
+
+def _oldest_batch(conn: psycopg.Connection[Any]) -> list[str]:
+    """The available videos come first, so that a short budget goes to what the API shows. The
+    unavailable ones are checked too, because a video can become showable again."""
+    return _oldest_share(conn, True) + _oldest_share(conn, False)
 
 
 def _claim_run(conn: psycopg.Connection[Any], clock: Clock, day: date, batch_size: int) -> bool:
@@ -74,14 +82,14 @@ def _verify(
     video_ids: list[str],
 ) -> int:
     """Checks one call's worth of videos. Returns how many changed what the API shows: removed,
-    or with new text."""
+    restored or with new text."""
     usable = {v.video_id: v for v in youtube.list_videos(video_ids) if is_publishable(v)}
     gone = [video_id for video_id in video_ids if video_id not in usable]
-    edited = 0
+    changed: set[str] = set()
     with conn.transaction():
         for video in usable.values():
             # Stored YouTube data is refreshed; the matcher picks up what changed.
-            edited += conn.execute(
+            if conn.execute(
                 "UPDATE youtube_videos SET title = %(title)s, description = %(description)s,"
                 " content_hash = %(hash)s, content_changed_at = %(now)s"
                 " WHERE video_id = %(video_id)s"
@@ -93,19 +101,32 @@ def _verify(
                     "now": clock.now(),
                     "video_id": video.video_id,
                 },
-            ).rowcount
-        # A trigger takes an unavailable video off its places.
+            ).rowcount:
+                changed.add(video.video_id)
+        # A trigger takes an unavailable video off its places, and puts a restored one back.
+        with conn.cursor(row_factory=scalar_row) as cur:
+            cur.execute(
+                "UPDATE youtube_videos SET is_available = false"
+                " WHERE video_id = ANY(%s) AND is_available RETURNING video_id",
+                (gone,),
+            )
+            removed = cur.fetchall()
+            cur.execute(
+                "UPDATE youtube_videos SET is_available = true"
+                " WHERE video_id = ANY(%s) AND NOT is_available RETURNING video_id",
+                (list(usable),),
+            )
+            changed.update(removed, cur.fetchall())
         conn.execute(
-            "UPDATE youtube_videos SET is_available = video_id <> ALL(%s), last_verified_at = %s"
-            " WHERE video_id = ANY(%s)",
-            (gone, clock.now(), video_ids),
+            "UPDATE youtube_videos SET last_verified_at = %s WHERE video_id = ANY(%s)",
+            (clock.now(), video_ids),
         )
         conn.execute(
             "UPDATE youtube_revalidate_runs SET videos_checked = videos_checked + %s,"
             " videos_removed = videos_removed + %s WHERE bst_date = %s",
-            (len(video_ids), len(gone), day),
+            (len(video_ids), len(removed), day),
         )
-    return len(gone) + edited
+    return len(changed)
 
 
 def revalidate_videos(

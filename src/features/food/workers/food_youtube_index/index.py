@@ -85,6 +85,20 @@ def _known(conn: psycopg.Connection[Any], channel_id: str, video_ids: list[str])
         return set(cur.fetchall())
 
 
+def _settled(conn: psycopg.Connection[Any], channel_id: str, video_ids: list[str]) -> set[str]:
+    """The stored videos among these whose text is no newer than the channel's last successful
+    walk. A walk that was cut short stored its videos after that."""
+    with conn.transaction(), conn.cursor(row_factory=scalar_row) as cur:
+        cur.execute(
+            "SELECT video_id FROM youtube_videos WHERE channel_id = %(channel)s"
+            " AND video_id = ANY(%(videos)s) AND content_changed_at <= ("
+            "SELECT max(finished_at) FROM youtube_index_runs"
+            " WHERE channel_id = %(channel)s AND status = 'succeeded')",
+            {"channel": channel_id, "videos": video_ids},
+        )
+        return set(cur.fetchall())
+
+
 def _store(conn: psycopg.Connection[Any], clock: Clock, channel_id: str, video: Video) -> None:
     now = clock.now()
     conn.execute(
@@ -159,19 +173,23 @@ def _walk(
 
     Until the backfill is complete, the walk continues from the saved token to the last page.
     Afterwards it starts at the top and ends at the first video already stored. A walk that is cut
-    short leaves its token behind, so the next one finishes it.
+    short leaves its token behind, so the next one finishes it. Uploads made in between push the
+    videos it stored onto the pages still to be read, so a resumed walk ends only at a video that
+    was settled before it began.
     """
     token = channel.backfill_page_token
+    resumed = token is not None
     while True:
         ledger.reserve("playlistItems.list")
         page = youtube.list_playlist_items(channel.uploads_playlist_id, token)
         known = _known(conn, channel.channel_id, page.video_ids)
+        ends = _settled(conn, channel.channel_id, page.video_ids) if resumed else known
         token = page.next_page_token
         new_ids: list[str] = []
         for video_id in page.video_ids:
             if video_id not in known:
                 new_ids.append(video_id)
-            elif channel.backfill_complete:
+            elif channel.backfill_complete and video_id in ends:
                 token = None
                 break
         videos: list[Video] = []
@@ -183,7 +201,8 @@ def _walk(
             for video in videos:
                 _store(conn, clock, channel.channel_id, video)
             conn.execute(
-                "UPDATE youtube_channels SET backfill_page_token = %s, backfill_complete = %s,"
+                "UPDATE youtube_channels SET backfill_page_token = %s,"
+                " backfill_complete = backfill_complete OR %s,"
                 " last_polled_at = %s WHERE channel_id = %s",
                 (token, token is None, clock.now(), channel.channel_id),
             )
