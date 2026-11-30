@@ -27,7 +27,7 @@ from food_poi_import.conflate import (
 from food_poi_import.staging import ImportSanityError
 from food_shared.cache import bump_epoch
 from food_shared.clock import BST, Clock, SystemClock
-from food_shared.config import load_env_files, load_worker_config, require
+from food_shared.config import WorkerConfig, load_env_files, load_worker_config, require
 from food_shared.db import get_pg_connection
 
 __all__ = ["ImportSanityError", "run_import"]
@@ -138,17 +138,25 @@ def main() -> None:
             print(json.dumps({"merged_into_backfilled": backfill_merged_into(conn)}))
         return
 
-    config = load_worker_config(os.environ)
+    result = run_configured_import(
+        load_worker_config(os.environ),
+        skip_download=args.skip_download,
+        skip_overture=args.skip_overture,
+    )
+    print(json.dumps(result))
+
+
+def run_configured_import(
+    config: WorkerConfig, *, skip_download: bool = False, skip_overture: bool = False
+) -> dict[str, Any]:
+    """Downloads what is needed and imports it."""
     with get_pg_connection(config.database_url) as conn:
         seed_cod_ab_boundaries(conn, config.geo_codes)
-        reuse = args.skip_download and osm_ingest.PBF_PATH.exists()
+        reuse = skip_download and osm_ingest.PBF_PATH.exists()
         osm_path = osm_ingest.PBF_PATH if reuse else osm_ingest.download_pbf_if_needed()
-        overture_path = (
-            None if args.skip_overture else overture_ingest.download_overture_if_needed()
-        )
+        overture_path = None if skip_overture else overture_ingest.download_overture_if_needed()
         with from_url(config.valkey_url) as valkey:
-            result = run_import(osm_path, overture_path, conn, SystemClock(), valkey=valkey)
-        print(json.dumps(result))
+            return run_import(osm_path, overture_path, conn, SystemClock(), valkey=valkey)
 
 
 if __name__ == "__main__":

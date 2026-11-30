@@ -14,7 +14,7 @@ from food_shared.cache import bump_epoch
 from food_shared.clock import Clock, bst_date
 from food_youtube_index.client import PAGE_SIZE, YouTubeClient
 from food_youtube_index.errors import YouTubeQuotaRejected
-from food_youtube_index.index import STALE_AFTER, is_publishable
+from food_youtube_index.index import STALE_AFTER, content_hash, is_publishable
 from food_youtube_index.quota import QuotaBudgetExceeded, QuotaLedger
 
 # Every available video is verified within this many days, inside YouTube's 30.
@@ -81,11 +81,13 @@ def _verify(
             # Stored YouTube data is refreshed; the matcher picks up what changed.
             edited += conn.execute(
                 "UPDATE youtube_videos SET title = %(title)s, description = %(description)s,"
-                " content_changed_at = %(now)s WHERE video_id = %(video_id)s"
+                " content_hash = %(hash)s, content_changed_at = %(now)s"
+                " WHERE video_id = %(video_id)s"
                 " AND (title, description) IS DISTINCT FROM (%(title)s, %(description)s)",
                 {
                     "title": video.title,
                     "description": video.description,
+                    "hash": content_hash(video),
                     "now": clock.now(),
                     "video_id": video.video_id,
                 },
@@ -111,12 +113,14 @@ def revalidate_videos(
     clock: Clock,
     *,
     daily_budget: int,
-) -> None:
-    """Re-checks the videos verified longest ago. `conn` must not be in a transaction."""
-    day = bst_date(clock)
+    day: date | None = None,
+) -> int:
+    """Re-checks the videos verified longest ago and returns how many changed what the API shows.
+    `day` is the run's BST date, today unless given. `conn` must not be in a transaction."""
+    day = day or bst_date(clock)
     batch = _oldest_batch(conn)
     if not _claim_run(conn, clock, day, len(batch)):
-        return
+        return 0
     ledger = QuotaLedger(conn, day, daily_budget)
     changed = 0
     status = "succeeded"
@@ -138,3 +142,4 @@ def revalidate_videos(
         _finish_run(conn, clock, day, "failed", ledger.spent)
         raise
     _finish_run(conn, clock, day, status, ledger.spent)
+    return changed

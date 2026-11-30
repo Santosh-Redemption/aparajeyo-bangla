@@ -136,6 +136,12 @@ def resolve_bilingual_names(
     return (en or None), (bn or None)
 
 
+def normalize_text(text: str | None) -> str:
+    """Normalized, case-folded words: punctuation and emoji become spaces."""
+    s = normalize_bangla(text).casefold()
+    return WHITESPACE_RE.sub(" ", PUNCT_RE.sub(" ", s)).strip()
+
+
 def normalize_match_key(text: str | None) -> str:
     if not text:
         return ""

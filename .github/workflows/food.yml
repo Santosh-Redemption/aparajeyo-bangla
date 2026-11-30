@@ -127,9 +127,17 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      # food_hatchet joins this list when Phase 3 adds the package.
-      - run: uv run mypy --strict food_shared food_poi_import food_photo_sync food_youtube_index food_video_match food_cache_warm
-      - run: uv run pytest -m "unit or integration" --maxfail=1 -q
+      - run: uv run mypy --strict food_shared food_poi_import food_photo_sync food_youtube_index food_video_match food_cache_warm food_hatchet
+      # `not golden`: the golden set is still synthetic, so push CI does not gate on it (see `golden`).
+      - run: uv run pytest -m "(unit or integration) and not golden" --maxfail=1 -q
+      # Slice 3.16: the daily DAG against a real Hatchet-lite.
+      - run: docker compose -f docker-compose.hatchet-test.yml up -d --wait
+        working-directory: src/features/food
+      - run: |
+          token="$(bash ../scripts/hatchet-test-token.sh)"
+          echo "::add-mask::$token"
+          HATCHET_CLIENT_TOKEN="$token" HATCHET_CLIENT_TLS_STRATEGY=none \
+            uv run pytest -m e2e tests/e2e/test_hatchet_daily.py --maxfail=1 -q
       # The API that the photo e2e tests start: contract/ resolves its packages from the feature
       # root, the API from api/.
       - run: bun install --frozen-lockfile
@@ -141,6 +149,20 @@ jobs:
       - run: >-
           uv run pytest -m e2e tests/e2e/test_photo_served.py tests/e2e/test_photos_listed.py
           --maxfail=1 -q
+
+  # Slice 3.17: auto-approve precision on the golden set is at least 0.90. Manual runs only for now:
+  # this becomes a blocking push gate once the 100 hand-labelled real video pairs are supplied.
+  golden:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: src/features/food/workers
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - run: uv run pytest -m golden -q
 
   compliance:
     runs-on: ubuntu-24.04

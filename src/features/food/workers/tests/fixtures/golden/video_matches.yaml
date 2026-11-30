@@ -1,0 +1,581 @@
+# SYNTHETIC SEED, NOT EVIDENCE OF REAL PRECISION.
+# Guide Slice 3.17 asks for 100 vlog -> place pairs labelled by a person from real videos.
+# These titles, descriptions and labels were written by a coding agent to exercise the gate.
+# Replace them with hand-labelled real data (and set `provenance: hand-labelled`) before
+# relying on the Phase 3 precision gate.
+provenance: synthetic
+places:
+- id: nanna
+  district: BD3026
+  name: Nanna Biryani
+- id: haji
+  district: BD3026
+  name: Hajir Biryani
+- id: sultans
+  district: BD3026
+  name: Sultans Dine
+- id: kacchi
+  district: BD3026
+  name: Kacchi Bhai
+- id: alrazzak
+  district: BD3026
+  name: Al Razzak Restaurant
+- id: royal
+  district: BD3026
+  name: Royal Biryani
+- id: beauty
+  district: BD3026
+  name: Beauty Boarding
+- id: mama
+  district: BD3026
+  name: Mama Halim
+- id: bismillah
+  district: BD3026
+  name: Bismillah Kabab
+- id: nawab
+  district: BD3026
+  name: Nawab Bari Sweets
+- id: starhotel
+  district: BD3026
+  name: Star Hotel
+- id: chillox
+  district: BD3026
+  name: Chillox Burger
+- id: takeout
+  district: BD3026
+  name: Takeout Dhaka
+- id: puran
+  district: BD3026
+  name: Puran Dhakar Mezban
+- id: adi
+  district: BD3026
+  name: Adi Haji Sweets
+- id: nanna_bn
+  district: BD3026
+  name: নান্না বিরিয়ানি
+- id: boishakhi_bn
+  district: BD3026
+  name: বৈশাখী ভোজ
+- id: biryani_house
+  district: BD3026
+  name: Biryani House
+- id: barcode
+  district: BD2015
+  name: Barcode Cafe
+- id: mezban
+  district: BD2015
+  name: Mezban Haile Aiyun
+- id: jaman
+  district: BD2015
+  name: Jaman Hotel
+- id: dampara
+  district: BD2015
+  name: Dampara Kitchen
+- id: handi
+  district: BD2015
+  name: Handi Restaurant
+- id: kutumbari
+  district: BD2015
+  name: Kutum Bari
+- id: tava
+  district: BD2015
+  name: Tava Terrace
+- id: zamzam
+  district: BD2015
+  name: Zamzam Juice Bar
+- id: poushee
+  district: BD2022
+  name: Poushee Restaurant
+- id: jhawban
+  district: BD2022
+  name: Jhawban Seafood
+- id: mermaid
+  district: BD2022
+  name: Mermaid Cafe
+- id: salt
+  district: BD2022
+  name: Salt Bistro
+- id: niribili
+  district: BD2022
+  name: Niribili Orchid
+- id: akboria
+  district: BD5010
+  name: Akboria Grand Hotel
+- id: doighar
+  district: BD5010
+  name: Asia Doighar
+- id: shyamoli
+  district: BD5010
+  name: Shyamoli Sweets
+- id: momo
+  district: BD5010
+  name: Momo Inn Dining
+- id: rafat
+  district: BD5010
+  name: Rafat Doi Ghor
+videos:
+- id: g001
+  title: Lunch at Nanna Biryani, Old Dhaka
+  places:
+  - nanna
+- id: g002
+  title: Lunch at Hajir Biryani, Old Dhaka
+  places:
+  - haji
+- id: g003
+  title: Lunch at Sultans Dine, Old Dhaka
+  places:
+  - sultans
+- id: g004
+  title: Lunch at Kacchi Bhai, Old Dhaka
+  places:
+  - kacchi
+- id: g005
+  title: Lunch at Al Razzak Restaurant, Old Dhaka
+  places:
+  - alrazzak
+- id: g006
+  title: Lunch at Royal Biryani, Old Dhaka
+  places:
+  - royal
+- id: g007
+  title: Lunch at Beauty Boarding, Old Dhaka
+  places:
+  - beauty
+- id: g008
+  title: Lunch at Mama Halim, Old Dhaka
+  places:
+  - mama
+- id: g009
+  title: Lunch at Bismillah Kabab, Old Dhaka
+  places:
+  - bismillah
+- id: g010
+  title: Lunch at Nawab Bari Sweets, Old Dhaka
+  places:
+  - nawab
+- id: g011
+  title: Lunch at Star Hotel, Old Dhaka
+  places:
+  - starhotel
+- id: g012
+  title: Lunch at Chillox Burger, Old Dhaka
+  places:
+  - chillox
+- id: g013
+  title: Lunch at Takeout Dhaka, Old Dhaka
+  places:
+  - takeout
+- id: g014
+  title: Lunch at Puran Dhakar Mezban, Old Dhaka
+  places:
+  - puran
+- id: g015
+  title: Lunch at Adi Haji Sweets, Old Dhaka
+  places:
+  - adi
+- id: g016
+  title: Lunch at নান্না বিরিয়ানি, Old Dhaka
+  places:
+  - nanna_bn
+- id: g017
+  title: Lunch at বৈশাখী ভোজ, Old Dhaka
+  places:
+  - boishakhi_bn
+- id: g018
+  title: Lunch at Barcode Cafe, Chittagong
+  places:
+  - barcode
+- id: g019
+  title: Lunch at Mezban Haile Aiyun, Chittagong
+  places:
+  - mezban
+- id: g020
+  title: Lunch at Jaman Hotel, Chittagong
+  places:
+  - jaman
+- id: g021
+  title: Lunch at Dampara Kitchen, Chittagong
+  places:
+  - dampara
+- id: g022
+  title: Lunch at Handi Restaurant, Chittagong
+  places:
+  - handi
+- id: g023
+  title: Lunch at Kutum Bari, Chittagong
+  places:
+  - kutumbari
+- id: g024
+  title: Lunch at Tava Terrace, Chittagong
+  places:
+  - tava
+- id: g025
+  title: Lunch at Zamzam Juice Bar, Chittagong
+  places:
+  - zamzam
+- id: g026
+  title: Lunch at Poushee Restaurant, Cox's Bazar
+  places:
+  - poushee
+- id: g027
+  title: Lunch at Jhawban Seafood, Cox's Bazar
+  places:
+  - jhawban
+- id: g028
+  title: Lunch at Mermaid Cafe, Cox's Bazar
+  places:
+  - mermaid
+- id: g029
+  title: Lunch at Salt Bistro, Cox's Bazar
+  places:
+  - salt
+- id: g030
+  title: Lunch at Niribili Orchid, Cox's Bazar
+  places:
+  - niribili
+- id: g031
+  title: Lunch at Akboria Grand Hotel, Bogra
+  places:
+  - akboria
+- id: g032
+  title: Lunch at Asia Doighar, Bogra
+  places:
+  - doighar
+- id: g033
+  title: Lunch at Shyamoli Sweets, Bogra
+  places:
+  - shyamoli
+- id: g034
+  title: Lunch at Momo Inn Dining, Bogra
+  places:
+  - momo
+- id: g035
+  title: Lunch at Rafat Doi Ghor, Bogra
+  places:
+  - rafat
+- id: g036
+  title: Old Dhaka food vlog
+  description: 'আজ আমরা গিয়েছিলাম
+
+    We ate at Nanna Biryani.'
+  places:
+  - nanna
+- id: g037
+  title: Old Dhaka food vlog
+  description: 'আজ আমরা গিয়েছিলাম
+
+    We ate at Sultans Dine.'
+  places:
+  - sultans
+- id: g038
+  title: Old Dhaka food vlog
+  description: 'আজ আমরা গিয়েছিলাম
+
+    We ate at Al Razzak Restaurant.'
+  places:
+  - alrazzak
+- id: g039
+  title: Old Dhaka food vlog
+  description: 'আজ আমরা গিয়েছিলাম
+
+    We ate at Bismillah Kabab.'
+  places:
+  - bismillah
+- id: g040
+  title: Chittagong food vlog
+  description: 'আজ আমরা গিয়েছিলাম
+
+    We ate at Jaman Hotel.'
+  places:
+  - jaman
+- id: g041
+  title: Chittagong food vlog
+  description: 'আজ আমরা গিয়েছিলাম
+
+    We ate at Handi Restaurant.'
+  places:
+  - handi
+- id: g042
+  title: Cox's Bazar food vlog
+  description: 'আজ আমরা গিয়েছিলাম
+
+    We ate at Poushee Restaurant.'
+  places:
+  - poushee
+- id: g043
+  title: Bogra food vlog
+  description: 'আজ আমরা গিয়েছিলাম
+
+    We ate at Akboria Grand Hotel.'
+  places:
+  - akboria
+- id: g044
+  title: Bogra food vlog
+  description: 'আজ আমরা গিয়েছিলাম
+
+    We ate at Momo Inn Dining.'
+  places:
+  - momo
+- id: g045
+  title: Cox's Bazar food vlog
+  description: 'আজ আমরা গিয়েছিলাম
+
+    We ate at Salt Bistro.'
+  places:
+  - salt
+- id: g046
+  title: Old Dhaka street food tour
+  description: 'Timestamps
+
+    01:30 Nanna Biryani
+
+    05:30 Hajir Biryani
+
+    09:30 Royal Biryani'
+  places:
+  - nanna
+  - haji
+  - royal
+- id: g047
+  title: Old Dhaka street food tour
+  description: 'Timestamps
+
+    01:30 Sultans Dine
+
+    05:30 Kacchi Bhai
+
+    09:30 Al Razzak Restaurant'
+  places:
+  - sultans
+  - kacchi
+  - alrazzak
+- id: g048
+  title: Old Dhaka street food tour
+  description: 'Timestamps
+
+    01:30 Beauty Boarding
+
+    05:30 Mama Halim
+
+    09:30 Nawab Bari Sweets'
+  places:
+  - beauty
+  - mama
+  - nawab
+- id: g049
+  title: Old Dhaka street food tour
+  description: 'Timestamps
+
+    01:30 Bismillah Kabab
+
+    05:30 Star Hotel
+
+    09:30 Chillox Burger'
+  places:
+  - bismillah
+  - starhotel
+  - chillox
+- id: g050
+  title: Old Dhaka street food tour
+  description: 'Timestamps
+
+    01:30 Takeout Dhaka
+
+    05:30 Puran Dhakar Mezban
+
+    09:30 Adi Haji Sweets'
+  places:
+  - takeout
+  - puran
+  - adi
+- id: g051
+  title: Old Dhaka street food tour
+  description: 'Timestamps
+
+    01:30 Hajir Biryani
+
+    05:30 Kacchi Bhai
+
+    09:30 Mama Halim'
+  places:
+  - haji
+  - kacchi
+  - mama
+- id: g052
+  title: Old Dhaka street food tour
+  description: 'Timestamps
+
+    01:30 Nanna Biryani
+
+    05:30 Beauty Boarding
+
+    09:30 Nawab Bari Sweets'
+  places:
+  - nanna
+  - beauty
+  - nawab
+- id: g053
+  title: Chittagong street food tour
+  description: 'Timestamps
+
+    01:30 Barcode Cafe
+
+    05:30 Mezban Haile Aiyun
+
+    09:30 Jaman Hotel'
+  places:
+  - barcode
+  - mezban
+  - jaman
+- id: g054
+  title: Chittagong street food tour
+  description: 'Timestamps
+
+    01:30 Dampara Kitchen
+
+    05:30 Handi Restaurant
+
+    09:30 Kutum Bari'
+  places:
+  - dampara
+  - handi
+  - kutumbari
+- id: g055
+  title: Chittagong street food tour
+  description: 'Timestamps
+
+    01:30 Tava Terrace
+
+    05:30 Zamzam Juice Bar
+
+    09:30 Barcode Cafe'
+  places:
+  - tava
+  - zamzam
+  - barcode
+- id: g056
+  title: Cox's Bazar street food tour
+  description: 'Timestamps
+
+    01:30 Poushee Restaurant
+
+    05:30 Jhawban Seafood
+
+    09:30 Mermaid Cafe'
+  places:
+  - poushee
+  - jhawban
+  - mermaid
+- id: g057
+  title: Cox's Bazar street food tour
+  description: 'Timestamps
+
+    01:30 Salt Bistro
+
+    05:30 Niribili Orchid
+
+    09:30 Poushee Restaurant'
+  places:
+  - salt
+  - niribili
+  - poushee
+- id: g058
+  title: Bogra street food tour
+  description: 'Timestamps
+
+    01:30 Akboria Grand Hotel
+
+    05:30 Asia Doighar
+
+    09:30 Shyamoli Sweets'
+  places:
+  - akboria
+  - doighar
+  - shyamoli
+- id: g059
+  title: Bogra street food tour
+  description: 'Timestamps
+
+    01:30 Momo Inn Dining
+
+    05:30 Rafat Doi Ghor
+
+    09:30 Akboria Grand Hotel'
+  places:
+  - momo
+  - rafat
+  - akboria
+- id: g060
+  title: Old Dhaka street food tour
+  description: 'Timestamps
+
+    01:30 Royal Biryani
+
+    05:30 Adi Haji Sweets
+
+    09:30 Sultans Dine'
+  places:
+  - royal
+  - adi
+  - sultans
+- id: g061
+  title: Old Dhaka street food tour
+  description: 'Timestamps
+
+    01:30 নান্না বিরিয়ানি
+
+    05:30 বৈশাখী ভোজ
+
+    09:30 Mama Halim'
+  places:
+  - nanna_bn
+  - boishakhi_bn
+  - mama
+- id: g062
+  title: Hajir Biryani review, Old Dhaka
+  description: Better than Royal Biryani? We skipped that one.
+  places:
+  - haji
+- id: g063
+  title: Kacchi Bhai in Old Dhaka
+  description: 'Next week: Sultans Dine.'
+  places:
+  - kacchi
+- id: g064
+  title: Best biryani in Old Dhaka
+  description: No names this time, only biryani.
+  places: []
+- id: g065
+  title: Eid biryani at home, Dhaka
+  description: My mother's biryani recipe.
+  places: []
+- id: g066
+  title: Star Hotel breakfast in Chittagong
+  places: []
+- id: g067
+  title: My Dhaka morning walk
+  places: []
+- id: g068
+  title: Packing for Cox's Bazar
+  places: []
+- id: g069
+  title: Sultan's Dine kacchi, Old Dhaka
+  places:
+  - sultans
+- id: g070
+  title: Hazir Biriyani, Old Dhaka
+  places:
+  - haji
+- id: g071
+  title: নান্না বিরিয়ানির স্বাদ, পুরান ঢাকা
+  places:
+  - nanna_bn
+- id: g072
+  title: We finally tried Chillox Burger
+  places:
+  - chillox
+- id: g073
+  title: Dinner at Takeout Dhaka, Dhanmondi
+  places:
+  - takeout

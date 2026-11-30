@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 from dataclasses import dataclass
@@ -40,6 +41,11 @@ def is_publishable(video: Video) -> bool:
     )
 
 
+def content_hash(video: Video) -> str:
+    """Changes exactly when the text the matcher reads does."""
+    return hashlib.sha256(f"{video.title}\x00{video.description}".encode()).hexdigest()
+
+
 @dataclass(frozen=True)
 class _Channel:
     channel_id: str
@@ -71,12 +77,14 @@ def _known(conn: psycopg.Connection[Any], channel_id: str, video_ids: list[str])
 
 
 def _store(conn: psycopg.Connection[Any], clock: Clock, channel_id: str, video: Video) -> None:
+    now = clock.now()
     conn.execute(
         """
         INSERT INTO youtube_videos (
           video_id, channel_id, title, description,
-          published_at, duration_seconds, is_available, last_verified_at
-        ) VALUES (%s, %s, %s, %s, %s, %s, true, %s)
+          published_at, duration_seconds, is_available, last_verified_at,
+          content_hash, content_changed_at
+        ) VALUES (%s, %s, %s, %s, %s, %s, true, %s, %s, %s)
         ON CONFLICT (video_id) DO NOTHING
         """,
         (
@@ -86,7 +94,9 @@ def _store(conn: psycopg.Connection[Any], clock: Clock, channel_id: str, video: 
             video.description,
             video.published_at,
             parse_iso_duration(video.duration or ""),
-            clock.now(),
+            now,
+            content_hash(video),
+            now,
         ),
     )
 
@@ -184,10 +194,12 @@ def index_channel(
     channel_id: str,
     *,
     daily_budget: int,
+    day: date | None = None,
 ) -> None:
-    """Stores the channel's new uploads. `conn` must not be in a transaction."""
+    """Stores the channel's new uploads. `day` is the run's BST date, today unless given.
+    `conn` must not be in a transaction."""
     channel = _channel(conn, channel_id)
-    day = bst_date(clock)
+    day = day or bst_date(clock)
     if not _claim_run(conn, clock, channel_id, day):
         return
     ledger = QuotaLedger(conn, day, daily_budget)

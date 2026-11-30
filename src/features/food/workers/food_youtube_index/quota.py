@@ -26,14 +26,19 @@ class QuotaLedger:
         self._budget = budget
         self.spent = 0  # units taken through this instance
 
-    def reserve(self, call: Call) -> None:
-        """Takes one unit before a call, or raises QuotaBudgetExceeded."""
+    def open(self) -> None:
+        """Records the day's budget, unless the day already has one."""
         with self._conn.transaction():
             self._conn.execute(
                 "INSERT INTO youtube_quota_ledger (bst_date, units_budget) VALUES (%s, %s)"
                 " ON CONFLICT (bst_date) DO NOTHING",
                 (self._bst_date, self._budget),
             )
+
+    def reserve(self, call: Call) -> None:
+        """Takes one unit before a call, or raises QuotaBudgetExceeded."""
+        with self._conn.transaction():
+            self.open()
             reserved = self._conn.execute(
                 "UPDATE youtube_quota_ledger SET units_used = units_used + 1"
                 " WHERE bst_date = %s AND units_used + 1 <= units_budget"

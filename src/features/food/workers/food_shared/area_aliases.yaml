@@ -1,0 +1,13 @@
+# Neighbourhood and alternative names that the gazetteer does not hold (Guide §9.2 rule 2).
+# Each name is normalized when the file is loaded. A Bangla name also matches with a case ending.
+- names: ["old dhaka", "puran dhaka", "পুরান ঢাকা"]
+  district: BD3026
+  upazila: BD30262000
+- names: ["dhanmondi", "gulshan", "banani", "mirpur", "uttara"]
+  district: BD3026
+- names: ["chittagong"]
+  district: BD2015
+- names: ["cox's bazar", "coxs bazar"]
+  district: BD2022
+- names: ["bogra"]
+  district: BD5010

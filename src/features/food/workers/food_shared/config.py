@@ -1,6 +1,7 @@
 """Worker configuration. Errors name variables, never their values.
 
-Nothing has a default except PHOTO_MAX_BYTES (PHOTO_MAX_BYTES_DEFAULT).
+Nothing has a default except PHOTO_MAX_BYTES (PHOTO_MAX_BYTES_DEFAULT) and
+YOUTUBE_DAILY_UNIT_BUDGET (YOUTUBE_DAILY_UNIT_BUDGET_DEFAULT).
 """
 
 from __future__ import annotations
@@ -20,6 +21,8 @@ DATA_DIR = FOOD_ROOT / "data"
 GEO_CODES_CHECKSUM = DATA_DIR / "geo_codes.v03.json.sha256"
 # The largest photo the workers mirror; IMGPROXY_MAX_SRC_FILE_SIZE in docker-compose.yml matches.
 PHOTO_MAX_BYTES_DEFAULT = 10 * 1024 * 1024
+# 5 % of the 10,000 units a project gets each day.
+YOUTUBE_DAILY_UNIT_BUDGET_DEFAULT = 500
 
 
 class ConfigError(RuntimeError):
@@ -134,4 +137,40 @@ def load_photo_sync_config(env: Mapping[str, str]) -> PhotoSyncConfig:
         s3=load_s3_settings(env),
         user_agent=user_agent,
         max_bytes=_photo_max_bytes(env),
+    )
+
+
+def _daily_unit_budget(env: Mapping[str, str]) -> int:
+    value = env.get("YOUTUBE_DAILY_UNIT_BUDGET") or str(YOUTUBE_DAILY_UNIT_BUDGET_DEFAULT)
+    if not value.isdecimal() or int(value) == 0:
+        raise ConfigError("YOUTUBE_DAILY_UNIT_BUDGET must be a whole number of units above 0")
+    return int(value)
+
+
+@dataclass(frozen=True)
+class YouTubeConfig:
+    database_url: str
+    valkey_url: str
+    api_key: str
+    daily_budget: int
+    api_base_url: str
+    geo_codes: dict[str, Any]
+
+
+def load_youtube_config(env: Mapping[str, str]) -> YouTubeConfig:
+    database_url, valkey_url, api_key, api_base_url, _ = require(
+        env,
+        "DATABASE_URL",
+        "VALKEY_URL",
+        "YOUTUBE_API_KEY",
+        "FOOD_API_BASE_URL",
+        "GEO_CODES_PATH",
+    )
+    return YouTubeConfig(
+        database_url=database_url,
+        valkey_url=valkey_url,
+        api_key=api_key,
+        daily_budget=_daily_unit_budget(env),
+        api_base_url=api_base_url,
+        geo_codes=load_geo_codes(env),
     )

@@ -1,5 +1,6 @@
 """Slice 3.1: one channel is indexed, matched and surfaced on the place."""
 
+from matching import GAZETTEER
 from youtube_api import FixedClock, YouTubeApi, add_channel, channel_id, uploads
 
 from food_video_match.match import match_incremental
@@ -9,7 +10,7 @@ from food_youtube_index.index import index_channel
 CHANNEL = channel_id("a")
 
 
-def test_a_chapter_naming_a_place_puts_the_video_on_that_place(food_db, http_mock):
+def test_a_chapter_naming_a_place_puts_the_video_on_that_place(food_db, http_mock, valkey_db):
     food_db.migrate()
     food_db.seed_geo()
     add_channel(food_db, CHANNEL)
@@ -22,7 +23,7 @@ def test_a_chapter_naming_a_place_puts_the_video_on_that_place(food_db, http_moc
     clock = FixedClock()
 
     index_channel(food_db.conn, HttpxYouTubeClient("test-key"), clock, CHANNEL, daily_budget=500)
-    match_incremental(food_db.conn, clock)
+    match_incremental(food_db.conn, valkey_db, clock, GAZETTEER)
 
     videos = food_db.conn.execute("SELECT video_id FROM youtube_videos ORDER BY 1").fetchall()
     assert [v["video_id"] for v in videos] == ["video000001", "video000002"]

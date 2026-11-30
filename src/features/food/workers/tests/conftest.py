@@ -25,7 +25,7 @@ from food_shared.config import FOOD_ROOT, load_env_files
 
 load_env_files()
 
-SUITES = ("unit", "integration", "e2e")
+SUITES = ("unit", "integration", "e2e", "golden")
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -94,6 +94,12 @@ def available(found: str | None, missing: str) -> str:
 def service_url(variable: str) -> str:
     """Where a service is."""
     return available(os.environ.get(variable), f"{variable} is not set")
+
+
+@pytest.fixture
+def hatchet_token() -> str:
+    """The API token of the Hatchet-lite under test."""
+    return service_url("HATCHET_CLIENT_TOKEN")
 
 
 @pytest.fixture

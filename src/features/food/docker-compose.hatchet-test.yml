@@ -1,0 +1,50 @@
+# A disposable Hatchet-lite for the worker's smoke test (Slice 3.16):
+#   docker compose -f docker-compose.hatchet-test.yml up -d --wait
+#   export HATCHET_CLIENT_TOKEN="$(bash scripts/hatchet-test-token.sh)" HATCHET_CLIENT_TLS_STRATEGY=none
+# Everything is bound to loopback. The tests that need the other test services use
+# docker-compose.test.yml as well.
+name: aparajeyo-food-hatchet-test
+
+services:
+  hatchet-postgres:
+    image: postgres:17-alpine
+    command: postgres -c max_connections=200
+    environment:
+      POSTGRES_USER: hatchet
+      POSTGRES_DB: hatchet
+      # No password to commit. Safe only because the port is not published.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U hatchet"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  hatchet-lite:
+    image: ghcr.io/hatchet-dev/hatchet/hatchet-lite:v0.120.24@sha256:81ae82598faa8bb14ce01e6fa18d26b156eff8e427dd88b4063dded28028f7fc
+    depends_on:
+      hatchet-postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:58888:8888" # REST
+      - "127.0.0.1:57077:7077" # gRPC
+    environment:
+      DATABASE_URL: postgresql://hatchet@hatchet-postgres:5432/hatchet?sslmode=disable
+      SERVER_URL: http://127.0.0.1:58888
+      SERVER_AUTH_COOKIE_DOMAIN: 127.0.0.1
+      SERVER_AUTH_COOKIE_INSECURE: "t"
+      SERVER_AUTH_SET_EMAIL_VERIFIED: "t"
+      SERVER_GRPC_BIND_ADDRESS: 0.0.0.0
+      SERVER_GRPC_PORT: "7077"
+      SERVER_GRPC_INSECURE: "t"
+      # Written into the token: where the worker on the host reaches the engine.
+      SERVER_GRPC_BROADCAST_ADDRESS: 127.0.0.1:57077
+      SERVER_INTERNAL_CLIENT_INTERNAL_GRPC_BROADCAST_ADDRESS: localhost:7077
+      SERVER_DEFAULT_ENGINE_VERSION: V1
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8888/api/ready"]
+      interval: 2s
+      timeout: 3s
+      retries: 90
