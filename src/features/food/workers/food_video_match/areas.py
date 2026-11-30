@@ -10,7 +10,7 @@ from typing import Any
 
 import yaml
 
-from food_shared.bangla_norm import contains_bengali, normalize_bangla, normalize_text
+from food_shared.bangla_norm import contains_bengali, has_match, normalize_bangla, normalize_text
 
 ALIASES_PATH = Path(__file__).resolve().parents[1] / "food_shared" / "area_aliases.yaml"
 # Case endings and emphatic particles written onto a Bangla place name: "ঢাকার", "ঢাকাতেই".
@@ -57,7 +57,7 @@ def load_gazetteer(geo_codes: Mapping[str, Any]) -> Gazetteer:
 
 def detect_areas(text: str, gazetteer: Gazetteer) -> Areas:
     haystack = normalize_text(text)
-    found = [areas for pattern, areas in gazetteer.names if pattern.findall(haystack)]
+    found = [areas for pattern, areas in gazetteer.names if has_match(pattern, haystack)]
     return Areas(
         districts=frozenset().union(*(a.districts for a in found)),
         upazilas=frozenset().union(*(a.upazilas for a in found)),

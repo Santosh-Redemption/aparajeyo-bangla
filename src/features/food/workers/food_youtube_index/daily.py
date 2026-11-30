@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -15,26 +13,7 @@ from valkey import Valkey
 from food_cache_warm.warm import warm
 from food_shared.cache import bump_epoch
 from food_shared.clock import Clock, bst_date
-from food_shared.config import YouTubeConfig
-from food_youtube_index.client import HttpxYouTubeClient, YouTubeClient
 from food_youtube_index.quota import QuotaLedger
-
-
-@dataclass(frozen=True)
-class Services:
-    conn: psycopg.Connection[Any]  # in autocommit: every step opens its own transactions
-    valkey: Valkey
-    youtube: YouTubeClient
-
-
-@contextmanager
-def open_services(config: YouTubeConfig) -> Iterator[Services]:
-    """What the steps work with, for the length of one step."""
-    with (
-        psycopg.connect(config.database_url, autocommit=True) as conn,
-        Valkey.from_url(config.valkey_url) as valkey,
-    ):
-        yield Services(conn, valkey, HttpxYouTubeClient(config.api_key))
 
 
 @dataclass(frozen=True)

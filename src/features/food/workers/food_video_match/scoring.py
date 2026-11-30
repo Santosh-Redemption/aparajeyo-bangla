@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Any, Literal
+from typing import Literal, TypedDict
 
-from food_shared.bangla_norm import normalize_match_key, transliterate_bn_for_matching
+from food_shared.bangla_norm import match_keys
 
 IGNORED_BELOW_LENGTH = 4
 LONG_KEY_LENGTH = 6
 
+# Scores have two decimals, like video_place_matches.confidence (numeric(3,2)).
+SCORE_PLACES = 2
+SCORE_STEP = 10**-SCORE_PLACES
 MIN_SCORE = 0.50  # below this a match is discarded and logged
 AUTO_APPROVE_SCORE = 0.85
 
@@ -20,12 +23,23 @@ WITH_DISTRICT = 0.90
 WITHOUT_DISTRICT = 0.80
 SHORT_WITH_DISTRICT = 0.75
 SUBSTRING = 0.60
-SIMILAR_BASE, SIMILAR_SLOPE, SIMILAR_CAP = 0.50, 0.85, 0.84
+# A resemblance is never evidence enough to approve, so it stays one step under each threshold.
+SIMILAR_BASE, SIMILAR_SLOPE = MIN_SCORE, 0.85
+SIMILAR_CAP = round(AUTO_APPROVE_SCORE - SCORE_STEP, SCORE_PLACES)
+UNDER_MIN = round(MIN_SCORE - SCORE_STEP, SCORE_PLACES)
 SIMILARITY_FLOOR = 0.6  # from here on a resemblance is kept for review
 SIMILARITY_NOTICED = 0.3  # pg_trgm's default: below this two names do not resemble each other
 
 
 Evidence = Literal["token", "substring", "similarity"]
+
+
+class Candidate(TypedDict):
+    """A place as the matcher sees it: its stored match keys (Guide §9.2 rule 4)."""
+
+    id: str
+    name_norm: str
+    name_roman: str | None
 
 
 @dataclass(frozen=True)
@@ -35,7 +49,7 @@ class Match:
     evidence: Evidence
 
 
-@lru_cache(maxsize=2**17)  # a run compares the same keys and lines against each other
+@lru_cache(maxsize=2**14)  # the windows of one segment are compared with every candidate
 def _trigrams(words: tuple[str, ...]) -> frozenset[str]:
     """The trigrams of each word, padded as pg_trgm pads them."""
     return frozenset(
@@ -43,70 +57,82 @@ def _trigrams(words: tuple[str, ...]) -> frozenset[str]:
     )
 
 
-def similarity(key: str, segment: str) -> float:
+@dataclass(frozen=True)
+class _Segment:
+    """One normalized segment, with what every candidate is compared against."""
+
+    text: str
+    padded: str
+    words: tuple[str, ...]
+    trigrams: frozenset[str]
+
+    @classmethod
+    def of(cls, text: str) -> _Segment:
+        words = tuple(text.split())
+        return cls(text, f" {text} ", words, _trigrams(words))
+
+
+def _similarity(key: str, segment: _Segment) -> float:
     """The best trigram similarity between a key and a run of about as many words of the
     segment."""
-    key_words, words = tuple(key.split()), tuple(segment.split())
+    key_words, words = tuple(key.split()), segment.words
     wanted = _trigrams(key_words)
     # No run can score higher than the share of the key found anywhere in the segment.
-    if not wanted or len(wanted & _trigrams(words)) < SIMILARITY_NOTICED * len(wanted):
+    if not wanted or len(wanted & segment.trigrams) < SIMILARITY_NOTICED * len(wanted):
         return 0.0
     best = 0.0
     smallest, largest = max(1, len(key_words) - 1), len(key_words) + 1
     for size in range(smallest, largest + 1):
-        for start in range(len(words) - size + 1 if len(words) > size else 1):
+        for start in range(max(1, len(words) - size + 1)):
             found = _trigrams(words[start : start + size])
             if shared := len(wanted & found):
-                score = shared / (len(wanted) + len(found) - shared)
-                if score > best:
-                    best = score
+                best = max(best, shared / (len(wanted) + len(found) - shared))
     return best
 
 
 def _score(
-    key: str, segment: str, *, district_detected: bool, chapter_line: bool
+    key: str, segment: _Segment, *, district_detected: bool, chapter_line: bool
 ) -> tuple[float, Evidence] | None:
     """The score of one match key against a segment normalized the same way."""
     if len(key) < IGNORED_BELOW_LENGTH:
         return None
-    if f" {key} " in f" {segment} ":
+    if f" {key} " in segment.padded:
         if len(key) < LONG_KEY_LENGTH:
             return (SHORT_WITH_DISTRICT, "token") if district_detected else None
         if chapter_line:
             return CHAPTER, "token"
         return (WITH_DISTRICT if district_detected else WITHOUT_DISTRICT), "token"
-    if key in segment:
+    if key in segment.text:
         return SUBSTRING, "substring"
     if not district_detected:
         return None
-    resemblance = similarity(key, segment)
+    resemblance = _similarity(key, segment)
     if resemblance < SIMILARITY_NOTICED:
         return None
-    score = round(SIMILAR_BASE + SIMILAR_SLOPE * (resemblance - SIMILARITY_FLOOR), 2)
+    score = round(SIMILAR_BASE + SIMILAR_SLOPE * (resemblance - SIMILARITY_FLOOR), SCORE_PLACES)
     # Rounding must not lift a resemblance under the floor over the threshold.
-    cap = SIMILAR_CAP if resemblance >= SIMILARITY_FLOOR else MIN_SCORE - 0.01
-    return min(score, cap), "similarity"
+    return min(score, SIMILAR_CAP if resemblance >= SIMILARITY_FLOOR else UNDER_MIN), "similarity"
 
 
 def match_segment(
     segment_text: str,
-    candidates: Iterable[Mapping[str, Any]],
+    candidates: Iterable[Candidate],
     *,
     district_detected: bool,
     chapter_line: bool,
 ) -> list[Match]:
     """Scores a title, description line or chapter line against places' stored match keys, best
     match first. A match under MIN_SCORE is returned too, so that it can be logged."""
-    segment = " ".join(normalize_match_key(segment_text).split())
-    roman = transliterate_bn_for_matching(segment_text)
+    norm, roman = (_Segment.of(text) for text in match_keys(segment_text))
     matches: list[Match] = []
     for place in candidates:
         scores = [
             found
-            for key, text in ((place["name_norm"], segment), (place["name_roman"], roman))
-            if (
+            for key, segment in ((place["name_norm"], norm), (place["name_roman"], roman))
+            if key
+            and (
                 found := _score(
-                    key or "", text, district_detected=district_detected, chapter_line=chapter_line
+                    key, segment, district_detected=district_detected, chapter_line=chapter_line
                 )
             )
         ]

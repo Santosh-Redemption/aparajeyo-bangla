@@ -1,0 +1,96 @@
+"""What the workflow declarations need besides the step functions: the services a step works with,
+and the two halves of how a failure crosses Hatchet.
+
+Hatchet hands an `on_failure` task each failed task's error as text, `ClassName: message` followed
+by the traceback. `classified` raises Hatchet's NonRetryableException under the name of the step's
+own exception, and `record_dead_letter` reads that name back.
+"""
+
+from __future__ import annotations
+
+import functools
+import logging
+import os
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import Any
+
+import psycopg
+from hatchet_sdk import NonRetryableException
+from valkey import Valkey
+
+from food_shared.clock import Clock
+from food_shared.config import YouTubeConfig, load_youtube_config
+from food_shared.db import get_pg_connection
+from food_youtube_index import errors
+from food_youtube_index.client import HttpxYouTubeClient, YouTubeClient
+from food_youtube_index.dead_letters import ReportedError, on_failure
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Services:
+    config: YouTubeConfig
+    conn: psycopg.Connection[Any]  # in autocommit: every step opens its own transactions
+    valkey: Valkey
+    youtube: YouTubeClient
+
+
+@contextmanager
+def youtube_services() -> Iterator[Services]:
+    """The configuration and what the YouTube steps work with, for the length of one task."""
+    config = load_youtube_config(os.environ)
+    with (
+        get_pg_connection(config.database_url, autocommit=True) as conn,
+        Valkey.from_url(config.valkey_url) as valkey,
+        HttpxYouTubeClient(config.api_key) as youtube,
+    ):
+        yield Services(config, conn, valkey, youtube)
+
+
+def classified[**P, R](step: Callable[P, R]) -> Callable[P, R]:
+    """Tells Hatchet which failures a retry cannot help, keeping the failure's class name."""
+
+    @functools.wraps(step)
+    def run(*args: P.args, **kwargs: P.kwargs) -> R:
+        try:
+            return step(*args, **kwargs)
+        except errors.NonRetryableException as error:
+            permanent: type[Exception] = type(type(error).__name__, (NonRetryableException,), {})
+            raise permanent(str(error)) from error
+
+    return run
+
+
+def _reported(error: str) -> ReportedError:
+    header = error.split("\n", 1)[0]
+    error_class, separator, message = header.partition(": ")
+    if separator:
+        return ReportedError(error_class, message)
+    log.warning("food_dead_letters_unparsed_total +1: %r", header)
+    return ReportedError("Unknown", header)
+
+
+def record_dead_letter(
+    database_url: str,
+    clock: Clock,
+    *,
+    workflow: str,
+    step: str,
+    idempotency_key: str,
+    payload: Mapping[str, Any],
+    error: str,
+) -> None:
+    """`on_failure` for the error text that Hatchet reports for a failed task."""
+    with get_pg_connection(database_url, autocommit=True) as conn:
+        on_failure(
+            conn,
+            clock,
+            workflow=workflow,
+            step=step,
+            idempotency_key=idempotency_key,
+            payload=payload,
+            error=_reported(error),
+        )

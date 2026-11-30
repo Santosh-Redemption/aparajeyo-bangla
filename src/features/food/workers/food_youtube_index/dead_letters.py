@@ -20,36 +20,6 @@ class ReportedError:
     message: str
 
 
-def record_dead_letter(
-    database_url: str,
-    clock: Clock,
-    *,
-    workflow: str,
-    step: str,
-    idempotency_key: str,
-    payload: Mapping[str, Any],
-    errors: Mapping[str, str],
-) -> None:
-    """`on_failure` for the workflow engine, which hands over each failed task's error as text:
-    `ClassName: message` followed by the traceback."""
-    text = "\n".join(errors.values())
-    header = text.split("\n", 1)[0]
-    error_class, separator, message = header.partition(": ")
-    reported = (
-        ReportedError(error_class, message) if separator else ReportedError("Unknown", header)
-    )
-    with psycopg.connect(database_url, autocommit=True) as conn:
-        on_failure(
-            conn,
-            clock,
-            workflow=workflow,
-            step=step,
-            idempotency_key=idempotency_key,
-            payload=payload,
-            error=reported,
-        )
-
-
 def on_failure(
     conn: psycopg.Connection[Any],
     clock: Clock,

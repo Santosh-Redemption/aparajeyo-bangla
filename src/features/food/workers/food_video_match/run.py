@@ -8,18 +8,18 @@ import logging
 import os
 from dataclasses import asdict
 
-import psycopg
 from valkey import Valkey
 
 from food_shared.clock import SystemClock
 from food_shared.config import WorkerConfig, load_env_files, load_worker_config
+from food_shared.db import get_pg_connection
 from food_video_match.areas import load_gazetteer
 from food_video_match.match import MatchOutcome, match_incremental
 
 
 def run_configured_match(config: WorkerConfig, *, full: bool) -> MatchOutcome:
     with (
-        psycopg.connect(config.database_url, autocommit=True) as conn,
+        get_pg_connection(config.database_url, autocommit=True) as conn,
         Valkey.from_url(config.valkey_url) as valkey,
     ):
         gazetteer = load_gazetteer(config.geo_codes)

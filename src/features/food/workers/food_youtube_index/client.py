@@ -5,9 +5,10 @@ The port has exactly the two one-unit calls the workers may make.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Protocol, Self
 
 import httpx
 
@@ -17,6 +18,8 @@ YOUTUBE_API = "https://www.googleapis.com/youtube/v3"
 PAGE_SIZE = 50  # also the most ids one videos.list call accepts
 QUOTA_REASONS = frozenset({"quotaExceeded", "dailyLimitExceeded"})
 THROTTLE_REASONS = frozenset({"rateLimitExceeded", "userRateLimitExceeded"})
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -51,6 +54,13 @@ class HttpxYouTubeClient:
     def __init__(self, api_key: str) -> None:
         # A header, not the `key` parameter: httpx errors and logs quote the URL.
         self._http = httpx.Client(headers={"X-Goog-Api-Key": api_key}, timeout=20.0)
+
+    # A context manager, so that the connection pool is released without a third public method.
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._http.close()
 
     def list_playlist_items(self, playlist_id: str, page_token: str | None) -> PlaylistPage:
         params = {"part": "contentDetails", "playlistId": playlist_id, "maxResults": str(PAGE_SIZE)}
@@ -97,6 +107,7 @@ def _reason(response: httpx.Response) -> str:
     try:
         return str(response.json()["error"]["errors"][0]["reason"])
     except (ValueError, LookupError, TypeError):
+        log.warning('food_youtube_unreadable_errors_total{status="%s"} +1', response.status_code)
         return "unknown"
 
 

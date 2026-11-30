@@ -5,12 +5,10 @@
 
 from __future__ import annotations
 
-import functools
 import logging
 import os
-from collections.abc import Callable
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, TypedDict
 
 from hatchet_sdk import (
     ConcurrencyExpression,
@@ -18,34 +16,37 @@ from hatchet_sdk import (
     Context,
     EmptyModel,
     Hatchet,
-    NonRetryableException,
 )
 from pydantic import BaseModel
 
-from food_cache_warm.warm import warm
+from food_cache_warm.warm import run_configured_warm
+from food_hatchet.wiring import classified, record_dead_letter, youtube_services
 from food_photo_sync.sync import run_configured_sync
 from food_poi_import.run import run_configured_import
 from food_shared.clock import SystemClock, bst_date
 from food_shared.config import (
+    district_ids,
     load_env_files,
-    load_geo_codes,
     load_photo_sync_config,
     load_worker_config,
-    load_youtube_config,
     require,
 )
-from food_video_match.areas import load_gazetteer
-from food_video_match.match import match_incremental
 from food_video_match.run import run_configured_match
-from food_youtube_index import daily, errors
-from food_youtube_index.dead_letters import record_dead_letter
+from food_youtube_index import daily
 from food_youtube_index.index import index_channel
 from food_youtube_index.revalidate import revalidate_videos
 
 DAILY = "food_youtube_daily"
 RETRIES = 3
-BACKOFF_FACTOR = 2.0
-BACKOFF_MAX_SECONDS = 60
+
+
+class _Retrying(TypedDict):
+    retries: int
+    backoff_factor: float
+    backoff_max_seconds: int
+
+
+RETRYING = _Retrying(retries=RETRIES, backoff_factor=2.0, backoff_max_seconds=60)
 QUICK = timedelta(minutes=5)
 LONG = timedelta(minutes=30)  # a backfill, a full match or an import
 QUEUED = timedelta(hours=2)  # how long a run may wait for its turn
@@ -61,20 +62,6 @@ def _at_most(name: str, runs: int) -> ConcurrencyExpression:
         max_runs=runs,
         limit_strategy=ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN,
     )
-
-
-def _classified[**P, R](step: Callable[P, R]) -> Callable[P, R]:
-    """Tells Hatchet which failures a retry cannot help, keeping the failure's class name."""
-
-    @functools.wraps(step)
-    def run(*args: P.args, **kwargs: P.kwargs) -> R:
-        try:
-            return step(*args, **kwargs)
-        except errors.NonRetryableException as error:
-            permanent: type[Exception] = type(type(error).__name__, (NonRetryableException,), {})
-            raise permanent(str(error)) from error
-
-    return run
 
 
 class ChannelRun(BaseModel):
@@ -106,23 +93,17 @@ index_workflow = hatchet.workflow(
 
 
 @index_workflow.task(
-    name="index_channel",
-    retries=RETRIES,
-    backoff_factor=BACKOFF_FACTOR,
-    backoff_max_seconds=BACKOFF_MAX_SECONDS,
-    schedule_timeout=QUEUED,
-    execution_timeout=LONG,
+    name="index_channel", schedule_timeout=QUEUED, execution_timeout=LONG, **RETRYING
 )
-@_classified
+@classified
 def index_one(run: ChannelRun, ctx: Context) -> None:
-    config = load_youtube_config(os.environ)
-    with daily.open_services(config) as services:
+    with youtube_services() as services:
         index_channel(
             services.conn,
             services.youtube,
             SystemClock(),
             run.channel_id,
-            daily_budget=config.daily_budget,
+            daily_budget=services.config.daily_budget,
             day=run.bst_date,
         )
 
@@ -137,7 +118,7 @@ def index_failed(run: ChannelRun, ctx: Context) -> None:
         step="index_channel",
         idempotency_key=f"{run.channel_id}:{run.bst_date}",
         payload=run.model_dump(mode="json"),
-        errors=ctx.task_run_errors,
+        error="\n".join(ctx.task_run_errors.values()),
     )
 
 
@@ -152,9 +133,10 @@ youtube_daily = hatchet.workflow(
 
 @youtube_daily.task(name="plan_run", schedule_timeout=QUEUED, execution_timeout=QUICK)
 def plan(_: EmptyModel, ctx: Context) -> Plan:
-    config = load_youtube_config(os.environ)
-    with daily.open_services(config) as services:
-        planned = daily.plan_run(services.conn, SystemClock(), daily_budget=config.daily_budget)
+    with youtube_services() as services:
+        planned = daily.plan_run(
+            services.conn, SystemClock(), daily_budget=services.config.daily_budget
+        )
     return Plan(bst_date=planned.bst_date, channel_ids=planned.channel_ids)
 
 
@@ -174,61 +156,40 @@ def index_channels(_: EmptyModel, ctx: Context) -> Indexed:
 
 
 @youtube_daily.task(
-    name="revalidate_videos",
-    parents=[index_channels],
-    retries=RETRIES,
-    backoff_factor=BACKOFF_FACTOR,
-    backoff_max_seconds=BACKOFF_MAX_SECONDS,
-    execution_timeout=LONG,
+    name="revalidate_videos", parents=[index_channels], execution_timeout=LONG, **RETRYING
 )
-@_classified
+@classified
 def revalidate(_: EmptyModel, ctx: Context) -> Changed:
-    config = load_youtube_config(os.environ)
-    with daily.open_services(config) as services:
+    with youtube_services() as services:
         rows = revalidate_videos(
             services.conn,
             services.valkey,
             services.youtube,
             SystemClock(),
-            daily_budget=config.daily_budget,
+            daily_budget=services.config.daily_budget,
             day=ctx.task_output(plan).bst_date,
         )
     return Changed(rows=rows)
 
 
 @youtube_daily.task(
-    name="match_incremental",
-    parents=[revalidate],
-    retries=RETRIES,
-    backoff_factor=BACKOFF_FACTOR,
-    backoff_max_seconds=BACKOFF_MAX_SECONDS,
-    execution_timeout=LONG,
+    name="match_incremental", parents=[revalidate], execution_timeout=LONG, **RETRYING
 )
 def match(_: EmptyModel, ctx: Context) -> Changed:
-    config = load_youtube_config(os.environ)
-    with daily.open_services(config) as services:
-        outcome = match_incremental(
-            services.conn, services.valkey, SystemClock(), load_gazetteer(config.geo_codes)
-        )
+    outcome = run_configured_match(load_worker_config(os.environ), full=False)
     return Changed(rows=outcome.rows_changed)
 
 
 @youtube_daily.task(
-    name="bump_and_warm",
-    parents=[revalidate, match],
-    retries=RETRIES,
-    backoff_factor=BACKOFF_FACTOR,
-    backoff_max_seconds=BACKOFF_MAX_SECONDS,
-    execution_timeout=QUICK,
+    name="bump_and_warm", parents=[revalidate, match], execution_timeout=QUICK, **RETRYING
 )
 def publish(_: EmptyModel, ctx: Context) -> None:
-    config = load_youtube_config(os.environ)
     changed = ctx.task_output(revalidate).rows + ctx.task_output(match).rows
-    with daily.open_services(config) as services:
+    with youtube_services() as services:
         daily.bump_and_warm(
             services.valkey,
-            config.api_base_url,
-            [district["id"] for district in config.geo_codes["districts"]],
+            services.config.api_base_url,
+            district_ids(services.config.geo_codes),
             changed=changed > 0,
         )
 
@@ -245,7 +206,7 @@ def daily_failed(_: EmptyModel, ctx: Context) -> None:
             step=step,
             idempotency_key=day,
             payload={"bst_date": day, "workflow_run_id": ctx.workflow_run_id},
-            errors={step: error},
+            error=error,
         )
 
 
@@ -273,9 +234,7 @@ def match_all(_: EmptyModel, ctx: Context) -> Changed:
 
 @poi_import.task(name="warm_cache", parents=[match_all], retries=RETRIES, execution_timeout=QUICK)
 def warm_after_import(_: EmptyModel, ctx: Context) -> dict[str, Any]:
-    (api_base_url,) = require(os.environ, "FOOD_API_BASE_URL")
-    geo_codes = load_geo_codes(os.environ)
-    return warm(api_base_url, [district["id"] for district in geo_codes["districts"]])
+    return run_configured_warm(os.environ)
 
 
 # --- food_photo_sync ------------------------------------------------------------------------

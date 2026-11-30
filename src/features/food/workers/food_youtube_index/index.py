@@ -6,7 +6,8 @@ import hashlib
 import logging
 import re
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
+from functools import partial
 from typing import Any
 
 import psycopg
@@ -14,11 +15,10 @@ from psycopg.rows import class_row, scalar_row
 
 from food_shared.clock import Clock, bst_date
 from food_youtube_index.client import Video, YouTubeClient
-from food_youtube_index.errors import YouTubeQuotaRejected
-from food_youtube_index.quota import QuotaBudgetExceeded, QuotaLedger
+from food_youtube_index.quota import QuotaLedger
+from food_youtube_index.runs import STALE_AFTER, RunStatus, metered_run
 
 ISO_DURATION_RE = re.compile(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?")
-STALE_AFTER = timedelta(minutes=30)
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +39,15 @@ def is_publishable(video: Video) -> bool:
         and video.upload_status == "processed"
         and parse_iso_duration(video.duration or "") > 0
     )
+
+
+def _publishable(videos: list[Video]) -> list[Video]:
+    """The videos worth storing. The others are counted, so that a change in what the API sends
+    does not empty the index unnoticed."""
+    kept = [video for video in videos if is_publishable(video)]
+    if skipped := len(videos) - len(kept):
+        log.info("food_youtube_videos_skipped_total +%d", skipped)
+    return kept
 
 
 def content_hash(video: Video) -> str:
@@ -126,9 +135,9 @@ def _finish_run(
     clock: Clock,
     channel_id: str,
     day: date,
-    status: str,
+    status: RunStatus,
     units: int,
-    error: str | None = None,
+    error: str | None,
 ) -> None:
     with conn.transaction():
         conn.execute(
@@ -168,7 +177,7 @@ def _walk(
         videos: list[Video] = []
         if new_ids:
             ledger.reserve("videos.list")
-            videos = [v for v in youtube.list_videos(new_ids) if is_publishable(v)]
+            videos = _publishable(youtube.list_videos(new_ids))
         # The videos and the place to resume from are saved together.
         with conn.transaction():
             for video in videos:
@@ -202,16 +211,6 @@ def index_channel(
     day = day or bst_date(clock)
     if not _claim_run(conn, clock, channel_id, day):
         return
-    ledger = QuotaLedger(conn, day, daily_budget)
-    status = "succeeded"
-    try:
+    finish = partial(_finish_run, conn, clock, channel_id, day)
+    with metered_run(conn, day, daily_budget, f"channel {channel_id}", finish) as ledger:
         _walk(conn, youtube, ledger, clock, channel, day)
-    except QuotaBudgetExceeded:
-        log.info("YouTube budget spent; channel %s is deferred", channel_id)
-        status = "deferred"
-    except Exception as error:
-        if isinstance(error, YouTubeQuotaRejected):
-            ledger.close()  # the channels still to run today are deferred
-        _finish_run(conn, clock, channel_id, day, "failed", ledger.spent, str(error))
-        raise
-    _finish_run(conn, clock, channel_id, day, status, ledger.spent)

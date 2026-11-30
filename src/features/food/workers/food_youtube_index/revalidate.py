@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import logging
 from datetime import date
+from functools import partial
 from typing import Any
 
 import psycopg
@@ -13,14 +13,11 @@ from valkey import Valkey
 from food_shared.cache import bump_epoch
 from food_shared.clock import Clock, bst_date
 from food_youtube_index.client import PAGE_SIZE, YouTubeClient
-from food_youtube_index.errors import YouTubeQuotaRejected
-from food_youtube_index.index import STALE_AFTER, content_hash, is_publishable
-from food_youtube_index.quota import QuotaBudgetExceeded, QuotaLedger
+from food_youtube_index.index import content_hash, is_publishable
+from food_youtube_index.runs import STALE_AFTER, RunStatus, metered_run
 
 # Every available video is verified within this many days, inside YouTube's 30.
 CYCLE_DAYS = 25
-
-log = logging.getLogger(__name__)
 
 
 def _oldest_batch(conn: psycopg.Connection[Any]) -> list[str]:
@@ -54,7 +51,12 @@ def _claim_run(conn: psycopg.Connection[Any], clock: Clock, day: date, batch_siz
 
 
 def _finish_run(
-    conn: psycopg.Connection[Any], clock: Clock, day: date, status: str, units: int
+    conn: psycopg.Connection[Any],
+    clock: Clock,
+    day: date,
+    status: RunStatus,
+    units: int,
+    _error: str | None,  # the run's row has no column for it; the dead letter keeps it
 ) -> None:
     with conn.transaction():
         conn.execute(
@@ -121,10 +123,9 @@ def revalidate_videos(
     batch = _oldest_batch(conn)
     if not _claim_run(conn, clock, day, len(batch)):
         return 0
-    ledger = QuotaLedger(conn, day, daily_budget)
     changed = 0
-    status = "succeeded"
-    try:
+    finish = partial(_finish_run, conn, clock, day)
+    with metered_run(conn, day, daily_budget, "the re-verification", finish) as ledger:
         try:
             for start in range(0, len(batch), PAGE_SIZE):
                 ledger.reserve("videos.list")
@@ -133,13 +134,4 @@ def revalidate_videos(
             # Also when the run dies part way: the changes already committed must reach the API.
             if changed:
                 bump_epoch(valkey, "food_youtube_revalidate")
-    except QuotaBudgetExceeded:
-        log.info("YouTube budget spent; the rest of the re-verification is deferred")
-        status = "deferred"
-    except Exception as error:
-        if isinstance(error, YouTubeQuotaRejected):
-            ledger.close()
-        _finish_run(conn, clock, day, "failed", ledger.spent)
-        raise
-    _finish_run(conn, clock, day, status, ledger.spent)
     return changed

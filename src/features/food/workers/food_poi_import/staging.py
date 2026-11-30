@@ -14,7 +14,7 @@ from typing import Any
 import psycopg
 from psycopg.rows import DictRow
 
-from food_shared.bangla_norm import normalize_match_key, transliterate_bn_for_matching
+from food_shared.bangla_norm import match_keys
 from food_shared.db import stable_uuid_v4
 
 log = logging.getLogger(__name__)
@@ -68,7 +68,6 @@ def create_candidates(cur: psycopg.Cursor[DictRow], candidates: list[Candidate])
         " category, cuisines, tags, source_license, source_confidence, geom) FROM STDIN"
     ) as copy:
         for c in candidates:
-            display_name = c.name_bn or c.name_en
             copy.write_row(
                 (
                     stable_uuid_v4(c.source, c.source_id),
@@ -76,8 +75,7 @@ def create_candidates(cur: psycopg.Cursor[DictRow], candidates: list[Candidate])
                     c.source_id,
                     c.name_en,
                     c.name_bn,
-                    normalize_match_key(display_name),
-                    transliterate_bn_for_matching(display_name),
+                    *match_keys(c.name_bn or c.name_en),  # name_norm, name_roman
                     c.category,
                     c.cuisines,
                     json.dumps(c.tags, ensure_ascii=False, default=str),

@@ -24,5 +24,11 @@ def stable_uuid_v4(source: str, source_id: str) -> str:
     return str(uuid.UUID(bytes=bytes(digest)))
 
 
-def get_pg_connection(database_url: str) -> psycopg.Connection[DictRow]:
-    return psycopg.Connection[DictRow].connect(database_url, row_factory=dict_row, autocommit=False)
+def get_pg_connection(
+    database_url: str, *, autocommit: bool = False
+) -> psycopg.Connection[DictRow]:
+    """A connection that returns rows as dicts. In autocommit, each caller opens its own
+    transactions."""
+    return psycopg.Connection[DictRow].connect(
+        database_url, row_factory=dict_row, autocommit=autocommit
+    )

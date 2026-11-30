@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -23,6 +24,8 @@ GEO_CODES_CHECKSUM = DATA_DIR / "geo_codes.v03.json.sha256"
 PHOTO_MAX_BYTES_DEFAULT = 10 * 1024 * 1024
 # 5 % of the 10,000 units a project gets each day.
 YOUTUBE_DAILY_UNIT_BUDGET_DEFAULT = 500
+
+log = logging.getLogger(__name__)
 
 
 class ConfigError(RuntimeError):
@@ -69,6 +72,11 @@ def load_geo_codes(env: Mapping[str, str]) -> dict[str, Any]:
         raise ConfigError(f"GEO_CODES_PATH: sha256 differs from data/{GEO_CODES_CHECKSUM.name}")
     geo_codes: dict[str, Any] = json.loads(content)
     return geo_codes
+
+
+def district_ids(geo_codes: Mapping[str, Any]) -> list[str]:
+    """The 64 district ids, in the order of the geo codes."""
+    return [district["id"] for district in geo_codes["districts"]]
 
 
 @dataclass(frozen=True)
@@ -141,7 +149,10 @@ def load_photo_sync_config(env: Mapping[str, str]) -> PhotoSyncConfig:
 
 
 def _daily_unit_budget(env: Mapping[str, str]) -> int:
-    value = env.get("YOUTUBE_DAILY_UNIT_BUDGET") or str(YOUTUBE_DAILY_UNIT_BUDGET_DEFAULT)
+    value = env.get("YOUTUBE_DAILY_UNIT_BUDGET")
+    if not value:
+        log.info('food_config_defaults_total{name="YOUTUBE_DAILY_UNIT_BUDGET"} +1')
+        return YOUTUBE_DAILY_UNIT_BUDGET_DEFAULT
     if not value.isdecimal() or int(value) == 0:
         raise ConfigError("YOUTUBE_DAILY_UNIT_BUDGET must be a whole number of units above 0")
     return int(value)

@@ -15,11 +15,17 @@ from valkey import Valkey
 from food_shared.cache import bump_epoch
 from food_shared.clock import Clock
 from food_video_match.areas import Gazetteer, detect_areas
-from food_video_match.scoring import AUTO_APPROVE_SCORE, MIN_SCORE, Match, match_segment
+from food_video_match.scoring import (
+    AUTO_APPROVE_SCORE,
+    MIN_SCORE,
+    Candidate,
+    Match,
+    match_segment,
+)
 
 CHAPTER_RE = re.compile(r"(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\s+(.+)")
 
-Places = Mapping[str, Sequence[Mapping[str, Any]]]  # by district id
+Places = Mapping[str, Sequence[Candidate]]  # by district id
 Method = Literal["chapter", "title_fuzzy"]
 
 
@@ -65,11 +71,13 @@ def match_video(
     match through its chapter lines alone.
     """
     districts = detect_areas(f"{title}\n{description}", gazetteer).districts
-    candidates = [p for d in sorted(districts or places) for p in places.get(d, ())]
     chapters, lines = _segments(title, description)
     segments: list[tuple[str, int | None]] = [*chapters]
     if districts:
         segments += [(line, None) for line in lines]
+    if not segments:
+        return []
+    candidates = [p for d in sorted(districts or places) for p in places.get(d, ())]
 
     best: dict[str, VideoMatch] = {}
     for text, start in segments:
@@ -84,15 +92,17 @@ def match_video(
     return list(best.values())
 
 
-def _places(conn: psycopg.Connection[Any]) -> dict[str, list[dict[str, Any]]]:
+def _places(conn: psycopg.Connection[Any]) -> dict[str, list[Candidate]]:
     with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
             "SELECT id::text AS id, district_id, name_norm, name_roman FROM places"
             " WHERE overlay_type = 'food' AND is_active AND NOT is_hidden"
         )
-        places: dict[str, list[dict[str, Any]]] = {}
-        for place in cur.fetchall():
-            places.setdefault(place["district_id"], []).append(place)
+        places: dict[str, list[Candidate]] = {}
+        for row in cur.fetchall():
+            places.setdefault(row["district_id"], []).append(
+                Candidate(id=row["id"], name_norm=row["name_norm"], name_roman=row["name_roman"])
+            )
         return places
 
 
@@ -117,6 +127,7 @@ def _store(
     follow the newest score, downwards too, and go when their place is no longer matched.
     """
     kept = [m for m in found if m.match.confidence >= MIN_SCORE]
+    dropped = [m for m in found if m.match.confidence < MIN_SCORE]
     changed = 0
     with conn.transaction():
         for result in kept:
@@ -148,21 +159,22 @@ def _store(
             " AND status IN ('auto_approved', 'pending') AND NOT (place_id = ANY (%s::uuid[]))",
             (video_id, [m.match.place_id for m in kept]),
         ).rowcount
-        for result in found:
-            if result.match.confidence >= MIN_SCORE:
-                continue
-            conn.execute(
+        with conn.cursor() as cur:
+            cur.executemany(
                 "INSERT INTO video_match_log"
                 " (video_id, place_id, confidence, method, reason, logged_at)"
                 " VALUES (%s, %s, %s, %s, %s, %s)",
-                (
-                    video_id,
-                    result.match.place_id,
-                    result.match.confidence,
-                    result.method,
-                    f"below_threshold:{result.match.evidence}",
-                    now,
-                ),
+                [
+                    (
+                        video_id,
+                        result.match.place_id,
+                        result.match.confidence,
+                        result.method,
+                        f"below_threshold:{result.match.evidence}",
+                        now,
+                    )
+                    for result in dropped
+                ],
             )
         conn.execute(
             "UPDATE youtube_videos SET matched_at = %s WHERE video_id = %s", (now, video_id)
