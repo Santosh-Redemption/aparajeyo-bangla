@@ -25,6 +25,7 @@ from food_poi_import.conflate import (
     keep_merged_details,
 )
 from food_poi_import.staging import ImportSanityError
+from food_shared import telemetry
 from food_shared.cache import bump_epoch
 from food_shared.clock import BST, Clock, SystemClock
 from food_shared.config import WorkerConfig, load_env_files, load_worker_config, require
@@ -131,6 +132,7 @@ def main() -> None:
     parser.add_argument("--backfill-merged-into", action="store_true")
     args = parser.parse_args()
     load_env_files()
+    telemetry.configure_from_env(os.environ)
 
     if args.backfill_merged_into:
         (database_url,) = require(os.environ, "DATABASE_URL")

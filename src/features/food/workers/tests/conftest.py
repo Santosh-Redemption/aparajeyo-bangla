@@ -97,6 +97,18 @@ def service_url(variable: str) -> str:
 
 
 @pytest.fixture
+def perf_api() -> str:
+    """The Food API serving the performance dataset (scripts/load-perf-dataset.sh)."""
+    return service_url("FOOD_API_BASE_URL")
+
+
+@pytest.fixture
+def perf_database_url() -> str:
+    """The database `perf_api` reads."""
+    return service_url("FOOD_PERF_DATABASE_URL")
+
+
+@pytest.fixture
 def hatchet_token() -> str:
     """The API token of the Hatchet-lite under test."""
     return service_url("HATCHET_CLIENT_TOKEN")

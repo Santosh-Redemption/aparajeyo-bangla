@@ -9,6 +9,7 @@ import type { Logger } from "../../logger";
 import { createMetrics } from "../../metrics";
 import { createFoodRepository } from "../../repository";
 import { createValkeyCache } from "../../valkey";
+import { createInMemoryReader } from "./metrics";
 
 interface LogEntry {
   level: "info" | "warn" | "error";
@@ -47,7 +48,8 @@ export function createTestApp({
     warn: (context, message) => void logs.push({ level: "warn", context, message }),
     error: (context, message) => void logs.push({ level: "error", context, message }),
   };
-  const metrics = createMetrics();
+  const telemetry = createInMemoryReader();
+  const metrics = createMetrics([telemetry.reader]);
   const cache = createValkeyCache(valkeyUrl, { logger, metrics, clock });
   const app = createFoodApp({
     config: { districtIds, corsAllowedOrigins: ["https://map.example.test"] },
@@ -55,6 +57,7 @@ export function createTestApp({
     cache,
     signer,
     logger,
+    metrics,
   });
 
   async function close(): Promise<void> {
@@ -62,7 +65,7 @@ export function createTestApp({
     await sql.end({ timeout: 1 });
   }
 
-  return { app, cache, logs, metrics, close };
+  return { app, cache, logs, metrics: telemetry, close };
 }
 
 export type TestApp = ReturnType<typeof createTestApp>;

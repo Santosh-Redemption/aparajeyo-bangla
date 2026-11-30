@@ -137,11 +137,11 @@ export function createValkeyCache(url: string, deps: { logger: Logger; metrics: 
       return raw === undefined ? null : Number(raw ?? 0);
     },
 
-    /** Throws on failure: a writer must know that its change was not published. */
-    async bumpEpoch(reason: string): Promise<void> {
+    /** Returns the new epoch. Throws on failure: a writer must know that its change was not published. */
+    async bumpEpoch(reason: string): Promise<number> {
       try {
         await ready();
-        await redis.incr(EPOCH_KEY);
+        return await redis.incr(EPOCH_KEY);
       } catch (err) {
         report("incr", new Error(`epoch bump failed (${reason})`, { cause: err }));
         throw err;

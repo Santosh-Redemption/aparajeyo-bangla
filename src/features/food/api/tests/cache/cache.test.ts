@@ -66,7 +66,7 @@ test("c3 a corrupt entry is a miss and is overwritten", async () => {
 
   expect(await getPins()).toMatchObject({ xCache: "MISS", name: "New Name" });
   expect(JSON.parse((await valkey.client.get(key!))!)).toMatchObject({ type: "FeatureCollection" });
-  expect(t.metrics.read("food_api_valkey_errors_total", { op: "parse" })).toBe(1);
+  expect(await t.metrics.total("food_api_valkey_errors_total", { op: "parse" })).toBe(1);
 });
 
 test("c4 with Valkey down, the database serves and every error is logged and counted", async () => {
@@ -76,8 +76,8 @@ test("c4 with Valkey down, the database serves and every error is logged and cou
   await down.close();
 
   expect(pins).toMatchObject({ xCache: "MISS", name: "New Name" });
-  const count = (op: string) => down.metrics.read("food_api_valkey_errors_total", { op });
-  expect(count("get")).toBeGreaterThanOrEqual(1);
+  const count = (op: string) => down.metrics.total("food_api_valkey_errors_total", { op });
+  expect(await count("get")).toBeGreaterThanOrEqual(1);
   const warnings = down.logs.filter((entry) => entry.level === "warn");
-  expect(warnings).toHaveLength(count("connect") + count("get") + count("set"));
+  expect(warnings).toHaveLength((await count("connect")) + (await count("get")) + (await count("set")));
 });

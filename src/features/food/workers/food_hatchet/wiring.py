@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import psycopg
+import sentry_sdk
 from hatchet_sdk import NonRetryableException
 from valkey import Valkey
 
@@ -25,7 +26,7 @@ from food_shared.config import YouTubeConfig, load_youtube_config
 from food_shared.db import get_pg_connection
 from food_youtube_index import errors
 from food_youtube_index.client import HttpxYouTubeClient, YouTubeClient
-from food_youtube_index.dead_letters import ReportedError, on_failure
+from food_youtube_index.dead_letters import ReportedError, count_open, on_failure
 
 log = logging.getLogger(__name__)
 
@@ -64,6 +65,20 @@ def classified[**P, R](step: Callable[P, R]) -> Callable[P, R]:
     return run
 
 
+def reported[**P, R](step: Callable[P, R]) -> Callable[P, R]:
+    """Sends a step's exception to Sentry, then raises it: Hatchet only records its text."""
+
+    @functools.wraps(step)
+    def run(*args: P.args, **kwargs: P.kwargs) -> R:
+        try:
+            return step(*args, **kwargs)
+        except Exception as error:
+            sentry_sdk.capture_exception(error)
+            raise
+
+    return run
+
+
 def _reported(error: str) -> ReportedError:
     header = error.split("\n", 1)[0]
     error_class, separator, message = header.partition(": ")
@@ -71,6 +86,11 @@ def _reported(error: str) -> ReportedError:
         return ReportedError(error_class, message)
     log.warning("food_dead_letters_unparsed_total +1: %r", header)
     return ReportedError("Unknown", header)
+
+
+def open_dead_letters(database_url: str) -> int:
+    with get_pg_connection(database_url, autocommit=True) as conn:
+        return count_open(conn)
 
 
 def record_dead_letter(

@@ -10,6 +10,7 @@ from dataclasses import asdict
 
 from valkey import Valkey
 
+from food_shared import telemetry
 from food_shared.clock import SystemClock
 from food_shared.config import WorkerConfig, load_env_files, load_worker_config
 from food_shared.db import get_pg_connection
@@ -32,6 +33,7 @@ def main() -> None:
     parser.add_argument("--full", action="store_true", help="as after a POI import")
     args = parser.parse_args()
     load_env_files()
+    telemetry.configure_from_env(os.environ)
     outcome = run_configured_match(load_worker_config(os.environ), full=args.full)
     print(json.dumps(asdict(outcome)))
 

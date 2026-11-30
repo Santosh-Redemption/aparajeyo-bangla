@@ -8,6 +8,8 @@ from typing import Any, Literal
 
 import psycopg
 
+from food_shared import telemetry
+
 Call = Literal["playlistItems.list", "videos.list"]  # one unit each
 
 log = logging.getLogger(__name__)
@@ -51,7 +53,7 @@ class QuotaLedger:
         if reserved is None:
             raise QuotaBudgetExceeded(f"YouTube quota budget for {self._bst_date} is spent")
         self.spent += 1
-        # Exported as an OpenTelemetry counter by Slice 4.8.
+        telemetry.youtube_unit_used(call)
         log.info('food_youtube_units_used_total{call="%s"} +1', call)
 
     def close(self) -> None:

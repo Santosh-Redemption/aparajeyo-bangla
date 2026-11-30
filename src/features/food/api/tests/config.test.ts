@@ -29,6 +29,19 @@ describe("loadConfig", () => {
     expect(() => loadConfig(env)).toThrow(/IMGPROXY_KEY/);
   });
 
+  test.each(["OTEL_EXPORTER_OTLP_ENDPOINT", "SENTRY_DSN"])("requires %s in production only", (name) => {
+    const production = validEnv({
+      NODE_ENV: "production",
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://signoz.example.test:4318",
+      SENTRY_DSN: "https://public@sentry.example.test/1",
+    });
+    const unset = [without(production, name), { ...production, [name]: "" }];
+
+    expect(() => loadConfig(production)).not.toThrow();
+    for (const env of unset) expect(() => loadConfig(env)).toThrow(new RegExp(`${name}: required in production`));
+    expect(() => loadConfig(validEnv({ NODE_ENV: "development", [name]: "" }))).not.toThrow();
+  });
+
   test.each(["0.0.0.0", "::", "0:0:0:0:0:0:0:0", "[::]", ""])(
     'c6 refuses to bind the internal listener to every interface ("%s")',
     (FOOD_INTERNAL_BIND_ADDR) => {

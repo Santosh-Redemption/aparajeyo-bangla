@@ -21,7 +21,7 @@ export default defineConfig({
           name: "integration",
           // tests/repo runs under `bun test` (see package.json).
           include: [
-            "tests/boot.test.ts",
+            "tests/{boot,observability}.test.ts",
             "tests/{http,cache,harness}/**/*.test.ts",
             "tests/client/{food_service,resilience}.test.ts",
             "tests/contract/{enum_parity,parity_matrix,mock_roundtrip}.test.ts",

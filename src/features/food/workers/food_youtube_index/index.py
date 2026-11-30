@@ -1,20 +1,31 @@
-"""Indexes a curated channel's uploads (Guide §9.1)."""
+"""Indexes a curated channel's uploads (Guide §9.1).
+
+`food-youtube-index --replay-dead-letters [--since YYYY-MM-DD]` redoes the work of the open dead
+letters and resolves those that now succeed (Guide §10.4 runbook).
+"""
 
 from __future__ import annotations
 
+import argparse
 import hashlib
+import json
 import logging
+import os
 import re
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date
 from functools import partial
 from typing import Any
 
 import psycopg
 from psycopg.rows import class_row, scalar_row
+from valkey import Valkey
 
-from food_shared.clock import Clock, bst_date
-from food_youtube_index.client import Video, YouTubeClient
+from food_shared import telemetry
+from food_shared.clock import Clock, SystemClock, bst_date
+from food_shared.config import load_env_files, load_youtube_config
+from food_shared.db import get_pg_connection
+from food_youtube_index.client import HttpxYouTubeClient, Video, YouTubeClient
 from food_youtube_index.quota import QuotaLedger
 from food_youtube_index.runs import STALE_AFTER, RunStatus, metered_run
 
@@ -233,3 +244,35 @@ def index_channel(
     finish = partial(_finish_run, conn, clock, channel_id, day)
     with metered_run(conn, day, daily_budget, f"channel {channel_id}", finish) as ledger:
         _walk(conn, youtube, ledger, clock, channel, day)
+
+
+def main() -> None:
+    # Here, because the replay imports this module.
+    from food_youtube_index.replay import Replay
+
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    parser = argparse.ArgumentParser(prog="food-youtube-index", description=__doc__)
+    parser.add_argument("--replay-dead-letters", action="store_true", required=True)
+    parser.add_argument(
+        "--since",
+        type=date.fromisoformat,
+        help="only letters that last failed on or after this BST date",
+    )
+    args = parser.parse_args()
+    load_env_files()
+    telemetry.configure_from_env(os.environ)
+    config = load_youtube_config(os.environ)
+
+    with (
+        get_pg_connection(config.database_url, autocommit=True) as conn,
+        Valkey.from_url(config.valkey_url) as valkey,
+        HttpxYouTubeClient(config.api_key) as youtube,
+    ):
+        outcome = Replay(conn, valkey, youtube, SystemClock(), config).run(args.since)
+    print(json.dumps(asdict(outcome)))
+    if outcome.failed:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

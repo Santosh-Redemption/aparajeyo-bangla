@@ -40,6 +40,9 @@ const Hex32 = z.string().regex(/^[0-9a-f]{64,}$/i, "must be at least 32 bytes of
 // Only zeros, colons, dots and brackets (or nothing) spells "every interface" in some notation.
 const BindAddr = z.string().refine((a) => !/^[0:.[\]\s]*$/.test(a), "internal listener must not bind all interfaces");
 
+// Compose passes an unset variable on as an empty one.
+const OptionalUrl = z.preprocess((value) => (value === "" ? undefined : value), z.url().optional());
+
 const ConfigSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]),
@@ -56,10 +59,19 @@ const ConfigSchema = z
     FOOD_INTERNAL_PORT: z.coerce.number().int().default(8003),
     FOOD_INVALIDATE_TOKEN: z.string().min(32),
     GEO_CODES_PATH: z.string().min(1),
+    OTEL_EXPORTER_OTLP_ENDPOINT: OptionalUrl,
+    SENTRY_DSN: OptionalUrl,
+    // OpenTelemetry's own variable and default.
+    OTEL_METRIC_EXPORT_INTERVAL: z.coerce.number().int().positive().default(60_000),
   })
   .superRefine((c, ctx) => {
     if (c.NODE_ENV === "production" && splitOrigins(c.CORS_ALLOWED_ORIGINS).includes("*")) {
       ctx.addIssue({ code: "custom", path: ["CORS_ALLOWED_ORIGINS"], message: "wildcard origin not allowed in production" });
+    }
+    for (const name of ["OTEL_EXPORTER_OTLP_ENDPOINT", "SENTRY_DSN"] as const) {
+      if (c.NODE_ENV === "production" && c[name] === undefined) {
+        ctx.addIssue({ code: "custom", path: [name], message: "required in production" });
+      }
     }
   });
 
@@ -88,6 +100,11 @@ export function loadConfig(env: Record<string, string | undefined>) {
       invalidateToken: c.FOOD_INVALIDATE_TOKEN,
     },
     districtIds: loadDistrictIds(c.GEO_CODES_PATH),
+    telemetry: {
+      otlpEndpoint: c.OTEL_EXPORTER_OTLP_ENDPOINT,
+      exportIntervalMs: c.OTEL_METRIC_EXPORT_INTERVAL,
+      sentryDsn: c.SENTRY_DSN,
+    },
   };
 }
 

@@ -19,6 +19,7 @@ from food_photo_sync.commons import CommonsClient, HttpCommonsClient
 from food_photo_sync.license import Credit, credit_from_extmetadata
 from food_photo_sync.rejected import PhotoRejected
 from food_photo_sync.s3_store import GarageS3Store, S3Store
+from food_shared import telemetry
 from food_shared.cache import bump_epoch
 from food_shared.clock import Clock, SystemClock
 from food_shared.config import PhotoSyncConfig, load_env_files, load_photo_sync_config
@@ -198,6 +199,7 @@ def run_configured_sync(config: PhotoSyncConfig) -> dict[str, int]:
 
 def main() -> None:
     load_env_files()
+    telemetry.configure_from_env(os.environ)
     print(json.dumps(run_configured_sync(load_photo_sync_config(os.environ))))
 
 

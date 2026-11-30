@@ -10,8 +10,10 @@ import { healthHandler } from "./health";
 import { createImgproxySigner, type ImgproxySigner } from "./imgproxy";
 import { consoleLogger, type Logger } from "./logger";
 import { toCollection, toPinDetail } from "./mappers";
-import { createMetrics } from "./metrics";
+import type { Metrics } from "./metrics";
+import { observeRequests } from "./observe";
 import { createFoodRepository, type FoodRepository, type PinScope } from "./repository";
+import { createTelemetry } from "./telemetry";
 import { snapToZ12TileRange } from "./tiles";
 import { detailParamValidator, makePinsQuerySchema, pinsQueryValidator } from "./validation";
 import { createValkeyCache, detailKey, filterHash, pinsKey, type ValkeyCache } from "./valkey";
@@ -26,6 +28,7 @@ interface FoodAppDeps {
   cache: ValkeyCache;
   signer: ImgproxySigner;
   logger: Logger;
+  metrics: Metrics;
 }
 
 function toScope(q: { district_id?: string; bbox?: [number, number, number, number] }): PinScope {
@@ -40,7 +43,12 @@ export function createFoodApp(deps: FoodAppDeps) {
   // loadConfig rejects "*" in production, so the wildcard form exists only in development and tests.
   const { corsAllowedOrigins } = deps.config;
 
+  const countCache = (route: "pins" | "detail", hit: boolean) =>
+    deps.metrics.increment("food_api_cache_requests_total", { route, result: hit ? "hit" : "miss" });
+
   const routes = new Hono()
+    // First, so that the time it takes includes the other middleware.
+    .use("/api/v1/*", observeRequests(deps.metrics))
     .use(
       "/api/v1/*",
       cors({
@@ -70,6 +78,7 @@ export function createFoodApp(deps: FoodAppDeps) {
         FoodPinsFeatureCollectionSchema,
         produce,
       );
+      countCache("pins", hit);
       c.header("Cache-Control", "public, max-age=60");
       c.header("Vary", "Origin");
       c.header("X-Cache", hit ? "HIT" : "MISS");
@@ -87,6 +96,7 @@ export function createFoodApp(deps: FoodAppDeps) {
           return found === null ? null : toPinDetail(found.place, found.photos, found.videos, deps.signer);
         },
       );
+      countCache("detail", hit);
       if (value === null) return c.json(errorBody("FOOD_PLACE_NOT_FOUND"), 404);
       c.header("Cache-Control", "public, max-age=300");
       c.header("Vary", "Origin");
@@ -108,12 +118,13 @@ export type FoodApiApp = ReturnType<typeof createFoodApp>;
 
 /** The production dependencies. Connections open lazily, on first use. */
 export function buildDeps(config: Config): FoodAppDeps {
-  const logger = consoleLogger;
+  const { logger, metrics } = createTelemetry(config.telemetry, consoleLogger);
   return {
     config,
     repo: createFoodRepository(createPgPool(config.databaseUrl)),
-    cache: createValkeyCache(config.valkeyUrl, { logger, metrics: createMetrics(), clock: systemClock }),
+    cache: createValkeyCache(config.valkeyUrl, { logger, metrics, clock: systemClock }),
     signer: createImgproxySigner(config.imgproxy),
     logger,
+    metrics,
   };
 }

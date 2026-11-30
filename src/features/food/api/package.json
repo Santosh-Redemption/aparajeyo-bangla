@@ -12,10 +12,16 @@
     "test:migrations": "bash ../scripts/test-migrations.sh",
     "contract:check": "bash ../scripts/sync-contract.sh --check && bun ../scripts/validate-mocks.ts",
     "gen:enums": "bun ../scripts/gen-enums.ts",
+    "cache:bump": "bun ../scripts/cache-bump.ts",
     "typecheck": "bun --bun tsc -p tsconfig.json"
   },
   "dependencies": {
     "@hono/zod-validator": "^0.7.6",
+    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/exporter-metrics-otlp-http": "0.301.2",
+    "@opentelemetry/resources": "3.1.1",
+    "@opentelemetry/sdk-metrics": "3.1.1",
+    "@sentry/bun": "11.21.0",
     "hono": "4.13.22",
     "ioredis": "^5.10.0",
     "postgres": "^3.4.8",

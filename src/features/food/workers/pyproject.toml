@@ -8,10 +8,13 @@ dependencies = [
   "hatchet-sdk>=1.0",
   "httpx>=0.28.0",
   "normalizer @ git+https://github.com/csebuetnlp/normalizer",
+  "opentelemetry-exporter-otlp-proto-http>=1.30",
+  "opentelemetry-sdk>=1.30",
   "overturemaps>=2.1.1",
   "psycopg[binary]>=3.2.0",
   "pyarrow>=18.0.0",
   "pyyaml>=6.0.2",
+  "sentry-sdk>=2.20",
   "shapely>=2.0.6",
   "valkey>=6.0.0",
 ]
@@ -75,6 +78,7 @@ food-cache-warm          = "food_cache_warm.warm:main"
 food-photo-purge-nonfree = "food_photo_sync.purge:main"
 food-photo-sync          = "food_photo_sync.sync:main"
 food-video-match         = "food_video_match.run:main"
+food-youtube-index       = "food_youtube_index.index:main"
 food-hatchet-worker      = "food_hatchet.workflows:main"
 
 [build-system]

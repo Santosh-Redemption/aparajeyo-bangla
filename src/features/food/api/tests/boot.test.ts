@@ -74,6 +74,45 @@ test("c1 serves health within 3 s of starting", async () => {
   expect(status, server.stderr()).toBe(200);
 });
 
+/** Stands in for SigNoz and Sentry: records the path of everything sent to it. */
+function startCollector() {
+  const paths = new Set<string>();
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      paths.add(new URL(request.url).pathname);
+      return Response.json({});
+    },
+  });
+  return { url: `127.0.0.1:${server.port}`, paths, stop: () => server.stop(true) };
+}
+
+test("exports metrics over OTLP and reports an unhandled error to Sentry", async () => {
+  const collector = startCollector();
+  const port = await freePort();
+  const server = startServer({
+    ...(await liveEnv(port)),
+    DATABASE_URL: "postgresql://nobody@127.0.0.1:1/nowhere", // every pins request fails
+    OTEL_EXPORTER_OTLP_ENDPOINT: `http://${collector.url}`,
+    OTEL_METRIC_EXPORT_INTERVAL: "200",
+    SENTRY_DSN: `http://public@${collector.url}/42`,
+  });
+
+  try {
+    await expect
+      .poll(() => fetch(`http://127.0.0.1:${port}/api/v1/pins?overlay=food`).then((r) => r.status, () => 0), {
+        timeout: BOOT_BUDGET_MS,
+      })
+      .toBe(500);
+    await expect
+      .poll(() => [...collector.paths].sort(), { timeout: 10_000, message: server.stderr() })
+      .toEqual(["/api/42/envelope/", "/v1/metrics"]);
+  } finally {
+    await collector.stop();
+  }
+});
+
 test("c2 exits with code 1 and names the missing variable", async () => {
   const server = startServer(without(await liveEnv(await freePort()), "DATABASE_URL"));
 

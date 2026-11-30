@@ -97,6 +97,9 @@ services:
       FOOD_INTERNAL_BIND_ADDR: ${FOOD_INTERNAL_PREFIX:-172.30.0}.10
       FOOD_INVALIDATE_TOKEN: ${FOOD_INVALIDATE_TOKEN:?required}
       GEO_CODES_PATH: data/geo_codes.v03.json
+      # Required when NODE_ENV is production; empty counts as unset.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
 
   directus:
     # Version 11, not 12: without a licence key, 12 refuses every custom permission rule, which the

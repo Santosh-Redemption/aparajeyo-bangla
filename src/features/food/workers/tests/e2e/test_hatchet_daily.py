@@ -17,8 +17,12 @@ from urllib.parse import urlsplit, urlunsplit
 
 import pytest
 from hatchet_sdk import ClientConfig, Hatchet
+from signals import Collector
 
-from food_shared.config import FOOD_ROOT
+from food_shared.clock import SystemClock
+from food_shared.config import FOOD_ROOT, load_geo_codes
+from food_video_match.areas import load_gazetteer
+from food_video_match.match import match_incremental
 
 WORKER = Path(__file__).with_name("hatchet_worker.py")
 STEPS = {"plan_run", "index_channels", "revalidate_videos", "match_incremental", "bump_and_warm"}
@@ -75,7 +79,14 @@ def seeded_db(food_db):
 
 
 @pytest.fixture
-def worker(hatchet_token, seeded_db, valkey_db, namespace) -> Iterator[subprocess.Popen]:
+def collector() -> Iterator[Collector]:
+    """Stands in for SigNoz and Sentry."""
+    with Collector() as collector:
+        yield collector
+
+
+@pytest.fixture
+def worker(hatchet_token, seeded_db, valkey_db, namespace, collector) -> Iterator[subprocess.Popen]:
     valkey_url = urlunsplit(urlsplit(os.environ["VALKEY_URL"])._replace(path="/10"))
     env = os.environ | {
         "HATCHET_CLIENT_NAMESPACE": namespace,
@@ -86,6 +97,11 @@ def worker(hatchet_token, seeded_db, valkey_db, namespace) -> Iterator[subproces
         "FOOD_API_BASE_URL": "http://food-api.test",
         "GEO_CODES_PATH": "data/geo_codes.v03.json",
         "PYTHONPATH": str(FOOD_ROOT / "workers"),
+        "OTEL_EXPORTER_OTLP_ENDPOINT": f"http://{collector.address}",
+        "OTEL_METRIC_EXPORT_INTERVAL": "500",
+        "SENTRY_DSN": f"http://public@{collector.address}/42",
+        # Empty, so that no env file fills it: the photo sync cannot start.
+        "WIKIMEDIA_USER_AGENT": "",
     }
     process = subprocess.Popen([sys.executable, str(WORKER)], env=env)  # noqa: S603
     try:
@@ -163,3 +179,76 @@ def test_a_channel_that_cannot_succeed_is_dead_lettered_at_once_and_alone(
         {"status": "succeeded", "attempts": 1},
         {"status": "failed", "attempts": 1},
     ]
+
+
+def runs_counted(collector: Collector, workflow: str, status: str) -> int | None:
+    labels = (("status", status), ("workflow", workflow))
+    return collector.latest("food_worker_runs_total").get(labels)
+
+
+def test_a_manual_poi_import_matches_every_video_again_and_warms(
+    worker, seeded_db, valkey_db, namespace, collector
+):
+    seeded_db.conn.execute(
+        "INSERT INTO youtube_videos (video_id, channel_id, title, description, published_at,"
+        " duration_seconds, last_verified_at, content_hash, content_changed_at)"
+        " VALUES ('video000009', %s, 'A food tour', '0:10 Kacchi Bhai, Old Dhaka', now(), 600,"
+        " now(), 'hash', now())",
+        ("UC" + "a" * 22,),
+    )
+    gazetteer = load_gazetteer(load_geo_codes({"GEO_CODES_PATH": "data/geo_codes.v03.json"}))
+    # Already matched, before the place it names exists: only a full match looks at it again.
+    match_incremental(seeded_db.conn, valkey_db, SystemClock(), gazetteer)
+    place = seeded_db.insert_place(name_en="Kacchi Bhai", name_norm="kacchi bhai")
+    hatchet = Hatchet(config=ClientConfig(namespace=namespace))
+    eventually(lambda: registered(hatchet, namespace), worker)
+
+    details = run_daily(hatchet, f"{namespace}food_poi_import", worker)
+
+    statuses = {t.display_name.rsplit("-", 1)[0]: t.status.value for t in details.tasks}
+    steps = ("import_pois", "match_videos", "warm_cache")
+    assert {step: statuses.get(step) for step in steps} == dict.fromkeys(steps, "COMPLETED")
+    matched = seeded_db.conn.execute(
+        "SELECT place_id::text AS place_id FROM video_place_matches WHERE video_id = 'video000009'"
+    ).fetchall()
+    assert matched == [{"place_id": place}]
+    eventually(lambda: runs_counted(collector, "food_poi_import", "succeeded"), worker, seconds=30)
+
+
+def test_a_failed_workflow_is_counted_and_reported(worker, namespace, collector):
+    hatchet = Hatchet(config=ClientConfig(namespace=namespace))
+    eventually(lambda: registered(hatchet, namespace), worker)
+
+    details = run_daily(hatchet, f"{namespace}food_photo_sync", worker)
+
+    assert details.run.status.value == "FAILED"
+    eventually(lambda: runs_counted(collector, "food_photo_sync", "failed"), worker, seconds=60)
+    eventually(
+        lambda: b"WIKIMEDIA_USER_AGENT" in collector.body("/api/42/envelope/") or None,
+        worker,
+        seconds=30,
+    )
+
+
+def test_the_worker_reports_the_open_dead_letters_until_they_are_resolved(
+    worker, seeded_db, namespace, collector
+):
+    seeded_db.conn.execute(
+        "INSERT INTO youtube_channels (channel_id, title, overlay_type)"
+        " VALUES (%s, 'Gone Channel', 'food')",
+        ("UC" + "c" * 22,),
+    )
+    hatchet = Hatchet(config=ClientConfig(namespace=namespace))
+    eventually(lambda: registered(hatchet, namespace), worker)
+    run_daily(hatchet, f"{namespace}food_youtube_daily", worker)
+
+    def open_letters(expected: int) -> bool | None:
+        return collector.latest("food_dead_letters_open").get(()) == expected or None
+
+    eventually(lambda: open_letters(1), worker, seconds=30)
+    eventually(
+        lambda: runs_counted(collector, "food_youtube_daily", "succeeded"), worker, seconds=30
+    )
+    # Resolved by an operator, outside the worker.
+    seeded_db.conn.execute("UPDATE youtube_dead_letters SET resolved_at = now()")
+    eventually(lambda: open_letters(0), worker, seconds=30)

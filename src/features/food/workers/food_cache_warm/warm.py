@@ -14,6 +14,7 @@ from typing import Any
 
 import httpx
 
+from food_shared import telemetry
 from food_shared.config import district_ids, load_env_files, load_geo_codes, require
 
 PINS_PATH = "/api/v1/pins"
@@ -43,6 +44,7 @@ def run_configured_warm(env: Mapping[str, str]) -> dict[str, Any]:
 
 def main() -> None:
     load_env_files()
+    telemetry.configure_from_env(os.environ)
     print(json.dumps(run_configured_warm(os.environ)))
 
 

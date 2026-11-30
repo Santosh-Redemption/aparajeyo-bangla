@@ -1,0 +1,170 @@
+"""Replays the dead letters of `food_youtube_daily` (Guide §10.4 runbook)."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from datetime import date, datetime, time
+from typing import Any, LiteralString
+
+import psycopg
+import sentry_sdk
+from psycopg.rows import class_row
+from valkey import Valkey
+
+from food_shared import telemetry
+from food_shared.clock import BST, Clock, bst_date
+from food_shared.config import YouTubeConfig, district_ids
+from food_video_match.areas import load_gazetteer
+from food_video_match.match import match_incremental
+from food_youtube_index import daily
+from food_youtube_index.client import YouTubeClient
+from food_youtube_index.dead_letters import count_open, on_failure
+from food_youtube_index.index import index_channel
+from food_youtube_index.revalidate import revalidate_videos
+
+DAILY = "food_youtube_daily"
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class _Letter:
+    id: int
+    step: str
+    idempotency_key: str
+    payload: dict[str, Any]
+
+
+@dataclass
+class ReplayOutcome:
+    resolved: int = 0
+    left_open: int = 0  # the work was put off, for example because today's quota is spent
+    failed: int = 0
+
+
+@dataclass(frozen=True)
+class Replay:
+    conn: psycopg.Connection[Any]  # in autocommit: every step opens its own transactions
+    valkey: Valkey
+    youtube: YouTubeClient
+    clock: Clock
+    config: YouTubeConfig
+
+    def _channel(self, channel_id: str) -> bool:
+        """Whether the channel is indexed as of today, which is when its quota is spent."""
+        day = bst_date(self.clock)
+        index_channel(
+            self.conn,
+            self.youtube,
+            self.clock,
+            channel_id,
+            daily_budget=self.config.daily_budget,
+            day=day,
+        )
+        return self._succeeded(
+            "SELECT 1 FROM youtube_index_runs"
+            " WHERE channel_id = %s AND bst_date = %s AND status = 'succeeded'",
+            (channel_id, day),
+        )
+
+    def _channels(self) -> bool:
+        planned = daily.plan_run(self.conn, self.clock, daily_budget=self.config.daily_budget)
+        done = [self._channel(channel_id) for channel_id in planned.channel_ids]
+        return all(done)
+
+    def _revalidation(self) -> bool:
+        day = bst_date(self.clock)
+        revalidate_videos(
+            self.conn,
+            self.valkey,
+            self.youtube,
+            self.clock,
+            daily_budget=self.config.daily_budget,
+            day=day,
+        )
+        return self._succeeded(
+            "SELECT 1 FROM youtube_revalidate_runs WHERE bst_date = %s AND status = 'succeeded'",
+            (day,),
+        )
+
+    def _succeeded(self, query: LiteralString, params: tuple[object, ...]) -> bool:
+        """Whether the day's run is recorded as done. A step that is put off returns normally."""
+        with self.conn.transaction():
+            return self.conn.execute(query, params).fetchone() is not None
+
+    def _step(self, letter: _Letter) -> bool:
+        """Does the letter's work again. Whether it is done now."""
+        match letter.step:
+            case "index_channel":
+                return self._channel(letter.payload["channel_id"])
+            # Planning has no work of its own to redo: what it held back is the channels.
+            case "plan_run" | "index_channels":
+                return self._channels()
+            case "revalidate_videos":
+                return self._revalidation()
+            case "match_incremental":
+                gazetteer = load_gazetteer(self.config.geo_codes)
+                match_incremental(self.conn, self.valkey, self.clock, gazetteer)
+            case "bump_and_warm":
+                daily.bump_and_warm(
+                    self.valkey,
+                    self.config.api_base_url,
+                    district_ids(self.config.geo_codes),
+                    changed=True,
+                )
+            case _:
+                raise LookupError(f"no replay for step {letter.step}")
+        return True
+
+    def _open_letters(self, since: date | None) -> list[_Letter]:
+        floor = datetime.combine(since, time(), BST) if since else None
+        with self.conn.transaction(), self.conn.cursor(row_factory=class_row(_Letter)) as cur:
+            cur.execute(
+                "SELECT id, step, idempotency_key, payload FROM youtube_dead_letters"
+                " WHERE workflow = %(workflow)s AND resolved_at IS NULL"
+                " AND (%(since)s::timestamptz IS NULL OR last_failed_at >= %(since)s)"
+                " ORDER BY first_failed_at, id",
+                {"workflow": DAILY, "since": floor},
+            )
+            return cur.fetchall()
+
+    def run(self, since: date | None = None) -> ReplayOutcome:
+        """Replays the open letters that last failed on or after `since`, a BST date. A letter whose
+        work is done is resolved."""
+        outcome = ReplayOutcome()
+        for letter in self._open_letters(since):
+            try:
+                done = self._step(letter)
+            except Exception as error:
+                log.exception("replay of %s %s failed", letter.step, letter.idempotency_key)
+                sentry_sdk.capture_exception(error)
+                self._record_failure(letter, error)
+                outcome.failed += 1
+                continue
+            if done:
+                self._resolve(letter)
+                outcome.resolved += 1
+            else:
+                outcome.left_open += 1
+        telemetry.dead_letters_open(count_open(self.conn))
+        return outcome
+
+    def _resolve(self, letter: _Letter) -> None:
+        with self.conn.transaction():
+            self.conn.execute(
+                "UPDATE youtube_dead_letters SET resolved_at = %s WHERE id = %s",
+                (self.clock.now(), letter.id),
+            )
+
+    def _record_failure(self, letter: _Letter, error: Exception) -> None:
+        """The letter keeps its key, counts the attempt and shows the new error."""
+        on_failure(
+            self.conn,
+            self.clock,
+            workflow=DAILY,
+            step=letter.step,
+            idempotency_key=letter.idempotency_key,
+            payload=letter.payload,
+            error=error,
+        )

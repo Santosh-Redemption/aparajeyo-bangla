@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import os
 from datetime import date, timedelta
+from functools import partial
 from typing import Any, TypedDict
 
 from hatchet_sdk import (
@@ -20,9 +21,16 @@ from hatchet_sdk import (
 from pydantic import BaseModel
 
 from food_cache_warm.warm import run_configured_warm
-from food_hatchet.wiring import classified, record_dead_letter, youtube_services
+from food_hatchet.wiring import (
+    classified,
+    open_dead_letters,
+    record_dead_letter,
+    reported,
+    youtube_services,
+)
 from food_photo_sync.sync import run_configured_sync
 from food_poi_import.run import run_configured_import
+from food_shared import telemetry
 from food_shared.clock import SystemClock, bst_date
 from food_shared.config import (
     district_ids,
@@ -95,6 +103,7 @@ index_workflow = hatchet.workflow(
 @index_workflow.task(
     name="index_channel", schedule_timeout=QUEUED, execution_timeout=LONG, **RETRYING
 )
+@reported
 @classified
 def index_one(run: ChannelRun, ctx: Context) -> None:
     with youtube_services() as services:
@@ -132,6 +141,7 @@ youtube_daily = hatchet.workflow(
 
 
 @youtube_daily.task(name="plan_run", schedule_timeout=QUEUED, execution_timeout=QUICK)
+@reported
 def plan(_: EmptyModel, ctx: Context) -> Plan:
     with youtube_services() as services:
         planned = daily.plan_run(
@@ -141,6 +151,7 @@ def plan(_: EmptyModel, ctx: Context) -> Plan:
 
 
 @youtube_daily.task(name="index_channels", parents=[plan], execution_timeout=QUEUED)
+@reported
 def index_channels(_: EmptyModel, ctx: Context) -> Indexed:
     planned = ctx.task_output(plan)
     children = [
@@ -158,6 +169,7 @@ def index_channels(_: EmptyModel, ctx: Context) -> Indexed:
 @youtube_daily.task(
     name="revalidate_videos", parents=[index_channels], execution_timeout=LONG, **RETRYING
 )
+@reported
 @classified
 def revalidate(_: EmptyModel, ctx: Context) -> Changed:
     with youtube_services() as services:
@@ -175,6 +187,7 @@ def revalidate(_: EmptyModel, ctx: Context) -> Changed:
 @youtube_daily.task(
     name="match_incremental", parents=[revalidate], execution_timeout=LONG, **RETRYING
 )
+@reported
 def match(_: EmptyModel, ctx: Context) -> Changed:
     outcome = run_configured_match(load_worker_config(os.environ), full=False)
     return Changed(rows=outcome.rows_changed)
@@ -183,6 +196,7 @@ def match(_: EmptyModel, ctx: Context) -> Changed:
 @youtube_daily.task(
     name="bump_and_warm", parents=[revalidate, match], execution_timeout=QUICK, **RETRYING
 )
+@reported
 def publish(_: EmptyModel, ctx: Context) -> None:
     changed = ctx.task_output(revalidate).rows + ctx.task_output(match).rows
     with youtube_services() as services:
@@ -192,10 +206,12 @@ def publish(_: EmptyModel, ctx: Context) -> None:
             district_ids(services.config.geo_codes),
             changed=changed > 0,
         )
+    telemetry.worker_run(DAILY, "succeeded")
 
 
 @youtube_daily.on_failure_task(name="dead_letter", retries=RETRIES)
 def daily_failed(_: EmptyModel, ctx: Context) -> None:
+    telemetry.worker_run(DAILY, "failed")
     (database_url,) = require(os.environ, "DATABASE_URL")
     day = str(bst_date(SystemClock()))
     for step, error in ctx.task_run_errors.items():
@@ -220,6 +236,7 @@ poi_import = hatchet.workflow(
 
 
 @poi_import.task(name="import_pois", schedule_timeout=QUEUED, execution_timeout=timedelta(hours=3))
+@reported
 def import_pois(_: EmptyModel, ctx: Context) -> dict[str, Any]:
     return run_configured_import(load_worker_config(os.environ))
 
@@ -227,14 +244,23 @@ def import_pois(_: EmptyModel, ctx: Context) -> dict[str, Any]:
 @poi_import.task(
     name="match_videos", parents=[import_pois], retries=RETRIES, execution_timeout=LONG
 )
+@reported
 def match_all(_: EmptyModel, ctx: Context) -> Changed:
     outcome = run_configured_match(load_worker_config(os.environ), full=True)
     return Changed(rows=outcome.rows_changed)
 
 
 @poi_import.task(name="warm_cache", parents=[match_all], retries=RETRIES, execution_timeout=QUICK)
+@reported
 def warm_after_import(_: EmptyModel, ctx: Context) -> dict[str, Any]:
-    return run_configured_warm(os.environ)
+    warmed = run_configured_warm(os.environ)
+    telemetry.worker_run("food_poi_import", "succeeded")
+    return warmed
+
+
+@poi_import.on_failure_task(name="report_failure")
+def import_failed(_: EmptyModel, ctx: Context) -> None:
+    telemetry.worker_run("food_poi_import", "failed")
 
 
 # --- food_photo_sync ------------------------------------------------------------------------
@@ -247,12 +273,23 @@ photo_sync = hatchet.workflow(
 
 
 @photo_sync.task(name="sync_photos", schedule_timeout=QUEUED, execution_timeout=timedelta(hours=1))
+@reported
 def sync_due_photos(_: EmptyModel, ctx: Context) -> dict[str, int]:
-    return run_configured_sync(load_photo_sync_config(os.environ))
+    synced = run_configured_sync(load_photo_sync_config(os.environ))
+    telemetry.worker_run("food_photo_sync", "succeeded")
+    return synced
+
+
+@photo_sync.on_failure_task(name="report_failure")
+def sync_failed(_: EmptyModel, ctx: Context) -> None:
+    telemetry.worker_run("food_photo_sync", "failed")
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    (database_url,) = require(os.environ, "DATABASE_URL")
+    telemetry.configure_from_env(os.environ)
+    telemetry.watch_dead_letters(partial(open_dead_letters, database_url))
     hatchet.worker(
         "food-worker", workflows=[youtube_daily, index_workflow, poi_import, photo_sync]
     ).start()

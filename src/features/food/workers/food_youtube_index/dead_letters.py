@@ -7,8 +7,10 @@ from dataclasses import dataclass
 from typing import Any
 
 import psycopg
+from psycopg.rows import scalar_row
 from psycopg.types.json import Jsonb
 
+from food_shared import telemetry
 from food_shared.clock import Clock
 
 
@@ -57,3 +59,11 @@ def on_failure(
                 now,
             ),
         )
+    telemetry.dead_letters_open(count_open(conn))
+
+
+def count_open(conn: psycopg.Connection[Any]) -> int:
+    """The failed pieces of work that nobody has resolved."""
+    with conn.transaction(), conn.cursor(row_factory=scalar_row) as cur:
+        cur.execute("SELECT count(*) FROM youtube_dead_letters WHERE resolved_at IS NULL")
+        return int(cur.fetchone() or 0)
