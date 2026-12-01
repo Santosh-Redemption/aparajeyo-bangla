@@ -33,6 +33,13 @@ class _Signals:
         self.worker_runs = meter.create_counter("food_worker_runs_total")
         self.dead_letters: int | None = None  # unknown until a step reports it
         meter.create_observable_gauge("food_dead_letters_open", callbacks=[self._open_letters])
+        meter.create_observable_gauge(
+            "food_video_verification_age_days_max",
+            callbacks=[_probe_callback(lambda: _video_age_days)],
+        )
+        meter.create_observable_gauge(
+            "food_import_reject_ratio", callbacks=[_probe_callback(lambda: _reject_ratio)]
+        )
 
     def _open_letters(self, _: CallbackOptions) -> Iterable[Observation]:
         if _count_dead_letters:
@@ -44,8 +51,31 @@ class _Signals:
         return [] if self.dead_letters is None else [Observation(self.dead_letters)]
 
 
+def _probe_callback(
+    probe: Callable[[], Callable[[], float | None] | None],
+) -> Callable[[CallbackOptions], Iterable[Observation]]:
+    """A gauge callback for a database probe. `probe` is read at every export, because the probe is
+    set after the signals exist. A failing or empty probe reports nothing, so it raises no alert."""
+
+    def observe(_: CallbackOptions) -> Iterable[Observation]:
+        read = probe()
+        if read is None:
+            return []
+        try:
+            value = read()
+        except Exception:
+            log.warning("cannot read a database probe", exc_info=True)
+            return []
+        return [] if value is None else [Observation(value)]
+
+    return observe
+
+
 # Set by `watch_dead_letters`. Kept apart from the signals, so that `use` does not drop it.
 _count_dead_letters: Callable[[], int] | None = None
+# Set by `watch_database_probes`.
+_video_age_days: Callable[[], float | None] | None = None
+_reject_ratio: Callable[[], float | None] | None = None
 _signals = _Signals([])
 
 
@@ -91,6 +121,16 @@ def watch_dead_letters(count: Callable[[], int]) -> None:
     elsewhere."""
     global _count_dead_letters
     _count_dead_letters = count
+
+
+def watch_database_probes(
+    video_age_days: Callable[[], float | None], reject_ratio: Callable[[], float | None]
+) -> None:
+    """Asks the probes of Guide §10.3 at every export: the stalest video verification, in days, and
+    the share of candidates that the last import rejected."""
+    global _video_age_days, _reject_ratio
+    _video_age_days = video_age_days
+    _reject_ratio = reject_ratio
 
 
 def worker_run(workflow: str, status: Literal["succeeded", "failed"]) -> None:

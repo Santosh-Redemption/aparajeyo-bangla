@@ -3,7 +3,6 @@ import crypto from "node:crypto";
 import Redis from "ioredis";
 import type { z } from "zod";
 import type { Clock } from "./clock";
-import { parseJson } from "./json";
 import type { Logger } from "./logger";
 import type { Metrics } from "./metrics";
 import type { PinScope } from "./repository";
@@ -74,11 +73,25 @@ export function createValkeyCache(url: string, deps: { logger: Logger; metrics: 
     }
   }
 
-  function readEntry<T extends z.ZodType>(key: string, raw: string, schema: T): { value: z.output<T> } | null {
-    const parsed = parseJson(raw, schema);
-    if (parsed.ok) return parsed;
+  /**
+   * A stored entry was validated by `schema` when it was written, under a versioned key that only this
+   * service writes. Reading it again costs about a quarter of a warm featured hit (perf/PROFILE.md),
+   * so a hit checks only that the text is a JSON object.
+   */
+  function readEntry<T extends z.ZodType>(key: string, raw: string): { value: z.output<T> } | null {
+    let value: unknown;
+    try {
+      value = JSON.parse(raw);
+    } catch (err) {
+      return unreadable(key, err);
+    }
+    if (typeof value === "object" && value !== null) return { value: value as z.output<T> };
+    return unreadable(key, new TypeError("a cache entry is not an object"));
+  }
+
+  function unreadable(key: string, err: unknown): null {
     deps.metrics.valkeyError("parse");
-    deps.logger.warn({ err: parsed.error, key }, "unreadable cache entry");
+    deps.logger.warn({ err, key }, "unreadable cache entry");
     return null;
   }
 
@@ -107,7 +120,7 @@ export function createValkeyCache(url: string, deps: { logger: Logger; metrics: 
     produce: () => Promise<unknown>,
   ): Cached<z.output<T> | null> {
     const raw = await attempt("get", () => redis.get(key));
-    const stored = typeof raw === "string" ? readEntry(key, raw, schema) : null;
+    const stored = typeof raw === "string" ? readEntry<T>(key, raw) : null;
     if (stored) return { value: stored.value, hit: true };
 
     const produced = await produce();

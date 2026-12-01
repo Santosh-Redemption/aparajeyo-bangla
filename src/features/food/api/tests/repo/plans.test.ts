@@ -111,8 +111,8 @@ test("c3 the featured scope uses the featured index", async () => {
   expect(used).toContain("places_food_featured_ix");
 });
 
-test("c4 detail photos use the (place_id, sha256) index", async () => {
+test("c4 detail photos use the (place_id, sort_order) index", async () => {
   const used = await indexesUsedBy(() => repo.findDetail(placeWithPhotos));
 
-  expect(used).toContain("place_photos_place_sha_uq");
+  expect(used).toContain("place_photos_place_idx");
 });

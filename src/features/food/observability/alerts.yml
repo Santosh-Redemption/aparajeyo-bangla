@@ -1,0 +1,85 @@
+# Alert rules of Guide §10.3, in the Prometheus rule format (PromQL). SigNoz imports PromQL alerts;
+# any Prometheus-compatible ruler loads this file as it is. Names are the Prometheus spelling of
+# the OpenTelemetry signals the API (api/metrics.ts) and the workers (workers/food_shared) send.
+# workers/tests/unit/test_alert_rules.py keeps this file and §10.3 in step.
+#
+# Thresholds are the guide's. Two are approximations that PromQL cannot state exactly:
+#   - "per BST day" for YouTube units is a rolling 24 h window;
+#   - "warm hours" for the cache hit ratio is any time with at least 1 request in the last 30 min.
+groups:
+  - name: food-api
+    rules:
+      - alert: FoodApiP95Slow
+        expr: >
+          histogram_quantile(0.95,
+            sum by (le, route) (rate(food_api_request_duration_seconds_bucket[5m]))) > 0.4
+        for: 10m
+        labels: { severity: page, signal: food_api_request_duration_seconds }
+        annotations:
+          summary: "p95 of {{ $labels.route }} is above 400 ms for 10 minutes (Guide §10.1)"
+
+      - alert: FoodApiCacheHitRatioLow
+        expr: >
+          sum(rate(food_api_cache_requests_total{result="hit"}[30m]))
+            / sum(rate(food_api_cache_requests_total[30m])) < 0.8
+          and sum(rate(food_api_cache_requests_total[30m])) > 0
+        for: 30m
+        labels: { severity: warn, signal: food_api_cache_requests_total }
+        annotations:
+          summary: "Cache hit ratio is below 80 % for 30 minutes"
+
+      - alert: FoodApiValkeyErrors
+        expr: sum(increase(food_api_valkey_errors_total[5m])) > 0
+        for: 5m
+        labels: { severity: warn, signal: food_api_valkey_errors_total }
+        annotations:
+          summary: "The API cannot reach Valkey: it serves from PostGIS, slower (runbook §10.4)"
+
+      - alert: FoodApiServerErrors
+        expr: >
+          sum(rate(food_api_responses_total{status="500"}[5m]))
+            / sum(rate(food_api_responses_total[5m])) > 0.005
+        for: 5m
+        labels: { severity: page, signal: food_api_responses_total }
+        annotations:
+          summary: "More than 0.5 % of responses are 500 for 5 minutes"
+
+  - name: food-workers
+    rules:
+      - alert: FoodYoutubeUnitBudget
+        # The default budget is 500 units a day (YOUTUBE_DAILY_UNIT_BUDGET_DEFAULT): 80 % is 400.
+        # Change the number here when the deployed budget changes.
+        expr: sum(increase(food_youtube_units_used_total[24h])) > 400
+        labels: { severity: warn, signal: food_youtube_units_used_total }
+        annotations:
+          summary: "YouTube units in the last 24 h are above 80 % of the daily budget"
+
+      - alert: FoodDeadLettersOpen
+        expr: max(food_dead_letters_open) > 0
+        for: 24h
+        labels: { severity: warn, signal: food_dead_letters_open }
+        annotations:
+          summary: "Unresolved dead letters for 24 hours (replay: runbook §10.4)"
+
+      - alert: FoodWorkerRunFailed
+        expr: >
+          sum by (workflow) (increase(
+            food_worker_runs_total{status="failed",
+              workflow=~"food_poi_import|food_photo_sync|food_youtube_daily"}[15m])) > 0
+        labels: { severity: page, signal: food_worker_runs_total }
+        annotations:
+          summary: "{{ $labels.workflow }} failed"
+
+      - alert: FoodVideoVerificationStale
+        # DB probe: max(now() - last_verified_at) over the available videos, in days.
+        expr: max(food_video_verification_age_days_max) > 28
+        labels: { severity: warn, signal: food_video_verification_age_days_max }
+        annotations:
+          summary: "An available video was last verified more than 28 days ago"
+
+      - alert: FoodImportRejectRateHigh
+        # DB probe: rejected rows over the candidates of the last food_poi_import run.
+        expr: max(food_import_reject_ratio) > 0.02
+        labels: { severity: warn, signal: food_import_reject_ratio }
+        annotations:
+          summary: "The last POI import rejected more than 2 % of its candidates"

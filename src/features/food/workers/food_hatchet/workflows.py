@@ -27,6 +27,7 @@ from food_hatchet.wiring import (
     open_dead_letters,
     record_dead_letter,
     reported,
+    watch_database_probes,
     youtube_services,
 )
 from food_photo_sync.sync import run_configured_sync
@@ -291,6 +292,7 @@ def main() -> None:
     (database_url,) = require(os.environ, "DATABASE_URL")
     telemetry.configure_from_env(os.environ)
     telemetry.watch_dead_letters(partial(open_dead_letters, database_url))
+    watch_database_probes(database_url)
     hatchet.worker(
         "food-worker", workflows=[youtube_daily, index_workflow, poi_import, photo_sync]
     ).start()

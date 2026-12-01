@@ -53,9 +53,12 @@ markers = [
 [tool.mypy]
 # Modules are imported from this directory (`food_shared.db`), the same root pytest uses.
 explicit_package_bases = true
-# Integration tests import their sibling helper as `importing`, as pytest puts that directory on
-# sys.path.
-mypy_path = "$MYPY_CONFIG_FILE_DIR/tests/integration"
+# Tests import their sibling helpers (`importing`, `media`, `signals`, `sweep`) as top-level modules,
+# as pytest puts their directories on sys.path.
+mypy_path = ["$MYPY_CONFIG_FILE_DIR/tests", "$MYPY_CONFIG_FILE_DIR/tests/integration", "$MYPY_CONFIG_FILE_DIR/tests/e2e"]
+# On that path all three conftest.py files would be the top-level module `conftest`. The two nested
+# ones (fixtures only) are skipped; tests/conftest.py is checked.
+exclude = ['^tests/(integration|e2e)/conftest\.py$']
 # valkey.from_url ships without annotations.
 untyped_calls_exclude = ["valkey"]
 

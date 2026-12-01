@@ -25,6 +25,7 @@ from food_shared import telemetry
 from food_shared.clock import Clock
 from food_shared.config import YouTubeConfig, load_youtube_config
 from food_shared.db import get_pg_connection
+from food_shared.probes import import_reject_ratio, oldest_video_verification_days
 from food_youtube_index import errors
 from food_youtube_index.client import HttpxYouTubeClient, YouTubeClient
 from food_youtube_index.dead_letters import ReportedError, count_open, on_failure
@@ -107,6 +108,21 @@ def _reported(error: str) -> ReportedError:
 def open_dead_letters(database_url: str) -> int:
     with get_pg_connection(database_url, autocommit=True) as conn:
         return count_open(conn)
+
+
+def watch_database_probes(database_url: str) -> None:
+    """Sends the two database probes of Guide §10.3 with the other signals."""
+
+    def probe[T](read: Callable[[psycopg.Connection[Any]], T]) -> Callable[[], T]:
+        def run() -> T:
+            with get_pg_connection(database_url, autocommit=True) as conn:
+                return read(conn)
+
+        return run
+
+    telemetry.watch_database_probes(
+        probe(oldest_video_verification_days), probe(import_reject_ratio)
+    )
 
 
 def record_dead_letter(

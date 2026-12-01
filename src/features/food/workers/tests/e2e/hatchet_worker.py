@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 import respx
 
@@ -19,10 +20,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "integration"))
 from youtube_api import API, YouTubeApi, channel_id, uploads
 
 from food_hatchet import workflows
+from food_shared.config import WorkerConfig
 
 CHANNELS = (channel_id("a"), channel_id("b"))
 VIDEOS = ("video000001", "video000002")
 GONE = channel_id("c")  # its uploads playlist no longer exists
+
+
+def stub_import(
+    config: WorkerConfig, *, skip_download: bool = False, skip_overture: bool = False
+) -> dict[str, Any]:
+    return {"status": "stubbed"}
 
 
 def serve() -> None:
@@ -38,7 +46,7 @@ def serve() -> None:
         router.get(url__startswith=os.environ["FOOD_API_BASE_URL"]).respond(200, json={})
         # The import itself downloads the country's datasets and has tests of its own: here only the
         # workflow around it runs.
-        workflows.run_configured_import = lambda config: {"status": "stubbed"}
+        workflows.run_configured_import = stub_import
         workflows.main()
 
 
