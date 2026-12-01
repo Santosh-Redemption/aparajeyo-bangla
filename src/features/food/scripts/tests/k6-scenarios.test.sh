@@ -19,18 +19,22 @@ json.dump([[n, 23, n + 1, 24] for n in range(200)], open(f"{sys.argv[1]}/bboxes.
 PY
 chmod -R a+rX "$work" # k6 runs as its own user
 k6() { K6_DIR="$work/k6" bash scripts/k6.sh "$@"; }
+# On a fresh runner the first `docker run` pulls the image and writes its progress to stderr. Pull it
+# here, once, so that no run below mixes that into the output it parses.
+image=$(grep -o 'grafana/k6:[0-9.]*' scripts/k6.sh)
+docker pull --quiet "$image" >/dev/null || { echo "cannot pull $image" >&2; exit 1; }
 
 failures=0
 check() { # title, expected options as JSON, k6 inspect arguments...
   local title=$1 expected=$2
   shift 2
-  if out=$(k6 inspect "$@" k6/food.js 2>&1) &&
+  if out=$(k6 inspect "$@" k6/food.js 2>"$work/stderr") &&
     why=$(python3 - "$expected" "$out" 2>&1 <<'PY'
 import json, sys
 expected, options = json.loads(sys.argv[1]), json.loads(sys.argv[2])
 scenarios = {}
 for name, s in options["scenarios"].items():
-    keys = ("executor", "rate", "duration", "iterations", "exec")
+    keys = ("executor", "rate", "duration", "iterations", "startTime", "exec")
     scenarios[name] = {k: s[k] for k in keys if s.get(k) is not None}
 actual = {"scenarios": scenarios, "thresholds": options["thresholds"]}
 for part in actual:
@@ -41,7 +45,7 @@ PY
     echo "ok   - $title"
   else
     echo "FAIL - $title"
-    echo "${why:-$out}" | head -20
+    echo "${why:-$out$(<"$work/stderr")}" | head -20
     failures=$((failures + 1))
   fi
 }
@@ -70,10 +74,10 @@ check "c1 warm mode runs all four scenarios at their rates, each with its budget
 
 cold='{
  "scenarios": {
-  "featured": {"executor": "shared-iterations", "iterations": 1, "exec": "featured"},
-  "dhaka": {"executor": "shared-iterations", "iterations": 1, "exec": "dhaka"},
-  "bbox": {"executor": "shared-iterations", "iterations": 200, "exec": "bbox"},
-  "detail": {"executor": "shared-iterations", "iterations": 500, "exec": "detail"}
+  "featured": {"executor": "shared-iterations", "iterations": 1, "startTime": "0s", "exec": "featured"},
+  "dhaka": {"executor": "shared-iterations", "iterations": 1, "startTime": "3s", "exec": "dhaka"},
+  "bbox": {"executor": "shared-iterations", "iterations": 200, "startTime": "6s", "exec": "bbox"},
+  "detail": {"executor": "shared-iterations", "iterations": 500, "startTime": "20s", "exec": "detail"}
  },
  "thresholds": {
   "http_req_duration{scenario:featured}": ["p(95)<400"],
@@ -92,8 +96,8 @@ check "c2 cold mode requests every input once, and fails if any is left out" "$c
 
 only='{
  "scenarios": {
-  "featured": {"executor": "shared-iterations", "iterations": 1, "exec": "featured"},
-  "dhaka": {"executor": "shared-iterations", "iterations": 1, "exec": "dhaka"}
+  "featured": {"executor": "shared-iterations", "iterations": 1, "startTime": "0s", "exec": "featured"},
+  "dhaka": {"executor": "shared-iterations", "iterations": 1, "startTime": "3s", "exec": "dhaka"}
  },
  "thresholds": {
   "http_req_duration{scenario:featured}": ["p(95)<400"],

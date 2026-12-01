@@ -15,7 +15,17 @@ const BBOXES = JSON.parse(open("./bboxes.json")); // 200 z14-sized viewports
 
 const warm = (rate) => ({ executor: "constant-arrival-rate", rate, timeUnit: "1s", duration: "3m", preAllocatedVUs: 50, maxVUs: 200 });
 // k6 refuses more VUs than iterations.
-const cold = (iterations) => ({ executor: "shared-iterations", vus: Math.min(20, iterations), iterations, maxDuration: "3m" });
+// Cold scenarios run one after another, not all at t=0: each is judged on its own cold cache, and 42
+// VUs arriving together at a pool of 10 connections would measure the queue for a connection, not
+// the cold query. The single-request ones go first, alone, so that nothing queues ahead of them.
+const COLD_START = { featured: "0s", dhaka: "3s", bbox: "6s", detail: "20s" };
+const cold = (name, iterations) => ({
+  executor: "shared-iterations",
+  vus: Math.min(20, iterations),
+  iterations,
+  maxDuration: "3m",
+  startTime: COLD_START[name],
+});
 
 // rate: requests a second when warm. inputs: the distinct requests of a cold run.
 const ALL = {
@@ -34,7 +44,7 @@ const scenarios = {};
 const thresholds = { http_req_failed: ["rate<0.001"], checks: ["rate>0.999"] };
 for (const name of ENABLED) {
   const { rate, inputs } = ALL[name];
-  scenarios[name] = { ...(MODE === "warm" ? warm(rate) : cold(inputs)), exec: name };
+  scenarios[name] = { ...(MODE === "warm" ? warm(rate) : cold(name, inputs)), exec: name };
   thresholds[`http_req_duration{scenario:${name}}`] = ["p(95)<400"];
   // A duration threshold passes when there are no samples: this one fails a missing scenario, and a
   // cold run that ran out of time before it had requested every input.
