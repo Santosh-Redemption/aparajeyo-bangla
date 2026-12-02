@@ -11,6 +11,8 @@ export default function MapControls() {
   const theme = useMapStore((s) => s.theme);
   const toggleTheme = useMapStore((s) => s.toggleTheme);
   const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
+  const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
+  const anyRightDrawerOpen = isDrawerOpen || selectedFoodPinId !== null;
   const isDark = theme === 'dark';
 
   const handleZoomIn = () => {
@@ -38,7 +40,7 @@ export default function MapControls() {
     <div
       className={cn(
         'fixed bottom-5 z-40 flex flex-col gap-1.5 p-1.5 rounded-2xl transition-all duration-300',
-        isDrawerOpen ? 'right-4 md:right-[436px]' : 'right-4',
+        anyRightDrawerOpen ? 'right-4 md:right-[436px]' : 'right-4',
         isDark
           ? 'bg-slate-950/85 backdrop-blur-md border border-slate-800 text-slate-100 shadow-2xl'
           : 'bg-white/92 backdrop-blur-md border border-slate-200 text-slate-900 shadow-lg'

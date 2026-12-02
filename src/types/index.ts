@@ -1,6 +1,6 @@
 // ─── Core Type Contracts for Aparajeyo Bangla ─────────────────────────
 
-export type MapLayerType = 'priority' | 'news' | 'civic' | 'flood' | 'citizen';
+export type MapLayerType = 'priority' | 'news' | 'civic' | 'food' | 'flood' | 'citizen';
 
 export type SeverityLevel = 'Critical' | 'High' | 'Advisory';
 

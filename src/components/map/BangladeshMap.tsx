@@ -14,6 +14,22 @@ import {
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useMapStore } from '@/store/useMapStore';
 import { getAllDistrictSummaries } from '@/services/dataService';
+import {
+  FOOD_CATEGORIES,
+  FOOD_OVERLAY_SPEC,
+  SUGGESTED_CATEGORY_STYLE,
+  getFoodDeepLink,
+  getFoodDisplayName,
+  type FoodCategory,
+  type FoodClientErrorCode,
+  type FoodPinsFeatureCollection,
+} from '@/features/food';
+import {
+  getFoodService,
+  isFoodApiError,
+  subscribeFoodStale,
+} from '@/services/foodClient';
+import { computeValidFoodBbox, isValidAdm2Pcode } from '@/lib/foodGeo';
 import type { DistrictSummary, Theme, Language, MapLayerType } from '@/types';
 
 // ── Explicit Worker URL for Next.js 16 Turbopack ────────────────────────────
@@ -42,6 +58,23 @@ const EMPTY_GEOJSON: GeoJSON.FeatureCollection = {
   type: 'FeatureCollection',
   features: [],
 };
+
+const FOOD_CLUSTER_SOURCE_OPTIONS = {
+  type: 'geojson' as const,
+  promoteId: FOOD_OVERLAY_SPEC.promote_id,
+  cluster: true,
+  clusterMaxZoom: 12,
+  clusterRadius: 38,
+};
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function getFillColor(theme: Theme, severity: string | null): string {
   if (theme === 'dark') {
@@ -317,6 +350,159 @@ function buildDistrictLayers(
   ];
 }
 
+function buildFoodLayers(
+  theme: Theme,
+  activeLayers: Set<MapLayerType>,
+  language: Language
+): LayerSpecification[] {
+  const isDark = theme === 'dark';
+  const visibility = activeLayers.has('food') ? 'visible' : 'none';
+
+  const categoryColorMatch: unknown[] = ['match', ['get', 'category']];
+  for (const cat of FOOD_CATEGORIES) {
+    categoryColorMatch.push(cat, SUGGESTED_CATEGORY_STYLE[cat].color);
+  }
+  categoryColorMatch.push('#10b981');
+
+  const labelField =
+    language === 'bn'
+      ? ['coalesce', ['get', 'name_bn'], ['get', 'name_en'], '']
+      : ['coalesce', ['get', 'name_en'], ['get', 'name_bn'], ''];
+
+  const zoomStop = (normal: number, hover: number, selected: number) => [
+    'case',
+    ['boolean', ['feature-state', 'selected'], false],
+    selected,
+    ['boolean', ['feature-state', 'hover'], false],
+    hover,
+    normal,
+  ];
+
+  const zoomInteractiveRadius = (
+    z6: [number, number, number],
+    z12: [number, number, number],
+    z16: [number, number, number]
+  ) => [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    6,
+    zoomStop(...z6),
+    12,
+    zoomStop(...z12),
+    16,
+    zoomStop(...z16),
+  ];
+
+  return [
+    {
+      id: 'food-clusters',
+      type: 'circle',
+      source: 'food-pois',
+      filter: ['has', 'point_count'],
+      layout: { visibility },
+      paint: {
+        'circle-color': [
+          'step',
+          ['get', 'point_count'],
+          '#10b981',
+          15,
+          '#059669',
+          50,
+          '#047857',
+        ],
+        'circle-radius': ['step', ['get', 'point_count'], 15, 15, 19, 50, 24],
+        'circle-stroke-width': 2,
+        'circle-stroke-color': isDark ? '#020617' : '#ffffff',
+        'circle-opacity': 0.92,
+      },
+    } as LayerSpecification,
+    {
+      id: 'food-cluster-count',
+      type: 'symbol',
+      source: 'food-pois',
+      filter: ['has', 'point_count'],
+      layout: {
+        visibility,
+        'text-field': ['get', 'point_count_abbreviated'],
+        'text-font': ['Open Sans Regular'],
+        'text-size': 11,
+      },
+      paint: {
+        'text-color': '#ffffff',
+      },
+    } as LayerSpecification,
+    {
+      id: 'food-pois-video-ring',
+      type: 'circle',
+      source: 'food-pois',
+      filter: ['all', ['!', ['has', 'point_count']], ['==', ['get', 'has_video'], true]],
+      layout: { visibility },
+      paint: {
+        'circle-radius': zoomInteractiveRadius(
+          [8, 11.5, 13],
+          [10.5, 13, 15],
+          [12, 14.5, 17]
+        ) as never,
+        'circle-color': 'rgba(244, 63, 94, 0.18)',
+        'circle-stroke-color': '#f43f5e',
+        'circle-stroke-width': 1.5,
+      },
+    } as LayerSpecification,
+    {
+      id: 'food-pois-circle',
+      type: 'circle',
+      source: 'food-pois',
+      filter: ['!', ['has', 'point_count']],
+      layout: { visibility },
+      paint: {
+        'circle-color': categoryColorMatch as never,
+        'circle-radius': zoomInteractiveRadius(
+          [5, 7.5, 8.5],
+          [6.5, 8.5, 10],
+          [8, 10, 12]
+        ) as never,
+        'circle-stroke-color': [
+          'case',
+          ['boolean', ['feature-state', 'selected'], false],
+          '#fbbf24',
+          isDark ? '#020617' : '#ffffff',
+        ],
+        'circle-stroke-width': [
+          'case',
+          ['boolean', ['feature-state', 'selected'], false],
+          2.5,
+          ['boolean', ['feature-state', 'hover'], false],
+          2,
+          1.5,
+        ],
+        'circle-opacity': 0.96,
+      },
+    } as LayerSpecification,
+    {
+      id: 'food-pois-label',
+      type: 'symbol',
+      source: 'food-pois',
+      minzoom: 12,
+      filter: ['!', ['has', 'point_count']],
+      layout: {
+        visibility,
+        'text-field': labelField as never,
+        'text-font': ['Open Sans Regular'],
+        'text-size': 11,
+        'text-offset': [0, 1.35],
+        'text-anchor': 'top',
+        'text-optional': true,
+      },
+      paint: {
+        'text-color': isDark ? '#f8fafc' : '#0f172a',
+        'text-halo-color': isDark ? '#020617' : '#ffffff',
+        'text-halo-width': 1.5,
+      },
+    } as LayerSpecification,
+  ];
+}
+
 export default function BangladeshMap() {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -325,7 +511,11 @@ export default function BangladeshMap() {
   // Persistent reference to enriched GeoJSON data & centroids
   const enrichedGeoJsonRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const districtCentroidsGeoJsonRef = useRef<GeoJSON.FeatureCollection | null>(null);
+  const foodGeoJsonRef = useRef<FoodPinsFeatureCollection | null>(null);
   const summariesRef = useRef<Map<string, DistrictSummary>>(new Map());
+  const hoveredFoodIdRef = useRef<string | null>(null);
+  const selectedFoodIdRef = useRef<string | null>(null);
+  const foodFetchSeqRef = useRef(0);
 
   // Store & sync reactive refs
   const theme = useMapStore((s) => s.theme);
@@ -351,8 +541,21 @@ export default function BangladeshMap() {
   const activeLayersRef = useRef(activeLayers);
   activeLayersRef.current = activeLayers;
 
+  const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
+  const foodFlyToCoordinates = useMapStore((s) => s.foodFlyToCoordinates);
+  const foodCategories = useMapStore((s) => s.foodCategories);
+  const foodHasVideoOnly = useMapStore((s) => s.foodHasVideoOnly);
+  const foodDistrictFilterAdm2 = useMapStore((s) => s.foodDistrictFilterAdm2);
+  const foodReloadNonce = useMapStore((s) => s.foodReloadNonce);
+
   const openDrawer = useMapStore((s) => s.openDrawer);
   const setHoveredDistrict = useMapStore((s) => s.setHoveredDistrict);
+  const openFoodPin = useMapStore((s) => s.openFoodPin);
+  const setHoveredFoodPinId = useMapStore((s) => s.setHoveredFoodPinId);
+  const setFoodDistrictFilterAdm2 = useMapStore((s) => s.setFoodDistrictFilterAdm2);
+  const clearFoodCategories = useMapStore((s) => s.clearFoodCategories);
+  const setFoodPinsStatus = useMapStore((s) => s.setFoodPinsStatus);
+  const setFoodToastMessage = useMapStore((s) => s.setFoodToastMessage);
 
   // ── Stamp severity colours and metadata onto features ────────────────────
   const colorizeFeatures = useCallback((geojson: GeoJSON.FeatureCollection) => {
@@ -432,6 +635,7 @@ export default function BangladeshMap() {
 
     const distData = enrichedGeoJsonRef.current || EMPTY_GEOJSON;
     const centData = districtCentroidsGeoJsonRef.current || EMPTY_GEOJSON;
+    const foodData = foodGeoJsonRef.current || EMPTY_GEOJSON;
 
     if (!map.getSource('bangladesh-districts')) {
       map.addSource('bangladesh-districts', {
@@ -449,13 +653,27 @@ export default function BangladeshMap() {
       });
     }
 
-    const layers = buildDistrictLayers(
-      activeTheme,
-      hoveredDistrictRef.current,
-      selectedDistrictRef.current,
-      activeLayersRef.current,
-      currentLanguageRef.current
-    );
+    if (!map.getSource('food-pois')) {
+      map.addSource('food-pois', {
+        ...FOOD_CLUSTER_SOURCE_OPTIONS,
+        data: foodData,
+      });
+    }
+
+    const layers = [
+      ...buildDistrictLayers(
+        activeTheme,
+        hoveredDistrictRef.current,
+        selectedDistrictRef.current,
+        activeLayersRef.current,
+        currentLanguageRef.current
+      ),
+      ...buildFoodLayers(
+        activeTheme,
+        activeLayersRef.current,
+        currentLanguageRef.current
+      ),
+    ];
 
     for (const layer of layers) {
       if (!map.getLayer(layer.id)) {
@@ -477,7 +695,7 @@ export default function BangladeshMap() {
         padding: { top: 80, bottom: 40, left: 80, right: 40 },
       },
       minZoom: 5.5,
-      maxZoom: 14,
+      maxZoom: 17,
       maxBounds: MAX_BOUNDS,
       attributionControl: false,
       transformStyle: (_previousStyle, nextStyle): StyleSpecification => {
@@ -496,6 +714,10 @@ export default function BangladeshMap() {
                 data: districtCentroidsGeoJsonRef.current || EMPTY_GEOJSON,
                 promoteId: 'district_code',
               },
+              'food-pois': {
+                ...FOOD_CLUSTER_SOURCE_OPTIONS,
+                data: foodGeoJsonRef.current || EMPTY_GEOJSON,
+              },
             },
             layers: [
               ...nextStyle.layers,
@@ -503,6 +725,11 @@ export default function BangladeshMap() {
                 currentThemeRef.current,
                 hoveredDistrictRef.current,
                 selectedDistrictRef.current,
+                activeLayersRef.current,
+                currentLanguageRef.current
+              ),
+              ...buildFoodLayers(
+                currentThemeRef.current,
                 activeLayersRef.current,
                 currentLanguageRef.current
               ),
@@ -586,8 +813,109 @@ export default function BangladeshMap() {
       }
     });
 
+    const setFoodHoverState = (pinId: string | null) => {
+      const prevId = hoveredFoodIdRef.current;
+      if (prevId === pinId) return;
+      if (prevId && map.getSource('food-pois')) {
+        try {
+          map.setFeatureState({ source: 'food-pois', id: prevId }, { hover: false });
+        } catch {
+          // Ignore if source cleared during zoom/cluster transition
+        }
+      }
+      hoveredFoodIdRef.current = pinId;
+      setHoveredFoodPinId(pinId);
+      if (pinId && map.getSource('food-pois')) {
+        try {
+          map.setFeatureState({ source: 'food-pois', id: pinId }, { hover: true });
+        } catch {
+          // Ignore transient cluster/tile feature state error
+        }
+      }
+    };
+
+    const clearDistrictHover = () => {
+      if (hoveredDistrictRef.current !== null) {
+        hoveredDistrictRef.current = null;
+        setHoveredDistrict(null);
+        if (map.getLayer('districts-hover-outline')) {
+          map.setFilter('districts-hover-outline', ['==', ['get', 'district_code'], '']);
+        }
+      }
+    };
+
     // ── Resilient Map-Level Pointer & Click Handlers ────────────────────────
     map.on('mousemove', (e: MapLayerMouseEvent) => {
+      // 1. Check active Food POI / cluster layers first
+      if (activeLayersRef.current.has('food')) {
+        const foodLayers = ['food-pois-circle', 'food-clusters'].filter((id) =>
+          map.getLayer(id)
+        );
+        if (foodLayers.length > 0) {
+          const foodHits = map.queryRenderedFeatures(e.point, { layers: foodLayers });
+          if (foodHits.length > 0) {
+            const hit = foodHits[0];
+            clearDistrictHover();
+            map.getCanvas().style.cursor = 'pointer';
+
+            if (hit.layer.id === 'food-clusters') {
+              setFoodHoverState(null);
+              const count = Number(hit.properties?.point_count ?? 0);
+              if (tooltipRef.current) {
+                const isBn = currentLanguageRef.current === 'bn';
+                tooltipRef.current.innerHTML = `
+                  <div class="text-xs font-bold text-emerald-300">
+                    ${count} ${isBn ? 'টি খাবার স্পট' : 'food spots'}
+                  </div>
+                  <div class="text-[11px] text-slate-400 mt-0.5">
+                    ${isBn ? 'বিস্তারিত দেখতে ক্লিক করুন' : 'Click to expand cluster'}
+                  </div>
+                `;
+                tooltipRef.current.style.left = `${e.point.x + 16}px`;
+                tooltipRef.current.style.top = `${e.point.y + 16}px`;
+                tooltipRef.current.style.display = 'block';
+              }
+              return;
+            }
+
+            const pinId = String(hit.properties?.id ?? hit.id ?? '');
+            setFoodHoverState(pinId || null);
+
+            if (tooltipRef.current) {
+              const currentLang = currentLanguageRef.current;
+              const nameEn = (hit.properties?.name_en as string | undefined) ?? null;
+              const nameBn = (hit.properties?.name_bn as string | undefined) ?? null;
+              const displayName = escapeHtml(
+                getFoodDisplayName({ name_en: nameEn, name_bn: nameBn }, currentLang)
+              );
+              const category = (hit.properties?.category as FoodCategory | undefined) ?? 'other';
+              const style = SUGGESTED_CATEGORY_STYLE[category] ?? SUGGESTED_CATEGORY_STYLE.other;
+              const categoryLabel = escapeHtml(
+                currentLang === 'bn' ? style.label_bn : style.label_en
+              );
+              const hasVideo = Boolean(hit.properties?.has_video);
+
+              tooltipRef.current.innerHTML = `
+                <div class="flex items-center gap-2">
+                  <span class="inline-block w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${style.color};"></span>
+                  <span class="font-bold text-sm tracking-wide text-slate-100 truncate">${displayName}</span>
+                </div>
+                <div class="text-[11px] text-slate-300 mt-1 flex items-center gap-2">
+                  <span>${categoryLabel}</span>
+                  ${hasVideo ? `<span class="text-rose-400 font-semibold">· ${currentLang === 'bn' ? 'ভিডিও আছে' : 'Video'}</span>` : ''}
+                </div>
+              `;
+              tooltipRef.current.style.left = `${e.point.x + 16}px`;
+              tooltipRef.current.style.top = `${e.point.y + 16}px`;
+              tooltipRef.current.style.display = 'block';
+            }
+            return;
+          }
+        }
+      }
+
+      setFoodHoverState(null);
+
       const interactiveLayers = [
         'priority-beacons-circle',
         'news-density-circles',
@@ -596,6 +924,7 @@ export default function BangladeshMap() {
 
       if (interactiveLayers.length === 0) {
         map.getCanvas().style.cursor = '';
+        if (tooltipRef.current) tooltipRef.current.style.display = 'none';
         return;
       }
 
@@ -647,13 +976,7 @@ export default function BangladeshMap() {
         }
       } else {
         map.getCanvas().style.cursor = '';
-        if (hoveredDistrictRef.current !== null) {
-          hoveredDistrictRef.current = null;
-          setHoveredDistrict(null);
-          if (map.getLayer('districts-hover-outline')) {
-            map.setFilter('districts-hover-outline', ['==', ['get', 'district_code'], '']);
-          }
-        }
+        clearDistrictHover();
         if (tooltipRef.current) {
           tooltipRef.current.style.display = 'none';
         }
@@ -663,13 +986,8 @@ export default function BangladeshMap() {
     const canvas = map.getCanvas();
     const handleMouseLeave = () => {
       canvas.style.cursor = '';
-      if (hoveredDistrictRef.current !== null) {
-        hoveredDistrictRef.current = null;
-        setHoveredDistrict(null);
-        if (map.getLayer('districts-hover-outline')) {
-          map.setFilter('districts-hover-outline', ['==', ['get', 'district_code'], '']);
-        }
-      }
+      setFoodHoverState(null);
+      clearDistrictHover();
       if (tooltipRef.current) {
         tooltipRef.current.style.display = 'none';
       }
@@ -677,6 +995,59 @@ export default function BangladeshMap() {
     canvas.addEventListener('mouseleave', handleMouseLeave);
 
     map.on('click', (e: MapLayerMouseEvent) => {
+      // 1. Prioritize Food clusters & Food POIs when overlay is active
+      if (activeLayersRef.current.has('food')) {
+        const foodInteractiveLayers = [
+          'food-pois-circle',
+          'food-pois-video-ring',
+          'food-clusters',
+        ].filter((id) => map.getLayer(id));
+
+        if (foodInteractiveLayers.length > 0) {
+          const foodHits = map.queryRenderedFeatures(e.point, {
+            layers: foodInteractiveLayers,
+          });
+          if (foodHits.length > 0) {
+            const hit = foodHits[0];
+            if (hit.layer.id === 'food-clusters') {
+              const clusterId = Number(hit.properties?.cluster_id);
+              const src = map.getSource('food-pois') as GeoJSONSource | undefined;
+              const geomCoords =
+                hit.geometry.type === 'Point'
+                  ? (hit.geometry.coordinates as [number, number])
+                  : ([e.lngLat.lng, e.lngLat.lat] as [number, number]);
+              if (src && !Number.isNaN(clusterId)) {
+                src
+                  .getClusterExpansionZoom(clusterId)
+                  .then((zoom) => {
+                    map.easeTo({ center: geomCoords, zoom: Math.min(zoom + 0.5, 16.5) });
+                  })
+                  .catch(() => {});
+              }
+              return;
+            }
+
+            if (hit.properties?.pin_type === FOOD_OVERLAY_SPEC.pin_type) {
+              const pinId = String(hit.properties.id ?? hit.id ?? '');
+              if (!pinId) return;
+              const coords: [number, number] =
+                hit.geometry.type === 'Point'
+                  ? (hit.geometry.coordinates as [number, number])
+                  : [e.lngLat.lng, e.lngLat.lat];
+              const districtId =
+                typeof hit.properties.district_id === 'string'
+                  ? hit.properties.district_id
+                  : null;
+              openFoodPin(pinId, coords);
+              if (typeof window !== 'undefined') {
+                window.history.replaceState(null, '', getFoodDeepLink(pinId, districtId));
+              }
+              return;
+            }
+          }
+        }
+      }
+
       const interactiveLayers = [
         'priority-beacons-circle',
         'priority-beacons-halo',
@@ -776,6 +1147,7 @@ export default function BangladeshMap() {
     const showPriority = activeLayers.has('priority');
     const showNews = activeLayers.has('news');
     const showCivic = activeLayers.has('civic');
+    const showFood = activeLayers.has('food');
 
     if (map.getLayer('districts-fill')) {
       map.setLayoutProperty('districts-fill', 'visibility', showPriority ? 'visible' : 'none');
@@ -800,7 +1172,219 @@ export default function BangladeshMap() {
         ['get', language === 'bn' ? 'district_name_bn' : 'district_name']
       );
     }
-  }, [activeLayers, language]);
+
+    const foodVisibility = showFood ? 'visible' : 'none';
+    for (const layerId of [
+      'food-clusters',
+      'food-cluster-count',
+      'food-pois-video-ring',
+      'food-pois-circle',
+      'food-pois-label',
+    ]) {
+      if (map.getLayer(layerId)) {
+        map.setLayoutProperty(layerId, 'visibility', foodVisibility);
+      }
+    }
+    if (map.getLayer('food-pois-label')) {
+      map.setLayoutProperty(
+        'food-pois-label',
+        'text-field',
+        language === 'bn'
+          ? ['coalesce', ['get', 'name_bn'], ['get', 'name_en'], '']
+          : ['coalesce', ['get', 'name_en'], ['get', 'name_bn'], '']
+      );
+    }
+    if (!showFood && tooltipRef.current && hoveredFoodIdRef.current !== null) {
+      hoveredFoodIdRef.current = null;
+      setHoveredFoodPinId(null);
+      tooltipRef.current.style.display = 'none';
+    }
+  }, [activeLayers, language, setHoveredFoodPinId]);
+
+  // ── Sync Selected Food POI Feature State & Fly-To ────────────────────────
+  useEffect(() => {
+    const map = mapRef.current;
+    const prevId = selectedFoodIdRef.current;
+    selectedFoodIdRef.current = selectedFoodPinId;
+
+    if (!map) return;
+
+    if (prevId && prevId !== selectedFoodPinId && map.getSource('food-pois')) {
+      try {
+        map.setFeatureState({ source: 'food-pois', id: prevId }, { selected: false });
+      } catch {
+        // Ignore transient cluster/tile transitions
+      }
+    }
+
+    if (selectedFoodPinId && map.getSource('food-pois')) {
+      try {
+        map.setFeatureState(
+          { source: 'food-pois', id: selectedFoodPinId },
+          { selected: true }
+        );
+      } catch {
+        // Ignore if feature is currently inside a cluster
+      }
+    }
+
+    if (selectedFoodPinId && foodFlyToCoordinates) {
+      const containerWidth =
+        containerRef.current?.clientWidth ||
+        (typeof window !== 'undefined' ? window.innerWidth : 1000);
+      const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
+      const rightPad = isDesktop ? Math.min(440, Math.floor(containerWidth * 0.4)) : 40;
+
+      map.flyTo({
+        center: foodFlyToCoordinates,
+        zoom: Math.max(map.getZoom(), 14.5),
+        duration: 900,
+        essential: true,
+        padding: { top: 80, bottom: 40, left: 80, right: rightPad },
+      });
+    }
+  }, [selectedFoodPinId, foodFlyToCoordinates]);
+
+  // ── Fetch Food POIs when Food Overlay / Filters / Viewport Change ────────
+  const isFoodOverlayActive = activeLayers.has('food');
+
+  useEffect(() => {
+    if (!isFoodOverlayActive) {
+      setFoodPinsStatus({ loading: false });
+      return;
+    }
+
+    const map = mapRef.current;
+    if (!map) return;
+
+    let cancelled = false;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const foodService = getFoodService();
+
+    const runFetch = async (forceNational = false) => {
+      const seq = ++foodFetchSeqRef.current;
+      let staleObservedCode: FoodClientErrorCode | null = null;
+      setFoodPinsStatus({ loading: true, error: null, staleCode: null });
+
+      const unsubStale = subscribeFoodStale((evt) => {
+        staleObservedCode = evt.code;
+      });
+
+      const validDistrictId =
+        foodDistrictFilterAdm2 && isValidAdm2Pcode(foodDistrictFilterAdm2)
+          ? foodDistrictFilterAdm2
+          : undefined;
+      const bbox =
+        forceNational || validDistrictId
+          ? undefined
+          : computeValidFoodBbox(map.getBounds()) ?? undefined;
+
+      try {
+        const fc = await foodService.getFoodPins({
+          districtId: validDistrictId,
+          bbox,
+          categories: foodCategories.length > 0 ? foodCategories : undefined,
+          hasVideo: foodHasVideoOnly ? true : undefined,
+        });
+
+        unsubStale();
+        if (cancelled || seq !== foodFetchSeqRef.current) return;
+
+        foodGeoJsonRef.current = fc;
+        const src = map.getSource('food-pois') as GeoJSONSource | undefined;
+        if (src) {
+          src.setData(fc);
+          if (selectedFoodIdRef.current) {
+            try {
+              map.setFeatureState(
+                { source: 'food-pois', id: selectedFoodIdRef.current },
+                { selected: true }
+              );
+            } catch {
+              // Ignore if outside cluster range
+            }
+          }
+        }
+
+        setFoodPinsStatus({
+          loading: false,
+          totalCount: fc.metadata.total_count,
+          truncated: fc.metadata.truncated,
+          datasetVersion: fc.metadata.dataset_version,
+          attributionText: fc.metadata.attribution_text,
+          error: null,
+          staleCode: staleObservedCode,
+        });
+      } catch (err) {
+        unsubStale();
+        if (cancelled || seq !== foodFetchSeqRef.current) return;
+
+        const isBn = currentLanguageRef.current === 'bn';
+
+        if (isFoodApiError(err)) {
+          if (err.code === 'INVALID_BBOX' && !forceNational) {
+            void runFetch(true);
+            return;
+          }
+          if (err.code === 'INVALID_DISTRICT') {
+            setFoodDistrictFilterAdm2(null);
+            setFoodToastMessage(
+              isBn ? 'জেলা ফিল্টারটি সঠিক নয়, সরানো হয়েছে' : 'Invalid district filter cleared'
+            );
+            setFoodPinsStatus({ loading: false });
+            return;
+          }
+          if (err.code === 'INVALID_CATEGORY') {
+            clearFoodCategories();
+            setFoodToastMessage(
+              isBn ? 'ক্যাটাগরি ফিল্টার রিসেট করা হয়েছে' : 'Category filter reset'
+            );
+            setFoodPinsStatus({ loading: false });
+            return;
+          }
+        }
+
+        // UPSTREAM_UNAVAILABLE / INTERNAL_ERROR / network errors preserve existing pins on map
+        setFoodPinsStatus({
+          loading: false,
+          error: {
+            code: isFoodApiError(err) ? err.code : 'UPSTREAM_UNAVAILABLE',
+            message: isBn
+              ? 'খাবারের তথ্য এই মুহূর্তে লোড করা যাচ্ছে না'
+              : 'Food spots temporarily unavailable',
+          },
+        });
+      }
+    };
+
+    void runFetch(false);
+
+    const handleMoveEnd = () => {
+      if (foodDistrictFilterAdm2) return;
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        void runFetch(false);
+      }, 250);
+    };
+
+    map.on('moveend', handleMoveEnd);
+
+    return () => {
+      cancelled = true;
+      if (debounceTimer) clearTimeout(debounceTimer);
+      map.off('moveend', handleMoveEnd);
+    };
+  }, [
+    isFoodOverlayActive,
+    foodCategories,
+    foodHasVideoOnly,
+    foodDistrictFilterAdm2,
+    foodReloadNonce,
+    setFoodPinsStatus,
+    setFoodDistrictFilterAdm2,
+    clearFoodCategories,
+    setFoodToastMessage,
+  ]);
 
   // ── Native transformStyle on map.setStyle() ──────────────────────────────
   useEffect(() => {
@@ -830,6 +1414,10 @@ export default function BangladeshMap() {
                 data: districtCentroidsGeoJsonRef.current || EMPTY_GEOJSON,
                 promoteId: 'district_code',
               },
+              'food-pois': {
+                ...FOOD_CLUSTER_SOURCE_OPTIONS,
+                data: foodGeoJsonRef.current || EMPTY_GEOJSON,
+              },
             },
             layers: [
               ...nextStyle.layers,
@@ -837,6 +1425,11 @@ export default function BangladeshMap() {
                 nextTheme,
                 hoveredDistrictRef.current,
                 selectedDistrictRef.current,
+                activeLayersRef.current,
+                currentLanguageRef.current
+              ),
+              ...buildFoodLayers(
+                nextTheme,
                 activeLayersRef.current,
                 currentLanguageRef.current
               ),
@@ -854,6 +1447,7 @@ export default function BangladeshMap() {
       const showPriority = activeLayersRef.current.has('priority');
       const showNews = activeLayersRef.current.has('news');
       const showCivic = activeLayersRef.current.has('civic');
+      const showFood = activeLayersRef.current.has('food');
 
       if (map.getLayer('districts-fill')) {
         map.setLayoutProperty('districts-fill', 'visibility', showPriority ? 'visible' : 'none');
@@ -872,6 +1466,28 @@ export default function BangladeshMap() {
       }
       if (map.getLayer('civic-labels')) {
         map.setLayoutProperty('civic-labels', 'visibility', showCivic ? 'visible' : 'none');
+      }
+      const foodVisibility = showFood ? 'visible' : 'none';
+      for (const layerId of [
+        'food-clusters',
+        'food-cluster-count',
+        'food-pois-video-ring',
+        'food-pois-circle',
+        'food-pois-label',
+      ]) {
+        if (map.getLayer(layerId)) {
+          map.setLayoutProperty(layerId, 'visibility', foodVisibility);
+        }
+      }
+      if (selectedFoodIdRef.current && map.getSource('food-pois')) {
+        try {
+          map.setFeatureState(
+            { source: 'food-pois', id: selectedFoodIdRef.current },
+            { selected: true }
+          );
+        } catch {
+          // Ignore if clustered
+        }
       }
       if (map.getLayer('districts-selected-outline')) {
         map.setFilter('districts-selected-outline', [

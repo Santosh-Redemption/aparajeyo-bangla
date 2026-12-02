@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Newspaper,
   Building2,
+  Utensils,
   CloudRain,
   MessageSquare,
   Lock,
@@ -25,6 +26,7 @@ const LAYERS: LayerItem[] = [
   { id: 'priority', labelEn: 'Priority Issues', labelBn: 'জরুরি সমস্যা', icon: AlertTriangle, comingSoon: false },
   { id: 'news', labelEn: 'News Density', labelBn: 'সংবাদ ঘনত্ব', icon: Newspaper, comingSoon: false },
   { id: 'civic', labelEn: 'Civic Info', labelBn: 'নাগরিক তথ্য', icon: Building2, comingSoon: false },
+  { id: 'food', labelEn: 'Food & Spots', labelBn: 'খাবার ও স্পট', icon: Utensils, comingSoon: false },
   { id: 'flood', labelEn: 'Flood / Weather', labelBn: 'বন্যা ও আবহাওয়া', icon: CloudRain, comingSoon: true },
   { id: 'citizen', labelEn: 'Citizen Reports', labelBn: 'নাগরিক রিপোর্ট', icon: MessageSquare, comingSoon: true },
 ];
@@ -67,6 +69,7 @@ export default function LeftLayerRail() {
             <button
               disabled={layer.comingSoon}
               onClick={() => toggleLayer(layer.id)}
+              title={tooltipLabel}
               className={cn(
                 'relative flex items-center justify-center w-10 h-10 rounded-xl transition-all duration-200 cursor-pointer',
                 layer.comingSoon
@@ -75,12 +78,17 @@ export default function LeftLayerRail() {
                     ? 'hover:bg-slate-800/80 active:scale-95'
                     : 'hover:bg-slate-100 active:scale-95',
                 isActive && !layer.comingSoon && (
-                  isDark
-                    ? 'bg-sky-500/20 text-sky-400 ring-1 ring-sky-400/50'
-                    : 'bg-sky-50 text-sky-600 ring-1 ring-sky-500/40'
+                  layer.id === 'food'
+                    ? isDark
+                      ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/50'
+                      : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-500/45'
+                    : isDark
+                      ? 'bg-sky-500/20 text-sky-400 ring-1 ring-sky-400/50'
+                      : 'bg-sky-50 text-sky-600 ring-1 ring-sky-500/40'
                 )
               )}
               aria-label={label}
+              aria-pressed={isActive}
             >
               <Icon
                 size={19}
@@ -89,7 +97,9 @@ export default function LeftLayerRail() {
                   layer.comingSoon
                     ? isDark ? 'text-slate-600' : 'text-slate-400'
                     : isActive
-                      ? isDark ? 'text-sky-300' : 'text-sky-600'
+                      ? layer.id === 'food'
+                        ? isDark ? 'text-emerald-300' : 'text-emerald-600'
+                        : isDark ? 'text-sky-300' : 'text-sky-600'
                       : isDark ? 'text-slate-300' : 'text-slate-600'
                 )}
               />

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import { FOOD_CATEGORIES, SUGGESTED_CATEGORY_STYLE } from '@/features/food';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 
@@ -9,7 +10,10 @@ export default function MapLegend() {
   const [collapsed, setCollapsed] = useState(false);
   const theme = useMapStore((s) => s.theme);
   const language = useMapStore((s) => s.language);
+  const activeLayers = useMapStore((s) => s.activeLayers);
+  const foodPinsStatus = useMapStore((s) => s.foodPinsStatus);
   const isDark = theme === 'dark';
+  const isFoodActive = activeLayers.has('food');
 
   const legendItems = [
     {
@@ -71,6 +75,50 @@ export default function MapLegend() {
               </span>
             </div>
           ))}
+
+          {isFoodActive && (
+            <div className="pt-2 mt-1 border-t border-slate-200/70 dark:border-slate-800/70 flex flex-col gap-1.5">
+              <span className={cn('text-[10px] font-bold uppercase tracking-wider', isDark ? 'text-emerald-400' : 'text-emerald-700')}>
+                {language === 'bn' ? 'খাবার ও স্পট' : 'Food & Spots'}
+              </span>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+                {FOOD_CATEGORIES.map((category) => {
+                  const style = SUGGESTED_CATEGORY_STYLE[category];
+                  return (
+                    <div key={category} className="flex items-center gap-1.5">
+                      <span
+                        className="inline-block h-2.5 w-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: style.color }}
+                      />
+                      <span className={cn('text-[10px] font-medium truncate', isDark ? 'text-slate-300' : 'text-slate-600')}>
+                        {language === 'bn' ? style.label_bn : style.label_en}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex items-center gap-1.5 pt-0.5">
+                <span className="inline-block h-2.5 w-2.5 rounded-full ring-2 ring-rose-500/80 bg-rose-500/20 shrink-0" />
+                <span className={cn('text-[10px] font-medium', isDark ? 'text-slate-300' : 'text-slate-600')}>
+                  {language === 'bn' ? 'রিভিউ ভিডিওসহ' : 'Has review video'}
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Mandatory OSM / Overture attribution whenever Food overlay is active (even when legend is collapsed) */}
+      {isFoodActive && (
+        <div
+          className={cn(
+            'px-3.5 py-1.5 text-[10px] leading-tight border-t max-w-[240px]',
+            isDark
+              ? 'border-slate-800/80 text-slate-400 bg-slate-950/60 rounded-b-xl'
+              : 'border-slate-200/80 text-slate-500 bg-slate-50/70 rounded-b-xl'
+          )}
+        >
+          {foodPinsStatus.attributionText || '© OpenStreetMap contributors, Overture Maps Foundation'}
         </div>
       )}
     </div>

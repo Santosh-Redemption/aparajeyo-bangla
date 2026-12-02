@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { useMapStore } from '@/store/useMapStore';
+import { isValidAdm2Pcode } from '@/lib/foodGeo';
 import { cn } from '@/lib/utils';
 
 // Dynamically import client components to avoid SSR issues with MapLibre GL
@@ -41,10 +42,26 @@ const DistrictDrawer = dynamic(
   { ssr: false }
 );
 
+const FoodPinDrawer = dynamic(
+  () => import('@/components/drawer/FoodPinDrawer').then((m) => m.FoodPinDrawer),
+  { ssr: false }
+);
+
+const FoodFilterBar = dynamic(
+  () => import('@/components/map/FoodFilterBar').then((m) => m.FoodFilterBar),
+  { ssr: false }
+);
+
 export default function MapShell() {
   const theme = useMapStore((s) => s.theme);
   const closeDrawer = useMapStore((s) => s.closeDrawer);
   const openDrawer = useMapStore((s) => s.openDrawer);
+  const enableLayer = useMapStore((s) => s.enableLayer);
+  const openFoodPin = useMapStore((s) => s.openFoodPin);
+  const closeFoodPin = useMapStore((s) => s.closeFoodPin);
+  const setFoodDistrictFilterAdm2 = useMapStore((s) => s.setFoodDistrictFilterAdm2);
+  const foodToastMessage = useMapStore((s) => s.foodToastMessage);
+  const setFoodToastMessage = useMapStore((s) => s.setFoodToastMessage);
   const setSearchQuery = useMapStore((s) => s.setSearchQuery);
   const isDark = theme === 'dark';
 
@@ -54,27 +71,61 @@ export default function MapShell() {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
-  // Deep-linking: auto-open district drawer if arrived via /?district=<code>
+  // Deep-linking: support /?district=<code>, /?view=priority, and /?overlay=food&pin=...&district=BDxxxx
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
+    const overlayParam = params.get('overlay');
+    const viewParam = params.get('view');
+    const pinParam = params.get('pin');
     const districtParam = params.get('district');
+
+    if (viewParam === 'priority') {
+      enableLayer('priority');
+    }
+
+    if (overlayParam === 'food' || pinParam) {
+      enableLayer('food');
+      if (districtParam && isValidAdm2Pcode(districtParam)) {
+        setFoodDistrictFilterAdm2(districtParam);
+      }
+      if (pinParam) {
+        openFoodPin(pinParam);
+      }
+      return;
+    }
+
     if (districtParam) {
       openDrawer(districtParam.toLowerCase(), 'priority');
     }
-  }, [openDrawer]);
+  }, [enableLayer, openDrawer, openFoodPin, setFoodDistrictFilterAdm2]);
+
+  // Auto-dismiss transient Food toast notices
+  useEffect(() => {
+    if (!foodToastMessage) return;
+    const timer = setTimeout(() => setFoodToastMessage(null), 4000);
+    return () => clearTimeout(timer);
+  }, [foodToastMessage, setFoodToastMessage]);
 
   // Global Escape key handler
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         closeDrawer();
+        closeFoodPin();
         setSearchQuery('');
+        if (typeof window !== 'undefined') {
+          const url = new URL(window.location.href);
+          if (url.searchParams.has('pin')) {
+            url.searchParams.delete('pin');
+            window.history.replaceState(null, '', url.pathname + url.search);
+          }
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [closeDrawer, setSearchQuery]);
+  }, [closeDrawer, closeFoodPin, setSearchQuery]);
 
   return (
     <div
@@ -91,6 +142,22 @@ export default function MapShell() {
       <LeftLayerRail />
       <TopSearchBar />
       <PriorityTicker />
+      <FoodFilterBar />
+
+      {/* Transient Food Toast Notice */}
+      {foodToastMessage && (
+        <div
+          role="status"
+          className={cn(
+            'fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-xs font-semibold shadow-xl border backdrop-blur-md',
+            isDark
+              ? 'bg-slate-900/95 border-slate-700 text-slate-100'
+              : 'bg-white/95 border-slate-200 text-slate-900'
+          )}
+        >
+          {foodToastMessage}
+        </div>
+      )}
 
       {/* Map Interactive Controls */}
       <MapControls />
@@ -98,6 +165,9 @@ export default function MapShell() {
 
       {/* District Intelligence Slide-over Drawer */}
       <DistrictDrawer />
+
+      {/* Food Rich Pin Card Slide-over Drawer */}
+      <FoodPinDrawer />
     </div>
   );
 }
