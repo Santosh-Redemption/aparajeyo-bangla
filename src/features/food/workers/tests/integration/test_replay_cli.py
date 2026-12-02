@@ -192,3 +192,16 @@ def test_each_step_of_the_daily_run_can_be_replayed(
         "bump_and_warm": warmed.called and valkey_db.get("food:epoch") == "1",
     }
     assert effect[step]
+
+
+def test_without_the_replay_flag_the_command_indexes_every_active_channel(
+    db, http_mock, monkeypatch, capsys
+):
+    YouTubeApi(http_mock).playlist(uploads(CHANNEL), ["video000001"])
+    monkeypatch.setattr("sys.argv", ["food-youtube-index"])
+
+    main()
+
+    assert json.loads(capsys.readouterr().out) == {"channels": 1, "succeeded": 1, "failed": 0}
+    videos = db.conn.execute("SELECT video_id FROM youtube_videos").fetchall()
+    assert videos == [{"video_id": "video000001"}]

@@ -1,0 +1,151 @@
+# Places outside Bangladesh. A video whose title names one of them, and names no Bangladesh
+# district, is a travel or food vlog from abroad: it is never matched to a place (progress report
+# F3 finding). Each name is normalized when the file is loaded; a Bangla name also matches with a
+# case ending. Names that double as a dish or a common word are left out on purpose.
+- names:
+    # India: cities and regions
+    - india
+    - delhi
+    - new delhi
+    - kolkata
+    - calcutta
+    - mumbai
+    - bombay
+    - jaipur
+    - agra
+    - goa
+    - chennai
+    - bangalore
+    - bengaluru
+    - hyderabad
+    - lucknow
+    - varanasi
+    - amritsar
+    - darjeeling
+    - siliguri
+    - shimla
+    - manali
+    - kerala
+    - kashmir
+    - rajasthan
+    - gujarat
+    - mysore
+    - pune
+    - ahmedabad
+    - udaipur
+    - jodhpur
+    - guwahati
+    - meghalaya
+    - shillong
+    - ladakh
+    - tripura
+    - agartala
+    - west bengal
+    - taj mahal
+    # Elsewhere in Asia
+    - nepal
+    - kathmandu
+    - bhutan
+    - pakistan
+    - karachi
+    - lahore
+    - sri lanka
+    - colombo
+    - maldives
+    - myanmar
+    - thailand
+    - bangkok
+    - phuket
+    - pattaya
+    - malaysia
+    - kuala lumpur
+    - penang
+    - langkawi
+    - singapore
+    - indonesia
+    - bali
+    - jakarta
+    - vietnam
+    - japan
+    - tokyo
+    - osaka
+    - korea
+    - seoul
+    - busan
+    - hong kong
+    - macau
+    - taiwan
+    - philippines
+    # The Middle East and Africa
+    - dubai
+    - abu dhabi
+    - uae
+    - saudi
+    - saudi arabia
+    - riyadh
+    - jeddah
+    - makkah
+    - mecca
+    - madinah
+    - medina
+    - qatar
+    - doha
+    - oman
+    - bahrain
+    - kuwait
+    - istanbul
+    - egypt
+    - cairo
+    - morocco
+    - marrakech
+    - kenya
+    - south africa
+    # Europe, the Americas and Oceania
+    - europe
+    - london
+    - paris
+    - rome
+    - italy
+    - germany
+    - france
+    - spain
+    - switzerland
+    - russia
+    - usa
+    - new york
+    - canada
+    - toronto
+    - australia
+    - sydney
+    - melbourne
+    - new zealand
+    # Bangla spellings
+    - ভারত
+    - দিল্লি
+    - দিল্লী
+    - কলকাতা
+    - মুম্বাই
+    - জয়পুর
+    - আগ্রা
+    - নেপাল
+    - ভুটান
+    - পাকিস্তান
+    - থাইল্যান্ড
+    - ব্যাংকক
+    - মালয়েশিয়া
+    - সিঙ্গাপুর
+    - ইন্দোনেশিয়া
+    - জাপান
+    - কোরিয়া
+    - দুবাই
+    - সৌদি
+    - মক্কা
+    - মদিনা
+    - কাতার
+    - তুরস্ক
+    - ইস্তাম্বুল
+    - মরক্কো
+    - লন্ডন
+    - আমেরিকা
+    - কানাডা
+    - অস্ট্রেলিয়া

@@ -37,7 +37,7 @@ if [[ ! -f .env.local ]]; then
     echo "GARAGE_RPC_SECRET=$(secret)"
     echo "GARAGE_ADMIN_TOKEN=$(secret)"
     echo "DIRECTUS_SECRET=$(secret)"
-    echo "DIRECTUS_ADMIN_EMAIL=admin@aparajeyo.local"
+    echo "DIRECTUS_ADMIN_EMAIL=admin@example.com"
     echo "DIRECTUS_ADMIN_PASSWORD=$(secret)"
     echo "FOOD_INVALIDATE_TOKEN=$(secret)"
   } > .env.local.tmp

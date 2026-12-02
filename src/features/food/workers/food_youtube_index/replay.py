@@ -1,7 +1,8 @@
 """Replays the dead letters of `food_youtube_daily` (Guide §10.4 runbook).
 
 `food-youtube-index --replay-dead-letters [--since YYYY-MM-DD]` redoes the work of the open dead
-letters and resolves those that now succeed.
+letters and resolves those that now succeed. Without that flag (or with `--run`) the command indexes
+every active channel, as the first step of `food_youtube_daily` does.
 """
 
 from __future__ import annotations
@@ -50,6 +51,13 @@ class ReplayOutcome:
     failed: int = 0
 
 
+@dataclass
+class IndexOutcome:
+    channels: int = 0
+    succeeded: int = 0  # channels recorded as done for today; a put-off channel is not
+    failed: int = 0
+
+
 @dataclass(frozen=True)
 class Replay:
     conn: psycopg.Connection[Any]  # in autocommit: every step opens its own transactions
@@ -79,6 +87,21 @@ class Replay:
         planned = daily.plan_run(self.conn, self.clock, daily_budget=self.config.daily_budget)
         done = [self._channel(channel_id) for channel_id in planned.channel_ids]
         return all(done)
+
+    def index_all(self) -> IndexOutcome:
+        """Indexes every active channel. A channel that fails does not stop the others."""
+        planned = daily.plan_run(self.conn, self.clock, daily_budget=self.config.daily_budget)
+        outcome = IndexOutcome(channels=len(planned.channel_ids))
+        for channel_id in planned.channel_ids:
+            try:
+                done = self._channel(channel_id)
+            except Exception as error:
+                log.exception("indexing of %s failed", channel_id)
+                sentry_sdk.capture_exception(error)
+                outcome.failed += 1
+                continue
+            outcome.succeeded += done
+        return outcome
 
     def _revalidation(self) -> bool:
         day = bst_date(self.clock)
@@ -180,13 +203,17 @@ class Replay:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     parser = argparse.ArgumentParser(prog="food-youtube-index", description=__doc__)
-    parser.add_argument("--replay-dead-letters", action="store_true", required=True)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--run", action="store_true", help="index every active channel (default)")
+    mode.add_argument("--replay-dead-letters", action="store_true")
     parser.add_argument(
         "--since",
         type=date.fromisoformat,
         help="only letters that last failed on or after this BST date",
     )
     args = parser.parse_args()
+    if args.since and not args.replay_dead_letters:
+        parser.error("--since needs --replay-dead-letters")
     load_env_files()
     telemetry.configure_from_env(os.environ)
     config = load_youtube_config(os.environ)
@@ -196,7 +223,8 @@ def main() -> None:
         Valkey.from_url(config.valkey_url) as valkey,
         HttpxYouTubeClient(config.api_key) as youtube,
     ):
-        outcome = Replay(conn, valkey, youtube, SystemClock(), config).run(args.since)
+        replay = Replay(conn, valkey, youtube, SystemClock(), config)
+        outcome = replay.run(args.since) if args.replay_dead_letters else replay.index_all()
     print(json.dumps(asdict(outcome)))
     if outcome.failed:
         raise SystemExit(1)

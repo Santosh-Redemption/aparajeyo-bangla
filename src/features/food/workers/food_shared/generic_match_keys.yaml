@@ -1,0 +1,256 @@
+# Names that carry no evidence of one place (Guide §9.2 rule 4; progress report R4/F3 findings).
+# Derived from the live `aparajeyo_food` matches of Step F3: every word below produced hundreds of
+# matches against unrelated videos. Everything is compared normalized (lower case, punctuation
+# gone), so write a Latin word once, in lower case.
+#
+# `keys`: a place whose whole match key is one of these is never matched.
+# `words`: a place whose match key is made only of these words, of the names of districts and areas
+#   (area_aliases.yaml, the geo codes) or of digits, is never matched. A key with at least one other
+#   word, such as "nanna biryani", is matched as usual, and only that other word counts towards a
+#   fuzzy match.
+keys:
+  - "চাপ সামলাও"  # a show's tagline that the vlogs repeat, not a place
+  - "chapter 14"
+  - "the city"
+  - "the taste"
+  - "tasty treat"
+  - "takeout"
+  - "hotplate"
+  - "hashtag"
+  - "tea time"
+  - "good food"
+  - "food mood"
+  - "food court"
+  - "fine dining"
+  - "check in"
+  - "roof top"
+  - "old town"
+  - "new moon"
+  - "chill out"
+  - "lake view"
+  - "river view"
+  - "secret recipe"
+words:
+  # Dishes and food types
+  - biryani
+  - biriyani
+  - kacchi
+  - kachchi
+  - tehari
+  - teheri
+  - shawarma
+  - burger
+  - burgers
+  - pizza
+  - chicken
+  - fried
+  - broast
+  - kebab
+  - kebabs
+  - kabab
+  - fuchka
+  - chotpoti
+  - momo
+  - noodles
+  - rice
+  - bowl
+  - seafood
+  - steak
+  - grill
+  - bbq
+  - roll
+  - rolls
+  - coffee
+  - tea
+  - juice
+  - sweets
+  - sweet
+  - mithai
+  - mishtanno
+  - bhandar
+  - pastry
+  - cake
+  - cakes
+  - bread
+  - beyond
+  - bakery
+  - bakers
+  - baker
+  - baking
+  - cookies
+  - ice
+  - cream
+  - creamery
+  - dessert
+  - desserts
+  - snacks
+  - khabar
+  - khana
+  - খাবার
+  - খাবারের
+  - আয়োজন
+  - বিরিয়ানি
+  - কাচ্চি
+  - তেহারি
+  - চা
+  - মিষ্টি
+  - মিষ্টান্ন
+  - ভান্ডার
+  - দোকান
+  - বাংলা
+  - বাংলাদেশ
+  - ঘর
+  # Kinds of place
+  - hotel
+  - hotels
+  - restaurant
+  - restaurants
+  - resturant
+  - resturent
+  - restora
+  - restaurent
+  - cafe
+  - cafeteria
+  - canteen
+  - kitchen
+  - house
+  - corner
+  - stall
+  - store
+  - shop
+  - court
+  - park
+  - garden
+  - village
+  - land
+  - palace
+  - castle
+  - club
+  - lounge
+  - bar
+  - bistro
+  - dine
+  - dining
+  - diner
+  - food
+  - foods
+  - foodie
+  - feast
+  - buzz
+  - vendors
+  - express
+  - station
+  - point
+  - center
+  - centre
+  - central
+  - plaza
+  - tower
+  - avenue
+  - highway
+  - bridge
+  - bazar
+  - bazaar
+  - market
+  - street
+  - road
+  - lane
+  - city
+  - town
+  - view
+  - roof
+  - rooftop
+  - top
+  - inn
+  - ghar
+  - ghor
+  - paradise
+  - world
+  - crispy
+  - unique
+  - fusion
+  - eatery
+  - hall
+  - experience
+  - platter
+  - popular
+  - foodies
+  - project
+  - bliss
+  - modina
+  - madina
+  - medina
+  - and
+  - the
+  - of
+  - in
+  - at
+  - s
+  - co
+  - ltd
+  - limited
+  - এন্ড
+  - ভাই
+  # Words of praise and of the kind of video, as brand names
+  - royal
+  - heaven
+  - classic
+  - signature
+  - premium
+  - delicious
+  - tasty
+  - treat
+  - taste
+  - good
+  - best
+  - great
+  - fresh
+  - special
+  - super
+  - golden
+  - green
+  - red
+  - blue
+  - black
+  - white
+  - new
+  - old
+  - original
+  - heritage
+  - friends
+  - friend
+  - family
+  - police
+  - arabian
+  - arab
+  - turkish
+  - chinese
+  - thai
+  - indian
+  - korean
+  - italian
+  - mexican
+  - hakka
+  - bangla
+  - bangladesh
+  - bangladeshi
+  - desi
+  - chapter
+  - check
+  - dream
+  - spices
+  - spice
+  - delight
+  - cozy
+  - oasis
+  - prince
+  - king
+  - queen
+  - star
+  - five
+  - moon
+  - sun
+  - flavors
+  - flavours
+  - flavor
+  - flavour

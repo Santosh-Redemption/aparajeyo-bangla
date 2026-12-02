@@ -9,7 +9,7 @@ STATE = "place_id::text AS place_id, status, confidence::float AS confidence, re
 @pytest.fixture
 def db(food_db):
     seed_channel(food_db)
-    seed_video(food_db, "vid1", title="Lunch in Old Dhaka", description="Nanna Biryani")
+    seed_video(food_db, "vid1", title="Lunch with Nanna in Old Dhaka", description="Nanna Biryani")
     return food_db
 
 
@@ -76,22 +76,11 @@ def test_c5_no_auto_row_is_marked_reviewed(db, valkey_db):
     assert reviewed == {"n": 0}
 
 
-def test_a_result_below_the_threshold_is_logged_and_not_stored(db, valkey_db):
-    place_id = seed_place(db, "nanna miazi")
+def test_a_weak_resemblance_is_neither_stored_nor_logged(db, valkey_db):
+    # Under SIMILARITY_FLOOR a resemblance is noise: logging it filled the log with 689k rows.
+    seed_place(db, "nanna miazi")
 
     run(db, valkey_db)
 
     assert matches(db) == []
-    logged = db.conn.execute(
-        "SELECT video_id, place_id::text AS place_id, method, reason,"
-        " confidence < 0.50 AS weak FROM video_match_log"
-    ).fetchall()
-    assert logged == [
-        {
-            "video_id": "vid1",
-            "place_id": place_id,
-            "method": "title_fuzzy",
-            "reason": "below_threshold:similarity",
-            "weak": True,
-        }
-    ]
+    assert db.conn.execute("SELECT count(*) AS n FROM video_match_log").fetchone() == {"n": 0}

@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Literal
 
@@ -14,18 +13,20 @@ from valkey import Valkey
 
 from food_shared.cache import bump_epoch
 from food_shared.clock import Clock
-from food_video_match.areas import Gazetteer, detect_areas
+from food_video_match.areas import Gazetteer, detect_areas, names_foreign_place
+from food_video_match.candidates import PlaceIndex, Places
 from food_video_match.scoring import (
     AUTO_APPROVE_SCORE,
     MIN_SCORE,
+    PENDING_CAP,
     Candidate,
     Match,
-    match_segment,
+    score_segments,
+    segments_of,
 )
 
 CHAPTER_RE = re.compile(r"(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\s+(.+)")
 
-Places = Mapping[str, Sequence[Candidate]]  # by district id
 Method = Literal["chapter", "title_fuzzy"]
 
 
@@ -49,9 +50,9 @@ class MatchOutcome:
 
 
 def _segments(title: str, description: str) -> tuple[list[tuple[str, int]], list[str]]:
-    """The chapter lines with their offsets, and every other line of text."""
+    """The chapter lines with their offsets, and every other line of the description."""
     chapters: list[tuple[str, int]] = []
-    lines = [title]
+    lines: list[str] = []
     for line in description.splitlines():
         if chapter := CHAPTER_RE.fullmatch(line.rstrip()):
             hours, minutes, seconds, text = chapter.groups()
@@ -62,29 +63,52 @@ def _segments(title: str, description: str) -> tuple[list[tuple[str, int]], list
 
 
 def match_video(
-    title: str, description: str, places: Places, gazetteer: Gazetteer
+    title: str, description: str, places: Places | PlaceIndex, gazetteer: Gazetteer
 ) -> list[VideoMatch]:
     """The strongest evidence for each place the video may be about, including evidence too weak to
     keep.
 
-    Only places in the districts the text names are candidates. A video that names no district can
-    match through its chapter lines alone.
+    A video whose title names only a place abroad is skipped. Only places in the districts the text
+    names are candidates. A video that names no district can match through its chapter lines alone,
+    and never well enough to be approved (R4).
     """
+    if names_foreign_place(title, gazetteer):
+        return []
+    index = places if isinstance(places, PlaceIndex) else PlaceIndex(places, gazetteer.keys)
     districts = detect_areas(f"{title}\n{description}", gazetteer).districts
+    # A district in the title is what the video is about; one only in the description may be a
+    # sponsor, a channel's home town or a list of other videos.
+    titled = detect_areas(title, gazetteer).districts
     chapters, lines = _segments(title, description)
-    segments: list[tuple[str, int | None]] = [*chapters]
+    # (text, offset into the video, whether it is the title)
+    segments: list[tuple[str, int | None, bool]] = [
+        (text, start, False) for text, start in chapters
+    ]
     if districts:
-        segments += [(line, None) for line in lines]
+        segments += [(title, None, True), *((line, None, False) for line in lines)]
     if not segments:
         return []
-    candidates = [p for d in sorted(districts or places) for p in places.get(d, ())]
 
     best: dict[str, VideoMatch] = {}
-    for text, start in segments:
+    for text, start, in_title in segments:
         method: Method = "title_fuzzy" if start is None else "chapter"
-        for match in match_segment(
-            text, candidates, district_detected=bool(districts), chapter_line=start is not None
+        # Other lines of text are searched in the title's districts when it names any.
+        searched = sorted(
+            (districts if start is not None else titled or districts) or index.districts
+        )
+        found = segments_of(text)
+        candidates = index.find(searched, *found)
+        for match in score_segments(
+            found,
+            candidates,
+            district_detected=bool(districts),
+            chapter_line=start is not None,
+            in_title=in_title,
+            keys=index.keys,
         ):
+            if start is None and not titled:
+                # No strong district signal: an editor decides (R4).
+                match = replace(match, confidence=min(match.confidence, PENDING_CAP))
             held = best.get(match.place_id)
             # Chapter lines come first, so an equal score keeps the offset into the video.
             if held is None or match.confidence > held.match.confidence:
@@ -130,12 +154,19 @@ def _store(
     dropped = [m for m in found if m.match.confidence < MIN_SCORE]
     changed = 0
     with conn.transaction():
-        for result in kept:
+        if kept:
+            # One statement per video: a round trip for each place dominated the run time.
             changed += conn.execute(
                 """
                 INSERT INTO video_place_matches AS m (
                   video_id, place_id, confidence, method, start_seconds, status, matched_at
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                )
+                SELECT %(video)s, t.place_id, t.confidence, t.method, t.start_seconds, t.status,
+                  %(now)s
+                FROM unnest(
+                  %(places)s::uuid[], %(confidences)s::numeric[], %(methods)s::text[],
+                  %(starts)s::int[], %(statuses)s::text[]
+                ) AS t (place_id, confidence, method, start_seconds, status)
                 ON CONFLICT (video_id, place_id) DO UPDATE SET
                   confidence = EXCLUDED.confidence, method = EXCLUDED.method,
                   start_seconds = EXCLUDED.start_seconds, status = EXCLUDED.status,
@@ -144,15 +175,15 @@ def _store(
                   AND (m.confidence, m.method, m.start_seconds, m.status) IS DISTINCT FROM
                     (EXCLUDED.confidence, EXCLUDED.method, EXCLUDED.start_seconds, EXCLUDED.status)
                 """,
-                (
-                    video_id,
-                    result.match.place_id,
-                    result.match.confidence,
-                    result.method,
-                    result.start_seconds,
-                    result.status,
-                    now,
-                ),
+                {
+                    "video": video_id,
+                    "now": now,
+                    "places": [r.match.place_id for r in kept],
+                    "confidences": [r.match.confidence for r in kept],
+                    "methods": [r.method for r in kept],
+                    "starts": [r.start_seconds for r in kept],
+                    "statuses": [r.status for r in kept],
+                },
             ).rowcount
         changed += conn.execute(
             "DELETE FROM video_place_matches WHERE video_id = %s"
@@ -194,7 +225,7 @@ def match_incremental(
     import. `conn` must not be in a transaction."""
     # Taken before the videos are read: text that changes during the run is matched again.
     started = clock.now()
-    places = _places(conn)
+    places = PlaceIndex(_places(conn), gazetteer.keys)
     videos = _videos(conn, full)
     changed = 0
     try:
