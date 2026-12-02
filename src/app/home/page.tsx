@@ -5,22 +5,21 @@ import { MotionConfig } from 'motion/react';
 import { useMapStore } from '@/store/useMapStore';
 import HomeNavbar from '@/components/home/HomeNavbar';
 import HeroSection from '@/components/home/HeroSection';
-import MissionSection from '@/components/home/MissionSection';
-import StatsStrip from '@/components/home/StatsStrip';
+import CivicCalibrationSection from '@/components/home/CivicCalibrationSection';
+import SignalContinuitySection from '@/components/home/SignalContinuitySection';
+import CivicPipelineAccordion from '@/components/home/CivicPipelineAccordion';
 import DivisionExplorer from '@/components/home/DivisionExplorer';
-import FeaturesGrid from '@/components/home/FeaturesGrid';
-import RoadmapSection from '@/components/home/RoadmapSection';
-import HomeFooter from '@/components/home/HomeFooter';
+import DarkClosingBanner from '@/components/home/DarkClosingBanner';
 
 export default function HomePage() {
-  const theme = useMapStore((s) => s.theme);
+  const homeTheme = useMapStore((s) => s.homeTheme);
   const language = useMapStore((s) => s.language);
 
-  // Sync document theme classes
+  // Sync document theme classes (defaulting /home to high-key daylight paper)
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-    document.documentElement.setAttribute('data-theme', theme);
-  }, [theme]);
+    document.documentElement.classList.toggle('dark', homeTheme === 'dark');
+    document.documentElement.setAttribute('data-theme', homeTheme);
+  }, [homeTheme]);
 
   // Fix Browser Back & Hash Navigation
   useEffect(() => {
@@ -52,17 +51,16 @@ export default function HomePage() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen flex flex-col bg-[#FAF9F6] dark:bg-[#07110E] text-slate-900 dark:text-slate-100 transition-colors duration-200 overflow-x-clip selection:bg-emerald-500 selection:text-white pt-16">
+      <div className="paper-grain min-h-screen flex flex-col bg-[var(--surface-paper)] dark:bg-[var(--surface-dark)] text-slate-900 dark:text-slate-100 transition-colors duration-200 overflow-x-clip selection:bg-emerald-500 selection:text-white">
         <HomeNavbar />
         <main className="flex-1">
           <HeroSection language={language} />
-          <MissionSection language={language} />
-          <StatsStrip language={language} />
+          <CivicCalibrationSection language={language} />
+          <SignalContinuitySection language={language} />
+          <CivicPipelineAccordion language={language} />
           <DivisionExplorer language={language} />
-          <FeaturesGrid language={language} />
-          <RoadmapSection language={language} />
         </main>
-        <HomeFooter />
+        <DarkClosingBanner language={language} />
       </div>
     </MotionConfig>
   );

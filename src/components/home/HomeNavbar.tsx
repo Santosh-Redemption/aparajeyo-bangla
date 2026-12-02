@@ -2,19 +2,29 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Sun, Moon, ArrowRight } from 'lucide-react';
+import { Moon, Sun } from 'lucide-react';
 import { motion, useScroll, useSpring } from 'motion/react';
+import { getNationalPriorityIssues } from '@/services/dataService';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
+import AparajeyoPinLogo from './AparajeyoPinLogo';
+import MagneticPillButton from './motion/MagneticPillButton';
+import AparajeyoWordmark from '@/components/shared/AparajeyoWordmark';
+
+const toBanglaDigits = (val: string | number) =>
+  val.toString().replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[parseInt(d, 10)]);
 
 export default function HomeNavbar() {
   const language = useMapStore((s) => s.language);
   const setLanguage = useMapStore((s) => s.setLanguage);
-  const theme = useMapStore((s) => s.theme);
-  const toggleTheme = useMapStore((s) => s.toggleTheme);
-  const isDark = theme === 'dark';
+  const homeTheme = useMapStore((s) => s.homeTheme);
+  const toggleHomeTheme = useMapStore((s) => s.toggleHomeTheme);
+
+  const isDark = homeTheme === 'dark';
+  const isBangla = language === 'bn';
 
   const [activeSection, setActiveSection] = useState<string>('');
+  const [p1Count, setP1Count] = useState<number>(2);
 
   // Scroll Progress Indicator
   const { scrollYProgress } = useScroll();
@@ -24,9 +34,16 @@ export default function HomeNavbar() {
     restDelta: 0.001,
   });
 
+  useEffect(() => {
+    getNationalPriorityIssues().then((issues) => {
+      const criticalCount = issues.filter((i) => i.severity === 'Critical' && i.isActive).length;
+      setP1Count(criticalCount > 0 ? criticalCount : issues.length);
+    });
+  }, []);
+
   // IntersectionObserver Scroll-Spy
   useEffect(() => {
-    const sectionIds = ['about', 'features', 'how-it-works', 'roadmap'];
+    const sectionIds = ['divisions', 'pipeline'];
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -49,7 +66,6 @@ export default function HomeNavbar() {
     return () => observer.disconnect();
   }, []);
 
-  // Handle Logo Click
   const handleLogoClick = (e: React.MouseEvent) => {
     e.preventDefault();
     if (typeof window !== 'undefined') {
@@ -61,151 +77,137 @@ export default function HomeNavbar() {
   };
 
   const navLinks = [
-    { id: 'about', labelEn: 'About', labelBn: 'পরিচিতি' },
-    { id: 'features', labelEn: 'Features', labelBn: 'সুবিধাসমূহ' },
-    { id: 'how-it-works', labelEn: 'How It Works', labelBn: 'ব্যবহারবিধি' },
-    { id: 'roadmap', labelEn: 'Roadmap', labelBn: 'পরিকল্পনা' },
+    { id: 'live-map', href: '/', labelEn: 'Live Map', labelBn: 'লাইভ মানচিত্র', isRoute: true },
+    { id: 'divisions', href: '#divisions', labelEn: 'Divisions', labelBn: 'বিভাগসমূহ', isRoute: false },
+    { id: 'priority-feed', href: '/?view=priority', labelEn: 'Priority Feed', labelBn: 'জরুরি ফিড', isRoute: true },
+    { id: 'pipeline', href: '#pipeline', labelEn: 'About', labelBn: 'পরিচিতি', isRoute: false },
   ];
 
   return (
-    <header className="fixed top-0 inset-x-0 z-50 h-16 w-full backdrop-blur-md border-b transition-colors duration-200 bg-white/85 dark:bg-slate-950/85 border-slate-200/80 dark:border-slate-800/80">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-        {/* Left: Brand & PetaBencana-style Circular Language Switcher */}
-        <div className="flex items-center gap-4 sm:gap-6">
-          <a
-            href="/home"
-            onClick={handleLogoClick}
-            className="flex items-center gap-2.5 group select-none cursor-pointer"
-            title="অপরাজেয় বাংলা — Home"
-          >
-            {/* Compact Pin Mark */}
-            <svg
-              viewBox="0 0 100 120"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              className="w-7 h-7 shrink-0 select-none drop-shadow-[0_2px_8px_rgba(0,0,0,0.3)] transition-transform duration-200 group-hover:scale-105"
-              aria-hidden="true"
-            >
-              <defs>
-                <linearGradient id="navPinChassis" x1="50" y1="6" x2="50" y2="114" gradientUnits="userSpaceOnUse">
-                  <stop stopColor="#FFFFFF" />
-                  <stop offset="0.75" stopColor="#F8FAFC" />
-                  <stop offset="1" stopColor="#E2E8F0" />
-                </linearGradient>
-                <radialGradient id="navEmeraldHead" cx="48" cy="40" r="32" gradientUnits="userSpaceOnUse">
-                  <stop stopColor="#007A5A" />
-                  <stop offset="0.6" stopColor="#005A43" />
-                  <stop offset="1" stopColor="#003E2E" />
-                </radialGradient>
-                <radialGradient id="navCrimsonSun" cx="45" cy="40" r="15" gradientUnits="userSpaceOnUse">
-                  <stop stopColor="#EF4444" />
-                  <stop offset="0.7" stopColor="#D93829" />
-                  <stop offset="1" stopColor="#B6281B" />
-                </radialGradient>
-              </defs>
+    <header className="fixed top-0 inset-x-0 z-50 pointer-events-none">
+      {/* Subtle top scroll progress line */}
+      <motion.div
+        style={{ scaleX }}
+        className="fixed top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[var(--brand-emerald)] via-emerald-400 to-[var(--brand-crimson)] origin-left pointer-events-none z-50"
+      />
 
-              <path
-                d="M 50 114 C 47.5 106 14 74 14 42 A 36 36 0 1 1 86 42 C 86 74 52.5 106 50 114 Z"
-                fill="url(#navPinChassis)"
-                stroke="#FFFFFF"
-                strokeWidth="2.5"
-                strokeLinejoin="round"
-              />
-              <circle cx="50" cy="42" r="29" fill="url(#navEmeraldHead)" />
-              <circle cx="50" cy="42" r="22" stroke="rgba(52, 211, 153, 0.45)" strokeWidth="1.2" strokeDasharray="3 3" />
-              <circle cx="46" cy="42" r="14" fill="url(#navCrimsonSun)" stroke="rgba(255, 255, 255, 0.2)" strokeWidth="0.8" />
-              <circle cx="46" cy="42" r="2.5" fill="#FFFFFF" opacity="0.95" />
-            </svg>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 sm:pt-4 h-16 flex items-center justify-between gap-3">
+        {/* Left: AparajeyoPinLogo + Crisp Wordmark */}
+        <a
+          href="/home"
+          onClick={handleLogoClick}
+          className="pointer-events-auto inline-flex items-center gap-2.5 group select-none cursor-pointer"
+          title="Aparajeyo Bangla — অপরাজেয় বাংলা"
+        >
+          <AparajeyoPinLogo compact />
+          <AparajeyoWordmark language={language} variant="navbar" />
+        </a>
 
-            {/* Bangla-Only Brand Wordmark */}
-            <span className="text-xl sm:text-[22px] font-bold tracking-tight leading-none text-[#0F1F1B] dark:text-white font-bangla transition-colors group-hover:text-emerald-700 dark:group-hover:text-emerald-400">
-              অপরাজেয় বাংলা
-            </span>
-          </a>
-
-          {/* Divider */}
-          <div className="hidden sm:block h-5 w-px bg-slate-200 dark:bg-slate-800" />
-
-          {/* Circular Pill Language Switcher (PetaBencana style) */}
-          <div className="flex items-center p-0.5 rounded-full border bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-800">
-            <button
-              onClick={() => setLanguage('en')}
-              className={cn(
-                'px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer',
-                language === 'en'
-                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              )}
-            >
-              EN
-            </button>
-            <button
-              onClick={() => setLanguage('bn')}
-              className={cn(
-                'px-2.5 py-1 rounded-full text-xs font-bold font-bangla transition-all cursor-pointer',
-                language === 'bn'
-                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              )}
-            >
-              বাং
-            </button>
-          </div>
-        </div>
-
-        {/* Center: Anchor Links with Scroll-Spy Active Indicator */}
-        <nav className="hidden md:flex items-center gap-6 text-xs font-semibold uppercase tracking-wider">
+        {/* Center: Floating Frosted Glass Pill */}
+        <nav
+          aria-label="Primary navigation"
+          className="pointer-events-auto hidden md:flex items-center gap-1 bg-white/75 dark:bg-slate-900/75 backdrop-blur-md border border-black/5 dark:border-white/10 rounded-full px-5 py-2 shadow-sm"
+        >
           {navLinks.map((link) => {
-            const isActive = activeSection === link.id;
+            const isActive = !link.isRoute && activeSection === link.id;
+            const classes = cn(
+              'relative px-3 py-1 rounded-full text-xs font-medium transition-colors',
+              isActive
+                ? 'text-neutral-950 dark:text-white bg-black/5 dark:bg-white/10'
+                : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white',
+              isBangla && 'font-bangla'
+            );
+
+            if (link.isRoute) {
+              return (
+                <Link key={link.id} href={link.href} className={classes}>
+                  {isBangla ? link.labelBn : link.labelEn}
+                </Link>
+              );
+            }
+
             return (
-              <a
-                key={link.id}
-                href={`#${link.id}`}
-                className={cn(
-                  'relative py-1 transition-colors duration-200',
-                  isActive
-                    ? 'text-emerald-600 dark:text-emerald-400 font-bold'
-                    : 'text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white'
-                )}
-              >
-                {language === 'bn' ? link.labelBn : link.labelEn}
-                {isActive && (
-                  <motion.div
-                    layoutId="activeNavIndicator"
-                    className="absolute -bottom-1 left-0 right-0 h-0.5 bg-emerald-500 rounded-full"
-                    transition={{ type: 'spring', stiffness: 350, damping: 30 }}
-                  />
-                )}
+              <a key={link.id} href={link.href} className={classes}>
+                {isBangla ? link.labelBn : link.labelEn}
               </a>
             );
           })}
         </nav>
 
-        {/* Right: Theme Toggle & Primary Map CTA */}
-        <div className="flex items-center gap-2.5">
-          <button
-            onClick={toggleTheme}
-            aria-label="Toggle theme"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border transition-colors cursor-pointer text-slate-600 hover:text-slate-950 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800 border-slate-200 dark:border-slate-800"
-          >
-            {isDark ? <Sun size={17} className="text-amber-400" /> : <Moon size={17} />}
-          </button>
+        {/* Right: Two Pills Side by Side */}
+        <div className="pointer-events-auto flex items-center gap-2">
+          {/* Pill 1: Frosted Glass EN/বাং + Theme + Live P1 Alert Counter */}
+          <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-md border border-black/5 dark:border-white/10 rounded-full p-1 pl-1.5 pr-1.5 shadow-sm flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setLanguage('en')}
+              className={cn(
+                'px-2 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer',
+                language === 'en'
+                  ? 'bg-neutral-950 dark:bg-white text-white dark:text-neutral-950'
+                  : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white'
+              )}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              onClick={() => setLanguage('bn')}
+              className={cn(
+                'px-2 py-1 rounded-full text-[11px] font-semibold font-bangla transition-colors cursor-pointer',
+                language === 'bn'
+                  ? 'bg-neutral-950 dark:bg-white text-white dark:text-neutral-950'
+                  : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white'
+              )}
+            >
+              বাং
+            </button>
 
-          <Link
+            <span className="h-3.5 w-px bg-black/10 dark:bg-white/15 mx-0.5" aria-hidden="true" />
+
+            <button
+              type="button"
+              onClick={toggleHomeTheme}
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="h-6 w-6 rounded-full flex items-center justify-center text-neutral-700 dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              {isDark ? <Sun size={13} className="text-amber-400" /> : <Moon size={13} />}
+            </button>
+
+            <Link
+              href="/"
+              title={
+                isBangla
+                  ? `${toBanglaDigits(p1Count)}টি জরুরি সতর্কতা সক্রিয়`
+                  : `${p1Count} active P1 critical alerts`
+              }
+              aria-label={
+                isBangla
+                  ? `${toBanglaDigits(p1Count)}টি জরুরি সতর্কতা`
+                  : `${p1Count} active P1 alerts`
+              }
+              className="h-6 min-w-6 px-1.5 rounded-full bg-[var(--brand-crimson)] text-white text-[10px] font-bold tabular-nums flex items-center justify-center gap-1"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+              <span>{isBangla ? toBanglaDigits(p1Count) : p1Count}</span>
+            </Link>
+          </div>
+
+          {/* Pill 2: Primary Ink-Black Open Live Map CTA */}
+          <MagneticPillButton
             href="/"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-white shadow-md transition-all active:scale-95 bg-[#D93829] hover:bg-[#B6281B]"
+            className="pl-4 sm:pl-5 text-xs shrink-0"
           >
-            <span>{language === 'bn' ? 'লাইভ মানচিত্র খুলুন' : 'Open Live Map'}</span>
-            <ArrowRight size={14} className="stroke-[2.5]" />
-          </Link>
+            <span className={cn('hidden sm:inline', isBangla && 'font-bangla')}>
+              {isBangla ? 'লাইভ মানচিত্র খুলুন' : 'Open Live Map'}
+            </span>
+            <span className={cn('sm:hidden', isBangla && 'font-bangla')}>
+              {isBangla ? 'মানচিত্র' : 'Map'}
+            </span>
+          </MagneticPillButton>
         </div>
       </div>
-
-      {/* Docked Scroll Progress Bar along bottom edge */}
-      <motion.div
-        style={{ scaleX }}
-        className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-emerald-500 via-teal-400 to-[#D93829] origin-left pointer-events-none"
-      />
     </header>
   );
 }

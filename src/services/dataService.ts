@@ -1,5 +1,5 @@
 import type {
-  DistrictSummary, DistrictDetail, PriorityIssue, NewsCluster, NewsCategory, DivisionOverview,
+  DistrictSummary, DistrictDetail, PriorityIssue, NewsCluster, NewsCategory, DivisionOverview, HeroFeaturedSignal, HeroSignalId,
 } from '@/types';
 import {
   districts, priorityIssues, newsClusters, getCivicInfo,
@@ -136,4 +136,108 @@ export async function getDivisionOverviews(): Promise<DivisionOverview[]> {
       latestNews: divNews[0],
     };
   });
+}
+
+const HERO_SIGNAL_PRESETS: Record<
+  HeroSignalId,
+  {
+    pinLabel: 'A' | 'B' | 'C';
+    topicEn: string;
+    topicBn: string;
+    statusEn: string;
+    statusBn: string;
+    metricValue: number;
+    metricSuffix: string;
+    metricLabelEn: string;
+    metricLabelBn: string;
+    baselineRatio: number;
+    liveRatio: number;
+    tone: 'crimson' | 'amber' | 'emerald';
+  }
+> = {
+  dhaka: {
+    pinLabel: 'A',
+    topicEn: 'Air & Civic Grid',
+    topicBn: 'বায়ু ও নাগরিক গ্রিড',
+    statusEn: 'Surging',
+    statusBn: 'ঊর্ধ্বমুখী',
+    metricValue: 2.1,
+    metricSuffix: '×',
+    metricLabelEn: 'News Velocity',
+    metricLabelBn: 'সংবাদ গতি',
+    baselineRatio: 0.42,
+    liveRatio: 0.78,
+    tone: 'emerald',
+  },
+  sylhet: {
+    pinLabel: 'B',
+    topicEn: 'Flood Watch',
+    topicBn: 'বন্যা সতর্কতা',
+    statusEn: 'Critical',
+    statusBn: 'জরুরি',
+    metricValue: 2.4,
+    metricSuffix: '×',
+    metricLabelEn: 'News Velocity',
+    metricLabelBn: 'সংবাদ গতি',
+    baselineRatio: 0.36,
+    liveRatio: 0.91,
+    tone: 'crimson',
+  },
+  chattogram: {
+    pinLabel: 'C',
+    topicEn: 'Port Advisory',
+    topicBn: 'বন্দর সতর্কতা',
+    statusEn: 'Elevated',
+    statusBn: 'সতর্ক',
+    metricValue: 1.6,
+    metricSuffix: '×',
+    metricLabelEn: 'News Velocity',
+    metricLabelBn: 'সংবাদ গতি',
+    baselineRatio: 0.38,
+    liveRatio: 0.64,
+    tone: 'amber',
+  },
+};
+
+export function buildFeaturedHeroSignalsSync(): HeroFeaturedSignal[] {
+  const orderedIds: HeroSignalId[] = ['dhaka', 'sylhet', 'chattogram'];
+  return orderedIds.map((id) => {
+    const district = districts.find((d) => d.districtCode === id);
+    const activePriorities = priorityIssues.filter(
+      (p) => p.districtCode === id && p.isActive
+    );
+    const topIssue = activePriorities[0];
+    const districtNews = newsClusters.filter((n) => n.districtCode === id);
+    const storyCount = districtNews.reduce((sum, n) => sum + n.storyCount, 0);
+    const preset = HERO_SIGNAL_PRESETS[id];
+
+    return {
+      id,
+      pinLabel: preset.pinLabel,
+      districtCode: id,
+      nameEn: district?.nameEn ?? id,
+      nameBn: district?.nameBn ?? id,
+      lat: district?.lat ?? 23.8103,
+      lng: district?.lng ?? 90.4125,
+      topicEn: preset.topicEn,
+      topicBn: preset.topicBn,
+      severity: topIssue?.severity ?? 'Advisory',
+      statusEn: preset.statusEn,
+      statusBn: preset.statusBn,
+      metricValue: preset.metricValue,
+      metricSuffix: preset.metricSuffix,
+      metricLabelEn: preset.metricLabelEn,
+      metricLabelBn: preset.metricLabelBn,
+      baselineRatio: preset.baselineRatio,
+      liveRatio: preset.liveRatio,
+      tone: preset.tone,
+      storyCount,
+      activePriorityCount: activePriorities.length,
+    };
+  });
+}
+
+export async function getFeaturedHeroSignals(): Promise<HeroFeaturedSignal[]> {
+  await delay(30);
+  return buildFeaturedHeroSignalsSync();
 }

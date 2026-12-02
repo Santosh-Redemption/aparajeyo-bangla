@@ -27,7 +27,7 @@
   --brand-emerald-tint: #ecfdf5;
   --brand-crimson: #d93829;
   --brand-crimson-hover: #b6281b;
-  --surface-paper: #faf9f6;
+  --surface-paper: #f6f8f6;
   --ink-primary: #0f1f1b;
   --surface-dark: #07110e;
 }
@@ -83,15 +83,18 @@
   --color-surface-paper: var(--surface-paper);
   --color-ink-primary: var(--ink-primary);
   --color-surface-dark: var(--surface-dark);
-  --font-sans: var(--font-inter);
-  --font-bangla: var(--font-hind-siliguri);
+  --font-sans: var(--font-display), var(--font-bn-sans), system-ui, sans-serif;
+  --font-editorial: var(--font-serif-latin), var(--font-bn-serif), Georgia, serif;
+  --font-mono: var(--font-mono-raw), ui-monospace, monospace;
+  --font-bangla: var(--font-bn-sans), system-ui, sans-serif;
+  --font-wordmark: var(--font-megazoid), var(--font-bn-sans), sans-serif;
 }
 
 /* ─── Task 1: Strict Layered Base Styles (No Unlayered Resets) ─ */
 @layer base {
   html {
     scroll-behavior: smooth;
-    font-family: var(--font-inter), var(--font-hind-siliguri), system-ui, -apple-system, sans-serif;
+    font-family: var(--font-display), var(--font-bn-sans), system-ui, -apple-system, sans-serif;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -103,11 +106,46 @@
     overflow-y: auto;
     background-color: var(--background);
     color: var(--foreground);
-    font-family: var(--font-inter), var(--font-hind-siliguri), system-ui, -apple-system, sans-serif;
+    font-family: var(--font-display), var(--font-bn-sans), system-ui, -apple-system, sans-serif;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+}
+
+/* ─── Swiss Cartographic Editorial Utilities ───────────────── */
+.editorial-italic {
+  font-family: var(--font-serif-latin), var(--font-bn-serif), Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  font-size: 1.14em;
+  line-height: 0.96;
+}
+
+.telemetry-mono {
+  font-family: var(--font-mono-raw), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.paper-grain {
+  position: relative;
+}
+
+.paper-grain::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.028;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+}
+
+.dark .paper-grain::before {
+  opacity: 0.04;
 }
 
 /* ─── MapLibre Canvas Overrides ────────────────────────────── */

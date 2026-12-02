@@ -1,12 +1,16 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'motion/react';
-import { MapPin, AlertTriangle, Newspaper, ArrowRight, Layers, Shield } from 'lucide-react';
+import { MapPin, AlertTriangle, Newspaper, ArrowRight, Shield } from 'lucide-react';
 import { getDivisionOverviews } from '@/services/dataService';
 import type { DivisionOverview, Language } from '@/types';
 import { cn } from '@/lib/utils';
+import { EditorialSectionDivider, EditorialStamp } from './EditorialFrame';
+import EmeraldSweepHeading from './motion/EmeraldSweepHeading';
+import MaskedEditorialText from './motion/MaskedEditorialText';
+import { useReplayInView } from './motion/useReplayInView';
 
 interface DivisionExplorerProps {
   language: Language;
@@ -28,6 +32,8 @@ const initialDivisions: DivisionOverview[] = [
 
 export default function DivisionExplorer({ language }: DivisionExplorerProps) {
   const isBangla = language === 'bn';
+  const sectionRef = useRef<HTMLElement>(null);
+  const { isActive } = useReplayInView(sectionRef, { enterThreshold: 0.2 });
   const [divisions, setDivisions] = useState<DivisionOverview[]>(initialDivisions);
   const [selectedDivisionName, setSelectedDivisionName] = useState<string>('Dhaka');
 
@@ -44,28 +50,42 @@ export default function DivisionExplorer({ language }: DivisionExplorerProps) {
     divisions[0];
 
   return (
-    <section className="py-14 sm:py-18 bg-[#FAF9F6] dark:bg-[#07110E] transition-colors duration-200 border-b border-slate-200 dark:border-slate-800">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+    <section
+      id="divisions"
+      ref={sectionRef}
+      className="scroll-mt-24 relative bg-[var(--surface-paper)] dark:bg-[var(--surface-dark)] transition-colors duration-200"
+    >
+      <EditorialSectionDivider />
+
+      <div className="py-16 sm:py-24 max-w-[1380px] mx-auto px-6 md:px-12 space-y-8">
         {/* Header */}
         <motion.div
           initial={{ opacity: 0, y: 15 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.3 }}
+          animate={isActive ? { opacity: 1, y: 0 } : { opacity: 0, y: 15 }}
           transition={{ duration: 0.5, ease: 'easeOut' }}
-          className="text-center max-w-2xl mx-auto space-y-2"
+          className="text-center max-w-2xl mx-auto space-y-3 flex flex-col items-center"
         >
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300">
-            <Layers size={13} className="stroke-[2.5]" />
-            <span>{isBangla ? 'বিভাগভিত্তিক লাইভ ওভারভিউ' : 'Division Quick-Explorer'}</span>
-          </div>
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight">
-            {isBangla ? 'বাংলাদেশের ৮টি বিভাগের একনজরে অবস্থা' : 'Live Situation Across 8 Divisions'}
-          </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <EditorialStamp tone="emerald">
+            {isBangla ? 'বিভাগভিত্তিক লাইভ ওভারভিউ' : 'REGIONAL GRID / 8 DIVISIONS'}
+          </EditorialStamp>
+
+          <EmeraldSweepHeading
+            lines={
+              isBangla
+                ? ['৮ বিভাগের *তাৎক্ষণিক* চিত্র']
+                : ['Live situation across *8 divisions*']
+            }
+            className={cn(
+              'text-3xl sm:text-4xl md:text-5xl font-medium tracking-[-0.03em] leading-[1.08]',
+              isBangla && 'font-bangla'
+            )}
+          />
+
+          <MaskedEditorialText className="text-sm text-neutral-600 dark:text-neutral-400">
             {isBangla
               ? 'যেকোনো বিভাগ নির্বাচন করে সক্রিয় সতর্কতা, সংবাদ ও জেলার সংখ্যা জানুন।'
               : 'Select any division to inspect active alerts, district counts, and recent local headlines.'}
-          </p>
+          </MaskedEditorialText>
         </motion.div>
 
         {/* 8-Division Clickable Pills */}

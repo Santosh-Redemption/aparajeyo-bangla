@@ -100,3 +100,29 @@ export interface DivisionOverview {
   topPriority?: PriorityIssue;
   latestNews?: NewsCluster;
 }
+
+export type HeroSignalId = 'dhaka' | 'sylhet' | 'chattogram';
+
+export interface HeroFeaturedSignal {
+  id: HeroSignalId;
+  pinLabel: 'A' | 'B' | 'C';
+  districtCode: string;
+  nameEn: string;
+  nameBn: string;
+  lat: number;
+  lng: number;
+  topicEn: string;
+  topicBn: string;
+  severity: SeverityLevel;
+  statusEn: string;
+  statusBn: string;
+  metricValue: number;
+  metricSuffix: string;
+  metricLabelEn: string;
+  metricLabelBn: string;
+  baselineRatio: number; // 0..1 position of the 24h baseline tick
+  liveRatio: number; // 0..1 live fill bar level
+  tone: 'crimson' | 'amber' | 'emerald';
+  storyCount: number;
+  activePriorityCount: number;
+}
