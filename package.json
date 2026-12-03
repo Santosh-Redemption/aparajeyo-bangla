@@ -41,6 +41,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "ioredis": "^5.10.0",
+    "obscenity": "^0.4.6",
     "postgres": "^3.4.8",
     "tailwindcss": "4.3.3",
     "typescript": "^5"

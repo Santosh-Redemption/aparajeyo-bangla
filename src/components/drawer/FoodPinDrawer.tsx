@@ -28,6 +28,7 @@ import {
 import { getFoodService, isFoodApiError } from '@/services/foodClient';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
+import { FoodReviewsSection, RatingSummary } from './FoodReviewsSection';
 
 function formatDuration(seconds: number): string {
   const mins = Math.floor(seconds / 60);
@@ -208,6 +209,12 @@ export function FoodPinDrawer() {
   } | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [retrySeq, setRetrySeq] = useState(0);
+  // Aggregates from the latest review submission (fresher than the cached detail)
+  const [submittedAggregates, setSubmittedAggregates] = useState<{
+    pinId: string;
+    rating: number | null;
+    reviewCount: number | null;
+  } | null>(null);
 
   const isMatchedFetch =
     selectedFoodPinId !== null &&
@@ -345,6 +352,11 @@ export function FoodPinDrawer() {
   const websiteHref = safeHttpUrl(detail?.website);
   const osmUrl = safeHttpUrl(detail?.osm_attribution.url);
   const catStyle = detail ? SUGGESTED_CATEGORY_STYLE[detail.category] : null;
+  const useSubmitted = detail !== null && submittedAggregates?.pinId === detail.id;
+  const cardRating = useSubmitted ? submittedAggregates!.rating : detail?.rating ?? null;
+  const cardReviewCount = useSubmitted
+    ? submittedAggregates!.reviewCount
+    : detail?.review_count ?? null;
 
   return (
     <>
@@ -427,6 +439,14 @@ export function FoodPinDrawer() {
                     {isBangla ? detail.district_name_bn : detail.district_name_en}
                   </span>
                 </p>
+
+                <div className="mt-1.5">
+                  <RatingSummary
+                    rating={cardRating}
+                    reviewCount={cardReviewCount}
+                    isBangla={isBangla}
+                  />
+                </div>
               </>
             )}
           </div>
@@ -625,6 +645,16 @@ export function FoodPinDrawer() {
                   </div>
                 </div>
               )}
+
+              {/* Guest Ratings & Reviews (contract v0.3) */}
+              <FoodReviewsSection
+                key={detail.id}
+                placeId={detail.id}
+                isBangla={isBangla}
+                onAggregatesChange={(rating, reviewCount) =>
+                  setSubmittedAggregates({ pinId: detail.id, rating, reviewCount })
+                }
+              />
 
               {/* Mandatory ODbL / Source Attribution on every card (§6.2) */}
               <div className="pt-3 border-t border-slate-200 dark:border-slate-800/80 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2 flex-wrap">
