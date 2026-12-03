@@ -14,6 +14,7 @@
   "dependencies": {
     "@types/three": "^0.187.0",
     "clsx": "^2.1.1",
+    "hono": "4.13.22",
     "lucide-react": "^1.76.0",
     "maplibre-gl": "^6.19.0",
     "motion": "^14.14.0",
@@ -23,15 +24,24 @@
     "source-map-js": "^1.3.0",
     "tailwind-merge": "^3.7.0",
     "three": "^0.187.0",
+    "zod": "4.6.7",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@hono/zod-validator": "^0.7.6",
+    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/exporter-metrics-otlp-http": "0.301.2",
+    "@opentelemetry/resources": "3.1.1",
+    "@opentelemetry/sdk-metrics": "3.1.1",
+    "@sentry/bun": "11.21.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "ioredis": "^5.10.0",
+    "postgres": "^3.4.8",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
   },

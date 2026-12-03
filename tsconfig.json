@@ -30,5 +30,13 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules"]
+  "exclude": [
+    "node_modules",
+    "src/features/food/api/tests",
+    "src/features/food/api/vitest.config.ts",
+    "src/features/food/api/server.ts",
+    "src/features/food/api/internal.ts",
+    "src/features/food/scripts",
+    "src/features/food/perf"
+  ]
 }
