@@ -42,6 +42,8 @@ def start_api(bun, food_db, valkey_db, media_stack) -> Iterator[Callable[[], str
             "FOOD_INTERNAL_BIND_ADDR": "127.0.0.1",
             "FOOD_INTERNAL_PORT": str(_free_port()),  # a running dev API may hold 8003
             "FOOD_INVALIDATE_TOKEN": "x" * 32,
+            # Test-only, as in api/tests/support/env.ts: the API requires 64 hex characters.
+            "REVIEWER_HASH_SECRET": "03" * 32,
             "GEO_CODES_PATH": str(FOOD_ROOT / "data" / "geo_codes.v03.json"),
         }
         # A developer's S3_BUCKET must not reach the API: its default is under test.
