@@ -7,6 +7,7 @@ import { createPgPool } from "../../db";
 import type { ImgproxySigner } from "../../imgproxy";
 import type { Logger } from "../../logger";
 import { createMetrics } from "../../metrics";
+import { createRateLimiter } from "../../ratelimit";
 import { createFoodRepository } from "../../repository";
 import { createValkeyCache } from "../../valkey";
 import { createInMemoryReader } from "./metrics";
@@ -52,9 +53,15 @@ export function createTestApp({
   const metrics = createMetrics([telemetry.reader]);
   const cache = createValkeyCache(valkeyUrl, { logger, metrics, clock });
   const app = createFoodApp({
-    config: { districtIds, corsAllowedOrigins: ["https://map.example.test"] },
+    config: {
+      districtIds,
+      corsAllowedOrigins: ["https://map.example.test"],
+      // Tests choose the client IP through this header, as a trusted proxy would.
+      reviews: { hashSecretHex: "03".repeat(32), clientIpHeader: "x-forwarded-for" },
+    },
     repo: createFoodRepository(sql),
     cache,
+    rateLimiter: createRateLimiter({ cache, clock }),
     signer,
     logger,
     metrics,

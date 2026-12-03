@@ -28,12 +28,16 @@ afterAll(async () => {
 });
 
 const label = (row: MatrixRow) =>
-  `${row.route} ${row.path}${row.revalidate ? " (If-None-Match)" : ""}${row.databaseDown ? " (database down)" : ""}` +
+  `${row.route} ${row.post === undefined ? "GET" : `POST ${JSON.stringify(row.post)}`} ${row.path}${row.revalidate ? " (If-None-Match)" : ""}${row.databaseDown ? " (database down)" : ""}` +
   ` -> ${row.status}${"code" in row ? ` ${row.code}` : ""}`;
 
 test.each(CONTRACT_MATRIX.map((row) => [label(row), row] as const))("%s", async (_label, row) => {
   const { app } = row.databaseDown ? down : up;
-  let res = await app.request(row.path);
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (row.repeatFirst !== undefined) headers["X-Forwarded-For"] = "203.0.113.250";
+  const init = row.post === undefined ? undefined : { method: "POST", headers, body: JSON.stringify(row.post) };
+  for (let i = 0; i < (row.repeatFirst ?? 0); i++) await (await app.request(row.path, init)).arrayBuffer();
+  let res = await app.request(row.path, init);
   if (row.revalidate) {
     expect(res.status).toBe(200);
     res = await app.request(row.path, { headers: { "If-None-Match": res.headers.get("ETag")! } });
@@ -45,7 +49,7 @@ test.each(CONTRACT_MATRIX.map((row) => [label(row), row] as const))("%s", async 
     return;
   }
   const json: unknown = await res.json();
-  if (row.status === 200) {
+  if ("body" in row) {
     const body = row.body.parse(json);
     // An empty collection would satisfy the schema without exercising it.
     if ("features" in body) expect(body.features).not.toHaveLength(0);

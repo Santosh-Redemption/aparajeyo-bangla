@@ -1,7 +1,8 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
+import { getConnInfo } from "hono/bun";
 import { cors } from "hono/cors";
 import { etag, RETAINED_304_HEADERS } from "hono/etag";
-import { FoodPinDetailSchema, FoodPinsFeatureCollectionSchema } from "../contract/schemas";
+import { FoodPinDetailSchema, FoodPinsFeatureCollectionSchema, FoodReviewsResponseSchema } from "../contract/schemas";
 import { systemClock } from "./clock";
 import type { Config } from "./config";
 import { createPgPool } from "./db";
@@ -9,26 +10,63 @@ import { errorBody } from "./errors";
 import { healthHandler } from "./health";
 import { createImgproxySigner, type ImgproxySigner } from "./imgproxy";
 import { consoleLogger, type Logger } from "./logger";
-import { toCollection, toPinDetail } from "./mappers";
+import { toCollection, toFoodReview, toPinDetail, toReviewsResponse, toReviewStats } from "./mappers";
 import type { Metrics } from "./metrics";
+import { moderate } from "./moderation";
 import { observeRequests } from "./observe";
+import { createRateLimiter, type RateLimiter, type RateRule } from "./ratelimit";
 import { createFoodRepository, type FoodRepository, type PinScope } from "./repository";
+import { clientIp, reviewerHash } from "./reviewer";
 import { createTelemetry } from "./telemetry";
 import { snapToZ12TileRange } from "./tiles";
-import { detailParamValidator, makePinsQuerySchema, pinsQueryValidator } from "./validation";
-import { createValkeyCache, detailKey, filterHash, pinsKey, type ValkeyCache } from "./valkey";
+import {
+  detailParamValidator, makePinsQuerySchema, pinsQueryValidator, reviewBodyValidator, reviewJsonGuard,
+  reviewsQueryValidator,
+} from "./validation";
+import { createValkeyCache, detailKey, filterHash, pinsKey, reviewsKey, type ValkeyCache } from "./valkey";
 
 const CORS_304_HEADERS = ["access-control-allow-origin", "access-control-expose-headers"];
 const PINS_TTL_SECONDS = 3600;
 const DETAIL_TTL_SECONDS = 86_400;
+const REVIEWS_TTL_SECONDS = 3600;
 
 interface FoodAppDeps {
-  config: Pick<Config, "districtIds" | "corsAllowedOrigins">;
+  config: Pick<Config, "districtIds" | "corsAllowedOrigins" | "reviews">;
   repo: FoodRepository;
   cache: ValkeyCache;
+  rateLimiter: RateLimiter;
   signer: ImgproxySigner;
   logger: Logger;
   metrics: Metrics;
+}
+
+/** The author name of a review whose guest gave none. */
+const ANONYMOUS = "Anonymous";
+// Burst limits on review submissions. Per IP allows a shared office or campus network; per token
+// stops one device that rotates IPs.
+const REVIEWS_PER_IP = { limit: 10, windowSeconds: 600 };
+const REVIEWS_PER_TOKEN = { limit: 5, windowSeconds: 600 };
+
+/** The socket address under Bun.serve; null where there is no socket (app.request in tests). */
+function socketIp(c: Context): string | null {
+  try {
+    return getConnInfo(c).remote.address ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * R12: after a committed write, bump the epoch so cached responses that include it expire. A failed
+ * bump is logged, not thrown: the write is committed, and the responses that read it stay correct
+ * because Valkey errors already bypass the cache.
+ */
+async function publishChange(deps: FoodAppDeps, reason: string): Promise<void> {
+  try {
+    await deps.cache.bumpEpoch(reason);
+  } catch {
+    deps.logger.error({ reason }, "epoch bump failed after a committed write; cached responses may lag");
+  }
 }
 
 function toScope(q: { district_id?: string; bbox?: [number, number, number, number] }): PinScope {
@@ -50,9 +88,11 @@ export function createFoodApp(deps: FoodAppDeps) {
       "/api/v1/*",
       cors({
         origin: corsAllowedOrigins.includes("*") ? "*" : corsAllowedOrigins,
-        allowMethods: ["GET", "OPTIONS"],
-        allowHeaders: ["If-None-Match"],
-        exposeHeaders: ["ETag"],
+        // POST and Content-Type: guest reviews (contract v0.3).
+        allowMethods: ["GET", "POST", "OPTIONS"],
+        allowHeaders: ["If-None-Match", "Content-Type"],
+        // Retry-After is not CORS-safelisted: without this, browser code cannot read a 429's wait.
+        exposeHeaders: ["ETag", "Retry-After"],
         maxAge: 600,
       }),
     )
@@ -100,6 +140,57 @@ export function createFoodApp(deps: FoodAppDeps) {
       c.header("X-Cache", hit ? "HIT" : "MISS");
       return c.json(value, 200);
     })
+    .get("/api/v1/pins/food/:id/reviews", detailParamValidator, reviewsQueryValidator, async (c) => {
+      const { id } = c.req.valid("param");
+      const page = c.req.valid("query");
+      const epoch = await deps.cache.epoch();
+      const { value, hit } = await deps.cache.cached(
+        reviewsKey(epoch, id, page),
+        REVIEWS_TTL_SECONDS,
+        FoodReviewsResponseSchema,
+        async () => {
+          const found = await deps.repo.findReviews(id, page);
+          return found === null ? null : toReviewsResponse(id, found.stats, found.reviews);
+        },
+      );
+      deps.metrics.cacheResult("reviews", hit);
+      if (value === null) return c.json(errorBody("FOOD_PLACE_NOT_FOUND"), 404);
+      c.header("Cache-Control", "public, max-age=30");
+      c.header("Vary", "Origin");
+      c.header("X-Cache", hit ? "HIT" : "MISS");
+      return c.json(value, 200);
+    })
+    .post("/api/v1/pins/food/:id/reviews", detailParamValidator, reviewJsonGuard, reviewBodyValidator, async (c) => {
+      const { id } = c.req.valid("param");
+      const input = c.req.valid("json");
+      const { reviews } = deps.config;
+      const ip = clientIp(c.req.raw.headers, socketIp(c), reviews.clientIpHeader);
+      const hash = reviewerHash(reviews.hashSecretHex, { token: input.reviewer_token, ip });
+      const rules: RateRule[] = [{ key: `ip:${reviewerHash(reviews.hashSecretHex, { ip })}`, ...REVIEWS_PER_IP }];
+      if (input.reviewer_token !== undefined) rules.push({ key: `token:${hash}`, ...REVIEWS_PER_TOKEN });
+      const decision = await deps.rateLimiter.hit(rules);
+      if (!decision.allowed) {
+        c.header("Retry-After", String(decision.retryAfterSeconds));
+        return c.json(errorBody("RATE_LIMITED"), 429);
+      }
+      const authorName = input.author_name || ANONYMOUS;
+      const comment = input.comment || null;
+      // Before any write. The rejected text is neither stored nor logged.
+      if ([authorName, comment].some((text) => text !== null && !moderate(text).ok)) {
+        return c.json(errorBody("REVIEW_INAPPROPRIATE_CONTENT"), 400);
+      }
+      const saved = await deps.repo.upsertReview({
+        placeId: id,
+        reviewerHash: hash,
+        authorName,
+        rating: input.rating,
+        comment,
+      });
+      if (saved === null) return c.json(errorBody("FOOD_PLACE_NOT_FOUND"), 404);
+      await publishChange(deps, "review_submitted");
+      const stats = toReviewStats(await deps.repo.findReviewStats(id));
+      return c.json({ review: toFoodReview(saved), ...stats }, saved.inserted ? 201 : 200);
+    })
     .get("/api/v1/food/health", (c) => healthHandler(c, deps));
 
   routes.notFound((c) => c.json(errorBody("NOT_FOUND"), 404));
@@ -116,10 +207,12 @@ export type FoodApiApp = ReturnType<typeof createFoodApp>;
 /** The production dependencies. Connections open lazily, on first use. */
 export function buildDeps(config: Config): FoodAppDeps {
   const { logger, metrics } = createTelemetry(config.telemetry, consoleLogger);
+  const cache = createValkeyCache(config.valkeyUrl, { logger, metrics, clock: systemClock });
   return {
     config,
     repo: createFoodRepository(createPgPool(config.databaseUrl)),
-    cache: createValkeyCache(config.valkeyUrl, { logger, metrics, clock: systemClock }),
+    cache,
+    rateLimiter: createRateLimiter({ cache, clock: systemClock }),
     signer: createImgproxySigner(config.imgproxy),
     logger,
     metrics,

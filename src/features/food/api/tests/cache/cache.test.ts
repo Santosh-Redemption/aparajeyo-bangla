@@ -50,8 +50,8 @@ test("c1 a repeat request is served from the cache", async () => {
   expect(second.etag).toBe(first.etag);
 });
 
-test("c2 an epoch bump invalidates once the 5 s epoch memo expires", async () => {
-  await t.cache.bumpEpoch("test");
+test("c2 another process's epoch bump invalidates once the 5 s epoch memo expires", async () => {
+  await valkey.client.incr("food:epoch"); // a worker or another API instance
 
   clock.advance(4_000);
   expect(await getPins()).toMatchObject({ xCache: "HIT", name: "Old Name" });
@@ -60,8 +60,22 @@ test("c2 an epoch bump invalidates once the 5 s epoch memo expires", async () =>
   expect(await getPins()).toMatchObject({ xCache: "MISS", name: "New Name" });
 });
 
+test("c2b the process that bumps the epoch sees its own bump at once", async () => {
+  await db.sql`UPDATE places SET name_en = 'Newer Name' WHERE id = ${placeId}`;
+  expect(await getPins()).toMatchObject({ xCache: "HIT", name: "New Name" });
+
+  await t.cache.bumpEpoch("test");
+
+  expect(await getPins()).toMatchObject({ xCache: "MISS", name: "Newer Name" });
+  // Back to the state the later tests expect, with a cached entry at the current epoch.
+  await db.sql`UPDATE places SET name_en = 'New Name' WHERE id = ${placeId}`;
+  await t.cache.bumpEpoch("test");
+  expect(await getPins()).toMatchObject({ xCache: "MISS", name: "New Name" });
+});
+
 test("c3 a corrupt entry is a miss and is overwritten", async () => {
-  const [key] = await valkey.client.keys("food:v2:pins:*:1:*"); // the current epoch is 1
+  const epoch = await valkey.client.get("food:epoch");
+  const [key] = await valkey.client.keys(`food:v2:pins:*:${epoch}:*`);
   await valkey.client.set(key!, "{not json");
 
   expect(await getPins()).toMatchObject({ xCache: "MISS", name: "New Name" });

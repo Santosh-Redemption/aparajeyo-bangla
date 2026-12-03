@@ -1,6 +1,9 @@
-import { hc, type InferResponseType } from "hono/client";
+import { hc, type InferRequestType, type InferResponseType } from "hono/client";
 import { expectTypeOf, test } from "vitest";
-import type { FoodPinDetail, FoodPinsFeatureCollection } from "../../../types";
+import type { FoodService } from "../../../foodService";
+import type {
+  FoodPinDetail, FoodPinsFeatureCollection, FoodReviewsResponse, SubmitFoodReviewInput, SubmitFoodReviewResponse,
+} from "../../../types";
 import type { FoodApiApp } from "../../app";
 
 const client = hc<FoodApiApp>("http://food.example.test");
@@ -13,4 +16,23 @@ test("the detail route is typed as the contract detail", () => {
   expectTypeOf<
     InferResponseType<(typeof client.api.v1.pins.food)[":id"]["$get"], 200>
   >().toEqualTypeOf<FoodPinDetail>();
+});
+
+type ReviewsRoute = (typeof client.api.v1.pins.food)[":id"]["reviews"];
+
+test("the reviews list route is typed as the contract list", () => {
+  expectTypeOf<InferResponseType<ReviewsRoute["$get"], 200>>().toEqualTypeOf<FoodReviewsResponse>();
+});
+
+test("the review submission route takes the contract input and answers the contract response", () => {
+  expectTypeOf<InferRequestType<ReviewsRoute["$post"]>["json"]>().toEqualTypeOf<SubmitFoodReviewInput>();
+  expectTypeOf<InferResponseType<ReviewsRoute["$post"], 201>>().toEqualTypeOf<SubmitFoodReviewResponse>();
+  expectTypeOf<InferResponseType<ReviewsRoute["$post"], 200>>().toEqualTypeOf<SubmitFoodReviewResponse>();
+});
+
+test("the client accepts only star ratings 1-5", () => {
+  type Submit = FoodService["submitFoodPinReview"];
+  expectTypeOf<Parameters<Submit>[1]>().toEqualTypeOf<SubmitFoodReviewInput>();
+  // @ts-expect-error 6 is not a FoodReviewRating
+  expectTypeOf<Parameters<Submit>[1]>().toMatchTypeOf<{ rating: 6 }>();
 });

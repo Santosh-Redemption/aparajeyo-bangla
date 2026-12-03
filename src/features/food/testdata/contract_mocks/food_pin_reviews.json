@@ -1,0 +1,35 @@
+{
+  "place_id": "f00d1001-0000-4000-8000-000000000001",
+  "rating": 4.3,
+  "review_count": 3,
+  "total_count": 3,
+  "reviews": [
+    {
+      "id": "7e1e0001-0000-4000-8000-000000000003",
+      "place_id": "f00d1001-0000-4000-8000-000000000001",
+      "author_name": "Nusrat",
+      "rating": 5,
+      "comment": "Darun kacchi, the mutton was very tender. Will come back!",
+      "created_at": "2026-11-28T20:15:00+06:00",
+      "updated_at": "2026-11-29T09:02:00+06:00"
+    },
+    {
+      "id": "7e1e0001-0000-4000-8000-000000000002",
+      "place_id": "f00d1001-0000-4000-8000-000000000001",
+      "author_name": "Anonymous",
+      "rating": 3,
+      "comment": null,
+      "created_at": "2026-11-27T13:40:00+06:00",
+      "updated_at": "2026-11-27T13:40:00+06:00"
+    },
+    {
+      "id": "7e1e0001-0000-4000-8000-000000000001",
+      "place_id": "f00d1001-0000-4000-8000-000000000001",
+      "author_name": "রাফি",
+      "rating": 5,
+      "comment": "বোরহানি অসাধারণ, দাম একটু বেশি।",
+      "created_at": "2026-11-26T19:05:00+06:00",
+      "updated_at": "2026-11-26T19:05:00+06:00"
+    }
+  ]
+}

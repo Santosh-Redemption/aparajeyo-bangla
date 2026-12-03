@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { FOOD_CATEGORIES, FOOD_CUISINES, FOOD_ERROR_CODES, FOOD_PHOTO_SOURCES, PLACE_SOURCES } from "./enums";
+import {
+  FOOD_CATEGORIES, FOOD_CUISINES, FOOD_ERROR_CODES, FOOD_PHOTO_SOURCES, FOOD_REVIEW_RATINGS, PLACE_SOURCES,
+} from "./enums";
 
 const ADM2 = /^BD\d{4}$/;
 const ADM3 = /^BD\d{8}$/;
@@ -114,6 +116,50 @@ export const FoodPinDetailSchema = z.object({
   .refine((d) => d.videos.map((v) => v.video_id).join() === d.youtube_video_ids.join(), {
     message: "videos must match youtube_video_ids order",
   });
+
+// Reviews (contract v0.3, Proposed). Stored in ugc.place_reviews, never in an ODbL table (R13).
+
+export const REVIEW_AUTHOR_MAX = 50;
+export const REVIEW_COMMENT_MAX = 500;
+const REVIEWER_TOKEN = /^[A-Za-z0-9_-]{16,128}$/;
+
+const ReviewRatingSchema = z.literal(FOOD_REVIEW_RATINGS);
+/** The rounded average of approved reviews, or null when there are none. */
+const ReviewAverageSchema = z.number().gte(1).lte(5).nullable();
+/** The number of approved reviews, or null when there are none. */
+const ReviewCountSchema = z.number().int().positive().nullable();
+
+export const FoodReviewSchema = z.object({
+  id: z.uuidv4(),
+  place_id: z.uuidv4(),
+  author_name: z.string().min(1).max(REVIEW_AUTHOR_MAX),
+  rating: ReviewRatingSchema,
+  comment: z.string().min(1).max(REVIEW_COMMENT_MAX).nullable(),
+  created_at: z.string().regex(BST_ISO),
+  updated_at: z.string().regex(BST_ISO),
+});
+
+export const FoodReviewsResponseSchema = z.object({
+  place_id: z.uuidv4(),
+  rating: ReviewAverageSchema,
+  review_count: ReviewCountSchema,
+  total_count: z.number().int().nonnegative(),
+  reviews: z.array(FoodReviewSchema),
+});
+
+/** The request body. Unknown keys are rejected; text is trimmed before its length is checked. */
+export const SubmitFoodReviewInputSchema = z.strictObject({
+  rating: ReviewRatingSchema,
+  author_name: z.string().trim().max(REVIEW_AUTHOR_MAX).optional(),
+  comment: z.string().trim().max(REVIEW_COMMENT_MAX).optional(),
+  reviewer_token: z.string().regex(REVIEWER_TOKEN).optional(),
+});
+
+export const SubmitFoodReviewResponseSchema = z.object({
+  review: FoodReviewSchema,
+  rating: ReviewAverageSchema,
+  review_count: ReviewCountSchema,
+});
 
 export const ApiErrorResponseSchema = z.object({
   error: z.object({

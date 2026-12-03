@@ -58,6 +58,13 @@ const ConfigSchema = z
     FOOD_INTERNAL_BIND_ADDR: BindAddr,
     FOOD_INTERNAL_PORT: z.coerce.number().int().default(8003),
     FOOD_INVALIDATE_TOKEN: z.string().min(32),
+    // Keys the guest reviewer hash (reviewer.ts). Rotating it makes returning guests new reviewers.
+    REVIEWER_HASH_SECRET: Hex32,
+    // Set only behind a trusted proxy that sets this header; otherwise any client could pick its IP.
+    FOOD_CLIENT_IP_HEADER: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z.string().regex(/^[A-Za-z0-9-]+$/, "must be a header name").transform((name) => name.toLowerCase()).optional(),
+    ),
     GEO_CODES_PATH: z.string().min(1),
     OTEL_EXPORTER_OTLP_ENDPOINT: OptionalUrl,
     SENTRY_DSN: OptionalUrl,
@@ -98,6 +105,10 @@ export function loadConfig(env: Record<string, string | undefined>) {
       bindAddr: c.FOOD_INTERNAL_BIND_ADDR,
       port: c.FOOD_INTERNAL_PORT,
       invalidateToken: c.FOOD_INVALIDATE_TOKEN,
+    },
+    reviews: {
+      hashSecretHex: c.REVIEWER_HASH_SECRET,
+      clientIpHeader: c.FOOD_CLIENT_IP_HEADER ?? null,
     },
     districtIds: loadDistrictIds(c.GEO_CODES_PATH),
     telemetry: {

@@ -1,7 +1,9 @@
 // Query and parameter validation (Guide Appendix B.3).
 import { zValidator } from "@hono/zod-validator";
+import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import { FOOD_CATEGORIES } from "../contract/enums";
+import { SubmitFoodReviewInputSchema } from "../contract/schemas";
 import { errorBody, type FoodErrorCode } from "./errors";
 
 const lng = z.number().gte(87.5).lte(93.5);
@@ -47,7 +49,39 @@ export const detailParamValidator = zValidator("param", z.object({ id: z.uuidv4(
   if (!result.success) return c.json(errorBody("INVALID_ID"), 400);
 });
 
-export const pinsQueryValidator = (schema: ReturnType<typeof makePinsQuerySchema>) =>
+export const REVIEWS_PAGE_MAX = 50;
+const REVIEWS_OFFSET_MAX = 10_000;
+
+export const reviewsQueryValidator = zValidator(
+  "query",
+  z.object({
+    limit: z.coerce.number().int().min(1).max(REVIEWS_PAGE_MAX).default(20),
+    offset: z.coerce.number().int().min(0).max(REVIEWS_OFFSET_MAX).default(0),
+  }),
+  (result, c) => {
+    if (!result.success) return c.json(errorBody("INVALID_QUERY"), 400);
+  },
+);
+
+/**
+ * A body that is not JSON is INVALID_REVIEW. Hono's json validator would throw a 400 HTTPException
+ * that onError turns into a 500. Hono caches the parsed body, so the validator does not read it again.
+ */
+export const reviewJsonGuard = createMiddleware(async (c, next) => {
+  try {
+    await c.req.json();
+  } catch {
+    return c.json(errorBody("INVALID_REVIEW"), 400);
+  }
+  await next();
+});
+
+/** The review body (contract v0.3). Text arrives trimmed; moderation runs in the handler. */
+export const reviewBodyValidator = zValidator("json", SubmitFoodReviewInputSchema, (result, c) => {
+  if (!result.success) return c.json(errorBody("INVALID_REVIEW"), 400);
+});
+
+export const pinsQueryValidator =(schema: ReturnType<typeof makePinsQuerySchema>) =>
   zValidator("query", schema, (result, c) => {
     if (!result.success) {
       const field = String(result.error.issues[0]?.path[0] ?? "");

@@ -14,6 +14,7 @@ export function validEnv(overrides: Record<string, string> = {}): Record<string,
     CORS_ALLOWED_ORIGINS: "https://map.example.test",
     FOOD_INTERNAL_BIND_ADDR: "127.0.0.1",
     FOOD_INVALIDATE_TOKEN: "x".repeat(32),
+    REVIEWER_HASH_SECRET: "03".repeat(32),
     GEO_CODES_PATH: GEO_CODES_FILE,
     ...overrides,
   };

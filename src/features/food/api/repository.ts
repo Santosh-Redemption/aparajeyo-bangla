@@ -1,7 +1,7 @@
 // SQL only (Guide Appendix A.12). Rows are mapped to DTOs in mappers.ts.
 // Baseline identifiers differ from the appendix: geo tables are keyed by `id`, and sync_runs has
 // no `job` column (the POI importer is its only writer).
-import type { FoodCategory, FoodCuisine, FoodPhotoSource, PlaceSource } from "../types";
+import type { FoodCategory, FoodCuisine, FoodPhotoSource, FoodReviewRating, PlaceSource } from "../types";
 import type { PgPool } from "./db";
 import type { TileRange } from "./tiles";
 
@@ -57,6 +57,31 @@ export interface PlaceRow {
   updated_at: string;
 }
 
+/** A row of ugc.place_reviews as the API sends it. The rating CHECK constraint enforces 1-5. */
+export interface ReviewRow {
+  id: string;
+  place_id: string;
+  author_name: string;
+  rating: FoodReviewRating;
+  comment: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ReviewWrite {
+  placeId: string;
+  reviewerHash: string;
+  authorName: string;
+  rating: FoodReviewRating;
+  comment: string | null;
+}
+
+/** Aggregates of a place's approved reviews (ugc.place_reviews). review_avg is null when the count is 0. */
+export interface ReviewStatsRow {
+  review_avg: number | null;
+  review_count: number;
+}
+
 export interface PhotoRow {
   s3_key: string;
   width: number;
@@ -90,6 +115,20 @@ export function createFoodRepository(sql: PgPool) {
     // Must imply the predicate of the partial index places_food_featured_ix.
     return sql`AND (p.is_featured OR cardinality(p.youtube_video_ids) > 0)`;
   }
+
+  /** The ReviewRow columns of ugc.place_reviews, timestamps in Asia/Dhaka. */
+  const reviewColumns = () => sql`
+    id, place_id, author_name, rating, comment,
+    to_char(created_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD"T"HH24:MI:SS"+06:00"') AS created_at,
+    to_char(updated_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD"T"HH24:MI:SS"+06:00"') AS updated_at`;
+
+  /** Joins `rs`, the ReviewStatsRow of place `p`. Uses the partial index place_reviews_place_approved_idx. */
+  const reviewStatsJoin = () => sql`
+    LEFT JOIN LATERAL (
+      SELECT round(avg(r.rating), 1)::float8 AS review_avg, count(*)::int AS review_count
+      FROM ugc.place_reviews r
+      WHERE r.place_id = p.id AND r.status = 'approved'
+    ) rs ON true`;
 
   /** The BST calendar date of the latest successful import, or null when there is none. Not memoized. */
   async function readDatasetVersion(): Promise<string | null> {
@@ -133,17 +172,21 @@ export function createFoodRepository(sql: PgPool) {
         LIMIT ${pinCap(scope) + 1}`;
     },
 
-    async findDetail(id: string): Promise<{ place: PlaceRow; photos: PhotoRow[]; videos: VideoRow[] } | null> {
-      const [place] = await sql<PlaceRow[]>`
+    async findDetail(
+      id: string,
+    ): Promise<{ place: PlaceRow & ReviewStatsRow; photos: PhotoRow[]; videos: VideoRow[] } | null> {
+      const [place] = await sql<(PlaceRow & ReviewStatsRow)[]>`
         SELECT p.id, p.district_id, gd.name_en AS district_name_en, gd.name_bn AS district_name_bn,
                p.upazila_id, gu.name_en AS upazila_name_en, gu.name_bn AS upazila_name_bn,
                ST_X(p.eff_geom) AS lng, ST_Y(p.eff_geom) AS lat,
                p.eff_name_en AS name_en, p.eff_name_bn AS name_bn, p.category, p.cuisines, p.tags,
                p.source, p.source_id, p.source_license, p.youtube_video_ids,
-               to_char(p.updated_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD"T"HH24:MI:SS"+06:00"') AS updated_at
+               to_char(p.updated_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD"T"HH24:MI:SS"+06:00"') AS updated_at,
+               rs.review_avg, rs.review_count
         FROM places p
         JOIN geo_districts gd ON gd.id = p.district_id
         LEFT JOIN geo_upazilas gu ON gu.id = p.upazila_id
+        ${reviewStatsJoin()}
         WHERE p.id = ${id} AND p.overlay_type = 'food' AND p.is_active AND NOT p.is_hidden`;
       if (!place) return null;
 
@@ -165,6 +208,51 @@ export function createFoodRepository(sql: PgPool) {
               ORDER BY u.ord`,
       ]);
       return { place, photos, videos };
+    },
+
+    /**
+     * Inserts the reviewer's review of a visible food place, or updates the one they already wrote.
+     * Null when the place does not exist, is not food, or is inactive or hidden: nothing is written.
+     */
+    async upsertReview(review: ReviewWrite): Promise<(ReviewRow & { inserted: boolean }) | null> {
+      const [row] = await sql<(ReviewRow & { inserted: boolean })[]>`
+        INSERT INTO ugc.place_reviews (place_id, reviewer_hash, author_name, rating, comment)
+        SELECT p.id, ${review.reviewerHash}, ${review.authorName}, ${review.rating}, ${review.comment}
+        FROM places p
+        WHERE p.id = ${review.placeId} AND p.overlay_type = 'food' AND p.is_active AND NOT p.is_hidden
+        ON CONFLICT ON CONSTRAINT place_reviews_one_per_reviewer DO UPDATE
+          SET author_name = EXCLUDED.author_name, rating = EXCLUDED.rating, comment = EXCLUDED.comment,
+              status = 'approved', updated_at = now()
+        RETURNING ${reviewColumns()}, (xmax = 0) AS inserted`;
+      return row ?? null;
+    },
+
+    /** A page of approved reviews, newest first, with the aggregates; null when the place is not visible. */
+    async findReviews(
+      placeId: string,
+      page: { limit: number; offset: number },
+    ): Promise<{ stats: ReviewStatsRow; reviews: ReviewRow[] } | null> {
+      const [stats] = await sql<ReviewStatsRow[]>`
+        SELECT rs.review_avg, rs.review_count
+        FROM places p
+        ${reviewStatsJoin()}
+        WHERE p.id = ${placeId} AND p.overlay_type = 'food' AND p.is_active AND NOT p.is_hidden`;
+      if (!stats) return null;
+      const reviews = await sql<ReviewRow[]>`
+        SELECT ${reviewColumns()}
+        FROM ugc.place_reviews
+        WHERE place_id = ${placeId} AND status = 'approved'
+        ORDER BY created_at DESC, id DESC
+        LIMIT ${page.limit} OFFSET ${page.offset}`;
+      return { stats, reviews };
+    },
+
+    async findReviewStats(placeId: string): Promise<ReviewStatsRow> {
+      const [row] = await sql<ReviewStatsRow[]>`
+        SELECT rs.review_avg, rs.review_count
+        FROM (SELECT ${placeId}::uuid AS id) p
+        ${reviewStatsJoin()}`;
+      return row ?? { review_avg: null, review_count: 0 };
     },
   };
 }

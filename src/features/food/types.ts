@@ -1,5 +1,5 @@
 /**
- * Aparajeyo: Food <-> Map Integration Contract Types (v0.2)
+ * Aparajeyo: Food <-> Map Integration Contract Types (v0.2, with the v0.3 review proposal)
  *
  * Zero-dependency TypeScript types shared between the Food track
  * (places-media-sync / geospatial-api) and Product B (Interactive Map).
@@ -212,12 +212,70 @@ export interface FoodPinDetail {
   source_id: string;
   /** Required for both OSM and Overture rows. */
   osm_attribution: OsmAttribution;
-  /** Reserved for Phase 4 (community-ugc); null in Phase 3 MVP. */
+  /** v0.3 (Proposed): average of approved guest reviews, rounded to 1 decimal; null when there are none. */
   rating: number | null;
-  /** Reserved for Phase 4 (community-ugc); null in Phase 3 MVP. */
+  /** v0.3 (Proposed): number of approved guest reviews; null (never 0) when there are none. */
   review_count: number | null;
   /** ISO 8601 timestamp in Asia/Dhaka (+06:00). */
   updated_at: string;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 2b. Guest Reviews (v0.3, Proposed)                                         */
+/* -------------------------------------------------------------------------- */
+
+/** A star rating. */
+export type FoodReviewRating = 1 | 2 | 3 | 4 | 5;
+
+/** One approved guest review. Reviewer identity (hash, user ID) is never sent. */
+export interface FoodReview {
+  id: string;
+  place_id: string;
+  /** 1-50 characters; "Anonymous" when the guest gave no name. */
+  author_name: string;
+  rating: FoodReviewRating;
+  /** 1-500 characters, or null for a rating-only review. */
+  comment: string | null;
+  /** ISO 8601 timestamp in Asia/Dhaka (+06:00). */
+  created_at: string;
+  /** ISO 8601 timestamp in Asia/Dhaka (+06:00). Later than created_at when the guest edited the review. */
+  updated_at: string;
+}
+
+/** GET /api/v1/pins/food/:id/reviews */
+export interface FoodReviewsResponse {
+  place_id: string;
+  /** Same value as FoodPinDetail.rating. */
+  rating: number | null;
+  /** Same value as FoodPinDetail.review_count. */
+  review_count: number | null;
+  /** Number of approved reviews across all pages (0 when there are none). */
+  total_count: number;
+  /** Newest first. */
+  reviews: FoodReview[];
+}
+
+/** Body of POST /api/v1/pins/food/:id/reviews. Unknown keys are rejected. */
+export interface SubmitFoodReviewInput {
+  rating: FoodReviewRating;
+  /** Trimmed; at most 50 characters. Blank or omitted becomes "Anonymous". */
+  author_name?: string;
+  /** Trimmed; at most 500 characters. Blank or omitted makes a rating-only review. */
+  comment?: string;
+  /**
+   * A random per-device ID (16-128 chars of A-Z a-z 0-9 _ -) kept by the client.
+   * The same token on the same place updates the earlier review instead of adding one.
+   */
+  reviewer_token?: string;
+}
+
+/** Response of POST /api/v1/pins/food/:id/reviews (201 created, 200 updated). */
+export interface SubmitFoodReviewResponse {
+  review: FoodReview;
+  /** The place's new average after this review. */
+  rating: number | null;
+  /** The place's new approved review count after this review. */
+  review_count: number | null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -240,7 +298,13 @@ export type FoodErrorCode =
   | "INVALID_QUERY"
   | "FOOD_PLACE_NOT_FOUND"
   | "NOT_FOUND"
-  | "INTERNAL_ERROR";
+  | "INTERNAL_ERROR"
+  /** v0.3 (Proposed): the review body is malformed or out of range. */
+  | "INVALID_REVIEW"
+  /** v0.3 (Proposed): the review's name or comment failed moderation (abuse, links, phone numbers). */
+  | "REVIEW_INAPPROPRIATE_CONTENT"
+  /** v0.3 (Proposed): too many reviews from this device or network; retry after the Retry-After header. */
+  | "RATE_LIMITED";
 
 export interface ApiErrorResponse {
   error: {

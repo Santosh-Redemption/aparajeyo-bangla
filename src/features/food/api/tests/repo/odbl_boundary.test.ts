@@ -31,3 +31,24 @@ test("no foreign key leads from an ODbL table to a non-ODbL table", async () => 
 
   expect([...violations]).toEqual([]);
 });
+
+/** Every foreign key that touches the ugc schema, as schema-qualified names. */
+const ugcForeignKeys = () => db.sql`
+  SELECT con.conname,
+         srcns.nspname || '.' || src.relname AS from_table,
+         dstns.nspname || '.' || dst.relname AS to_table
+  FROM pg_constraint con
+  JOIN pg_class src ON src.oid = con.conrelid
+  JOIN pg_namespace srcns ON srcns.oid = src.relnamespace
+  JOIN pg_class dst ON dst.oid = con.confrelid
+  JOIN pg_namespace dstns ON dstns.oid = dst.relnamespace
+  WHERE con.contype = 'f' AND 'ugc' IN (srcns.nspname, dstns.nspname)`;
+
+test("R13: user-generated content points one way only, from ugc to public.places", async () => {
+  const keys = [...(await ugcForeignKeys())];
+
+  // Not vacuous: the reviews table does reference the places it reviews.
+  expect(keys).toContainEqual(expect.objectContaining({ from_table: "ugc.place_reviews", to_table: "public.places" }));
+  const violations = keys.filter((k) => !k.from_table.startsWith("ugc.") || k.to_table !== "public.places");
+  expect(violations).toEqual([]);
+});

@@ -1,6 +1,8 @@
 // The contract parity matrix (Guide §7.3 Slice 1.7): every route x status x code the Food API serves.
 // api/tests/contract/parity_matrix.test.ts turns each row into one test case.
-import { FoodPinDetailSchema, FoodPinsFeatureCollectionSchema } from "../contract/schemas";
+import {
+  FoodPinDetailSchema, FoodPinsFeatureCollectionSchema, FoodReviewsResponseSchema, SubmitFoodReviewResponseSchema,
+} from "../contract/schemas";
 import type { FoodErrorCode } from "../types";
 
 /** The place the matrix expects to be seeded: in BD3026, a tea stall with a video, inside BBOX. */
@@ -9,8 +11,12 @@ export const PLACE_ID = "f00d7000-0000-4000-8000-000000000001";
 const PINS = "/api/v1/pins?overlay=food";
 
 interface Request {
-  route: "pins" | "detail" | "any";
+  route: "pins" | "detail" | "reviews" | "any";
   path: string;
+  /** A JSON body to POST instead of a GET. */
+  post?: unknown;
+  /** Send the request this many times first, from a client IP of its own (rate limits). */
+  repeatFirst?: number;
   /** Repeat the request with the first response's ETag in If-None-Match. */
   revalidate?: true;
   /** Serve the request from an app whose database cannot be reached. */
@@ -19,14 +25,22 @@ interface Request {
 
 export type MatrixRow = Request &
   (
-    | { status: 200; body: typeof FoodPinsFeatureCollectionSchema | typeof FoodPinDetailSchema }
+    | {
+        status: 200 | 201;
+        body:
+          | typeof FoodPinsFeatureCollectionSchema
+          | typeof FoodPinDetailSchema
+          | typeof FoodReviewsResponseSchema
+          | typeof SubmitFoodReviewResponseSchema;
+      }
     | { status: 304 }
-    | { status: 400 | 404 | 500; code: FoodErrorCode }
+    | { status: 400 | 404 | 429 | 500; code: FoodErrorCode }
   );
 
 const DISTRICT = `${PINS}&district_id=BD3026`;
 const DETAIL = `/api/v1/pins/food/${PLACE_ID}`;
 const UNKNOWN_ID = "f00d7000-0000-4000-8000-00000000ffff";
+const REVIEWS = `${DETAIL}/reviews`;
 
 const collection = { route: "pins", status: 200, body: FoodPinsFeatureCollectionSchema } as const;
 
@@ -46,6 +60,16 @@ export const CONTRACT_MATRIX: readonly MatrixRow[] = [
   { route: "detail", path: DETAIL, revalidate: true, status: 304 },
   { route: "detail", path: "/api/v1/pins/food/not-a-uuid", status: 400, code: "INVALID_ID" },
   { route: "detail", path: `/api/v1/pins/food/${UNKNOWN_ID}`, status: 404, code: "FOOD_PLACE_NOT_FOUND" },
+
+  { route: "reviews", path: `${REVIEWS}?limit=5`, status: 200, body: FoodReviewsResponseSchema },
+  { route: "reviews", path: REVIEWS, revalidate: true, status: 304 },
+  { route: "reviews", path: `${REVIEWS}?limit=0`, status: 400, code: "INVALID_QUERY" },
+  { route: "reviews", path: REVIEWS, post: { rating: 4 }, status: 201, body: SubmitFoodReviewResponseSchema },
+  { route: "reviews", path: REVIEWS, post: { rating: 9 }, status: 400, code: "INVALID_REVIEW" },
+  { route: "reviews", path: REVIEWS, post: { rating: 1, comment: "f.u.c.k" }, status: 400, code: "REVIEW_INAPPROPRIATE_CONTENT" },
+  { route: "reviews", path: "/api/v1/pins/food/not-a-uuid/reviews", post: { rating: 4 }, status: 400, code: "INVALID_ID" },
+  { route: "reviews", path: `/api/v1/pins/food/${UNKNOWN_ID}/reviews`, post: { rating: 4 }, status: 404, code: "FOOD_PLACE_NOT_FOUND" },
+  { route: "reviews", path: REVIEWS, post: { rating: 4 }, repeatFirst: 10, status: 429, code: "RATE_LIMITED" },
 
   { route: "any", path: "/api/v1/unknown", status: 404, code: "NOT_FOUND" },
   { route: "any", path: DETAIL, databaseDown: true, status: 500, code: "INTERNAL_ERROR" },

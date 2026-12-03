@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { FOOD_CATEGORIES, PLACE_SOURCES } from "../contract/enums";
-import { FoodPinDetailSchema, FoodPinsFeatureCollectionSchema } from "../contract/schemas";
+import { describesPlaces, mockKind, SCHEMA_OF_KIND } from "./mock-kind";
 
 export interface MockViolation {
   rule: string;
@@ -51,11 +51,12 @@ export function validateMocks(mocksDir: string, geoCodesFile = GEO_CODES): MockV
       report("c1", `invalid JSON: ${error instanceof Error ? error.message : String(error)}`);
       continue;
     }
-    const isPins = file.endsWith(".geojson.json");
-    const schema = isPins ? FoodPinsFeatureCollectionSchema : FoodPinDetailSchema;
-    for (const issue of schema.safeParse(mock).error?.issues ?? []) {
+    const kind = mockKind(file);
+    const isPins = kind === "pins";
+    for (const issue of SCHEMA_OF_KIND[kind].safeParse(mock).error?.issues ?? []) {
       report("c1", `${issue.path.join(".")}: ${issue.message}`);
     }
+    if (!describesPlaces(kind)) continue;
 
     const metadataDistrict = (mock as Loose)?.metadata?.district_id ?? null;
     if (metadataDistrict !== null && !districts.has(metadataDistrict)) {

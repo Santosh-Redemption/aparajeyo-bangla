@@ -20,13 +20,13 @@ const preflight = (origin: string) =>
     },
   });
 
-test("c1 a preflight from a listed origin allows GET with If-None-Match", async () => {
+test("c1 a preflight from a listed origin allows GET with If-None-Match, and POST of JSON (reviews)", async () => {
   const res = await preflight(ALLOWED);
 
   expect(res.status).toBe(204);
   expect(res.headers.get("Access-Control-Allow-Origin")).toBe(ALLOWED);
-  expect(res.headers.get("Access-Control-Allow-Methods")).toBe("GET,OPTIONS");
-  expect(res.headers.get("Access-Control-Allow-Headers")).toBe("If-None-Match");
+  expect(res.headers.get("Access-Control-Allow-Methods")).toBe("GET,POST,OPTIONS");
+  expect(res.headers.get("Access-Control-Allow-Headers")).toBe("If-None-Match,Content-Type");
   expect(res.headers.get("Access-Control-Max-Age")).toBe("600");
 });
 

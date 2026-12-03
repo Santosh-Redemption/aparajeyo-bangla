@@ -1,0 +1,13 @@
+{
+  "review": {
+    "id": "7e1e0001-0000-4000-8000-000000000004",
+    "place_id": "f00d1001-0000-4000-8000-000000000001",
+    "author_name": "Tanvir",
+    "rating": 4,
+    "comment": "Good biryani, a bit crowded at lunch.",
+    "created_at": "2026-12-01T14:30:00+06:00",
+    "updated_at": "2026-12-01T14:30:00+06:00"
+  },
+  "rating": 4.3,
+  "review_count": 4
+}

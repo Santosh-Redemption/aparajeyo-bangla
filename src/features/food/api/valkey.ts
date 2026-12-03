@@ -38,6 +38,8 @@ export function pinsKey(parts: {
 }
 
 export const detailKey = (epoch: number, id: string) => `food:v2:detail:${epoch}:${id}`;
+export const reviewsKey = (epoch: number, id: string, page: { limit: number; offset: number }) =>
+  `food:v2:reviews:${epoch}:${id}:${page.limit}:${page.offset}`;
 
 export function createValkeyCache(url: string, deps: { logger: Logger; metrics: Metrics; clock: Clock }) {
   const redis = new Redis(url.replace(/^valkey:\/\//i, "redis://"), {
@@ -132,8 +134,22 @@ export function createValkeyCache(url: string, deps: { logger: Logger; metrics: 
 
   let memo: { epoch: number; readAt: number } | null = null;
 
+  /**
+   * Counts one hit in a fixed window: the first hit starts the window's expiry. Returns the count and
+   * the seconds left, or undefined when Valkey cannot be reached (the caller falls back).
+   */
+  async function countHit(key: string, windowSeconds: number) {
+    const replies = await attempt("incr", () =>
+      redis.multi().incr(key).expire(key, windowSeconds, "NX").ttl(key).exec());
+    const count = replies?.[0]?.[1];
+    const ttl = replies?.[2]?.[1];
+    if (typeof count !== "number" || typeof ttl !== "number") return undefined;
+    return { count, secondsLeft: ttl > 0 ? ttl : windowSeconds };
+  }
+
   return {
     cached,
+    countHit,
 
     /** Memoized in process for at most 5 s: the server-side staleness bound after a bump. */
     async epoch(): Promise<number> {
@@ -150,11 +166,16 @@ export function createValkeyCache(url: string, deps: { logger: Logger; metrics: 
       return raw === undefined ? null : Number(raw ?? 0);
     },
 
-    /** Returns the new epoch. Throws on failure: a writer must know that its change was not published. */
+    /**
+     * Returns the new epoch. Throws on failure: a writer must know that its change was not published.
+     * This process sees the new epoch at once (a guest sees their own review); others within 5 s.
+     */
     async bumpEpoch(reason: string): Promise<number> {
       try {
         await ready();
-        return await redis.incr(EPOCH_KEY);
+        const epoch = await redis.incr(EPOCH_KEY);
+        memo = { epoch, readAt: deps.clock.now() };
+        return epoch;
       } catch (err) {
         report("incr", new Error(`epoch bump failed (${reason})`, { cause: err }));
         throw err;

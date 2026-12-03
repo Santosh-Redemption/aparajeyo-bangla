@@ -2,8 +2,21 @@ import { hc } from "hono/client";
 import { z } from "zod";
 import type { FoodApiApp } from "./api/app";
 import { FOOD_CATEGORIES, type FOOD_ERROR_CODES } from "./contract/enums";
-import { ApiErrorResponseSchema, FoodPinDetailSchema, FoodPinsFeatureCollectionSchema } from "./contract/schemas";
-import type { FoodCategory, FoodPinDetail, FoodPinsFeatureCollection } from "./types";
+import {
+  ApiErrorResponseSchema,
+  FoodPinDetailSchema,
+  FoodPinsFeatureCollectionSchema,
+  FoodReviewsResponseSchema,
+  SubmitFoodReviewResponseSchema,
+} from "./contract/schemas";
+import type {
+  FoodCategory,
+  FoodPinDetail,
+  FoodPinsFeatureCollection,
+  FoodReviewsResponse,
+  SubmitFoodReviewInput,
+  SubmitFoodReviewResponse,
+} from "./types";
 
 /** `globalThis.fetch` and a Hono `app.fetch` both satisfy this. */
 export type FoodFetch = (request: Request) => Response | Promise<Response>;
@@ -33,25 +46,44 @@ export type FoodClientErrorCode = (typeof FOOD_ERROR_CODES)[number] | "UPSTREAM_
 export class FoodApiError extends Error {
   readonly status: number;
   readonly code: FoodClientErrorCode;
+  /** For RATE_LIMITED: the seconds to wait before submitting again (the Retry-After header). */
+  readonly retryAfterSeconds?: number;
 
-  constructor(status: number, code: FoodClientErrorCode, message: string) {
+  constructor(status: number, code: FoodClientErrorCode, message: string, retryAfterSeconds?: number) {
     super(message);
     this.name = "FoodApiError";
     this.status = status;
     this.code = code;
+    if (retryAfterSeconds !== undefined) this.retryAfterSeconds = retryAfterSeconds;
   }
 }
+
+export interface FoodReviewsPage {
+  /** 1-50, default 20. */
+  limit?: number;
+  /** Default 0. */
+  offset?: number;
+}
+
+/** The saved review and the place's new aggregates; `created` is false when it replaced the guest's earlier review. */
+export type SubmitFoodReviewResult = SubmitFoodReviewResponse & { created: boolean };
 
 const CategoriesSchema = z.array(z.enum(FOOD_CATEGORIES)).min(1).optional();
 
 /** Maps a non-2xx response. A body that is not the contract envelope (a proxy page, say) is internal. */
-async function toApiError(res: Pick<Response, "status" | "json">): Promise<FoodApiError> {
+async function toApiError(res: Pick<Response, "status" | "json" | "headers">): Promise<FoodApiError> {
   const body = await res.json().catch(() => undefined);
   const envelope = ApiErrorResponseSchema.safeParse(body);
   if (!envelope.success) {
     return new FoodApiError(res.status, "INTERNAL_ERROR", `Food API request failed with HTTP ${res.status}.`);
   }
-  return new FoodApiError(res.status, envelope.data.error.code, envelope.data.error.message);
+  const retryAfter = Number(res.headers.get("Retry-After") ?? Number.NaN);
+  return new FoodApiError(
+    res.status,
+    envelope.data.error.code,
+    envelope.data.error.message,
+    Number.isFinite(retryAfter) ? retryAfter : undefined,
+  );
 }
 
 /** Picks the best available bilingual display name following the contract fallback rule. */
@@ -96,15 +128,17 @@ const unavailable = (err: unknown) => {
 };
 
 /**
- * Retries a network error or a 5xx once. `timeoutMs` bounds both attempts together, so an unanswered
- * request fails after that long and is not sent again. Every request here is a GET, so a repeat is
- * safe. A request that gets no response rejects with `UPSTREAM_UNAVAILABLE`, and with nothing else.
+ * Retries a network error or a 5xx of a GET once. `timeoutMs` bounds both attempts together, so an
+ * unanswered request fails after that long and is not sent again. Only a GET is repeated: a review
+ * submission is sent once. A request that gets no response rejects with `UPSTREAM_UNAVAILABLE`, and
+ * with nothing else.
  */
 function withResilience(send: FoodFetch, timeoutMs: number): (request: Request) => Promise<Response> {
   return (request) => {
     const signal = AbortSignal.timeout(timeoutMs);
     const attempt = () => exchange(send, new Request(request, { signal }));
     const withRetry = async () => {
+      if (request.method !== "GET") return attempt();
       try {
         const res = await attempt();
         if (res.status < 500) return res;
@@ -207,11 +241,15 @@ export function createFoodService({
   timeoutMs = 5000,
   onStale,
 }: FoodServiceDeps) {
-  const cachedSend = withEtagCache(withResilience(send, timeoutMs), cacheCapacity, onStale);
+  const resilientSend = withResilience(send, timeoutMs);
+  const cachedSend = withEtagCache(resilientSend, cacheCapacity, onStale);
   const client = hc<FoodApiApp>(baseUrl, {
-    // This cache does the revalidation, so the browser's HTTP cache stays out of it.
-    fetch: (input: RequestInfo | URL, init?: RequestInit) =>
-      cachedSend(new Request(input, { ...init, cache: "no-store" })),
+    // This cache does the revalidation, so the browser's HTTP cache stays out of it. A POST shares its
+    // URL with the reviews list, so it bypasses the cache: its answer must never stand in for the list.
+    fetch: (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, { ...init, cache: "no-store" });
+      return request.method === "GET" ? cachedSend(request) : resilientSend(request);
+    },
   });
 
   return {
@@ -239,6 +277,30 @@ export function createFoodService({
       const res = await client.api.v1.pins.food[":id"].$get({ param: { id: encodeURIComponent(id) } });
       if (!res.ok) throw await toApiError(res);
       return FoodPinDetailSchema.parse(await res.json());
+    },
+
+    /** A page of a place's approved guest reviews, newest first (`GET /api/v1/pins/food/:id/reviews`). */
+    async getFoodPinReviews(placeId: string, page: FoodReviewsPage = {}): Promise<FoodReviewsResponse> {
+      const res = await client.api.v1.pins.food[":id"].reviews.$get({
+        param: { id: encodeURIComponent(placeId) },
+        query: { limit: page.limit?.toString(), offset: page.offset?.toString() },
+      });
+      if (!res.ok) throw await toApiError(res);
+      return FoodReviewsResponseSchema.parse(await res.json());
+    },
+
+    /**
+     * Rates a place as a guest (`POST /api/v1/pins/food/:id/reviews`). Sent once, never retried.
+     * Rejects with FoodApiError: INVALID_REVIEW, REVIEW_INAPPROPRIATE_CONTENT, RATE_LIMITED (see
+     * retryAfterSeconds), FOOD_PLACE_NOT_FOUND, INVALID_ID or UPSTREAM_UNAVAILABLE.
+     */
+    async submitFoodPinReview(placeId: string, input: SubmitFoodReviewInput): Promise<SubmitFoodReviewResult> {
+      const res = await client.api.v1.pins.food[":id"].reviews.$post({
+        param: { id: encodeURIComponent(placeId) },
+        json: input,
+      });
+      if (!res.ok) throw await toApiError(res);
+      return { ...SubmitFoodReviewResponseSchema.parse(await res.json()), created: res.status === 201 };
     },
   };
 }

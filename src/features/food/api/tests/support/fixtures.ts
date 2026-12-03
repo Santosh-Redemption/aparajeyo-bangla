@@ -99,3 +99,21 @@ export async function insertImportRun(sql: postgres.Sql, finishedAt = "2026-11-2
   await sql`INSERT INTO sync_runs (source, dataset_version, imported_count, status, finished_at)
     VALUES ('food_poi_import', 'unused', 0, 'succeeded', ${finishedAt})`;
 }
+
+/** A guest review in ugc.place_reviews (R13). Each call is a different reviewer unless reviewer_hash is given. */
+export async function insertReview(
+  sql: postgres.Sql,
+  placeId: string,
+  overrides: Record<string, string | number | null> = {},
+): Promise<string> {
+  const row = {
+    place_id: placeId,
+    reviewer_hash: `test-${crypto.randomUUID()}`,
+    author_name: "Test Guest",
+    rating: 4,
+    comment: "Tasty.",
+    ...overrides,
+  };
+  const [inserted] = await sql`INSERT INTO ugc.place_reviews ${sql(row)} RETURNING id`;
+  return inserted!.id as string;
+}

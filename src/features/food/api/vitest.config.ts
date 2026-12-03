@@ -13,6 +13,7 @@ export default defineConfig({
             "tests/contract/{mocks,gen_enums,mocks_to_seed}.test.ts",
             "tests/{config.test.ts,client/constants.test.ts}",
             "tests/media/imgproxy.test.ts",
+            "tests/unit/**/*.test.ts",
           ],
         },
       },
@@ -23,7 +24,7 @@ export default defineConfig({
           include: [
             "tests/{boot,observability}.test.ts",
             "tests/{http,cache,harness}/**/*.test.ts",
-            "tests/client/{food_service,resilience}.test.ts",
+            "tests/client/{food_service,food_service_reviews,resilience}.test.ts",
             "tests/contract/{enum_parity,parity_matrix,mock_roundtrip}.test.ts",
             // Starts its own Garage and imgproxy (scripts/test-media-stack.sh).
             "tests/media/imgproxy_verify.test.ts",

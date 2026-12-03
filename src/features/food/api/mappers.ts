@@ -1,7 +1,12 @@
 // Pure row-to-DTO mapping.
-import type { FoodPhoto, FoodPinDetail, FoodPinFeature, FoodPinsFeatureCollection } from "../types";
+import type {
+  FoodPhoto, FoodPinDetail, FoodPinFeature, FoodPinsFeatureCollection, FoodReview, FoodReviewsResponse,
+} from "../types";
 import type { ImgproxySigner } from "./imgproxy";
-import { pinCap, type PhotoRow, type PinRow, type PinScope, type PlaceRow, type VideoRow } from "./repository";
+import {
+  pinCap, type PhotoRow, type PinRow, type PinScope, type PlaceRow, type ReviewRow, type ReviewStatsRow,
+  type VideoRow,
+} from "./repository";
 
 const ATTRIBUTION_TEXT = "© OpenStreetMap contributors, Overture Maps Foundation";
 
@@ -44,8 +49,36 @@ function toPhoto(row: PhotoRow, signer: ImgproxySigner): FoodPhoto {
   };
 }
 
+export function toFoodReview(row: ReviewRow): FoodReview {
+  return {
+    id: row.id,
+    place_id: row.place_id,
+    author_name: row.author_name,
+    rating: row.rating,
+    comment: row.comment,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+export function toReviewsResponse(placeId: string, stats: ReviewStatsRow, rows: ReviewRow[]): FoodReviewsResponse {
+  return {
+    place_id: placeId,
+    ...toReviewStats(stats),
+    total_count: stats.review_count,
+    reviews: rows.map(toFoodReview),
+  };
+}
+
+/** Contract v0.3: no approved reviews is null/null, never 0 (keeps v0.2 consumers and mocks valid). */
+export function toReviewStats(row: ReviewStatsRow): { rating: number | null; review_count: number | null } {
+  return row.review_count === 0
+    ? { rating: null, review_count: null }
+    : { rating: row.review_avg, review_count: row.review_count };
+}
+
 export function toPinDetail(
-  row: PlaceRow,
+  row: PlaceRow & ReviewStatsRow,
   photos: PhotoRow[],
   videos: VideoRow[],
   signer: ImgproxySigner,
@@ -83,8 +116,7 @@ export function toPinDetail(
       url: osm ? "https://www.openstreetmap.org/copyright" : "https://overturemaps.org/",
       license: row.source_license,
     },
-    rating: null,
-    review_count: null,
+    ...toReviewStats(row),
     updated_at: row.updated_at,
   };
 }

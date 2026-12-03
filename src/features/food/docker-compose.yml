@@ -96,6 +96,8 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
       FOOD_INTERNAL_BIND_ADDR: ${FOOD_INTERNAL_PREFIX:-172.30.0}.10
       FOOD_INVALIDATE_TOKEN: ${FOOD_INVALIDATE_TOKEN:?required}
+      REVIEWER_HASH_SECRET: ${REVIEWER_HASH_SECRET:?required}
+      FOOD_CLIENT_IP_HEADER: ${FOOD_CLIENT_IP_HEADER:-}
       GEO_CODES_PATH: data/geo_codes.v03.json
       # Required when NODE_ENV is production; empty counts as unset.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}

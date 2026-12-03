@@ -29,6 +29,23 @@ describe("loadConfig", () => {
     expect(() => loadConfig(env)).toThrow(/IMGPROXY_KEY/);
   });
 
+  test.each(["development", "test", "production"])("requires a hex REVIEWER_HASH_SECRET in %s", (NODE_ENV) => {
+    for (const env of [
+      without(validEnv({ NODE_ENV }), "REVIEWER_HASH_SECRET"),
+      validEnv({ NODE_ENV, REVIEWER_HASH_SECRET: "short-and-not-hex" }),
+    ]) {
+      expect(() => loadConfig(env)).toThrow(/REVIEWER_HASH_SECRET/);
+    }
+  });
+
+  test("trusts no client IP header unless FOOD_CLIENT_IP_HEADER names one", () => {
+    expect(loadConfig(validEnv()).reviews.clientIpHeader).toBeNull();
+    expect(loadConfig(validEnv({ FOOD_CLIENT_IP_HEADER: "" })).reviews.clientIpHeader).toBeNull();
+    expect(loadConfig(validEnv({ FOOD_CLIENT_IP_HEADER: "CF-Connecting-IP" })).reviews.clientIpHeader)
+      .toBe("cf-connecting-ip");
+    expect(() => loadConfig(validEnv({ FOOD_CLIENT_IP_HEADER: "bad header" }))).toThrow(/FOOD_CLIENT_IP_HEADER/);
+  });
+
   test.each(["OTEL_EXPORTER_OTLP_ENDPOINT", "SENTRY_DSN"])("requires %s in production only", (name) => {
     const production = validEnv({
       NODE_ENV: "production",

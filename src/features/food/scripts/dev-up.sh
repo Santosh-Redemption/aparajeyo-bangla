@@ -70,6 +70,8 @@ ensure_setting S3_BUCKET food-media
 ensure_setting WIKIMEDIA_USER_AGENT "AparajeyoFoodSync/0.1 (https://aparajeyo.com)"
 # Used by db-bootstrap-roles.sh and by the directus service.
 ensure_setting DIRECTUS_DB_PASSWORD "$(openssl rand -hex 32)"
+# Guest reviews (migration 0018): keys the reviewer hash. Added to an existing .env.local too.
+ensure_setting REVIEWER_HASH_SECRET "$(openssl rand -hex 32)"
 ensure_setting DIRECTUS_URL http://127.0.0.1:8055
 # Garage creates its own keys. Compose needs the names to exist before garage-bootstrap.sh can run.
 for name in S3_ACCESS_KEY S3_SECRET_KEY S3_IMGPROXY_ACCESS_KEY S3_IMGPROXY_SECRET_KEY; do

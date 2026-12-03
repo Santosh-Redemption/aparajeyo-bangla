@@ -44,6 +44,18 @@ test("food_api can read everything the API queries, including geography maths", 
   });
 });
 
+test("food_api can read, add and edit guest reviews, but not delete them", async () => {
+  await asRole("food_api", async (sql) => {
+    const [row] = await sql`INSERT INTO ugc.place_reviews (place_id, reviewer_hash, author_name, rating)
+      VALUES (${placeId}, 'roles-test', 'Anonymous', 5) RETURNING id`;
+    await sql`UPDATE ugc.place_reviews SET rating = 4 WHERE id = ${row!.id}`;
+    await sql`SELECT 1 FROM ugc.place_reviews`;
+  });
+
+  const remove = asRole("food_api", (sql) => sql`DELETE FROM ugc.place_reviews`);
+  await expect(remove).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+});
+
 test("food_worker cannot create tables in public", async () => {
   const create = asRole("food_worker", (sql) => sql`CREATE TABLE x (id int)`);
 

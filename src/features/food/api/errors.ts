@@ -13,6 +13,11 @@ const MESSAGES: Readonly<Record<FoodErrorCode, string>> = {
   FOOD_PLACE_NOT_FOUND: "No food place found for the given ID.",
   NOT_FOUND: "Route not found.",
   INTERNAL_ERROR: "Internal server error.",
+  INVALID_REVIEW:
+    "A review needs a JSON body with rating 1-5, and optionally author_name (max 50), comment (max 500) and reviewer_token.",
+  REVIEW_INAPPROPRIATE_CONTENT:
+    "The review was not accepted: its name or comment contains abusive language, a link or a phone number.",
+  RATE_LIMITED: "Too many reviews in a short time. Try again after the number of seconds in Retry-After.",
 };
 
 export const errorBody = (code: FoodErrorCode) => ({ error: { code, message: MESSAGES[code] } });

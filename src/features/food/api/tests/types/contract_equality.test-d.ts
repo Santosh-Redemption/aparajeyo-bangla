@@ -43,3 +43,19 @@ test("FoodPinDetail", () => {
 test("ApiErrorResponse", () => {
   expectTypeOf<z.infer<typeof schemas.ApiErrorResponseSchema>>().toEqualTypeOf<contract.ApiErrorResponse>();
 });
+
+test("FoodReview", () => {
+  expectTypeOf<z.infer<typeof schemas.FoodReviewSchema>>().toEqualTypeOf<contract.FoodReview>();
+});
+
+test("FoodReviewsResponse", () => {
+  expectTypeOf<z.infer<typeof schemas.FoodReviewsResponseSchema>>().toEqualTypeOf<contract.FoodReviewsResponse>();
+});
+
+test("SubmitFoodReviewInput", () => {
+  expectTypeOf<z.input<typeof schemas.SubmitFoodReviewInputSchema>>().toEqualTypeOf<contract.SubmitFoodReviewInput>();
+});
+
+test("SubmitFoodReviewResponse", () => {
+  expectTypeOf<z.infer<typeof schemas.SubmitFoodReviewResponseSchema>>().toEqualTypeOf<contract.SubmitFoodReviewResponse>();
+});

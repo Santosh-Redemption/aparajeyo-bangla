@@ -138,3 +138,17 @@ test.each([
 
   expect(validateMocks(dir)).toContainEqual(violation("c8", file));
 });
+
+const REVIEWS = "food_pin_reviews.json";
+const SUBMIT = "food_review_submit.json";
+
+test.each([
+  [REVIEWS, "a rating above 5", (mock: Mock) => (mock.reviews[0].rating = 6)],
+  [REVIEWS, "a UTC timestamp", (mock: Mock) => (mock.reviews[0].created_at = "2026-11-26T08:00:00Z")],
+  [SUBMIT, "a review without author_name", (mock: Mock) => delete mock.review.author_name],
+  [SUBMIT, "an empty comment", (mock: Mock) => (mock.review.comment = "")],
+])("c1 %s: %s fails its own schema", (file, _what, change) => {
+  const dir = broken(file, edit(change));
+
+  expect(validateMocks(dir)).toContainEqual(violation("c1", file));
+});

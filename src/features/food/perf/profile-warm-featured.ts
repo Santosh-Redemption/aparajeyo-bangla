@@ -7,6 +7,7 @@ import { FoodPinsFeatureCollectionSchema } from "../contract/schemas";
 import { createFoodApp } from "../api/app";
 import { systemClock } from "../api/clock";
 import { createMetrics } from "../api/metrics";
+import { createRateLimiter } from "../api/ratelimit";
 import { createValkeyCache } from "../api/valkey";
 import type { PinRow, FoodRepository } from "../api/repository";
 
@@ -39,9 +40,14 @@ const repo = {
   findPins: async () => (repoCalls++, rows),
 } as unknown as FoodRepository;
 const app = createFoodApp({
-  config: { districtIds: new Set(["BD3026"]) as never, corsAllowedOrigins: ["https://map.example.test"] },
+  config: {
+    districtIds: new Set(["BD3026"]) as never,
+    corsAllowedOrigins: ["https://map.example.test"],
+    reviews: { hashSecretHex: "00".repeat(32), clientIpHeader: null }, // unused: no review is posted
+  },
   repo,
   cache,
+  rateLimiter: createRateLimiter({ cache, clock: systemClock }),
   signer,
   logger,
   metrics,

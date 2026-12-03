@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FoodPinDetailSchema, FoodPinsFeatureCollectionSchema } from "../contract/schemas";
 import type { FoodPhoto, FoodPinDetail, FoodPinFeature, FoodVideo } from "../types";
+import { mockKind } from "./mock-kind";
 
 const MOCKS = fileURLToPath(new URL("../testdata/contract_mocks", import.meta.url));
 const SEED = fileURLToPath(new URL("../db/seeds/from_mocks.sql", import.meta.url));
@@ -122,8 +123,10 @@ function placeOfPin({ geometry, properties: pin }: FoodPinFeature): FoodPinDetai
 function placesIn(mocksDir: string): FoodPinDetail[] {
   const read = (file: string): unknown => JSON.parse(readFileSync(join(mocksDir, file), "utf8"));
   const files = readdirSync(mocksDir).filter((file) => file.endsWith(".json")).sort();
-  const isPins = (file: string) => file.endsWith(".geojson.json");
-  const details = files.filter((file) => !isPins(file)).map((file) => FoodPinDetailSchema.parse(read(file)));
+  const isPins = (file: string) => mockKind(file) === "pins";
+  const details = files
+    .filter((file) => mockKind(file) === "detail")
+    .map((file) => FoodPinDetailSchema.parse(read(file)));
   const detailed = new Set(details.map((d) => d.id));
   const others = files
     .filter(isPins)
