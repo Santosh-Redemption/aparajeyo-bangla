@@ -1,9 +1,11 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { useMapStore } from '@/store/useMapStore';
 import { isValidAdm2Pcode } from '@/lib/foodGeo';
+import { districtPcodeToSlug, districtSlugToPcode } from '@/lib/districtPcodes';
+import { findContainingFeature } from '@/lib/pointInPolygon';
 import { cn } from '@/lib/utils';
 
 // Dynamically import client components to avoid SSR issues with MapLibre GL
@@ -59,11 +61,12 @@ export default function MapShell() {
   const enableLayer = useMapStore((s) => s.enableLayer);
   const openFoodPin = useMapStore((s) => s.openFoodPin);
   const closeFoodPin = useMapStore((s) => s.closeFoodPin);
-  const setFoodDistrictFilterAdm2 = useMapStore((s) => s.setFoodDistrictFilterAdm2);
+  const selectDistrictByPcode = useMapStore((s) => s.selectDistrictByPcode);
   const foodToastMessage = useMapStore((s) => s.foodToastMessage);
   const setFoodToastMessage = useMapStore((s) => s.setFoodToastMessage);
   const setSearchQuery = useMapStore((s) => s.setSearchQuery);
   const isDark = theme === 'dark';
+  const geolocationAttemptedRef = useRef(false);
 
   // Synchronize document root with active theme
   useEffect(() => {
@@ -79,6 +82,11 @@ export default function MapShell() {
     const viewParam = params.get('view');
     const pinParam = params.get('pin');
     const districtParam = params.get('district');
+    const districtPcode = districtParam
+      ? isValidAdm2Pcode(districtParam.toUpperCase())
+        ? districtParam.toUpperCase()
+        : districtSlugToPcode(districtParam)
+      : null;
 
     if (viewParam === 'priority') {
       enableLayer('priority');
@@ -86,8 +94,9 @@ export default function MapShell() {
 
     if (overlayParam === 'food' || pinParam) {
       enableLayer('food');
-      if (districtParam && isValidAdm2Pcode(districtParam)) {
-        setFoodDistrictFilterAdm2(districtParam);
+      if (districtPcode) {
+        // Select the district (highlight + Food scope) without opening the district drawer
+        selectDistrictByPcode(districtPcode);
       }
       if (pinParam) {
         openFoodPin(pinParam);
@@ -96,9 +105,97 @@ export default function MapShell() {
     }
 
     if (districtParam) {
-      openDrawer(districtParam.toLowerCase(), 'priority');
+      const slug = districtPcode ? districtPcodeToSlug(districtPcode) : null;
+      openDrawer(slug ?? districtParam.toLowerCase(), 'priority');
     }
-  }, [enableLayer, openDrawer, openFoodPin, setFoodDistrictFilterAdm2]);
+  }, [enableLayer, openDrawer, openFoodPin, selectDistrictByPcode]);
+
+  // URL sync: keep ?district={ADM2_PCODE} and ?overlay=food in step with map state.
+  // Subscribes to store *changes* only, so the initial deep link is never clobbered.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    return useMapStore.subscribe((state, prev) => {
+      const districtChanged =
+        state.selectedDistrictCode !== prev.selectedDistrictCode ||
+        state.selectedDistrictPcode !== prev.selectedDistrictPcode;
+      const foodNow = state.activeLayers.has('food');
+      const foodChanged = foodNow !== prev.activeLayers.has('food');
+      if (!districtChanged && !foodChanged) return;
+
+      const url = new URL(window.location.href);
+
+      if (districtChanged) {
+        const districtValue = state.selectedDistrictPcode ?? state.selectedDistrictCode;
+        if (districtValue) {
+          url.searchParams.set('district', districtValue);
+        } else {
+          url.searchParams.delete('district');
+        }
+      }
+
+      if (foodChanged) {
+        if (foodNow) {
+          url.searchParams.set('overlay', 'food');
+        } else {
+          if (url.searchParams.get('overlay') === 'food') url.searchParams.delete('overlay');
+          url.searchParams.delete('pin');
+        }
+      }
+
+      const nextSearch = url.searchParams.toString();
+      const nextUrl = nextSearch ? `${url.pathname}?${nextSearch}` : url.pathname;
+      if (nextUrl !== `${window.location.pathname}${window.location.search}`) {
+        window.history.replaceState(null, '', nextUrl);
+      }
+    });
+  }, []);
+
+  // Optional one-shot geolocation on initial load. Skipped for shared deep links
+  // (?district / ?pin). Never watches position; failures are silent.
+  useEffect(() => {
+    if (geolocationAttemptedRef.current) return;
+    geolocationAttemptedRef.current = true;
+    if (typeof window === 'undefined') return;
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('district') || params.has('pin')) return;
+    if (!('geolocation' in navigator) || !navigator.geolocation) return;
+
+    const handleSuccess = async (pos: GeolocationPosition) => {
+      try {
+        const lngLat: [number, number] = [pos.coords.longitude, pos.coords.latitude];
+        const res = await fetch('/data/bangladesh-districts.geojson');
+        if (!res.ok) return;
+        const geojson = (await res.json()) as GeoJSON.FeatureCollection;
+        const feature = findContainingFeature(lngLat, geojson);
+        const slug = feature?.properties?.district_code;
+        if (typeof slug !== 'string' || !slug) return; // Outside Bangladesh: stay national
+
+        // Never fight the user: skip if they already picked a district or food pin
+        const state = useMapStore.getState();
+        if (state.selectedDistrictCode || state.selectedFoodPinId) return;
+
+        // Same handler as clicking the district on the map
+        state.openDrawer(slug, 'priority');
+      } catch {
+        // Silent: stay on default national view
+      }
+    };
+
+    try {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          void handleSuccess(pos);
+        },
+        () => {
+          // Denied / unavailable / timeout: stay on default national view
+        },
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: 5 * 60 * 1000 }
+      );
+    } catch {
+      // Silent
+    }
+  }, []);
 
   // Auto-dismiss transient Food toast notices
   useEffect(() => {

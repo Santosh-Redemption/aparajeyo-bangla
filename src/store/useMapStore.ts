@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { FoodCategory, FoodClientErrorCode, LngLat } from '@/features/food';
 import type { MapLayerType, Theme, Language, NewsCategory } from '@/types';
+import { districtPcodeToSlug, districtSlugToPcode } from '@/lib/districtPcodes';
 
 export interface SignalCalibrationValues {
   noise: number;
@@ -19,7 +20,10 @@ export interface FoodPinsStatus {
 }
 
 interface MapState {
+  /** District slug (GeoJSON `district_code`, e.g. `tangail`). */
   selectedDistrictCode: string | null;
+  /** ADM2_PCODE of the selected district (e.g. `BD3093`); always in sync with `selectedDistrictCode`. */
+  selectedDistrictPcode: string | null;
   hoveredDistrictCode: string | null;
   activeLayers: Set<MapLayerType>;
   theme: Theme;
@@ -38,7 +42,6 @@ interface MapState {
   foodFlyToCoordinates: LngLat | null;
   foodCategories: FoodCategory[];
   foodHasVideoOnly: boolean;
-  foodDistrictFilterAdm2: string | null;
   foodPinsStatus: FoodPinsStatus;
   foodReloadNonce: number;
   foodToastMessage: string | null;
@@ -59,6 +62,8 @@ interface MapState {
   setDrawerActiveTab: (tab: 'priority' | 'news' | 'info') => void;
   openDrawer: (districtCode: string, tab?: 'priority' | 'news' | 'info') => void;
   closeDrawer: () => void;
+  /** Select (or clear with `null`) a district by ADM2_PCODE, keeping slug + pcode in sync. */
+  selectDistrictByPcode: (pcode: string | null, options?: { openDrawer?: boolean }) => void;
   applyCalibrationToMap: (values: SignalCalibrationValues) => void;
 
   // Food overlay actions
@@ -69,7 +74,6 @@ interface MapState {
   toggleFoodCategory: (category: FoodCategory) => void;
   clearFoodCategories: () => void;
   setFoodHasVideoOnly: (hasVideoOnly: boolean) => void;
-  setFoodDistrictFilterAdm2: (adm2: string | null) => void;
   setFoodPinsStatus: (patch: Partial<FoodPinsStatus>) => void;
   triggerFoodReload: () => void;
   setFoodToastMessage: (msg: string | null) => void;
@@ -77,6 +81,7 @@ interface MapState {
 
 export const useMapStore = create<MapState>((set) => ({
   selectedDistrictCode: null,
+  selectedDistrictPcode: null,
   hoveredDistrictCode: null,
   activeLayers: new Set<MapLayerType>(['priority', 'news', 'civic']),
   theme: 'dark',
@@ -94,7 +99,6 @@ export const useMapStore = create<MapState>((set) => ({
   foodFlyToCoordinates: null,
   foodCategories: [],
   foodHasVideoOnly: false,
-  foodDistrictFilterAdm2: null,
   foodPinsStatus: {
     loading: false,
     totalCount: 0,
@@ -107,7 +111,11 @@ export const useMapStore = create<MapState>((set) => ({
   foodReloadNonce: 0,
   foodToastMessage: null,
 
-  setSelectedDistrict: (code) => set({ selectedDistrictCode: code }),
+  setSelectedDistrict: (code) =>
+    set({
+      selectedDistrictCode: code,
+      selectedDistrictPcode: districtSlugToPcode(code),
+    }),
   setHoveredDistrict: (code) => set({ hoveredDistrictCode: code }),
   toggleLayer: (layer) =>
     set((state) => {
@@ -145,11 +153,26 @@ export const useMapStore = create<MapState>((set) => ({
   openDrawer: (districtCode, tab = 'priority') =>
     set({
       selectedDistrictCode: districtCode,
+      selectedDistrictPcode: districtSlugToPcode(districtCode),
       isDrawerOpen: true,
       drawerActiveTab: tab,
       selectedFoodPinId: null,
     }),
-  closeDrawer: () => set({ isDrawerOpen: false, selectedDistrictCode: null }),
+  closeDrawer: () =>
+    set({ isDrawerOpen: false, selectedDistrictCode: null, selectedDistrictPcode: null }),
+  selectDistrictByPcode: (pcode, options) =>
+    set((state) => {
+      if (!pcode) {
+        return { isDrawerOpen: false, selectedDistrictCode: null, selectedDistrictPcode: null };
+      }
+      const slug = districtPcodeToSlug(pcode);
+      if (!slug) return state;
+      return {
+        selectedDistrictCode: slug,
+        selectedDistrictPcode: pcode.toUpperCase(),
+        isDrawerOpen: options?.openDrawer ? true : state.isDrawerOpen,
+      };
+    }),
   applyCalibrationToMap: (values) =>
     set(() => {
       const nextLayers = new Set<MapLayerType>(['civic']);
@@ -185,7 +208,6 @@ export const useMapStore = create<MapState>((set) => ({
     }),
   clearFoodCategories: () => set({ foodCategories: [] }),
   setFoodHasVideoOnly: (foodHasVideoOnly) => set({ foodHasVideoOnly }),
-  setFoodDistrictFilterAdm2: (foodDistrictFilterAdm2) => set({ foodDistrictFilterAdm2 }),
   setFoodPinsStatus: (patch) =>
     set((state) => ({
       foodPinsStatus: { ...state.foodPinsStatus, ...patch },

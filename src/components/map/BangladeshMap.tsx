@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import {
   Map as MapLibreMap,
   LngLatBounds,
@@ -521,38 +521,42 @@ export default function BangladeshMap() {
   const theme = useMapStore((s) => s.theme);
   const currentThemeRef = useRef<Theme>(theme);
   const lastAppliedThemeRef = useRef<Theme>(theme);
-  currentThemeRef.current = theme;
 
   const language = useMapStore((s) => s.language);
   const currentLanguageRef = useRef(language);
-  currentLanguageRef.current = language;
 
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
   const selectedDistrictRef = useRef(selectedDistrictCode);
-  selectedDistrictRef.current = selectedDistrictCode;
 
   const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
   const isDrawerOpenRef = useRef(isDrawerOpen);
-  isDrawerOpenRef.current = isDrawerOpen;
 
   const hoveredDistrictRef = useRef<string | null>(null);
 
   const activeLayers = useMapStore((s) => s.activeLayers);
   const activeLayersRef = useRef(activeLayers);
-  activeLayersRef.current = activeLayers;
+
+  // Mirror reactive store values into refs before any other effect runs
+  useLayoutEffect(() => {
+    currentThemeRef.current = theme;
+    currentLanguageRef.current = language;
+    selectedDistrictRef.current = selectedDistrictCode;
+    isDrawerOpenRef.current = isDrawerOpen;
+    activeLayersRef.current = activeLayers;
+  }, [theme, language, selectedDistrictCode, isDrawerOpen, activeLayers]);
 
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
   const foodFlyToCoordinates = useMapStore((s) => s.foodFlyToCoordinates);
   const foodCategories = useMapStore((s) => s.foodCategories);
   const foodHasVideoOnly = useMapStore((s) => s.foodHasVideoOnly);
-  const foodDistrictFilterAdm2 = useMapStore((s) => s.foodDistrictFilterAdm2);
+  const selectedDistrictPcode = useMapStore((s) => s.selectedDistrictPcode);
   const foodReloadNonce = useMapStore((s) => s.foodReloadNonce);
 
   const openDrawer = useMapStore((s) => s.openDrawer);
   const setHoveredDistrict = useMapStore((s) => s.setHoveredDistrict);
   const openFoodPin = useMapStore((s) => s.openFoodPin);
   const setHoveredFoodPinId = useMapStore((s) => s.setHoveredFoodPinId);
-  const setFoodDistrictFilterAdm2 = useMapStore((s) => s.setFoodDistrictFilterAdm2);
+  const selectDistrictByPcode = useMapStore((s) => s.selectDistrictByPcode);
   const clearFoodCategories = useMapStore((s) => s.clearFoodCategories);
   const setFoodPinsStatus = useMapStore((s) => s.setFoodPinsStatus);
   const setFoodToastMessage = useMapStore((s) => s.setFoodToastMessage);
@@ -678,6 +682,52 @@ export default function BangladeshMap() {
     for (const layer of layers) {
       if (!map.getLayer(layer.id)) {
         map.addLayer(layer);
+      }
+    }
+  }, []);
+
+  // ── Fly to selected district with desktop camera padding offset ───────────
+  const flyToDistrict = useCallback((code: string) => {
+    const map = mapRef.current;
+    if (!map || !enrichedGeoJsonRef.current) return;
+
+    const feat = enrichedGeoJsonRef.current.features.find(
+      (f) => f.properties?.district_code === code
+    );
+    if (feat) {
+      const bounds = new LngLatBounds();
+      if (feat.geometry.type === 'Polygon') {
+        const coords = (feat.geometry as GeoJSON.Polygon).coordinates[0];
+        if (coords) {
+          coords.forEach((c) => bounds.extend(c as [number, number]));
+        }
+      } else if (feat.geometry.type === 'MultiPolygon') {
+        const polys = (feat.geometry as GeoJSON.MultiPolygon).coordinates;
+        for (const p of polys) {
+          if (p[0]) {
+            p[0].forEach((c) => bounds.extend(c as [number, number]));
+          }
+        }
+      }
+
+      if (!bounds.isEmpty()) {
+        const center = bounds.getCenter();
+        const containerWidth =
+          containerRef.current?.clientWidth ||
+          (typeof window !== 'undefined' ? window.innerWidth : 1000);
+        const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
+        const rightPad =
+          isDesktop && isDrawerOpenRef.current
+            ? Math.min(440, Math.floor(containerWidth * 0.4))
+            : 40;
+
+        map.flyTo({
+          center,
+          zoom: 8.8,
+          duration: 1100,
+          essential: true,
+          padding: { top: 80, bottom: 40, left: 80, right: rightPad },
+        });
       }
     }
   }, []);
@@ -808,6 +858,19 @@ export default function BangladeshMap() {
         }
 
         ensureDistrictsMounted(map, currentThemeRef.current);
+
+        // A district may have been selected (deep link / geolocation) before the
+        // polygons loaded; fly to it now unless a Food pin owns the camera.
+        if (selectedDistrictRef.current && !selectedFoodIdRef.current) {
+          if (map.getLayer('districts-selected-outline')) {
+            map.setFilter('districts-selected-outline', [
+              '==',
+              ['get', 'district_code'],
+              selectedDistrictRef.current,
+            ]);
+          }
+          flyToDistrict(selectedDistrictRef.current);
+        }
       } catch (err) {
         console.error('[Aparajeyo MapLibre] Failed to load initial district data:', err);
       }
@@ -1083,7 +1146,7 @@ export default function BangladeshMap() {
     };
   }, []); // Empty dependency array: Map initializes once and never remounts
 
-  // ── Fly to selected district with desktop camera padding offset ───────────
+
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -1096,48 +1159,9 @@ export default function BangladeshMap() {
       ]);
     }
 
-    if (!selectedDistrictCode || !enrichedGeoJsonRef.current) return;
-
-    const feat = enrichedGeoJsonRef.current.features.find(
-      (f) => f.properties?.district_code === selectedDistrictCode
-    );
-    if (feat) {
-      const bounds = new LngLatBounds();
-      if (feat.geometry.type === 'Polygon') {
-        const coords = (feat.geometry as GeoJSON.Polygon).coordinates[0];
-        if (coords) {
-          coords.forEach((c) => bounds.extend(c as [number, number]));
-        }
-      } else if (feat.geometry.type === 'MultiPolygon') {
-        const polys = (feat.geometry as GeoJSON.MultiPolygon).coordinates;
-        for (const p of polys) {
-          if (p[0]) {
-            p[0].forEach((c) => bounds.extend(c as [number, number]));
-          }
-        }
-      }
-
-      if (!bounds.isEmpty()) {
-        const center = bounds.getCenter();
-        const containerWidth =
-          containerRef.current?.clientWidth ||
-          (typeof window !== 'undefined' ? window.innerWidth : 1000);
-        const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
-        const rightPad =
-          isDesktop && isDrawerOpen
-            ? Math.min(440, Math.floor(containerWidth * 0.4))
-            : 40;
-
-        map.flyTo({
-          center,
-          zoom: 8.8,
-          duration: 1100,
-          essential: true,
-          padding: { top: 80, bottom: 40, left: 80, right: rightPad },
-        });
-      }
-    }
-  }, [selectedDistrictCode, isDrawerOpen]);
+    if (!selectedDistrictCode) return;
+    flyToDistrict(selectedDistrictCode);
+  }, [selectedDistrictCode, isDrawerOpen, flyToDistrict]);
 
   // ── Sync Active Layers & Language Visibility ─────────────────────────────
   useEffect(() => {
@@ -1261,6 +1285,27 @@ export default function BangladeshMap() {
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     const foodService = getFoodService();
 
+    const validDistrictId =
+      selectedDistrictPcode && isValidAdm2Pcode(selectedDistrictPcode)
+        ? selectedDistrictPcode
+        : undefined;
+
+    // Scope changed to a district: drop previously rendered pins immediately so
+    // neighbouring-district pins never linger while the scoped fetch is in flight.
+    if (validDistrictId) {
+      const currentPins = foodGeoJsonRef.current;
+      const hasForeignPins =
+        currentPins?.features.some((f) => f.properties.district_id !== validDistrictId) ?? false;
+      if (hasForeignPins) {
+        const emptyFc = {
+          ...currentPins!,
+          features: [],
+        } as FoodPinsFeatureCollection;
+        foodGeoJsonRef.current = emptyFc;
+        (map.getSource('food-pois') as GeoJSONSource | undefined)?.setData(emptyFc);
+      }
+    }
+
     const runFetch = async (forceNational = false) => {
       const seq = ++foodFetchSeqRef.current;
       let staleObservedCode: FoodClientErrorCode | null = null;
@@ -1270,30 +1315,46 @@ export default function BangladeshMap() {
         staleObservedCode = evt.code;
       });
 
-      const validDistrictId =
-        foodDistrictFilterAdm2 && isValidAdm2Pcode(foodDistrictFilterAdm2)
-          ? foodDistrictFilterAdm2
-          : undefined;
+      // Never send districtId and bbox together (FRONTEND_HANDOFF v0.2)
       const bbox =
         forceNational || validDistrictId
           ? undefined
           : computeValidFoodBbox(map.getBounds()) ?? undefined;
 
       try {
-        const fc = await foodService.getFoodPins({
-          districtId: validDistrictId,
-          bbox,
-          categories: foodCategories.length > 0 ? foodCategories : undefined,
-          hasVideo: foodHasVideoOnly ? true : undefined,
-        });
+        const fc = await foodService.getFoodPins(
+          validDistrictId
+            ? {
+                districtId: validDistrictId,
+                categories: foodCategories.length > 0 ? foodCategories : undefined,
+                hasVideo: foodHasVideoOnly ? true : undefined,
+              }
+            : {
+                bbox,
+                categories: foodCategories.length > 0 ? foodCategories : undefined,
+                hasVideo: foodHasVideoOnly ? true : undefined,
+              }
+        );
 
         unsubStale();
         if (cancelled || seq !== foodFetchSeqRef.current) return;
 
-        foodGeoJsonRef.current = fc;
+        // Defensive: render only pins belonging to the selected district
+        const scopedFc: FoodPinsFeatureCollection = validDistrictId
+          ? {
+              ...fc,
+              features: fc.features.filter(
+                (f) =>
+                  f.properties.district_id == null ||
+                  f.properties.district_id === validDistrictId
+              ),
+            }
+          : fc;
+
+        foodGeoJsonRef.current = scopedFc;
         const src = map.getSource('food-pois') as GeoJSONSource | undefined;
         if (src) {
-          src.setData(fc);
+          src.setData(scopedFc);
           if (selectedFoodIdRef.current) {
             try {
               map.setFeatureState(
@@ -1327,7 +1388,7 @@ export default function BangladeshMap() {
             return;
           }
           if (err.code === 'INVALID_DISTRICT') {
-            setFoodDistrictFilterAdm2(null);
+            selectDistrictByPcode(null);
             setFoodToastMessage(
               isBn ? 'জেলা ফিল্টারটি সঠিক নয়, সরানো হয়েছে' : 'Invalid district filter cleared'
             );
@@ -1360,7 +1421,7 @@ export default function BangladeshMap() {
     void runFetch(false);
 
     const handleMoveEnd = () => {
-      if (foodDistrictFilterAdm2) return;
+      if (validDistrictId) return;
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         void runFetch(false);
@@ -1378,10 +1439,10 @@ export default function BangladeshMap() {
     isFoodOverlayActive,
     foodCategories,
     foodHasVideoOnly,
-    foodDistrictFilterAdm2,
+    selectedDistrictPcode,
     foodReloadNonce,
     setFoodPinsStatus,
-    setFoodDistrictFilterAdm2,
+    selectDistrictByPcode,
     clearFoodCategories,
     setFoodToastMessage,
   ]);

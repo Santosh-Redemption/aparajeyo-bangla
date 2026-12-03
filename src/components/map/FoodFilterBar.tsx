@@ -28,13 +28,13 @@ export function FoodFilterBar() {
 
   const foodCategories = useMapStore((s) => s.foodCategories);
   const foodHasVideoOnly = useMapStore((s) => s.foodHasVideoOnly);
-  const foodDistrictFilterAdm2 = useMapStore((s) => s.foodDistrictFilterAdm2);
+  const selectedDistrictPcode = useMapStore((s) => s.selectedDistrictPcode);
   const foodPinsStatus = useMapStore((s) => s.foodPinsStatus);
 
   const toggleFoodCategory = useMapStore((s) => s.toggleFoodCategory);
   const clearFoodCategories = useMapStore((s) => s.clearFoodCategories);
   const setFoodHasVideoOnly = useMapStore((s) => s.setFoodHasVideoOnly);
-  const setFoodDistrictFilterAdm2 = useMapStore((s) => s.setFoodDistrictFilterAdm2);
+  const clearSelectedDistrict = useMapStore((s) => s.closeDrawer);
   const triggerFoodReload = useMapStore((s) => s.triggerFoodReload);
 
   if (!activeLayers.has('food')) return null;
@@ -152,8 +152,8 @@ export function FoodFilterBar() {
           );
         })}
 
-        {/* Active ADM2 District Scope Chip */}
-        {foodDistrictFilterAdm2 && (
+        {/* Active ADM2 District Scope Chip (mirrors the selected map district) */}
+        {selectedDistrictPcode && (
           <div
             className={cn(
               'flex items-center gap-1 shrink-0 pl-2 pr-1.5 py-1 rounded-xl text-xs font-semibold border',
@@ -163,10 +163,10 @@ export function FoodFilterBar() {
             )}
           >
             <MapPin size={12} />
-            <span className="font-mono">{foodDistrictFilterAdm2}</span>
+            <span className="font-mono">{selectedDistrictPcode}</span>
             <button
               type="button"
-              onClick={() => setFoodDistrictFilterAdm2(null)}
+              onClick={clearSelectedDistrict}
               aria-label={isBn ? 'জেলা ফিল্টার সরান' : 'Clear district filter'}
               className="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
             >
