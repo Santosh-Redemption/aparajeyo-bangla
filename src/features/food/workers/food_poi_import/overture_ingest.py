@@ -100,10 +100,11 @@ def read_candidates(path: Path, cmap: dict[str, Any]) -> list[Candidate]:
         addresses = row.get("addresses") or []
         phones = row.get("phones") or []
         websites = row.get("websites") or []
+        address = addresses[0] if addresses and isinstance(addresses[0], dict) else {}
         tags = {
-            "addr:full": addresses[0].get("freeform")
-            if addresses and isinstance(addresses[0], dict)
-            else None,
+            "addr:full": address.get("freeform"),
+            # The importer rejects places whose country is not BD.
+            "addr:country": address.get("country"),
             "phone": phones[0] if phones else None,
             "website": websites[0] if websites else None,
             "overture_taxonomy": row.get("taxonomy"),

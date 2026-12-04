@@ -31,6 +31,7 @@ test("an import reject is recorded with a known reason only", async () => {
     VALUES (1, 'osm', 'node/1', ${reason})`;
 
   await reject("outside_admin_polygons");
+  await reject("foreign_country");
 
   await expect(reject("bad_vibes").execute()).rejects.toMatchObject({ code: CHECK_VIOLATION });
 });

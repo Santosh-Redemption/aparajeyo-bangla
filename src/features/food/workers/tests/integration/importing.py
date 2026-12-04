@@ -40,7 +40,8 @@ def places(db) -> dict[str, dict]:
 
 
 def osm_variant(directory: Path, *, drop: tuple[str, ...] = (), add: tuple[dict, ...] = ()) -> Path:
-    """The OSM fixture without the `drop` elements ("node/4") and with extra restaurant nodes."""
+    """The OSM fixture without the `drop` elements ("node/4") and with extra restaurant nodes,
+    each with optional extra `tags`."""
     tree = ET.parse(OSM_FIXTURE)  # noqa: S314  (the committed fixture)
     root = tree.getroot()
     for element in list(root):
@@ -56,6 +57,8 @@ def osm_variant(directory: Path, *, drop: tuple[str, ...] = (), add: tuple[dict,
         )
         ET.SubElement(element, "tag", k="amenity", v="restaurant")
         ET.SubElement(element, "tag", k="name", v=node.get("name", f"Test Kitchen {node['id']}"))
+        for key, value in node.get("tags", {}).items():
+            ET.SubElement(element, "tag", k=key, v=value)
         # osm2pgsql needs nodes before ways, in ascending id order.
         root.insert(len(root.findall("node")), element)
     path = directory / "variant.osm"

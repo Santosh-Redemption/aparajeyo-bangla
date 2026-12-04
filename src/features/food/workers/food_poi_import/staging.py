@@ -59,6 +59,7 @@ def create_candidates(cur: psycopg.Cursor[DictRow], candidates: list[Candidate])
           geom              geometry(Point, 4326) NOT NULL,
           district_id       text,
           upazila_id        text,
+          reject_reason     text,
           UNIQUE (source, source_id)
         ) ON COMMIT DROP
         """
@@ -86,36 +87,75 @@ def create_candidates(cur: psycopg.Cursor[DictRow], candidates: list[Candidate])
             )
 
 
+# Districts on the Bay of Bengal (HDX COD-AB v03 pcodes). Only these may claim a point just
+# outside their polygon: the coarse coastline cuts off real beachfront places. Every other edge
+# is a land border, where a point outside the polygon is in India or Myanmar.
+COASTAL_DISTRICT_IDS = (
+    "BD1004",  # Barguna
+    "BD1006",  # Barishal
+    "BD1009",  # Bhola
+    "BD1078",  # Patuakhali
+    "BD1079",  # Pirojpur
+    "BD2015",  # Chattogram
+    "BD2022",  # Cox's Bazar
+    "BD2030",  # Feni
+    "BD2051",  # Lakshmipur
+    "BD2075",  # Noakhali
+    "BD4001",  # Bagerhat
+    "BD4047",  # Khulna
+    "BD4087",  # Satkhira
+)
+# Beachfront places sit at most about 100 m outside the coastline; border leaks start near 200 m.
+COASTAL_TOLERANCE_M = 150
+
+# An addr:country tag that names another country.
+_FOREIGN_COUNTRY_SQL = "upper(NULLIF(btrim(c.tags->>'addr:country'), '')) <> 'BD'"
+# An Indian phone number. A typo can put one on a real place inside Bangladesh, so this marker
+# only counts for points outside every district.
+_INDIAN_PHONE_SQL = (
+    "(COALESCE(c.tags->>'phone', '') ~ '(\\+|(^|\\D)00)\\s*91'"
+    " OR COALESCE(c.tags->>'contact:phone', '') ~ '(\\+|(^|\\D)00)\\s*91')"
+)
+
+
 def assign_admin_areas(cur: psycopg.Cursor[DictRow]) -> None:
     cur.execute(
         """
         UPDATE tmp_food_candidates c SET district_id = (
           SELECT gd.id FROM geo_districts gd
-          WHERE ST_Contains(gd.geom, c.geom)
+          WHERE ST_Covers(gd.geom, c.geom)
           ORDER BY gd.id LIMIT 1)
         """
     )
-    # The && prefilter (0.025 degrees is at least 2.5 km here) lets the GiST index skip
+    # The && prefilter (0.0025 degrees is at least 250 m here) lets the GiST index skip
     # distant polygons: the Overture bbox holds many points outside Bangladesh.
     cur.execute(
-        """
+        f"""
         UPDATE tmp_food_candidates c SET district_id = (
           SELECT gd.id FROM geo_districts gd
-          WHERE gd.geom && ST_Expand(c.geom, 0.025)
-            AND ST_DWithin(gd.geom::geography, c.geom::geography, 2000)
+          WHERE gd.id = ANY(%(coastal)s::bpchar[])
+            AND gd.geom && ST_Expand(c.geom, 0.0025)
+            AND ST_DWithin(gd.geom::geography, c.geom::geography, %(tolerance)s)
           ORDER BY ST_Distance(gd.geom::geography, c.geom::geography), gd.id LIMIT 1)
         WHERE c.district_id IS NULL
-        """
+          AND NOT {_INDIAN_PHONE_SQL}
+          AND NOT COALESCE({_FOREIGN_COUNTRY_SQL}, false)
+        """,  # noqa: S608  (constant SQL fragments only)
+        {"coastal": list(COASTAL_DISTRICT_IDS), "tolerance": COASTAL_TOLERANCE_M},
     )
     cur.execute(
         """
         UPDATE tmp_food_candidates c SET upazila_id = (
           SELECT gu.id FROM geo_upazilas gu
-          WHERE gu.district_id = c.district_id AND ST_Contains(gu.geom, c.geom)
+          WHERE gu.district_id = c.district_id AND ST_Covers(gu.geom, c.geom)
           ORDER BY gu.id LIMIT 1)
         WHERE c.district_id IS NOT NULL
         """
     )
+    # The upazila polygons leave gaps inside their district. This fallback only picks an upazila of
+    # the district already chosen, so it cannot move a point across the border and keeps 2 km.
+    # The && prefilter (0.025 degrees is at least 2.5 km here) lets the GiST index skip
+    # distant polygons.
     cur.execute(
         """
         UPDATE tmp_food_candidates c SET upazila_id = (
@@ -130,19 +170,30 @@ def assign_admin_areas(cur: psycopg.Cursor[DictRow]) -> None:
 
 
 def reject_unassigned(cur: psycopg.Cursor[DictRow], run_id: int) -> int:
-    """Records, then drops, the candidates that no district claimed."""
+    """Records, then drops, the candidates with a foreign marker and those no district claimed."""
+    cur.execute(
+        f"""
+        UPDATE tmp_food_candidates c SET reject_reason = 'foreign_country'
+        WHERE COALESCE({_FOREIGN_COUNTRY_SQL}, false)
+           OR (c.district_id IS NULL AND {_INDIAN_PHONE_SQL});
+        UPDATE tmp_food_candidates SET reject_reason = 'outside_admin_polygons'
+        WHERE reject_reason IS NULL AND district_id IS NULL
+        """  # noqa: S608  (constant SQL fragments only)
+    )
     cur.execute(
         """
         INSERT INTO food_import_rejects (run_id, source, source_id, reason, geom)
-        SELECT %s, source, source_id, 'outside_admin_polygons', geom
-        FROM tmp_food_candidates WHERE district_id IS NULL
+        SELECT %s, source, source_id, reject_reason, geom
+        FROM tmp_food_candidates WHERE reject_reason IS NOT NULL
         """,
         (run_id,),
     )
     rejected = cur.rowcount
-    cur.execute("DELETE FROM tmp_food_candidates WHERE district_id IS NULL")
+    cur.execute("DELETE FROM tmp_food_candidates WHERE reject_reason IS NOT NULL")
     if rejected:
-        log.warning("dropped %d candidates outside the admin polygons (run %d)", rejected, run_id)
+        log.warning(
+            "dropped %d candidates outside the admin polygons or foreign (run %d)", rejected, run_id
+        )
     return rejected
 
 
