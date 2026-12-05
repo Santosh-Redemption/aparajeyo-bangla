@@ -1,54 +1,344 @@
 # Aparajeyo Bangla — অপরাজেয় বাংলা
 
-> Interactive civic intelligence, news aggregation, and priority-issue broadcasting map for Bangladesh.  
-> **Stack:** Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · MapLibre GL JS v6 · Zustand · Motion
+[![Next.js](https://img.shields.io/badge/Next.js-16.4-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
+[![React](https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![MapLibre GL](https://img.shields.io/badge/MapLibre_GL-v6-396CB2?logo=maplibre&logoColor=white)](https://maplibre.org/)
+[![Hono](https://img.shields.io/badge/Hono-Bun_1.4-E36002?logo=hono&logoColor=white)](https://hono.dev/)
+[![PostGIS](https://img.shields.io/badge/PostgreSQL_17-PostGIS_3.5-336791?logo=postgresql&logoColor=white)](https://postgis.net/)
+[![Python](https://img.shields.io/badge/Workers-Python_3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-10B981.svg)](#license--third-party-attributions)
 
-## Sector Progress Matrix
+> **Bilingual (`bn` / `en`) civic intelligence, news aggregation, and interactive 64-district geospatial discovery platform for Bangladesh.**
 
-| Sector / Module | Status | Key Files & Summary |
+**Aparajeyo Bangla** unites Bangladesh's fragmented regional information ecosystem—civic alerts, verified local news, food spots, travel advisories, and weather warnings—onto a single, fast, vendor-lock-in-free vector map covering all **8 Divisions**, **64 Districts** (`ADM2_PCODE`), and **507 ADM3 units** (**495 Upazilas + 12 City Corporations**, `ADM3_PCODE`) standardized on **UN OCHA HDX COD-AB v03**.
+
+---
+
+## Table of Contents
+
+- [Vision & Dual-Product Architecture](#vision--dual-product-architecture)
+- [Current Implementation Status](#current-implementation-status)
+- [System Architecture](#system-architecture)
+- [Technology Stack](#technology-stack)
+- [Repository Structure](#repository-structure)
+- [Getting Started](#getting-started)
+- [Live API & Deep Links](#live-api--deep-links)
+- [Testing & CI/CD](#testing--cicd)
+- [Data Compliance & Engineering Guardrails](#data-compliance--engineering-guardrails)
+- [Roadmap](#roadmap)
+- [AI Tools, Models & External APIs Disclosure](#ai-tools-models--external-apis-disclosure)
+- [License & Third-Party Attributions](#license--third-party-attributions)
+
+---
+
+## Vision & Dual-Product Architecture
+
+Aparajeyo Bangla is designed as two decoupled products backed by a unified **PostgreSQL / PostGIS** data plane:
+
+1. **Product A — News Intelligence Engine *(Planned — Phases 1–2)***
+   A Ground News-style bilingual Bangladeshi news aggregator (`FastAPI` + `Hatchet` + `Next.js 16`) with multi-outlet ingestion, MinHash wire-copy deduplication, cross-lingual Bangla/English clustering (`BAAI/bge-m3`), fact-diff-gated bilingual summaries with inline `[Outlet]` citations, an anti-gaming tier-weighted **Trust Score**, incident `event_time` extraction, and hierarchical Bangla geocoding (`Landmark → Upazila → District → National`).
+2. **Product B — Interactive Geospatial Map Platform *(This Repository)***
+   A WebGL2 64-district vector web map (`Next.js 16` + `MapLibre GL JS v6` + `Hono/Bun`) delivering category-driven overlays (**Food**, **News**, **Travel**, **Weather/BMD Alerts**), rich bilingual pin drawers, deep-linkable URL state, and a planned 60fps Dual Date + 24-hour BST Time-Bar Scrubber.
+
+---
+
+## Current Implementation Status
+
+| Module / Overlay | Status | Summary |
 |---|---|---|
-| **Interactive Map (`/`)** | ✅ v1.0 Done | `BangladeshMap.tsx`, `bangladesh-districts.geojson` — 64 authentic districts (0.77MB), native `transformStyle` with `EMPTY_GEOJSON` fallback, centroid engine, priority beacons, news density circles, deep linking (`/?district=<code>`). |
-| **Editorial Homepage (`/home`)** | ✅ v1.0 Done | `src/app/home/page.tsx`, `components/home/*` — Full-bleed video hero with instant autoplay, halftone mesh, oversized `AparajeyoPinLogo`, clean left-aligned lockup, single-arrow CTA, fixed glass navbar (`h-16`), scroll-progress bar, and 8-division explorer. |
-| **CSS & Design System** | ✅ v1.0 Done | `globals.css` — Bengal Editorial tokens (`--brand-emerald`, `--brand-crimson`, `--surface-paper`, `--surface-dark`), Tailwind v4 `@custom-variant dark`, unblocked scrolling (`scroll-behavior: smooth`, `overflow-x: clip`), and zero white-on-white contrast issues. |
-| **Tactical HUD & Navigation** | ✅ v1.0 Done | `TopSearchBar.tsx`, `PriorityTicker.tsx`, `LeftLayerRail.tsx` — Minimalist PetaBencana-style Home logo button (`h-11 w-11`), search with `×` clear, debounced autocomplete, `EN / বাং` toggle, and rotating priority ticker modal. |
-| **District Intelligence Drawer** | ✅ v1.0 Done | `DistrictDrawer.tsx`, `PriorityTab.tsx`, `NewsAggregatorTab.tsx`, `CivicInfoTab.tsx` — Non-blocking desktop drawer (`md:hidden` scrim), high-contrast empty and active states, category count pills, outlet filter dropdown, and source badges. |
-| **Data Service Abstraction** | 🟡 Mocked | `services/dataService.ts`, `data/mockData.ts` — Async service layer covering all 64 districts with BBS geocodes, priority issues, news clusters, and division overviews. Ready for real API swap. |
-| **Map Controls & Legend** | ✅ v1.0 Done | `MapControls.tsx`, `MapLegend.tsx` — Smooth desktop drawer evasion (`md:right-[436px]`), glassmorphic zoom, country reset view, 1-click theme switch, collapsible bilingual severity legend at `bottom-5 left-20 z-40`. |
-| **Backend / Live Ingestion** | ⬜ Planned | No backend yet — dataService abstraction designed for seamless API swap. |
+| **Food Map Overlay (`overlay=food`)** | **Live End-to-End** | Full vertical stack: Next.js UI (`FoodFilterBar`, `FoodPinDrawer`, `FoodReviewsSection`) → Hono/Bun RPC SDK (`foodService.ts`) → Hono API (`:8002`/`:8003`) → PostgreSQL 17/PostGIS 3.5 + Valkey 8.1 + Garage S3 + HMAC `imgproxy v4` + Directus 11.17.4 CMS + Python 3.12 Hatchet data workers. Includes guest star ratings & moderated reviews. |
+| **64-District Interactive Map (`/`)** | **Live UI / Static GeoJSON** | Full-screen MapLibre GL v6 canvas (`BangladeshMap.tsx`) with authentic 64-district GeoJSON boundaries (`0.77 MB`), bilingual EN/BN switching, dark/light Carto themes via `transformStyle`, clustering, and URL deep links (`/?district=`, `/?view=priority`, `/?overlay=food&pin=`). |
+| **Editorial Portal (`/home`)** | **Live UI / Mocked Signals** | "Bengal Editorial" showcase featuring a 64-district 3D beveled Three.js WebGL map (`HeroCivicCanvas`), `CivicCalibrationSection`, `SignalContinuitySection`, `CivicPipelineAccordion`, and 8-division `DivisionExplorer`. |
+| **Tactical HUD & District Drawer** | **Live UI / Mocked Data** | `TopSearchBar`, `PriorityTicker`, `LeftLayerRail`, and `DistrictDrawer` (`PriorityTab`, `NewsAggregatorTab`, `CivicInfoTab`) wired through `src/services/dataService.ts` against `src/data/mockData.ts` for clean backend swap. |
+| **News Map Overlay (`overlay=news`)** | **Spec + Mocks Ready** | Integration contract v2.0 and fixtures defined; live ingestion/NLP backend and 60fps 24-hour BST Time-Bar slated for Phases 1–2. |
+| **Travel & Weather / BMD Overlays** | **Planned** | Open-Meteo (Weather, Flood, AQI), BMD maritime/river warnings with Directus emergency overrides, and auto-routed `is_travel_alert` pins slated for Phase 3. |
 
-## Quick Start
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+  subgraph Sources["External ToS-Compliant Sources"]
+    OSM["Geofabrik OSM PBF"]
+    OV["Overture Maps GeoParquet"]
+    WIKI["Wikimedia Commons & Wikidata"]
+    YT["YouTube Data API v3 (1-unit/call)"]
+  end
+
+  subgraph Workers["Python 3.12 Workers & Hatchet DAGs (uv)"]
+    IMP["food_poi_import (osm2pgsql + 50m conflation)"]
+    PHO["food_photo_sync (CC0/PD/CC-BY only)"]
+    YTI["food_youtube_index (quota ledger + 25d revalidation)"]
+    MAT["food_video_match (Bangla trigram index)"]
+    WRM["food_cache_warm"]
+  end
+
+  subgraph DataPlane["Dockerized Data, Media & Editorial Plane"]
+    PG[("PostgreSQL 17 + PostGIS 3.5 (4 RBAC roles)")]
+    VK[("Valkey 8.1 (DB0 API / DB1 Directus)")]
+    S3[("Garage S3 v1.0.1 (food-media)")]
+    IMG["imgproxy v4 (HMAC 320px / 1280px)"]
+    DIR["Directus 11.17.4 CMS (Food Editor RBAC + Flow)"]
+  end
+
+  subgraph Serving["API & Next.js 16 Map Platform"]
+    API["Hono / Bun Food API (:8002 public / :8003 internal)"]
+    SDK["foodService.ts (Hono RPC + 64-LRU ETag + Stale-if-Error)"]
+    UI["Next.js 16 + MapLibre GL v6 ('/' Map & '/home' 3D Portal)"]
+    MOCK["dataService.ts + mockData.ts (Civic / Priority / News)"]
+  end
+
+  OSM & OV --> IMP --> PG
+  WIKI --> PHO --> S3
+  PHO --> PG
+  YT --> YTI --> PG --> MAT --> PG
+  PG --> API
+  VK <--> API
+  S3 --> IMG
+  DIR <--> PG
+  DIR -->|"food-invalidate Flow (:8003)"| API
+  IMP & PHO & MAT -->|"INCR food:epoch"| VK
+  MAT --> WRM --> API
+  API --> SDK --> UI
+  IMG --> UI
+  MOCK --> UI
+```
+
+### Architectural Highlights
+- **Track Isolation Boundary:** UI code interacts with the Food domain strictly through the `@/features/food` barrel export (`foodService.ts` + typed Zod/Hono RPC contracts), enforced in CI via `check-boundary.sh`.
+- **Epoch-Versioned Caching & Tile Snapping:** `Valkey 8.1` caches responses keyed by `datasetVersion` + monotonic `food:epoch`; arbitrary `bbox` queries snap outward to z12 Web Mercator tiles to bound key cardinality.
+- **Least-Privilege PostGIS RBAC:** Separate PostgreSQL roles (`food` owner, `food_api` read-only + reviews, `food_worker` ingestion CRUD, `directus_food` column-scoped editorial overrides with zero `DELETE`).
+- **Zero-Hotlink Media Pipeline:** Wikimedia Commons assets are license-vetted, mirrored to **Garage S3**, and served exclusively via HMAC-SHA256-signed **imgproxy v4** URLs (`320px` thumbnails / `1280px` full views).
+
+---
+
+## Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| **Frontend & Visualization** | Next.js 16 (App Router, Turbopack), React 19, TypeScript 5, Tailwind CSS 4, MapLibre GL JS v6, Three.js, Motion, Zustand, Lucide Icons |
+| **Food API & Validation** | Bun 1.4.4, Hono 4 (`hc` typed RPC), Zod 4, `@hono/zod-validator`, `postgres`, `ioredis`, `thamen-bhai` (Bangla/Banglish/English moderation) |
+| **Data & Media Plane** | PostgreSQL 17, PostGIS 3.5, Valkey 8.1, Garage S3 v1.0.1, imgproxy v4, Directus 11.17.4, `dbmate` |
+| **Data Workers & Pipelines** | Python 3.12 (`uv`, `hatchling`), Hatchet workflows, `osm2pgsql`, DuckDB/PyArrow (Overture GeoParquet), `csebuetnlp/normalizer`, `ruff`, `mypy --strict` |
+| **Observability & Quality** | OpenTelemetry Metrics (OTLP/HTTP → SigNoz), Sentry (`@sentry/bun` & `sentry-sdk`, privacy-hardened), Prometheus/SigNoz alert rules, Vitest, Pytest, Testcontainers, k6, Gitleaks |
+
+---
+
+## Repository Structure
+
+```text
+Aparajeyo_Bangla/
+├── .github/workflows/
+│   └── food.yml                 # 10-job CI/CD & nightly flake-gate pipeline
+├── public/
+│   ├── data/                    # Authentic 64-district GeoJSON (bangladesh-districts.geojson)
+│   └── maplibre/                # Turbopack-safe MapLibre GL worker bundles (auto-copied)
+├── scripts/
+│   ├── copy-maplibre-worker.mjs # Copies MapLibre worker assets on install/dev/build
+│   ├── build-authentic-geojson.mjs
+│   └── validate-food-mocks.mjs
+└── src/
+    ├── app/                     # Next.js 16 App Router: / (map), /home (3D editorial portal), globals.css
+    ├── components/
+    │   ├── MapShell.tsx         # Map layout, theme/language orchestration, deep-linking
+    │   ├── map/                 # BangladeshMap, FoodFilterBar, MapControls, MapLegend
+    │   ├── hud/                 # TopSearchBar, PriorityTicker, LeftLayerRail
+    │   ├── drawer/              # DistrictDrawer, FoodPinDrawer, FoodReviewsSection, Priority/News/Civic tabs
+    │   ├── home/                # HeroCivicCanvas (Three.js), CivicCalibrationSection, SignalContinuitySection, DivisionExplorer
+    │   └── shared/              # AparajeyoWordmark
+    ├── data/                    # mockData.ts (64-district civic, priority & news mocks)
+    ├── lib/                     # districtPcodes.ts, foodGeo.ts, pointInPolygon.ts, reviewerToken.ts
+    ├── services/                # foodClient.ts (live FoodService singleton), dataService.ts (civic/news abstraction)
+    ├── store/                   # useMapStore.ts (Zustand global UI & overlay state)
+    ├── types/                   # Shared frontend TypeScript definitions
+    └── features/food/           # Self-contained Food Map vertical
+        ├── api/                 # Hono/Bun HTTP API (:8002 public, :8003 internal) + tests
+        ├── contract/            # Single-source enums.ts, Zod schemas, contract.lock
+        ├── db/                  # PostGIS migrations (0001+) & seed scripts
+        ├── directus/            # Directus 11.17.4 schema snapshot & RBAC/Flow bootstrap
+        ├── observability/       # SigNoz/Prometheus alert rules
+        ├── perf/                # k6 load test suite & warm-path profiling
+        ├── scripts/             # Dev bootstrap, contract sync, boundary/compliance guards
+        ├── testdata/            # Contract mocks, media fixtures, imgproxy test vectors
+        ├── workers/             # Python 3.12 Hatchet workers (POI import, photo sync, YT index, video match, cache warm)
+        ├── foodService.ts       # Browser RPC SDK (ETag LRU cache, retries, stale-if-error)
+        └── docker-compose.yml   # Local Postgres/PostGIS, Valkey, Garage, imgproxy, Directus, Food API
+```
+
+---
+
+## Getting Started
+
+### Prerequisites
+- **[Bun](https://bun.sh/) `1.4.4+`** (package manager & Food API runtime)
+- **Node.js `20+`** (Next.js tooling / worker copy scripts)
+- **Docker & Docker Compose** *(required for running the live Food backend stack)*
+- **Python `3.12+` & [`uv`](https://docs.astral.sh/uv/)** *(optional, for running Food data workers)*
+
+### 1. Run the Next.js Frontend
 
 ```bash
-cd aparajeyo-bangla
 bun install
-bun run dev        # → http://localhost:3000 (auto-runs copy-maplibre-worker)
-bun run build      # production build (zero TS errors verified)
+bun run dev        # Starts http://localhost:3000 (auto-copies MapLibre worker assets)
 ```
 
-## Architecture
+Production build & lint:
 
-```
-scripts/           copy-maplibre-worker.mjs, build-authentic-geojson.mjs
-src/
-├── app/           layout.tsx, page.tsx (/ live map), home/page.tsx (/home portal), globals.css
-├── components/
-│   ├── home/      AparajeyoPinLogo, HeroSection, HomeNavbar, MissionSection, StatsStrip, DivisionExplorer, FeaturesGrid, RoadmapSection, HomeFooter
-│   ├── map/       BangladeshMap, MapControls, MapLegend
-│   ├── hud/       LeftLayerRail, TopSearchBar, PriorityTicker
-│   ├── drawer/    DistrictDrawer, PriorityTab, NewsAggregatorTab, CivicInfoTab
-│   └── MapShell.tsx  (dynamic imports, ssr:false, theme context, deep-linking)
-├── data/          mockData.ts (all 64 districts, issues, news, civic)
-├── services/      dataService.ts (async API abstraction)
-├── store/         useMapStore.ts (Zustand)
-└── types/         index.ts (District, PriorityIssue, NewsCluster, DivisionOverview, etc.)
-public/
-├── data/          bangladesh-districts.geojson (64 authentic districts)
-├── maplibre/      maplibre-gl-worker.mjs, maplibre-gl-shared.mjs
-└── media/         hero-bangladesh.mp4, README.txt
+```bash
+bun run build
+bun run lint
 ```
 
-## Next Milestones (Phase 2)
+To point the frontend at a running Food API instance, set:
 
-- **Backend API swap:** Replace mock data with live REST/GraphQL endpoints in `dataService.ts`.
-- **Live RSS ingestion & WebSockets:** Real-time priority push notifications and multi-source clustering.
-- **Layer expansions:** Flood and meteorological alerts (BMD API), citizen report telemetry.
+```bash
+NEXT_PUBLIC_FOOD_API_BASE_URL=http://127.0.0.1:8002
+```
+
+### 2. Run the Live Food Backend Stack (Optional)
+
+```bash
+cd src/features/food
+bun install
+bun run dev:up     # Generates .env.local secrets, boots Postgres/PostGIS, Valkey, Garage S3, imgproxy & Directus
+bun run dev        # Starts Hono Food API on http://127.0.0.1:8002 (internal invalidation on :8003)
+```
+
+See [`src/features/food/.env.example`](src/features/food/.env.example) for all environment variables (including optional `YOUTUBE_API_KEY`, `OTEL_EXPORTER_OTLP_ENDPOINT`, and `SENTRY_DSN`).
+
+---
+
+## Live API & Deep Links
+
+### Food API Endpoints (`:8002` Public / `:8003` Internal)
+
+| Method & Path | Description |
+|---|---|
+| `GET /api/v1/pins?overlay=food` | Fetch food pins nationally (featured), by `district_id` (`^BD\d{4}$`), or by `bbox` (max `2.0°`, snapped to z12 tiles). Supports `category`, `has_video`, weak `ETag`, and `Cache-Control`. |
+| `GET /api/v1/pins/food/:id` | Full bilingual `FoodPinDetail` (cuisines, signed `320px`/`1280px` `imgproxy` photos with Wikimedia attribution, curated `youtube-nocookie.com` video embeds, OSM/Overture attribution, and aggregate rating). |
+| `GET /api/v1/pins/food/:id/reviews` | Paginated approved guest reviews (`limit`, `offset`), newest first. |
+| `POST /api/v1/pins/food/:id/reviews` | Create or update a guest review (`1–5` rating, optional author name & comment) with per-device `reviewer_token`, rate limiting, and content moderation. |
+| `GET /api/v1/food/health` | Health check (`200` with `cache: ok\|degraded`, or `503` if PostgreSQL is unreachable). |
+| `POST /internal/v1/cache/invalidate` | Internal-only (`:8003`, Bearer token) endpoint incrementing `food:epoch` on Directus editorial updates. |
+
+### Map URL Deep Links
+- `/?district=<slug>` — Focus a specific district and open its District Intelligence Drawer.
+- `/?view=priority` — Open the map focused on Priority Alerts.
+- `/?overlay=food&district=<ADM2_PCODE>&pin=<uuid>` — Activate the Food overlay, filter by district P-code, and open a specific place drawer.
+
+---
+
+## Testing & CI/CD
+
+### Food API & Script Tests
+```bash
+cd src/features/food/api
+bun run test               # Unit + repository + integration tests (Vitest & bun test)
+bun run test:types         # Compile-time contract & Hono RPC type equality tests
+bun run test:migrations    # dbmate up/down rollback verification
+bun run contract:check     # SHA-256 contract.lock & mock fixture validation
+bun run typecheck          # TypeScript check
+```
+
+### Python Worker Tests & Static Analysis
+```bash
+cd src/features/food/workers
+uv run ruff check .
+uv run mypy --strict .
+uv run pytest
+```
+
+### CI/CD Pipeline (`.github/workflows/food.yml`)
+Automated GitHub Actions workflows enforce:
+1. `boundary` — Prevents cross-track imports outside `@/features/food`.
+2. `contract` — Validates `contract.lock`, enum parity (TS/SQL/Python), and Zod schemas.
+3. `api` — Unit, Testcontainers PostGIS integration, and `dbmate` migration rollback tests.
+4. `harness-compose` & `directus` — Full Docker Compose stack, Directus RBAC, and cache-invalidation Flow checks.
+5. `workers` — `ruff`, `mypy --strict`, `pytest`, and Hatchet/photo E2E sweeps.
+6. `compliance` — Automated grep guards (no Google Maps, no YouTube `search.list`, no Wikimedia hotlinks) + `gitleaks` secret scanning.
+7. `e2e` & `flake-gate` — k6 warm/cold load testing and nightly 10-iteration zero-retry integration stability runs.
+
+---
+
+## Data Compliance & Engineering Guardrails
+
+Aparajeyo Bangla enforces strict legal, quota, and vendor-independence rules in both code and CI:
+
+- **Zero Google Maps / Google Places:** Never scrapes, fetches, caches, or stores Google Maps or Places data. Base POIs originate solely from OpenStreetMap and Overture Maps.
+- **1-Unit YouTube Quota Discipline:** Offline workers use strictly `playlistItems.list` and `videos.list` (**1 quota unit/call**, capped by an atomic PostgreSQL daily quota ledger) with 25-day revalidation inside YouTube's 30-day ToS window. Zero `search.list` calls and zero YouTube API calls in user HTTP paths; embeds use `youtube-nocookie.com`.
+- **Free-License, Zero-Hotlink Media:** Only CC0, Public Domain, CC-BY, and CC-BY-SA Wikimedia Commons images are ingested, mirrored into Garage S3, and served through HMAC-signed `imgproxy` URLs.
+- **ODbL Table Isolation:** ODbL-derived base tables (`places`, `place_photos`) never hold outbound foreign keys to YouTube or UGC tables.
+- **Canonical Geographic Identifiers:** Cross-track joins use **HDX COD-AB v03** P-codes (`BDxxxx`) rather than legacy numeric IDs or free-text spellings.
+- **Open-Source Infrastructure Choices:** Standardized on **Valkey** (BSD-3) and **Garage S3** (AGPL-3.0) rather than relicensed Redis 8+ or frozen MinIO CE.
+
+---
+
+## Roadmap
+
+- **Phase 1 — Core Map & News Foundation:** Self-hosted Bangladesh `.pmtiles` + Martin MVT + `Noto Sans Bengali` PBF glyphs, Directus outlet registry, Hatchet news ingestion (`Trafilatura`, `RSSHub`, `datasketch` MinHash, `BAAI/bge-m3`), and hierarchical Bangla geocoder (`≥ 70%` sub-district accuracy gate).
+- **Phase 2 — Time-Bar News Overlay & Standalone Portal:** Fact-diff-gated bilingual summaries with inline `[Outlet]` citations, Trust Score engine, `event_time` extraction, 60fps Dual Date + 24-hour BST Time-Bar Scrubber, SSE push, and standalone News Portal with ParadeDB hybrid search.
+- **Phase 3 — Weather, Travel & Food Completion:** Open-Meteo (Weather, Flood, AQI) + BMD bulletin parser with Directus emergency overrides, Travel overlay with auto-routed `is_travel_alert` clusters, and production Food overlay hardening.
+- **Phase 4 — Community UGC & Expansion Overlays:** `Better Auth` contributor accounts, UGC photo uploads & moderation, Centrifugo live push, and Civic/Infrastructure, Local Events, Emergency Services, and History & Heritage overlays.
+
+---
+
+## AI Tools, Models & External APIs Disclosure
+
+In the interest of engineering transparency, licensing clarity, and reproducibility, this project discloses all AI tools, machine learning models, and external APIs used during development, currently active in runtime, or planned in the architecture:
+
+### 1. AI-Assisted Development Tools
+- **Coding & Documentation Assistants:** AI coding assistants—including **Google Antigravity (Gemini)** and **Claude Code** (configured via [`AGENTS.md`](AGENTS.md) and [`src/features/food/CLAUDE.md`](src/features/food/CLAUDE.md))—were used to assist with architecture planning, TypeScript/Python implementation, test authoring, code review, and documentation. All generated code is verified through automated test suites, strict type checking (`tsc`, `mypy --strict`), linters, and CI compliance gates.
+
+### 2. Live Runtime APIs & NLP Libraries (Currently Active in This Repository)
+- **No Runtime LLM Calls in the Live Food Overlay:** The Food Map API and video-matching pipeline operate deterministically using Bangla Unicode normalization (`csebuetnlp/normalizer`), inflection-aware regexes, and per-district trigram inverted indexes—no generative LLM is called at runtime or during MVP video matching.
+- **YouTube Data API v3:** Used strictly in offline Python/Hatchet workers (`playlistItems.list` and `videos.list`, 1 unit/call) to index curated Bangladeshi food vlogger channels; frontend playback uses privacy-enhanced `youtube-nocookie.com` iframes.
+- **OpenStreetMap (Geofabrik) & Overture Maps:** Base geospatial POI extracts ingested offline.
+- **Wikimedia Commons & Wikidata APIs:** Rate-limited (`1 req/s`) offline photo metadata/media lookup mirrored to self-hosted Garage S3.
+- **CARTO Vector Basemaps:** Used for current client-side `dark-matter` and `positron` MapLibre styles (prior to self-hosted Protomaps `.pmtiles` + Martin migration).
+- **UN OCHA HDX COD-AB v03:** Static administrative boundary polygons and P-code gazetteers.
+
+### 3. Planned AI/ML Models & External APIs (Product A & Phase 3 Roadmap)
+The following AI models and APIs are specified in the project PRD for upcoming phases and are **not yet active** in the current build:
+- **Embeddings:** `BAAI/bge-m3` (MIT, self-hosted via Infinity ONNX) for dense+sparse bilingual news clustering, benchmarked against `Qwen3-Embedding`.
+- **LLM Summarization & Extraction:** Cloud LLMs (e.g., **Google Gemini Flash** or **Qwen3.5/3.7 Flash**, with self-hosted `Qwen3-14B/32B` on `vLLM` swap path) routed through `LiteLLM Proxy` + `Instructor`, with prompt/cost tracing in `Langfuse` and CI guardrails via `Promptfoo`.
+- **Bangla/English Named Entity Recognition (NER):** `csebuetnlp/banglabert` (CC BY-NC-SA 4.0, strictly non-commercial MVP) benchmarked alongside commercial-safe MIT **`ai4bharat/IndicNER`** and **`urchade/GLiNER`** for pre-commercial swap.
+- **Weather & Alerts APIs (Phase 3):** **Open-Meteo** (Weather, Flood, Air Quality APIs) and **Bangladesh Meteorological Department (BMD)** official maritime and river-port bulletins.
+
+---
+
+## License & Third-Party Attributions
+
+### Source Code License
+This repository's original source code is licensed under the **MIT License**.
+
+```text
+MIT License
+
+Copyright (c) 2026 Aparajeyo Bangla Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### Open Data & Third-Party Component Notices
+- **OpenStreetMap & Overture Maps:** Map and POI data © OpenStreetMap contributors ([ODbL 1.0](https://opendatacommons.org/licenses/odbl/)) and Overture Maps Foundation (CDLA-Permissive-2.0 / ODbL-derived subsets). ODbL base tables remain isolated from first-party UGC and YouTube metadata.
+- **Wikimedia Commons:** Mirrored venue photography retains original creator attribution and free-culture licenses (`CC0`, `Public Domain`, `CC-BY`, `CC-BY-SA`), displayed in the Food Pin Drawer.
+- **Administrative Boundaries:** Derived from UN OCHA HDX COD-AB v03 (Bangladesh) and Bangladesh Bureau of Statistics (BBS) P-codes.
+- **Infrastructure & Model Licensing Boundaries:** Self-hosted upstream images (`Garage` S3 / `ParadeDB` / `RSSHub` under AGPL-3.0; `Directus` under MSCL 1.0; `Sentry` under FSL-1.1) are run unmodified with documented permissive swap paths (`SeaweedFS`, `Meilisearch`, `Payload CMS v3`, `GlitchTip`, and MIT `IndicNER`/`GLiNER` replacing non-commercial `BanglaBERT`) prior to any commercial deployment.
