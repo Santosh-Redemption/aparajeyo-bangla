@@ -116,6 +116,12 @@ interface ListState {
   failed: boolean;
 }
 
+/** `pending`: saved, but held for moderation, so it is not in the public list yet. */
+interface FormNotice {
+  message: string;
+  tone: 'posted' | 'pending';
+}
+
 interface FormError {
   message: string;
 }
@@ -195,7 +201,7 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<FormError | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<FormNotice | null>(null);
   const [rateLimitedUntil, setRateLimitedUntil] = useState<number | null>(null);
   const [placeGone, setPlaceGone] = useState(false);
 
@@ -229,18 +235,32 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
 
     try {
       const result = await getFoodService().submitFoodPinReview(placeId, input);
+      // The aggregates count approved reviews only, so they are right for a pending review too
       onAggregatesChange(result.rating, result.review_count);
-      setNotice(
-        result.created
-          ? isBangla
-            ? 'ধন্যবাদ! আপনার রিভিউ যোগ হয়েছে।'
-            : 'Thanks! Your review was posted.'
-          : isBangla
-          ? 'আপনার রিভিউ আপডেট হয়েছে।'
-          : 'Your review was updated.'
-      );
+      // A server without moderation sends no status: its reviews are public at once
+      if (result.status === 'pending') {
+        setNotice({
+          tone: 'pending',
+          message: isBangla
+            ? 'ধন্যবাদ! আপনার রিভিউ জমা হয়েছে। যাচাইয়ের পরে এটি সবার জন্য দেখানো হবে।'
+            : 'Thanks! Your review was submitted and is awaiting moderation before appearing publicly.',
+        });
+      } else {
+        setNotice({
+          tone: 'posted',
+          message: result.created
+            ? isBangla
+              ? 'ধন্যবাদ! আপনার রিভিউ যোগ হয়েছে।'
+              : 'Thanks! Your review was posted.'
+            : isBangla
+            ? 'আপনার রিভিউ আপডেট হয়েছে।'
+            : 'Your review was updated.',
+        });
+      }
       setRating(0);
       setComment('');
+      // Never add the review to the list here: re-fetch the approved list instead. A pending review
+      // stays out, and an approved review that an edit made pending drops out.
       setReloadSeq((n) => n + 1);
     } catch (err) {
       // Keep the guest's text so they can fix it
@@ -394,8 +414,16 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
             </p>
           )}
           {notice && !formError && (
-            <p role="status" className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
-              {notice}
+            <p
+              role="status"
+              className={cn(
+                'text-xs font-medium',
+                notice.tone === 'pending'
+                  ? 'rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-slate-600 dark:text-slate-300'
+                  : 'text-emerald-600 dark:text-emerald-400'
+              )}
+            >
+              {notice.message}
             </p>
           )}
 
