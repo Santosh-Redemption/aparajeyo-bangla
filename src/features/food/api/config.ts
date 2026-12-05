@@ -42,6 +42,13 @@ const BindAddr = z.string().refine((a) => !/^[0:.[\]\s]*$/.test(a), "internal li
 
 // Compose passes an unset variable on as an empty one.
 const OptionalUrl = z.preprocess((value) => (value === "" ? undefined : value), z.url().optional());
+const OptionalSecret = z.preprocess((value) => (value === "" ? undefined : value), z.string().optional());
+const OptionalBoolean = z.preprocess(
+  (value) => (value === "" ? undefined : value),
+  z.enum(["true", "false", "1", "0"], { error: "must be true or false" })
+    .transform((flag) => flag === "true" || flag === "1")
+    .optional(),
+);
 
 const ConfigSchema = z
   .object({
@@ -65,6 +72,11 @@ const ConfigSchema = z
       (value) => (value === "" ? undefined : value),
       z.string().regex(/^[A-Za-z0-9-]+$/, "must be a header name").transform((name) => name.toLowerCase()).optional(),
     ),
+    // Layer 2 of review moderation (moderation.ts): Judges tried in this order. Both optional; with
+    // neither, Layer 1 rules decide alone. AI_MODERATION_ENABLED=false turns the Judges off.
+    GEMINI_API_KEY: OptionalSecret,
+    GROQ_API_KEY: OptionalSecret,
+    AI_MODERATION_ENABLED: OptionalBoolean,
     GEO_CODES_PATH: z.string().min(1),
     OTEL_EXPORTER_OTLP_ENDPOINT: OptionalUrl,
     SENTRY_DSN: OptionalUrl,
@@ -109,6 +121,12 @@ export function loadConfig(env: Record<string, string | undefined>) {
     reviews: {
       hashSecretHex: c.REVIEWER_HASH_SECRET,
       clientIpHeader: c.FOOD_CLIENT_IP_HEADER ?? null,
+    },
+    moderation: {
+      // On by default as soon as there is a Judge to ask.
+      aiEnabled: (c.AI_MODERATION_ENABLED ?? true) && (c.GEMINI_API_KEY ?? c.GROQ_API_KEY) !== undefined,
+      geminiApiKey: c.GEMINI_API_KEY ?? null,
+      groqApiKey: c.GROQ_API_KEY ?? null,
     },
     districtIds: loadDistrictIds(c.GEO_CODES_PATH),
     telemetry: {

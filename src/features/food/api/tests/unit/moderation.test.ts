@@ -1,6 +1,7 @@
 // S10: server-side moderation of guest review text (author_name and comment) before any write.
-import { expect, test } from "vitest";
-import { moderate } from "../../moderation";
+import { customJudge, type JudgeRequest, type JudgeResult, JudgeError } from "thamen-bhai/ai";
+import { describe, expect, test } from "vitest";
+import { createReviewModerator, createVerdictCache, judgesFromConfig, moderate } from "../../moderation";
 
 const rejected = (text: string) => expect(moderate(text), text).toEqual({ ok: false, reason: "profanity" });
 const accepted = (text: string) => expect(moderate(text), text).toEqual({ ok: true });
@@ -197,4 +198,232 @@ test.each([
   "the food was ok.the service was slow",
 ])("c8 prices, dates and ratings are not spam: %s", (text) => {
   accepted(text);
+});
+
+// Layer 2: a Judge (an LLM in production, customJudge here: no network in tests) decides on text that
+// Layer 1 lets through. One review costs at most one Judge call.
+describe("moderateReview", () => {
+  /** A Judge that records what it was asked and answers `result`, or throws it when it is an Error. */
+  function fakeJudge(result: JudgeResult | Error) {
+    const requests: JudgeRequest[] = [];
+    const judge = customJudge("fake:judge", (request) => {
+      requests.push(request);
+      if (result instanceof Error) throw result;
+      return result;
+    });
+    return { judge, requests };
+  }
+
+  const ALLOW: JudgeResult = { violation: false, confidence: 0.9, reason: "a complaint about the food" };
+  const REVIEW: JudgeResult = { violation: true, confidence: 0.6, category: "insult", reason: "possibly crude" };
+  const BLOCK: JudgeResult = { violation: true, confidence: 0.95, category: "insult", reason: "a crude insult" };
+
+  const hybrid = (result: JudgeResult | Error) => {
+    const fake = fakeJudge(result);
+    return { ...fake, moderator: createReviewModerator({ judges: [fake.judge], cache: false }) };
+  };
+
+  test.each([
+    { authorName: null, comment: "This place is shit" },
+    { authorName: "bokachoda", comment: "Darun kacchi" },
+    { authorName: null, comment: "তোকে মেরে ফেলব" },
+  ])("moderate and severe profanity blocks without asking the Judge: %o", async (input) => {
+    const { moderator, requests } = hybrid(ALLOW);
+
+    const result = await moderator.moderateReview(input);
+
+    expect(result).toMatchObject({ action: "block", blockReason: "profanity", audit: { source: "rules" } });
+    expect(requests).toHaveLength(0);
+  });
+
+  test.each([
+    [{ authorName: null, comment: "visit www.cheapfood.com" }, "link"],
+    [{ authorName: "call 01712345678", comment: "Darun kacchi" }, "phone"],
+    [{ authorName: "Nusrat", comment: "whatsapp 8801712345678" }, "phone"],
+  ] as const)("spam blocks without asking the Judge: %o", async (input, blockReason) => {
+    const { moderator, requests } = hybrid(ALLOW);
+
+    expect(await moderator.moderateReview(input)).toMatchObject({ action: "block", blockReason });
+    expect(requests).toHaveLength(0);
+  });
+
+  test.each([
+    { authorName: null, comment: null },
+    { authorName: "", comment: "   " },
+  ])("a rating-only review is allowed without asking the Judge: %o", async (input) => {
+    const { moderator, requests } = hybrid(BLOCK);
+
+    expect(await moderator.moderateReview(input)).toMatchObject({ action: "allow", audit: { source: "rules" } });
+    expect(requests).toHaveLength(0);
+  });
+
+  test.each([
+    [ALLOW, "allow"],
+    [REVIEW, "review"],
+    [BLOCK, "block"],
+  ] as const)("a mild word goes to the Judge with its hint, and the Judge decides (%#)", async (answer, action) => {
+    const { moderator, requests } = hybrid(answer);
+
+    const result = await moderator.moderateReview({ authorName: null, comment: "khabar ta gu er moto" });
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.hints.length).toBeGreaterThan(0);
+    expect(result.action).toBe(action);
+    expect(result.audit).toMatchObject({ source: "ai", judge: "fake:judge", degraded: null });
+  });
+
+  test("a review held by the Judge carries its audit metadata", async () => {
+    const { moderator } = hybrid(REVIEW);
+
+    const result = await moderator.moderateReview({ authorName: "Rafi", comment: "khabar ta gu er moto" });
+
+    expect(result).toEqual({
+      action: "review",
+      audit: {
+        source: "ai", category: "insult", confidence: 0.6, reason: "possibly crude", judge: "fake:judge",
+        degraded: null,
+      },
+    });
+    expect(result).not.toHaveProperty("blockReason");
+  });
+
+  test("a blocked review is reported as profanity, whatever the Judge's category", async () => {
+    const { moderator } = hybrid(BLOCK);
+
+    expect(await moderator.moderateReview({ authorName: null, comment: "khabar ta gu er moto" }))
+      .toMatchObject({ action: "block", blockReason: "profanity" });
+  });
+
+  test("the name and the comment go to the Judge together, in one call", async () => {
+    const { moderator, requests } = hybrid(ALLOW);
+
+    await moderator.moderateReview({ authorName: "Rafi", comment: "Darun kacchi" });
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.text).toContain("Rafi");
+    expect(requests[0]!.text).toContain("Darun kacchi");
+    expect(requests[0]!.context).toMatch(/restaurant reviews/);
+  });
+
+  test.each([
+    [new JudgeError("timeout", "too slow"), "timeout"],
+    [new JudgeError("rate-limited", "429", { retryable: true }), "rate-limited"],
+    [new Error("socket hang up"), "error"],
+  ] as const)("a failed Judge fails open and records why: %s", async (failure, degraded) => {
+    const { moderator } = hybrid(failure);
+
+    const result = await moderator.moderateReview({ authorName: null, comment: "khabar ta gu er moto" });
+
+    expect(result).toMatchObject({ action: "allow", audit: { source: "rules", degraded } });
+  });
+
+  test("a Judge that does not answer in time fails open", async () => {
+    const silent = customJudge("fake:silent", () => new Promise<JudgeResult>(() => {}));
+    const moderator = createReviewModerator({ judges: [silent], cache: false, timeoutMs: 20 });
+
+    const result = await moderator.moderateReview({ authorName: null, comment: "khabar ta gu er moto" });
+
+    expect(result).toMatchObject({ action: "allow", audit: { degraded: "timeout" } });
+  });
+
+  test("the Judges are tried in order: the second answers when the first fails", async () => {
+    const first = fakeJudge(new JudgeError("rate-limited", "429", { retryable: true }));
+    const second = fakeJudge(REVIEW);
+    const moderator = createReviewModerator({ judges: [first.judge, second.judge], cache: false });
+
+    const result = await moderator.moderateReview({ authorName: null, comment: "khabar ta gu er moto" });
+
+    expect(result).toMatchObject({ action: "review", audit: { source: "ai" } });
+    expect(second.requests).toHaveLength(1);
+  });
+
+  describe("without Judges (no API keys)", () => {
+    const moderator = createReviewModerator({ judges: [] });
+
+    test.each([
+      "Darun kacchi",
+      "khabar ta gu er moto", // mild: allowed, as before
+      "Damn good kacchi",
+    ])("Layer 1 allows: %s", async (comment) => {
+      expect(await moderator.moderateReview({ authorName: "Nusrat", comment })).toEqual({
+        action: "allow",
+        audit: { source: "rules", category: null, confidence: null, reason: null, judge: null, degraded: null },
+      });
+    });
+
+    test.each([
+      [{ authorName: null, comment: "fucking awful" }, "profanity"],
+      [{ authorName: "haramjada", comment: null }, "profanity"],
+      [{ authorName: null, comment: "call 01712345678" }, "phone"],
+    ] as const)("Layer 1 blocks: %o", async (input, blockReason) => {
+      expect(await moderator.moderateReview(input)).toMatchObject({ action: "block", blockReason });
+    });
+  });
+});
+
+describe("judgesFromConfig", () => {
+  const config = (overrides: Partial<Parameters<typeof judgesFromConfig>[0]> = {}) => ({
+    aiEnabled: true, geminiApiKey: "gemini-key", groqApiKey: "groq-key", ...overrides,
+  });
+
+  test("Gemini first, then Groq", () => {
+    expect(judgesFromConfig(config()).map((judge) => judge.id))
+      .toEqual(["gemini:gemini-3.5-flash-lite", "groq:openai/gpt-oss-20b"]);
+  });
+
+  test("only the providers that have a key", () => {
+    expect(judgesFromConfig(config({ geminiApiKey: null })).map((judge) => judge.id))
+      .toEqual(["groq:openai/gpt-oss-20b"]);
+    expect(judgesFromConfig(config({ groqApiKey: null })).map((judge) => judge.id))
+      .toEqual(["gemini:gemini-3.5-flash-lite"]);
+  });
+
+  test("none when AI moderation is off", () => {
+    expect(judgesFromConfig(config({ aiEnabled: false }))).toEqual([]);
+  });
+});
+
+describe("createVerdictCache", () => {
+  const judgement = { result: { violation: false, confidence: 0.9, reason: "fine" }, judge: "fake:judge" };
+
+  function fakeStore() {
+    const entries = new Map<string, { value: string; ttlSeconds: number }>();
+    return {
+      entries,
+      getText: async (key: string) => entries.get(key)?.value,
+      setText: async (key: string, value: string, ttlSeconds: number) => void entries.set(key, { value, ttlSeconds }),
+    };
+  }
+
+  test("keeps Judge answers under its own namespace, for at most 24 h", async () => {
+    const store = fakeStore();
+    const cache = createVerdictCache(store);
+
+    await cache.set("abc", judgement, 7 * 86_400_000);
+
+    expect([...store.entries]).toEqual([["food:mod:v1:abc", { value: JSON.stringify(judgement), ttlSeconds: 86_400 }]]);
+    expect(await cache.get("abc")).toEqual(judgement);
+    expect(await cache.get("missing")).toBeUndefined();
+  });
+
+  test("an unreadable entry is a miss", async () => {
+    const store = fakeStore();
+    store.entries.set("food:mod:v1:bad", { value: "not json", ttlSeconds: 1 });
+    store.entries.set("food:mod:v1:shape", { value: JSON.stringify({ judge: 1 }), ttlSeconds: 1 });
+
+    const cache = createVerdictCache(store);
+
+    expect(await cache.get("bad")).toBeUndefined();
+    expect(await cache.get("shape")).toBeUndefined();
+  });
+
+  test("a store failure is a miss, never an error (fail-open)", async () => {
+    const cache = createVerdictCache({
+      getText: () => Promise.reject(new Error("down")),
+      setText: () => Promise.reject(new Error("down")),
+    });
+
+    expect(await cache.get("abc")).toBeUndefined();
+    await expect(cache.set("abc", judgement, 1000)).resolves.toBeUndefined();
+  });
 });

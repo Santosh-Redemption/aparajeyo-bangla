@@ -16,7 +16,7 @@
         "react-dom": "19.3.0",
         "source-map-js": "^1.3.0",
         "tailwind-merge": "^3.7.0",
-        "thamen-bhai": "^0.1.2",
+        "thamen-bhai": "^0.2.0",
         "three": "^0.187.0",
         "zod": "4.6.7",
         "zustand": "^5.1.0",
@@ -1000,7 +1000,7 @@
 
     "tapable": ["tapable@2.3.4", "", {}, "sha512-NHFiWnAbMJxNNpBwiO7jJVGDuqMxT9/oV8v57RR+fgBQShkJil5inGD8/xWy0hjLyHQyX1tu27QANhlz3KBqCg=="],
 
-    "thamen-bhai": ["thamen-bhai@0.1.2", "", {}, "sha512-NYzePFrZAhL7YMor1BD0Eh69oGLadKFMAMb23apLf2NxAsSd8lh3NWD1sjT65W9guPJtqkI2E+bRCNnxgn3X1w=="],
+    "thamen-bhai": ["thamen-bhai@0.2.0", "", {}, "sha512-tFQuVxqN61M6amXH8x5FHgz20droldVuSimzq9T4lRhG180LDHzjHLUVFUsrRRCuMUHNjICdS/F0htoYl8NJsQ=="],
 
     "three": ["three@0.187.0", "", {}, "sha512-Qiu7R+Cmh8CstZsY1uJOSWnVlfo7ZtNLV7mF8Jltk3LB3AtDu9cRZlcnRKkAk8Y4z6KKw35z7Y7Urd7jWY8etA=="],
 

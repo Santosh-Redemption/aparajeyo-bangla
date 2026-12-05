@@ -151,6 +151,16 @@ export function createValkeyCache(url: string, deps: { logger: Logger; metrics: 
     cached,
     countHit,
 
+    /** A raw string entry (TextStore, moderation.ts). A miss and a failure both yield undefined. */
+    async getText(key: string): Promise<string | undefined> {
+      return (await attempt("get", () => redis.get(key))) ?? undefined;
+    },
+
+    /** Stores a raw string for `ttlSeconds`. A failure is reported, never thrown. */
+    async setText(key: string, value: string, ttlSeconds: number): Promise<void> {
+      await attempt("set", () => redis.set(key, value, "EX", ttlSeconds));
+    },
+
     /** Memoized in process for at most 5 s: the server-side staleness bound after a bump. */
     async epoch(): Promise<number> {
       const now = deps.clock.now();

@@ -14,7 +14,7 @@
         "hono": "4.13.22",
         "ioredis": "^5.10.0",
         "postgres": "^3.4.8",
-        "thamen-bhai": "^0.1.2",
+        "thamen-bhai": "^0.2.0",
         "zod": "4.6.7",
       },
       "devDependencies": {
@@ -550,7 +550,7 @@
 
     "text-decoder": ["text-decoder@1.2.7", "", { "dependencies": { "b4a": "^1.6.4" } }, "sha512-vlLytXkeP4xvEq2otHeJfSQIRyWxo/oZGEbXrtEEF9Hnmrdly59sUbzZ/QgyWuLYHctCHxFF4tRQZNQ9k60ExQ=="],
 
-    "thamen-bhai": ["thamen-bhai@0.1.2", "", {}, "sha512-NYzePFrZAhL7YMor1BD0Eh69oGLadKFMAMb23apLf2NxAsSd8lh3NWD1sjT65W9guPJtqkI2E+bRCNnxgn3X1w=="],
+    "thamen-bhai": ["thamen-bhai@0.2.0", "", {}, "sha512-tFQuVxqN61M6amXH8x5FHgz20droldVuSimzq9T4lRhG180LDHzjHLUVFUsrRRCuMUHNjICdS/F0htoYl8NJsQ=="],
 
     "tinybench": ["tinybench@6.2.5", "", {}, "sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA=="],
 

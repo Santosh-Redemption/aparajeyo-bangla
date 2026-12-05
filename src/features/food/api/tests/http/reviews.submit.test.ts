@@ -1,8 +1,10 @@
 // POST /api/v1/pins/food/:id/reviews: a guest rates a place (contract v0.3).
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { customJudge, type JudgeResult } from "thamen-bhai/ai";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
-  ApiErrorResponseSchema, FoodPinDetailSchema, SubmitFoodReviewResponseSchema,
+  ApiErrorResponseSchema, FoodPinDetailSchema, FoodReviewsResponseSchema, SubmitFoodReviewResponseSchema,
 } from "../../../contract/schemas";
+import { createReviewModerator } from "../../moderation";
 import { createTestApp, type TestApp } from "../support/app";
 import { insertPlace, insertReview } from "../support/fixtures";
 import { connectFileDb, type FileDb } from "../support/pg";
@@ -175,4 +177,99 @@ test("c3 the stored row keeps no raw IP or token", async () => {
   expect(row!.reviewer_hash).toMatch(/^[0-9a-f]{64}$/);
   expect(row!.user_id).toBeNull();
   expect(await reviewCount(placeId)).toBe(1);
+});
+
+test("c11 a review that passes moderation is approved, and its audit is stored", async () => {
+  const placeId = await insertPlace(db.sql);
+
+  const res = await post(placeId, { rating: 4, comment: "Darun kacchi" });
+
+  expect(res.status).toBe(201);
+  expect(SubmitFoodReviewResponseSchema.parse(await res.json()).status).toBe("approved");
+  const [row] = await db.sql`
+    SELECT status, moderation_source, moderation_judge, moderation_degraded
+    FROM ugc.place_reviews WHERE place_id = ${placeId}`;
+  expect(row).toEqual({ status: "approved", moderation_source: "rules", moderation_judge: null, moderation_degraded: null });
+});
+
+// Layer 2: the same route with a Judge (customJudge: no network). `answer` is what it says next.
+describe("with a Judge", () => {
+  let answer: JudgeResult;
+  let judged: TestApp;
+
+  beforeAll(() => {
+    const judge = customJudge("fake:judge", () => answer);
+    judged = createTestApp({
+      databaseUrl: db.url,
+      valkeyUrl: valkey.url,
+      moderator: createReviewModerator({ judges: [judge], cache: false }),
+    });
+  });
+
+  afterAll(() => judged?.close());
+
+  const ALLOW: JudgeResult = { violation: false, confidence: 0.9, reason: "a complaint about the food" };
+  const REVIEW: JudgeResult = { violation: true, confidence: 0.6, category: "insult", reason: "possibly crude" };
+  const BLOCK: JudgeResult = { violation: true, confidence: 0.95, category: "insult", reason: "a crude insult" };
+
+  const judgedPost = (placeId: string, body: unknown) =>
+    judged.app.request(`/api/v1/pins/food/${placeId}/reviews`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Forwarded-For": `198.51.100.${++ipCounter}` },
+      body: JSON.stringify(body),
+    });
+
+  const listed = async (placeId: string) =>
+    FoodReviewsResponseSchema.parse(await (await judged.app.request(`/api/v1/pins/food/${placeId}/reviews`)).json());
+
+  test("c12 a review the Judge holds is saved as pending, with its audit, and stays out of the list", async () => {
+    const placeId = await insertPlace(db.sql);
+    answer = REVIEW;
+
+    const res = await judgedPost(placeId, { rating: 1, comment: "khabar ta gu er moto" });
+
+    expect(res.status).toBe(201);
+    const body = SubmitFoodReviewResponseSchema.parse(await res.json());
+    expect(body).toMatchObject({ status: "pending", rating: null, review_count: null });
+    expect(JSON.stringify(body)).not.toContain("possibly crude"); // the Judge's reason stays server-side
+    const [row] = await db.sql`
+      SELECT status, moderation_source, moderation_category, moderation_confidence, moderation_reason,
+             moderation_judge, moderation_degraded
+      FROM ugc.place_reviews WHERE place_id = ${placeId}`;
+    expect(row).toEqual({
+      status: "pending", moderation_source: "ai", moderation_category: "insult", moderation_confidence: 0.6,
+      moderation_reason: "possibly crude", moderation_judge: "fake:judge", moderation_degraded: null,
+    });
+    expect(await listed(placeId)).toMatchObject({ total_count: 0, reviews: [] });
+  });
+
+  test("c13 an edit is moderated again: an approved review edited into doubtful text leaves the list", async () => {
+    const placeId = await insertPlace(db.sql);
+    const token = "editing-guest-token-0001";
+    answer = ALLOW;
+    const first = await judgedPost(placeId, { rating: 5, comment: "Darun kacchi", reviewer_token: token });
+    expect(SubmitFoodReviewResponseSchema.parse(await first.json()).status).toBe("approved");
+    expect(await listed(placeId)).toMatchObject({ total_count: 1 }); // now cached
+
+    answer = REVIEW;
+    const res = await judgedPost(placeId, { rating: 1, comment: "khabar ta gu er moto", reviewer_token: token });
+
+    expect(res.status).toBe(200);
+    expect(SubmitFoodReviewResponseSchema.parse(await res.json())).toMatchObject({ status: "pending", review_count: null });
+    expect(await listed(placeId)).toMatchObject({ total_count: 0, reviews: [] });
+    expect(await reviewCount(placeId)).toBe(1);
+  });
+
+  test("c14 a review the Judge blocks is 400 REVIEW_INAPPROPRIATE_CONTENT and writes nothing", async () => {
+    const placeId = await insertPlace(db.sql);
+    answer = BLOCK;
+
+    const res = await judgedPost(placeId, { rating: 1, comment: "khabar ta gu er moto" });
+
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(ApiErrorResponseSchema.parse(body).error.code).toBe("REVIEW_INAPPROPRIATE_CONTENT");
+    expect(JSON.stringify(body)).not.toContain("a crude insult");
+    expect(await reviewCount(placeId)).toBe(0);
+  });
 });

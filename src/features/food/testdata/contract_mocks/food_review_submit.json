@@ -9,5 +9,6 @@
     "updated_at": "2026-12-01T14:30:00+06:00"
   },
   "rating": 4.3,
-  "review_count": 4
+  "review_count": 4,
+  "status": "approved"
 }

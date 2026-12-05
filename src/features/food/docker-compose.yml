@@ -98,6 +98,10 @@ services:
       FOOD_INVALIDATE_TOKEN: ${FOOD_INVALIDATE_TOKEN:?required}
       REVIEWER_HASH_SECRET: ${REVIEWER_HASH_SECRET:?required}
       FOOD_CLIENT_IP_HEADER: ${FOOD_CLIENT_IP_HEADER:-}
+      # Optional Layer 2 review moderation (api/moderation.ts). Empty keys: Layer 1 rules decide alone.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      AI_MODERATION_ENABLED: ${AI_MODERATION_ENABLED:-}
       GEO_CODES_PATH: data/geo_codes.v03.json
       # Required when NODE_ENV is production; empty counts as unset.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}

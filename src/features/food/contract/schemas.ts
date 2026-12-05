@@ -155,10 +155,16 @@ export const SubmitFoodReviewInputSchema = z.strictObject({
   reviewer_token: z.string().regex(REVIEWER_TOKEN).optional(),
 });
 
+/** approved: public now; pending: held for a moderator; rejected: taken down (ugc.place_reviews.status). */
+export const FOOD_REVIEW_STATUSES = ["approved", "pending", "rejected"] as const;
+export const FoodReviewStatusSchema = z.enum(FOOD_REVIEW_STATUSES);
+
 export const SubmitFoodReviewResponseSchema = z.object({
   review: FoodReviewSchema,
   rating: ReviewAverageSchema,
   review_count: ReviewCountSchema,
+  // v0.3.1. Optional for clients of older servers, which treat a missing status as approved.
+  status: FoodReviewStatusSchema.optional(),
 });
 
 export const ApiErrorResponseSchema = z.object({

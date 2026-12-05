@@ -38,6 +38,26 @@ describe("loadConfig", () => {
     }
   });
 
+  test("AI moderation is on when an API key is set, unless AI_MODERATION_ENABLED turns it off", () => {
+    expect(loadConfig(validEnv()).moderation).toEqual({ aiEnabled: false, geminiApiKey: null, groqApiKey: null });
+    expect(loadConfig(validEnv({ GEMINI_API_KEY: "", GROQ_API_KEY: "" })).moderation.aiEnabled).toBe(false);
+    expect(loadConfig(validEnv({ GEMINI_API_KEY: "gemini-key" })).moderation)
+      .toEqual({ aiEnabled: true, geminiApiKey: "gemini-key", groqApiKey: null });
+    expect(loadConfig(validEnv({ GROQ_API_KEY: "groq-key" })).moderation.aiEnabled).toBe(true);
+    expect(loadConfig(validEnv({ GROQ_API_KEY: "groq-key", AI_MODERATION_ENABLED: "false" })).moderation.aiEnabled)
+      .toBe(false);
+    // Turning it on without a key changes nothing: there is no Judge to ask.
+    expect(loadConfig(validEnv({ AI_MODERATION_ENABLED: "true" })).moderation.aiEnabled).toBe(false);
+    expect(() => loadConfig(validEnv({ AI_MODERATION_ENABLED: "maybe" }))).toThrow(/AI_MODERATION_ENABLED/);
+  });
+
+  test("a config error never prints an API key", () => {
+    const env = validEnv({ GROQ_API_KEY: "secret-groq-key-value", AI_MODERATION_ENABLED: "maybe" });
+
+    expect(() => loadConfig(env)).toThrow(ConfigError);
+    expect(() => loadConfig(env)).not.toThrow(/secret-groq-key-value/);
+  });
+
   test("trusts no client IP header unless FOOD_CLIENT_IP_HEADER names one", () => {
     expect(loadConfig(validEnv()).reviews.clientIpHeader).toBeNull();
     expect(loadConfig(validEnv({ FOOD_CLIENT_IP_HEADER: "" })).reviews.clientIpHeader).toBeNull();

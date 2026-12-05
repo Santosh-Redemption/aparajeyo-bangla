@@ -3,6 +3,7 @@ import { getConnInfo } from "hono/bun";
 import { cors } from "hono/cors";
 import { etag, RETAINED_304_HEADERS } from "hono/etag";
 import { FoodPinDetailSchema, FoodPinsFeatureCollectionSchema, FoodReviewsResponseSchema } from "../contract/schemas";
+import type { SubmitFoodReviewResponse } from "../types";
 import { systemClock } from "./clock";
 import type { Config } from "./config";
 import { createPgPool } from "./db";
@@ -12,7 +13,7 @@ import { createImgproxySigner, type ImgproxySigner } from "./imgproxy";
 import { consoleLogger, type Logger } from "./logger";
 import { toCollection, toFoodReview, toPinDetail, toReviewsResponse, toReviewStats } from "./mappers";
 import type { Metrics } from "./metrics";
-import { moderate } from "./moderation";
+import { createReviewModerator, createVerdictCache, judgesFromConfig, type ReviewModerator } from "./moderation";
 import { observeRequests } from "./observe";
 import { createRateLimiter, type RateLimiter, type RateRule } from "./ratelimit";
 import { createFoodRepository, type FoodRepository, type PinScope } from "./repository";
@@ -38,6 +39,8 @@ interface FoodAppDeps {
   signer: ImgproxySigner;
   logger: Logger;
   metrics: Metrics;
+  /** Built once at startup (moderation.ts): Layer 1 rules, plus the Judges when AI keys are set. */
+  moderator: ReviewModerator;
 }
 
 /** The author name of a review whose guest gave none. */
@@ -173,23 +176,26 @@ export function createFoodApp(deps: FoodAppDeps) {
         c.header("Retry-After", String(decision.retryAfterSeconds));
         return c.json(errorBody("RATE_LIMITED"), 429);
       }
-      const authorName = input.author_name || ANONYMOUS;
       const comment = input.comment || null;
-      // Before any write. The rejected text is neither stored nor logged.
-      if ([authorName, comment].some((text) => text !== null && !moderate(text).ok)) {
-        return c.json(errorBody("REVIEW_INAPPROPRIATE_CONTENT"), 400);
-      }
+      // Before any write. The rejected text is neither stored nor logged, and the guest never learns
+      // why: the Judge's reason stays in the audit columns of the reviews that are kept.
+      const moderation = await deps.moderator.moderateReview({ authorName: input.author_name || null, comment });
+      if (moderation.action === "block") return c.json(errorBody("REVIEW_INAPPROPRIATE_CONTENT"), 400);
       const saved = await deps.repo.upsertReview({
         placeId: id,
         reviewerHash: hash,
-        authorName,
+        authorName: input.author_name || ANONYMOUS,
         rating: input.rating,
         comment,
+        status: moderation.action === "review" ? "pending" : "approved",
+        moderation: moderation.audit,
       });
       if (saved === null) return c.json(errorBody("FOOD_PLACE_NOT_FOUND"), 404);
+      // Also for a pending review: it may be an edit that takes an approved review out of the list.
       await publishChange(deps, "review_submitted");
       const stats = toReviewStats(await deps.repo.findReviewStats(id));
-      return c.json({ review: toFoodReview(saved), ...stats }, saved.inserted ? 201 : 200);
+      const body: SubmitFoodReviewResponse = { review: toFoodReview(saved), ...stats, status: saved.status };
+      return c.json(body, saved.inserted ? 201 : 200);
     })
     .get("/api/v1/food/health", (c) => healthHandler(c, deps));
 
@@ -216,5 +222,10 @@ export function buildDeps(config: Config): FoodAppDeps {
     signer: createImgproxySigner(config.imgproxy),
     logger,
     metrics,
+    moderator: createReviewModerator({
+      judges: judgesFromConfig(config.moderation),
+      // Shared by every API instance; Valkey errors fall back to asking the Judge again.
+      cache: createVerdictCache(cache),
+    }),
   };
 }

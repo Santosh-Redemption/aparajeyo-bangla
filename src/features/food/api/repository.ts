@@ -1,8 +1,11 @@
 // SQL only (Guide Appendix A.12). Rows are mapped to DTOs in mappers.ts.
 // Baseline identifiers differ from the appendix: geo tables are keyed by `id`, and sync_runs has
 // no `job` column (the POI importer is its only writer).
-import type { FoodCategory, FoodCuisine, FoodPhotoSource, FoodReviewRating, PlaceSource } from "../types";
+import type {
+  FoodCategory, FoodCuisine, FoodPhotoSource, FoodReviewRating, FoodReviewStatus, PlaceSource,
+} from "../types";
 import type { PgPool } from "./db";
+import type { ModerationAudit } from "./moderation";
 import type { TileRange } from "./tiles";
 
 export type PinScope =
@@ -74,6 +77,10 @@ export interface ReviewWrite {
   authorName: string;
   rating: FoodReviewRating;
   comment: string | null;
+  /** approved: public at once; pending: held for a moderator. */
+  status: Exclude<FoodReviewStatus, "rejected">;
+  /** Written to the moderation_* columns. */
+  moderation: ModerationAudit;
 }
 
 /** Aggregates of a place's approved reviews (ugc.place_reviews). review_avg is null when the count is 0. */
@@ -214,16 +221,31 @@ export function createFoodRepository(sql: PgPool) {
      * Inserts the reviewer's review of a visible food place, or updates the one they already wrote.
      * Null when the place does not exist, is not food, or is inactive or hidden: nothing is written.
      */
-    async upsertReview(review: ReviewWrite): Promise<(ReviewRow & { inserted: boolean }) | null> {
-      const [row] = await sql<(ReviewRow & { inserted: boolean })[]>`
-        INSERT INTO ugc.place_reviews (place_id, reviewer_hash, author_name, rating, comment)
-        SELECT p.id, ${review.reviewerHash}, ${review.authorName}, ${review.rating}, ${review.comment}
+    async upsertReview(
+      review: ReviewWrite,
+    ): Promise<(ReviewRow & { status: FoodReviewStatus; inserted: boolean }) | null> {
+      const m = review.moderation;
+      // An edit is moderated like a new review: it takes the new status and audit, never the old ones.
+      const [row] = await sql<(ReviewRow & { status: FoodReviewStatus; inserted: boolean })[]>`
+        INSERT INTO ugc.place_reviews (
+          place_id, reviewer_hash, author_name, rating, comment, status,
+          moderation_source, moderation_category, moderation_confidence, moderation_reason,
+          moderation_judge, moderation_degraded)
+        SELECT p.id, ${review.reviewerHash}, ${review.authorName}, ${review.rating}, ${review.comment},
+               ${review.status}, ${m.source}, ${m.category}, ${m.confidence}, ${m.reason}, ${m.judge}, ${m.degraded}
         FROM places p
         WHERE p.id = ${review.placeId} AND p.overlay_type = 'food' AND p.is_active AND NOT p.is_hidden
         ON CONFLICT ON CONSTRAINT place_reviews_one_per_reviewer DO UPDATE
           SET author_name = EXCLUDED.author_name, rating = EXCLUDED.rating, comment = EXCLUDED.comment,
-              status = 'approved', updated_at = now()
-        RETURNING ${reviewColumns()}, (xmax = 0) AS inserted`;
+              status = EXCLUDED.status,
+              moderation_source = EXCLUDED.moderation_source,
+              moderation_category = EXCLUDED.moderation_category,
+              moderation_confidence = EXCLUDED.moderation_confidence,
+              moderation_reason = EXCLUDED.moderation_reason,
+              moderation_judge = EXCLUDED.moderation_judge,
+              moderation_degraded = EXCLUDED.moderation_degraded,
+              updated_at = now()
+        RETURNING ${reviewColumns()}, status, (xmax = 0) AS inserted`;
       return row ?? null;
     },
 

@@ -7,6 +7,7 @@ import { createPgPool } from "../../db";
 import type { ImgproxySigner } from "../../imgproxy";
 import type { Logger } from "../../logger";
 import { createMetrics } from "../../metrics";
+import { createReviewModerator, type ReviewModerator } from "../../moderation";
 import { createRateLimiter } from "../../ratelimit";
 import { createFoodRepository } from "../../repository";
 import { createValkeyCache } from "../../valkey";
@@ -32,6 +33,8 @@ export interface TestAppOptions {
   valkeyUrl?: string;
   clock?: Clock;
   signer?: ImgproxySigner;
+  /** Default: Layer 1 only, as without AI keys. Review tests pass Judges built with customJudge. */
+  moderator?: ReviewModerator;
 }
 
 const FAKE_SIGNER: ImgproxySigner = { sign: (s3Key, width) => `https://img.example.test/${width}/${s3Key}` };
@@ -41,6 +44,7 @@ export function createTestApp({
   valkeyUrl = CLOSED_VALKEY_URL,
   clock = systemClock,
   signer = FAKE_SIGNER,
+  moderator = createReviewModerator({ judges: [] }),
 }: TestAppOptions) {
   const sql = createPgPool(databaseUrl);
   const logs: LogEntry[] = [];
@@ -65,6 +69,7 @@ export function createTestApp({
     signer,
     logger,
     metrics,
+    moderator,
   });
 
   async function close(): Promise<void> {

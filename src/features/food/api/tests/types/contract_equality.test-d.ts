@@ -59,3 +59,7 @@ test("SubmitFoodReviewInput", () => {
 test("SubmitFoodReviewResponse", () => {
   expectTypeOf<z.infer<typeof schemas.SubmitFoodReviewResponseSchema>>().toEqualTypeOf<contract.SubmitFoodReviewResponse>();
 });
+
+test("FoodReviewStatus", () => {
+  expectTypeOf<z.infer<typeof schemas.FoodReviewStatusSchema>>().toEqualTypeOf<contract.FoodReviewStatus>();
+});

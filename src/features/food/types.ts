@@ -269,6 +269,12 @@ export interface SubmitFoodReviewInput {
   reviewer_token?: string;
 }
 
+/**
+ * Where a submitted review stands. `approved`: public now. `pending`: held for a moderator, so it is
+ * not in the list or the aggregates yet. `rejected`: a moderator took it down.
+ */
+export type FoodReviewStatus = 'approved' | 'pending' | 'rejected';
+
 /** Response of POST /api/v1/pins/food/:id/reviews (201 created, 200 updated). */
 export interface SubmitFoodReviewResponse {
   review: FoodReview;
@@ -276,6 +282,8 @@ export interface SubmitFoodReviewResponse {
   rating: number | null;
   /** The place's new approved review count after this review. */
   review_count: number | null;
+  /** The saved review's status. Absent from servers older than v0.3.1: treat it as `approved`. */
+  status?: FoodReviewStatus;
 }
 
 /* -------------------------------------------------------------------------- */

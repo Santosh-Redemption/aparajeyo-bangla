@@ -24,6 +24,9 @@ test("a rating-only review gets its defaults: an ID, approved status and timesta
   const reviewId = await insertReview(db.sql, placeId, { comment: null });
   const [row] = await db.sql`SELECT status, user_id, created_at, updated_at FROM ugc.place_reviews WHERE id = ${reviewId}`;
   expect(row).toMatchObject({ status: "approved", user_id: null });
+  // Rows written before migration 0020, and by hand, carry no moderation audit.
+  const [audit] = await db.sql`SELECT moderation_source, moderation_confidence FROM ugc.place_reviews WHERE id = ${reviewId}`;
+  expect(audit).toEqual({ moderation_source: null, moderation_confidence: null });
   expect(row!.created_at).toBeInstanceOf(Date);
 });
 
@@ -35,6 +38,10 @@ test.each([
   ["an empty comment", { comment: "" }],
   ["a 501-character comment", { comment: "x".repeat(501) }],
   ["an unknown status", { status: "spam" }],
+  // Migration 0020: moderation audit
+  ["an unknown moderation source", { moderation_source: "human" }],
+  ["a moderation confidence above 1", { moderation_confidence: 1.5 }],
+  ["a negative moderation confidence", { moderation_confidence: -0.1 }],
 ])("the database rejects %s", async (_what, overrides) => {
   await expect(insertReview(db.sql, placeId, overrides)).rejects.toMatchObject({ code: CHECK_VIOLATION });
 });
