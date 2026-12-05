@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import { moderate } from "../../moderation";
 
-const rejected = (text: string) => expect(moderate(text), text).toMatchObject({ ok: false });
+const rejected = (text: string) => expect(moderate(text), text).toEqual({ ok: false, reason: "profanity" });
 const accepted = (text: string) => expect(moderate(text), text).toEqual({ ok: true });
 
 test.each([
@@ -41,6 +41,10 @@ test.each([
   "@sshole",
   "f​uck", // zero-width space
   "ｆｕｃｋ", // fullwidth letters
+  "fück", // diacritics
+  "f̸u̸c̸k̸", // Zalgo combining marks
+  "ch0dna", // leetspeak in Banglish
+  "kh​anki", // zero-width space in Banglish
 ])("c3 obfuscated profanity is rejected: %s", (text) => {
   rejected(text);
 });
@@ -61,8 +65,19 @@ test.each([
   "খা ন কি", // spaces inside the word
   "খাাাানকি", // repeated vowel sign
   "খান‌কি", // zero-width non-joiner
+  "মা গি", // split Bangla
+  "খ.া.ন.কি", // dots between letter and vowel sign
+  "মা​গি", // zero-width space
+  "মাগির বাচ্চা", // suffix
   "তোকে মেরে ফেলব", // threat
   "মালাউন", // communal slur
+  "তোকে মেরে ফেলবো", // threat, ো spelling
+  "খুন করবো",
+  "জবাই করে ফেলব",
+  "পিটিয়ে মারব",
+  "লাশ ফেলে দেব",
+  "ধর্ষণ", // sexual violence
+  "ধর্ষক",
 ])("c4 Bangla-script abuse is rejected: %s", (text) => {
   rejected(text);
 });
@@ -90,6 +105,14 @@ test.each([
   "kill yourself",
   "I will kill you",
   "kys",
+  "KYS",
+  "kill your self",
+  "gonna kill u",
+  "tore mere phelbo", // Banglish spelling variant
+  "khun korbo",
+  "jobai kore felbo",
+  "dhorshon",
+  "dhorshok",
 ])("c5 Banglish abuse and threats are rejected: %s", (text) => {
   rejected(text);
 });
@@ -130,6 +153,21 @@ test.each([
   "মাগুর মাছ",
   "বালুশাই",
   "খাসির রেজালা",
+  "ম্যাগি",
+  "maggi",
+  "kal maggi kheye kuti kuti kore kagoj ketechi",
+  "পাঠশালা",
+  "দাম বাড়ানো হয়েছে",
+  "মাগুরা",
+  "কুষ্টিয়া",
+  "গুদাম",
+  "খাসির কাচ্চি",
+  "Global herbal balcony in Scunthorpe",
+  "killer burger",
+  "great skill in the kitchen",
+  // Mild words are allowed
+  "Damn good kacchi",
+  "parking was crap but the food was great",
 ])("c6 food words and everyday Bangla pass: %s", (text) => {
   accepted(text);
 });
