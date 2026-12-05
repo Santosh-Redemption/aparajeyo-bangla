@@ -1,7 +1,7 @@
 # Guest Ratings & Reviews: Frontend Handoff
 
 For the Map/drawer developer adding star ratings and reviews to the Food Rich Pin Card.
-Contract: `contracts/food_map/food_map_integration_contract.md` §2.3 and §8 (v0.3, **Proposed**).
+Contract: `contracts/food_map/food_map_integration_contract.md` §2.3 and §8 (v0.3, **Proposed**; `status` is v0.3.1, R7).
 
 ## Rules
 
@@ -17,6 +17,7 @@ Contract: `contracts/food_map/food_map_integration_contract.md` §2.3 and §8 (v
 | `foodService.submitFoodPinReview(placeId, input)` | method | Create or update this guest's review |
 | `FoodReview`, `FoodReviewsResponse`, `FoodReviewRating` | types | List data. `FoodReviewRating` is `1 \| 2 \| 3 \| 4 \| 5` |
 | `SubmitFoodReviewInput`, `SubmitFoodReviewResult` | types | Form input, and the response plus `created: boolean` |
+| `FoodReviewStatus` | type | `'approved' \| 'pending' \| 'rejected'`: `SubmitFoodReviewResult.status` (optional; absent means `'approved'`) |
 | `FoodApiError` | class | `code`, `status`, and `retryAfterSeconds` for `RATE_LIMITED` |
 
 `FoodPinDetail.rating` and `FoodPinDetail.review_count` are now real values. Both are `null` when a place has no reviews; `review_count` is never `0`.
@@ -70,8 +71,9 @@ const input: SubmitFoodReviewInput = {
 
 try {
   const result = await foodService.submitFoodPinReview(placeId, input);
-  // result.created: false means "Your review was updated".
-  // Update the card from result.rating and result.review_count, then reload page 1 of the list.
+  // result.status === "pending": held for moderation (see "Moderation outcomes" below).
+  // Otherwise, result.created: false means "Your review was updated".
+  // Either way: update the card from result.rating and result.review_count, then reload page 1 of the list.
 } catch (error) {
   if (!(error instanceof FoodApiError)) throw error;
   // See the table below.
@@ -94,13 +96,32 @@ The form:
 
 Your exhaustive `switch` over `FoodErrorCode` needs cases for `INVALID_REVIEW`, `REVIEW_INAPPROPRIATE_CONTENT` and `RATE_LIMITED`.
 
+### Moderation outcomes
+
+The server moderates the name and comment before saving: rules first, then, when configured, an AI moderator for text the rules find doubtful. Every submission ends in one of three outcomes:
+
+| Outcome | What the server did | Show the guest |
+| :--- | :--- | :--- |
+| `status: 'approved'` (or no `status`) | Saved and published at once | "Thanks! Your review was posted." / "Your review was updated." |
+| `status: 'pending'` (`201` or `200`) | Saved, but held for a moderator. Not in the list or the numbers until approved | A calm notice, not an error: "Thanks! Your review was submitted and is awaiting moderation before appearing publicly." |
+| `400 REVIEW_INAPPROPRIATE_CONTENT` | Nothing saved | The generic message from the table above. Keep the text editable |
+
+- Never add a pending review to the list yourself. Reload page 1 after every successful submission: when an edit makes an approved review pending, the reload removes it.
+- `result.rating` and `result.review_count` count approved reviews only, so they are right for a pending review too.
+- The server never says why a review was held or rejected. Do not guess in the UI.
+- `'rejected'` is set by a moderator later. A submission never returns it.
+
 ## Freshness
 
 After a successful submission, the next `getFoodPinDetail` and `getFoodPinReviews` calls return the new numbers. If you run more than one API instance, another instance may lag by up to 5 seconds, so use the numbers in the submit response for the card.
 
 ## Try it locally
 
-The mocks `contracts/food_map/mocks/food_pin_reviews.json` and `food_review_submit.json` show real response shapes. Against the dev API (`bun run dev:up`):
+The mocks `contracts/food_map/mocks/food_pin_reviews.json` and `food_review_submit.json` show real response shapes.
+
+Local development needs no Gemini or Groq key. Without one, the rules decide alone and nothing is ever `pending`. You need only `bun install` (for `thamen-bhai` 0.2) and migration `0020` applied (`dbmate up`, as after `bun run dev:up`). To try `pending` itself, set `GEMINI_API_KEY` or `GROQ_API_KEY` in `.env.local` (see `.env.example`).
+
+Against the dev API (`bun run dev:up`):
 
 ```bash
 curl -s -X POST http://127.0.0.1:8002/api/v1/pins/food/<place-id>/reviews \

@@ -419,7 +419,7 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
               className={cn(
                 'text-xs font-medium',
                 notice.tone === 'pending'
-                  ? 'rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-slate-600 dark:text-slate-300'
+                  ? 'rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 leading-relaxed break-words text-slate-600 dark:text-slate-300'
                   : 'text-emerald-600 dark:text-emerald-400'
               )}
             >
