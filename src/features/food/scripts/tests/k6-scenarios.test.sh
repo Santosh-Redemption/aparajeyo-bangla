@@ -80,8 +80,6 @@ cold='{
   "detail": {"executor": "shared-iterations", "iterations": 500, "startTime": "20s", "exec": "detail"}
  },
  "thresholds": {
-  "http_req_duration{scenario:featured}": ["p(95)<400"],
-  "http_req_duration{scenario:dhaka}": ["p(95)<400"],
   "http_req_duration{scenario:bbox}": ["p(95)<400"],
   "http_req_duration{scenario:detail}": ["p(95)<400"],
   "http_reqs{scenario:featured}": ["count>=1"],
@@ -92,7 +90,7 @@ cold='{
   "checks": ["rate>0.999"]
  }
 }'
-check "c2 cold mode requests every input once, and fails if any is left out" "$cold" -e MODE=cold
+check "c2 cold mode requests every input once, and leaves the one-sample latencies to perf-cold-loop.sh" "$cold" -e MODE=cold
 
 only='{
  "scenarios": {
@@ -100,8 +98,6 @@ only='{
   "dhaka": {"executor": "shared-iterations", "iterations": 1, "startTime": "3s", "exec": "dhaka"}
  },
  "thresholds": {
-  "http_req_duration{scenario:featured}": ["p(95)<400"],
-  "http_req_duration{scenario:dhaka}": ["p(95)<400"],
   "http_reqs{scenario:featured}": ["count>=1"],
   "http_reqs{scenario:dhaka}": ["count>=1"],
   "http_req_failed": ["rate<0.001"],

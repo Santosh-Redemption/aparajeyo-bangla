@@ -2,7 +2,8 @@
 // scripts/load-perf-dataset.sh, which writes detail_ids.json and bboxes.json beside this file:
 //   k6 run -e MODE=warm perf/k6/food.js     after food-cache-warm
 //   k6 run -e MODE=cold perf/k6/food.js     after valkey-cli -n 0 FLUSHDB
-// A cold featured or dhaka run is one request, so perf-cold-loop.sh repeats those two:
+// A cold featured or dhaka run is one request, too few for a p95: this script only checks that it
+// succeeds, and perf-cold-loop.sh judges the latency of those two over 20 runs:
 //   SCENARIOS=featured,dhaka narrows the run, and SAMPLES=1 logs every response.
 import http from "k6/http";
 import { check } from "k6";
@@ -45,7 +46,8 @@ const thresholds = { http_req_failed: ["rate<0.001"], checks: ["rate>0.999"] };
 for (const name of ENABLED) {
   const { rate, inputs } = ALL[name];
   scenarios[name] = { ...(MODE === "warm" ? warm(rate) : cold(name, inputs)), exec: name };
-  thresholds[`http_req_duration{scenario:${name}}`] = ["p(95)<400"];
+  // Not on a cold run of one request, where the p95 is that one sample (see perf-cold-loop.sh).
+  if (MODE === "warm" || inputs > 1) thresholds[`http_req_duration{scenario:${name}}`] = ["p(95)<400"];
   // A duration threshold passes when there are no samples: this one fails a missing scenario, and a
   // cold run that ran out of time before it had requested every input.
   thresholds[`http_reqs{scenario:${name}}`] = [MODE === "warm" ? "count>0" : `count>=${inputs}`];
