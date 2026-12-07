@@ -1,6 +1,7 @@
 import { LngLatBounds, type LayerSpecification } from 'maplibre-gl';
 import { formatAlertBadgeLabel } from '@/lib/alerts';
 import { formatNumber } from '@/i18n/map';
+import { MAP_TOKENS } from '@/styles/mapTokens';
 import type { DistrictSummary, Theme } from '@/types';
 import type { MapLayerContext } from './types';
 
@@ -267,16 +268,36 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
         'line-color': isDark ? '#38bdf8' : '#0284c7',
         'line-width': 2.0,
       },
-    } as LayerSpecification,
+    } as LayerSpecification
+  );
 
-    // 4. Selected District Highlight Border (High contrast)
+  // 4a. Selected District 0.10 fill tint (v2 only — Chunk 11)
+  if (isV2) {
+    layers.push({
+      id: 'districts-selected-fill',
+      type: 'fill',
+      source: 'bangladesh-districts',
+      filter: ['==', ['get', 'district_code'], ctx.selectedDistrictCode || ''],
+      paint: {
+        'fill-color': MAP_TOKENS[ctx.theme].selectionRing,
+        'fill-opacity': 0.1,
+      },
+    } as LayerSpecification);
+  }
+
+  layers.push(
+    // 4b. Selected District Highlight Border (2.5px selection ring)
     {
       id: 'districts-selected-outline',
       type: 'line',
       source: 'bangladesh-districts',
       filter: ['==', ['get', 'district_code'], ctx.selectedDistrictCode || ''],
       paint: {
-        'line-color': isDark ? '#38bdf8' : '#0f172a',
+        'line-color': isV2
+          ? MAP_TOKENS[ctx.theme].selectionRing
+          : isDark
+            ? '#38bdf8'
+            : '#0f172a',
         'line-width': 2.5,
       },
     } as LayerSpecification

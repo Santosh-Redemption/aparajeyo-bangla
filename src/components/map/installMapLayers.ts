@@ -167,6 +167,14 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     );
   }
 
+  if (map.getLayer('districts-selected-fill')) {
+    map.setFilter('districts-selected-fill', [
+      '==',
+      ['get', 'district_code'],
+      ctx.selectedDistrictCode || '',
+    ]);
+  }
+
   if (map.getLayer('districts-selected-outline')) {
     map.setFilter('districts-selected-outline', [
       '==',

@@ -15,6 +15,7 @@ interface PaddingHandle {
   getLayer: (id: string) => unknown;
   getSource: (id: string) => unknown;
   hasImage: (id: string) => boolean;
+  getZoom: () => number;
   getLayoutProperty: (layerId: string, name: string) => unknown;
   getPadding: () => { left?: number; right?: number; top?: number; bottom?: number };
   project: (lngLat: [number, number]) => { x: number; y: number };
@@ -554,5 +555,91 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
     await expect(districtChip).not.toContainText('BD3026');
     await page.getByTestId('food-district-clear').click();
     await expect(districtChip).toHaveCount(0);
+  });
+
+  test('Chunk 11: context-aware DistrictPanel section routing, tap rule, Show food in district, and first-run hint', async ({
+    page,
+  }) => {
+    await page.goto('/?ui=v2');
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await waitForMapReady(page);
+
+    // 1. First-run hint visible above dock on cleared storage
+    await expect(page.getByTestId('first-run-hint')).toBeVisible();
+
+    const clickDhaka = async () => {
+      const pt = await page.evaluate(() => {
+        const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
+          .__aparajeyo_map;
+        if (!map) throw new Error('Map missing');
+        const rect = map.getCanvas().getBoundingClientRect();
+        const p = map.project([90.41, 23.81]);
+        return { x: rect.left + p.x, y: rect.top + p.y };
+      });
+      await page.mouse.click(pt.x, pt.y);
+    };
+
+    // 2. Plain map -> Dhaka opens Overview, dismisses first-run hint forever, no "N/A" / "undefined"
+    await clickDhaka();
+    const drawer = page.getByTestId('district-drawer');
+    await expect(drawer).toContainText(/Dhaka|ঢাকা/);
+    await expect(page.getByTestId('district-tab-overview')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    await expect(page.getByTestId('district-section-overview')).toBeVisible();
+    await expect(drawer).not.toContainText(/\bundefined\b|\bN\/A\b/);
+    await expect(page.getByTestId('first-run-hint')).toHaveCount(0);
+
+    // Selected-district fill tint layer exists in v2
+    const hasSelectedFill = await page.evaluate(() => {
+      const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
+        .__aparajeyo_map;
+      return Boolean(map?.getLayer('districts-selected-fill'));
+    });
+    expect(hasSelectedFill).toBe(true);
+
+    // 3. AlertBell row -> opens DistrictPanel on Alerts section
+    await page.keyboard.press('Escape');
+    await page.getByTestId('alert-bell-toggle').click();
+    await page.getByTestId('alert-bell-popover').locator('[data-severity]').first().click();
+    await expect(page.getByTestId('district-tab-alerts')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    await expect(page.getByTestId('district-section-alerts')).toBeVisible();
+
+    // 4. Food lens + district tap -> opens Food section and NEVER filters automatically (tap rule)
+    await page.keyboard.press('Escape');
+    await page.getByTestId('lens-option-food').click();
+    await clickDhaka();
+    await expect(page.getByTestId('district-tab-food')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    await expect(page.getByTestId('district-section-food')).toBeVisible();
+    await expect(page.getByTestId('food-district-chip')).toHaveCount(0);
+
+    // 5. Clicking "Show food in Dhaka" sets Food lens, district filter, and fits bounds
+    await page.getByTestId('district-show-food-btn').click();
+    await expect(page.getByTestId('lens-option-food')).toHaveAttribute('aria-checked', 'true');
+    const chip = page.getByTestId('food-district-chip');
+    await expect(chip).toBeVisible();
+    await expect(chip).toContainText(/Dhaka|ঢাকা/);
+    await expect(chip).not.toContainText('BD3026');
+
+    await page.waitForTimeout(400);
+    const zoomAfterFit = await page.evaluate(() => {
+      const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
+        .__aparajeyo_map;
+      return map?.getZoom() ?? 0;
+    });
+    expect(zoomAfterFit).toBeGreaterThan(7.5);
+
+    // 6. First-run hint stays permanently hidden after reload
+    await page.reload();
+    await waitForMapReady(page);
+    await expect(page.getByTestId('first-run-hint')).toHaveCount(0);
   });
 });

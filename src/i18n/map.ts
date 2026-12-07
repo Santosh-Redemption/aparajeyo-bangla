@@ -37,6 +37,7 @@ export const MAP_COPY = {
     en: 'Tap any district to learn about it',
     bn: 'যেকোনো জেলায় ট্যাপ করে বিস্তারিত দেখুন',
   },
+  'hud.dismissHint': { en: 'Dismiss hint', bn: 'ইঙ্গিত সরান' },
   'hud.sampleData': { en: 'Sample data', bn: 'নমুনা তথ্য' },
 
   // Map Controls (aria-labels)
@@ -180,6 +181,17 @@ export const MAP_COPY = {
     en: 'Show food in {district}',
     bn: '{district} — খাবার দেখুন',
   },
+  'panel.summary.alerts': { en: '{n} alerts', bn: '{n}টি সতর্কতা' },
+  'panel.summary.news': { en: '{n} news', bn: '{n}টি খবর' },
+  'panel.summary.food': { en: '{n} food', bn: '{n}টি খাবার' },
+  'panel.food.topCategories': { en: 'Popular categories', bn: 'জনপ্রিয় ধরন' },
+  'panel.food.empty': {
+    en: 'No food spots listed for this district yet.',
+    bn: 'এই জেলায় এখনো কোনো খাবারের জায়গা তালিকাভুক্ত নেই।',
+  },
+  'place.detailsAccordion': { en: 'Hours & contact', bn: 'সময় ও যোগাযোগ' },
+  'place.coordsCopied': { en: 'Coordinates copied', bn: 'স্থানাঙ্ক কপি হয়েছে' },
+  'place.linkCopied': { en: 'Link copied', bn: 'লিংক কপি হয়েছে' },
 
   // Alerts Tab
   'alertsTab.emptyTitle': { en: 'No active alerts', bn: 'কোনো চলমান সতর্কতা নেই' },

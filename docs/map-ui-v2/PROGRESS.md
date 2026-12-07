@@ -13,7 +13,7 @@
 - [x] **Chunk 8** — Lens dock and Layers menu (v2 only)
 - [x] **Chunk 9** — Alerts: bell, escalation and outline styling (v2 only)
 - [x] **Chunk 10** — Food lens: grouped filters, single-hue pins, contextual key (v2 only)
-- [ ] **Chunk 11** — District and place panels: content (v2 only)
+- [x] **Chunk 11** — District and place panels: content (v2 only)
 - [ ] **Chunk 12** — Responsive panel, mobile sheet, focus and Escape (v2 only)
 - [ ] **Chunk 13** — Unified, accessible search (v2 only)
 - [ ] **Chunk 14** — URL state, back button and sharing (v2 only)
@@ -194,6 +194,21 @@
   - `e2e/hud-v2.spec.ts` (added Chunk 10 e2e test verifying group/More checkbox sync, single status slot, contextual key, district chip, and food layers/icons surviving a theme switch)
 - **Verify result:** Typecheck (0 errors), ESLint (0 errors / 4 pre-existing warnings), unit tests (**234/234 pass** across 13 files), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed), and Playwright e2e (**20/20 pass**) all **PASSED**.
 - **Manual check:** Visually inspected `1440×900` (light EN + dark EN with `More ▾` open + expanded `Map key`) and `375×812` (light BN) — filter strip fits one row at `≥1024px`, `Street food & tea` + `Video reviews` + `Dhaka ✕` filter cleanly, contextual key shows Food only with all 5 SVG glyphs, zero overlaps.
+
+### Chunk 11 — District and place panels: content (v2 only)
+- **Files added:**
+  - `src/lib/panelHelpers.ts` (`isPresentValue`, `filterPresentAdminFacts`, `formatPlaceBreadcrumb`, `buildGeoDirectionsUri`, `formatCoordinates`, `hasDismissedFirstRunHint`, `markFirstRunHintDismissed`)
+  - `src/components/drawer/DistrictPanelV2.tsx` (context-aware 4-tab district panel `Overview | Alerts | News | Food` driven by `selection` + `panel` state; bilingual primary/secondary header; clickable summary chips omitting hidden sources & tagging sample ones; sanitized Overview facts with zero `N/A` or empty headings; glyph+word Alerts; live Food summary with top-3 groups + `Show food in {district}` primary CTA; skeleton loading with SR text `Loading {district}…`)
+  - `src/components/drawer/PlacePanelV2.tsx` (hero photo with Wikimedia credit or group SVG placeholder; title + group chip + `upazila · district` breadcrumb; Share [Web Share API + clipboard fallback + toast], Directions [`geo:` on touch, Copy coordinates elsewhere — no Google Maps links], More nearby; collapsible details accordion for hours/phone/website via `safeHttpUrl`; preserves v0.3 guest reviews, v0.4 `view_count` badge & view beacon, `youtube-nocookie.com` embeds, and ODbL/OSM attribution; skeleton loading)
+  - `src/components/hud/FirstRunHint.tsx` (dismissible chip above the dock on plain map, hidden forever via `localStorage` on dismiss or first district open)
+  - `tests/unit/panels.test.ts` (4 unit tests verifying `N/A`/`undefined` sanitization across all 64 districts in EN & BN, breadcrumb formatting, `geo:` URI + hint persistence, and v2 selected-district `0.10` fill tint + `2.5px` ring)
+- **Files modified:**
+  - `src/components/map/MapContext.tsx`, `src/components/map/layers/districts.ts`, `src/components/map/installMapLayers.ts`, `src/components/map/hooks/useDistrictInteractions.ts` (exposed `fitDistrictBounds` via `MapContext`; added v2 `districts-selected-fill` 0.10 tint + 2.5px selection ring; enforced v2 tap rule where tapping a district opens `DistrictPanelV2` without filtering Food)
+  - `src/components/hud/MapHudV2.tsx` (mounted `DistrictPanelV2`, `PlacePanelV2`, and `FirstRunHint` inside v2 HUD; v1 drawers untouched)
+  - `src/i18n/map.ts` (added `hud.dismissHint`, `panel.summary.*`, `panel.food.*`, `place.detailsAccordion`, `place.coordsCopied`, `place.linkCopied`)
+  - `e2e/hud-v2.spec.ts` (added Chunk 11 e2e test verifying first-run hint + persistence, plain-map → Overview, bell → Alerts, Food lens + tap → Food without filtering, and `Show food in Dhaka` setting lens/filter/bounds)
+- **Verify result:** Typecheck (0 errors), ESLint (0 errors / 4 pre-existing warnings), unit tests (**238/238 pass** across 14 files), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed), and Playwright e2e (**21/21 pass**) all **PASSED**.
+- **Manual check:** Audited 5 districts of varying data completeness (`dhaka`, `sylhet`, `khulna`, `bandarban`, `panchagarh`) in both EN and BN — zero `N/A`, zero `undefined`, zero raw `BDxxxx` codes, zero empty section headings; visually inspected Dhaka EN (Overview & Food tabs) and Bandarban BN (Overview).
 
 ---
 

@@ -1,0 +1,767 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  Building,
+  ChevronRight,
+  Clock,
+  ExternalLink,
+  Info,
+  Newspaper,
+  Phone,
+  Shield,
+  Utensils,
+  X,
+} from 'lucide-react';
+import { getDataStatus } from '@/config/dataStatus';
+import { getDistrictDetails } from '@/services/dataService';
+import { getFoodService } from '@/services/foodClient';
+import { getDistrictName, slugToPcode } from '@/lib/geo/districtCodes';
+import {
+  FOOD_GROUP_BY_ID,
+  getTopFoodGroups,
+  type FoodGroupId,
+} from '@/lib/foodGroups';
+import { FOOD_GROUP_SVG_PATHS } from '@/components/map/icons';
+import {
+  SEVERITY_GLYPH,
+  sortAlertsBySeverityAndRecency,
+} from '@/lib/alerts';
+import {
+  filterPresentAdminFacts,
+  isPresentValue,
+} from '@/lib/panelHelpers';
+import {
+  formatNumber,
+  formatRelativeTime,
+  severityLabel,
+  t,
+  type MapCopyKey,
+} from '@/i18n/map';
+import { useFitDistrictBounds } from '@/components/map/MapContext';
+import { useMapStore, type PanelSection } from '@/store/useMapStore';
+import type { DistrictDetail, SeverityLevel } from '@/types';
+import { NewsAggregatorTab } from './NewsAggregatorTab';
+import { cn } from '@/lib/utils';
+
+function safeHttpUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    if (u.protocol === 'http:' || u.protocol === 'https:') return u.toString();
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function severityBadgeStyle(sev: SeverityLevel): React.CSSProperties {
+  if (sev === 'Critical') {
+    return { borderColor: 'var(--alert-critical)', color: 'var(--alert-critical)' };
+  }
+  if (sev === 'High') {
+    return { borderColor: 'var(--alert-high)', color: 'var(--alert-high)' };
+  }
+  return { borderColor: 'var(--alert-advisory)', color: 'var(--alert-advisory)' };
+}
+
+interface DistrictFoodSummary {
+  pcode: string;
+  totalCount: number;
+  topGroups: Array<{ groupId: FoodGroupId; count: number }>;
+  failed: boolean;
+}
+
+/**
+ * Map UI v2 District panel content (Chunk 11 / SPEC.md §2.7).
+ * Rendered inside the existing slide-over container until Chunk 12 introduces `MapPanel`.
+ */
+export function DistrictPanelV2() {
+  const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
+  const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
+  const panelSection = useMapStore((s) => s.panel.section);
+  const setPanelSection = useMapStore((s) => s.setPanelSection);
+  const setPanelDetent = useMapStore((s) => s.setPanelDetent);
+  const closePanel = useMapStore((s) => s.closePanel);
+  const setLens = useMapStore((s) => s.setLens);
+  const setFoodDistrictPcode = useMapStore((s) => s.setFoodDistrictPcode);
+  const language = useMapStore((s) => s.language);
+  const theme = useMapStore((s) => s.theme);
+
+  const fitDistrictBounds = useFitDistrictBounds();
+
+  const isDark = theme === 'dark';
+  const alertsStatus = getDataStatus('alerts');
+  const newsStatus = getDataStatus('news');
+  const foodStatus = getDataStatus('food');
+  const factsStatus = getDataStatus('districtFacts');
+
+  // Async district details (avoids synchronous setState inside useEffect)
+  const [loadedDetail, setLoadedDetail] = useState<{
+    code: string;
+    data: DistrictDetail | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!selectedDistrictCode) return;
+    let cancelled = false;
+    getDistrictDetails(selectedDistrictCode)
+      .then((data) => {
+        if (!cancelled) {
+          setLoadedDetail({ code: selectedDistrictCode, data });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLoadedDetail({ code: selectedDistrictCode, data: null });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDistrictCode]);
+
+  const detail =
+    selectedDistrictCode && loadedDetail?.code === selectedDistrictCode
+      ? loadedDetail.data
+      : null;
+  const loading = Boolean(
+    selectedDistrictCode && loadedDetail?.code !== selectedDistrictCode
+  );
+
+  // Async district food summary via getFoodService()
+  const districtPcode = selectedDistrictCode
+    ? slugToPcode(selectedDistrictCode)
+    : null;
+
+  const [loadedFood, setLoadedFood] = useState<DistrictFoodSummary | null>(null);
+
+  useEffect(() => {
+    if (!isDrawerOpen || !districtPcode || foodStatus === 'hidden') return;
+    let cancelled = false;
+    getFoodService()
+      .getFoodPins({ districtId: districtPcode })
+      .then((fc) => {
+        if (!cancelled) {
+          setLoadedFood({
+            pcode: districtPcode,
+            totalCount: fc.metadata.total_count,
+            topGroups: getTopFoodGroups(fc.features, 3),
+            failed: false,
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLoadedFood({
+            pcode: districtPcode,
+            totalCount: 0,
+            topGroups: [],
+            failed: true,
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isDrawerOpen, districtPcode, foodStatus]);
+
+  const foodSummary =
+    districtPcode && loadedFood?.pcode === districtPcode ? loadedFood : null;
+  const foodLoading = Boolean(
+    isDrawerOpen &&
+      districtPcode &&
+      foodStatus !== 'hidden' &&
+      loadedFood?.pcode !== districtPcode
+  );
+
+  // Build visible tabs according to dataStatus
+  const visibleTabs = useMemo<
+    Array<{ id: PanelSection; labelKey: MapCopyKey; icon: React.ElementType }>
+  >(() => {
+    const list: Array<{
+      id: PanelSection;
+      labelKey: MapCopyKey;
+      icon: React.ElementType;
+    }> = [{ id: 'overview', labelKey: 'panel.section.overview', icon: Info }];
+    if (alertsStatus !== 'hidden') {
+      list.push({ id: 'alerts', labelKey: 'panel.section.alerts', icon: AlertTriangle });
+    }
+    if (newsStatus !== 'hidden') {
+      list.push({ id: 'news', labelKey: 'panel.section.news', icon: Newspaper });
+    }
+    if (foodStatus !== 'hidden') {
+      list.push({ id: 'food', labelKey: 'panel.section.food', icon: Utensils });
+    }
+    return list;
+  }, [alertsStatus, newsStatus, foodStatus]);
+
+  const activeSection: PanelSection = visibleTabs.some((tab) => tab.id === panelSection)
+    ? panelSection
+    : 'overview';
+
+  const loadingDistrictName =
+    getDistrictName(selectedDistrictCode, language) ?? selectedDistrictCode ?? '';
+
+  const primaryName = detail
+    ? language === 'bn'
+      ? detail.district.nameBn || detail.district.nameEn
+      : detail.district.nameEn || detail.district.nameBn
+    : loadingDistrictName;
+
+  const secondaryName = detail
+    ? language === 'bn'
+      ? detail.district.nameEn && detail.district.nameEn !== primaryName
+        ? detail.district.nameEn
+        : null
+      : detail.district.nameBn && detail.district.nameBn !== primaryName
+        ? detail.district.nameBn
+        : null
+    : null;
+
+  const divisionName = detail
+    ? language === 'bn'
+      ? detail.district.divisionBn || detail.district.division
+      : detail.district.division || detail.district.divisionBn
+    : '';
+
+  const activeAlerts = useMemo(
+    () => (detail ? sortAlertsBySeverityAndRecency(detail.priorities) : []),
+    [detail]
+  );
+
+  const overviewText = detail
+    ? language === 'bn'
+      ? detail.civic.overviewBn
+      : detail.civic.overviewEn
+    : '';
+
+  const adminFacts = useMemo(
+    () => (detail ? filterPresentAdminFacts(detail.civic.adminInfo, language) : []),
+    [detail, language]
+  );
+
+  const handleShowFoodInDistrict = () => {
+    if (!selectedDistrictCode) return;
+    setLens('food');
+    if (districtPcode) {
+      setFoodDistrictPcode(districtPcode);
+    }
+    fitDistrictBounds(selectedDistrictCode);
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setPanelDetent('peek');
+    }
+  };
+
+  return (
+    <>
+      {/* Mobile Backdrop (temporary until Chunk 12 MapPanel) */}
+      <div
+        className={cn(
+          'fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-[2px] transition-opacity duration-300 md:hidden',
+          isDrawerOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        )}
+        onClick={closePanel}
+        aria-hidden="true"
+      />
+
+      <aside
+        data-testid="district-drawer"
+        aria-label={primaryName || t('panel.section.overview', language)}
+        className={cn(
+          'fixed z-50 flex flex-col transition-transform duration-300 ease-in-out pointer-events-auto',
+          isDark
+            ? 'bg-slate-950/95 backdrop-blur-xl border-slate-800 text-slate-100 shadow-2xl'
+            : 'bg-white/98 backdrop-blur-xl border-slate-200 text-slate-900 shadow-2xl',
+          'md:top-0 md:right-0 md:h-full md:w-[420px] md:border-l',
+          isDrawerOpen ? 'md:translate-x-0' : 'md:translate-x-full',
+          'max-md:bottom-0 max-md:left-0 max-md:right-0 max-md:h-[75vh] max-md:w-full max-md:rounded-t-3xl max-md:border-t',
+          isDrawerOpen ? 'max-md:translate-y-0' : 'max-md:translate-y-full'
+        )}
+      >
+        {/* Header */}
+        <div
+          className="flex items-start justify-between gap-3 border-b p-5"
+          style={{ borderColor: 'var(--hud-border)' }}
+        >
+          <div className="min-w-0 flex-1">
+            <h2
+              data-testid="district-panel-title"
+              className="text-xl font-bold leading-snug text-[var(--hud-text)] truncate"
+            >
+              {primaryName}
+            </h2>
+            {secondaryName && (
+              <p className="mt-0.5 text-sm font-medium text-[var(--hud-text-muted)] truncate">
+                {secondaryName}
+              </p>
+            )}
+            {isPresentValue(divisionName) && (
+              <p className="mt-1 text-xs font-medium text-[var(--hud-text-muted)]">
+                {t('panel.divisionLine', language, { division: divisionName })}
+              </p>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={closePanel}
+            aria-label={t('panel.close', language)}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-hud-control)] text-[var(--hud-text-muted)] hover:bg-slate-900/8 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Summary Chips */}
+        {!loading && detail && (
+          <div
+            data-testid="district-summary-chips"
+            className="flex flex-wrap items-center gap-1.5 border-b px-5 py-2.5"
+            style={{ borderColor: 'var(--hud-border)' }}
+          >
+            {alertsStatus !== 'hidden' && (
+              <button
+                type="button"
+                data-testid="district-summary-alerts"
+                onClick={() => setPanelSection('alerts')}
+                className={cn(
+                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold cursor-pointer transition-colors',
+                  activeSection === 'alerts'
+                    ? 'border-[var(--alert-critical)] text-[var(--alert-critical)]'
+                    : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
+                )}
+              >
+                <span className="tabular-nums">
+                  {t('panel.summary.alerts', language, { n: activeAlerts.length })}
+                </span>
+                {alertsStatus === 'sample' && (
+                  <span className="text-[10px] font-medium text-[var(--hud-text-muted)]">
+                    · {t('hud.sampleData', language)}
+                  </span>
+                )}
+              </button>
+            )}
+
+            {newsStatus !== 'hidden' && (
+              <button
+                type="button"
+                data-testid="district-summary-news"
+                onClick={() => setPanelSection('news')}
+                className={cn(
+                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold cursor-pointer transition-colors',
+                  activeSection === 'news'
+                    ? 'border-[var(--lens-news)] text-[var(--lens-news)]'
+                    : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
+                )}
+              >
+                <span className="tabular-nums">
+                  {t('panel.summary.news', language, { n: detail.news.length })}
+                </span>
+                {newsStatus === 'sample' && (
+                  <span className="text-[10px] font-medium text-[var(--hud-text-muted)]">
+                    · {t('hud.sampleData', language)}
+                  </span>
+                )}
+              </button>
+            )}
+
+            {foodStatus !== 'hidden' && (
+              <button
+                type="button"
+                data-testid="district-summary-food"
+                onClick={() => setPanelSection('food')}
+                className={cn(
+                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold cursor-pointer transition-colors',
+                  activeSection === 'food'
+                    ? 'border-[var(--lens-food)] text-[var(--lens-food)]'
+                    : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
+                )}
+              >
+                <span className="tabular-nums">
+                  {foodLoading || !foodSummary || foodSummary.failed
+                    ? t('panel.section.food', language)
+                    : t('panel.summary.food', language, { n: foodSummary.totalCount })}
+                </span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Section Tablist: Overview | Alerts | News | Food */}
+        <div
+          className="border-b px-4 py-2"
+          style={{ borderColor: 'var(--hud-border)' }}
+        >
+          <div
+            role="tablist"
+            aria-label={primaryName || t('panel.section.overview', language)}
+            className="grid gap-1 rounded-xl p-1"
+            style={{
+              gridTemplateColumns: `repeat(${visibleTabs.length}, minmax(0, 1fr))`,
+              backgroundColor: isDark ? 'rgba(15, 23, 42, 0.9)' : 'rgba(241, 245, 249, 0.9)',
+            }}
+          >
+            {visibleTabs.map((tab) => {
+              const Icon = tab.icon;
+              const selected = activeSection === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  data-testid={`district-tab-${tab.id}`}
+                  onClick={() => setPanelSection(tab.id)}
+                  className={cn(
+                    'flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors cursor-pointer select-none truncate',
+                    'focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                    selected
+                      ? isDark
+                        ? 'bg-slate-800 text-white shadow-sm'
+                        : 'bg-white text-slate-900 shadow-sm'
+                      : 'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)]'
+                  )}
+                >
+                  <Icon size={14} className="shrink-0" aria-hidden="true" />
+                  <span className="truncate">{t(tab.labelKey, language)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Scrollable Section Body */}
+        <div className="flex-1 overflow-y-auto custom-scrollbar px-5 py-4">
+          {/* Skeleton Loading State (no spinners) */}
+          {loading && (
+            <div
+              role="status"
+              data-testid="district-panel-skeleton"
+              className="space-y-4"
+            >
+              <span className="sr-only">
+                {loadingDistrictName
+                  ? t('panel.loadingDistrict', language, {
+                      district: loadingDistrictName,
+                    })
+                  : t('panel.loading', language)}
+              </span>
+              <div className="h-24 rounded-xl bg-slate-200/80 dark:bg-slate-800/80 animate-pulse motion-reduce:animate-none" />
+              <div className="h-14 rounded-xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse motion-reduce:animate-none" />
+              <div className="h-14 rounded-xl bg-slate-200/60 dark:bg-slate-800/60 animate-pulse motion-reduce:animate-none" />
+            </div>
+          )}
+
+          {/* Overview Tab */}
+          {!loading && detail && activeSection === 'overview' && (
+            <div data-testid="district-section-overview" className="space-y-4 pb-4">
+              {factsStatus === 'sample' && (
+                <span
+                  data-testid="overview-sample-tag"
+                  className="inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-medium text-[var(--hud-text-muted)]"
+                  style={{ borderColor: 'var(--hud-border)' }}
+                >
+                  {t('hud.sampleData', language)}
+                </span>
+              )}
+
+              {isPresentValue(overviewText) && (
+                <section
+                  className="rounded-xl border p-4 space-y-2"
+                  style={{ borderColor: 'var(--hud-border)' }}
+                >
+                  <h3 className="flex items-center gap-1.5 text-xs font-bold text-[var(--hud-text-muted)]">
+                    <Building size={14} aria-hidden="true" />
+                    <span>{t('overview.districtOverview', language)}</span>
+                  </h3>
+                  <p className="text-sm leading-relaxed text-[var(--hud-text)]">
+                    {overviewText}
+                  </p>
+                </section>
+              )}
+
+              {detail.civic.emergencyNumbers.length > 0 && (
+                <section
+                  className="rounded-xl border p-4 space-y-2.5"
+                  style={{ borderColor: 'var(--hud-border)' }}
+                >
+                  <h3 className="flex items-center gap-1.5 text-xs font-bold text-[var(--hud-text-muted)]">
+                    <Phone size={14} className="text-[var(--alert-critical)]" aria-hidden="true" />
+                    <span>{t('overview.emergencyHotlines', language)}</span>
+                  </h3>
+                  <div className="grid grid-cols-1 gap-2">
+                    {detail.civic.emergencyNumbers
+                      .filter((entry) => isPresentValue(entry.number))
+                      .map((entry) => (
+                        <a
+                          key={entry.number}
+                          href={`tel:${entry.number}`}
+                          className="flex min-h-[44px] items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-slate-900/5 dark:hover:bg-white/8 transition-colors"
+                          style={{ borderColor: 'var(--hud-border)' }}
+                        >
+                          <span className="font-medium text-[var(--hud-text)] truncate">
+                            {language === 'bn' ? entry.labelBn : entry.label}
+                          </span>
+                          <span className="font-mono text-xs font-bold text-[var(--map-brand)] shrink-0">
+                            {entry.number}
+                          </span>
+                        </a>
+                      ))}
+                  </div>
+                </section>
+              )}
+
+              {detail.civic.notices.length > 0 && (
+                <section
+                  className="rounded-xl border p-4 space-y-2"
+                  style={{ borderColor: 'var(--hud-border)' }}
+                >
+                  <h3 className="flex items-center gap-1.5 text-xs font-bold text-[var(--hud-text-muted)]">
+                    <AlertCircle size={14} aria-hidden="true" />
+                    <span>{t('overview.civicNotices', language)}</span>
+                  </h3>
+                  <ul className="divide-y divide-slate-200 dark:divide-slate-800/60">
+                    {detail.civic.notices.map((notice, idx) => (
+                      <li key={idx} className="py-2 first:pt-0 last:pb-0 flex items-start gap-2">
+                        <ChevronRight
+                          size={14}
+                          className="mt-0.5 shrink-0 text-[var(--hud-text-muted)]"
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium text-[var(--hud-text)]">
+                            {language === 'bn' ? notice.titleBn : notice.titleEn}
+                          </p>
+                          {isPresentValue(notice.date) && (
+                            <span className="text-xs text-[var(--hud-text-muted)]">
+                              {notice.date}
+                            </span>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
+              {adminFacts.length > 0 && (
+                <section
+                  className="rounded-xl border p-4 space-y-2"
+                  style={{ borderColor: 'var(--hud-border)' }}
+                >
+                  <h3 className="flex items-center gap-1.5 text-xs font-bold text-[var(--hud-text-muted)]">
+                    <Shield size={14} aria-hidden="true" />
+                    <span>{t('overview.adminDetails', language)}</span>
+                  </h3>
+                  <dl className="divide-y divide-slate-200 dark:divide-slate-800/60">
+                    {adminFacts.map((item) => (
+                      <div
+                        key={item.label}
+                        className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0 text-sm"
+                      >
+                        <dt className="text-[var(--hud-text-muted)] shrink-0">
+                          {item.label}
+                        </dt>
+                        <dd className="font-semibold text-[var(--hud-text)] text-right truncate">
+                          {item.value}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              )}
+            </div>
+          )}
+
+          {/* Alerts Tab */}
+          {!loading && detail && activeSection === 'alerts' && (
+            <div data-testid="district-section-alerts" className="space-y-3 pb-4">
+              {alertsStatus === 'sample' && (
+                <span
+                  className="inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-medium text-[var(--hud-text-muted)]"
+                  style={{ borderColor: 'var(--hud-border)' }}
+                >
+                  {t('hud.sampleData', language)}
+                </span>
+              )}
+
+              {activeAlerts.length === 0 ? (
+                <div className="rounded-xl border p-6 text-center space-y-1.5" style={{ borderColor: 'var(--hud-border)' }}>
+                  <p className="text-sm font-semibold text-[var(--hud-text)]">
+                    {t('alertsTab.emptyTitle', language)}
+                  </p>
+                  <p className="text-xs text-[var(--hud-text-muted)]">
+                    {t('alertsTab.emptyBody', language)}
+                  </p>
+                </div>
+              ) : (
+                activeAlerts.map((issue) => {
+                  const sourceHref = safeHttpUrl(issue.sourceUrl);
+                  return (
+                    <article
+                      key={issue.id}
+                      className="rounded-xl border p-4 space-y-2"
+                      style={{ borderColor: 'var(--hud-border)' }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold"
+                          style={severityBadgeStyle(issue.severity)}
+                        >
+                          <span aria-hidden="true">{SEVERITY_GLYPH[issue.severity]}</span>
+                          <span>{severityLabel(issue.severity, language)}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-xs text-[var(--hud-text-muted)] tabular-nums">
+                          <Clock size={12} aria-hidden="true" />
+                          {formatRelativeTime(issue.timestamp, language)}
+                        </span>
+                      </div>
+
+                      <h3 className="text-sm font-semibold leading-snug text-[var(--hud-text)]">
+                        {language === 'bn' ? issue.titleBn : issue.title}
+                      </h3>
+                      <p className="text-xs leading-relaxed text-[var(--hud-text-muted)]">
+                        {language === 'bn' ? issue.descriptionBn : issue.description}
+                      </p>
+
+                      {isPresentValue(issue.source) && (
+                        <div className="pt-1 text-xs text-[var(--hud-text-muted)]">
+                          {sourceHref ? (
+                            <a
+                              href={sourceHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-medium text-[var(--map-brand)] hover:underline"
+                            >
+                              <span>{issue.source}</span>
+                              <ExternalLink size={12} aria-hidden="true" />
+                            </a>
+                          ) : (
+                            <span>{issue.source}</span>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })
+              )}
+            </div>
+          )}
+
+          {/* News Tab */}
+          {!loading && detail && activeSection === 'news' && (
+            <div data-testid="district-section-news" className="space-y-3 pb-4">
+              {newsStatus === 'sample' && (
+                <span
+                  className="inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-medium text-[var(--hud-text-muted)]"
+                  style={{ borderColor: 'var(--hud-border)' }}
+                >
+                  {t('hud.sampleData', language)}
+                </span>
+              )}
+              <NewsAggregatorTab news={detail.news} language={language} />
+            </div>
+          )}
+
+          {/* Food Tab */}
+          {!loading && detail && activeSection === 'food' && (
+            <div data-testid="district-section-food" className="space-y-4 pb-4">
+              <button
+                type="button"
+                data-testid="district-show-food-btn"
+                onClick={handleShowFoodInDistrict}
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[var(--radius-hud-control)] px-4 py-2.5 text-sm font-semibold text-white dark:text-slate-950 transition-opacity hover:opacity-92 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]"
+                style={{ backgroundColor: 'var(--map-brand)' }}
+              >
+                <Utensils size={16} aria-hidden="true" />
+                <span>
+                  {t('panel.showFoodInDistrict', language, {
+                    district: primaryName,
+                  })}
+                </span>
+              </button>
+
+              {foodLoading && (
+                <div role="status" className="space-y-2.5">
+                  <span className="sr-only">{t('food.loadingPlaces', language)}</span>
+                  <div className="h-12 rounded-xl bg-slate-200/80 dark:bg-slate-800/80 animate-pulse motion-reduce:animate-none" />
+                  <div className="h-24 rounded-xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse motion-reduce:animate-none" />
+                </div>
+              )}
+
+              {!foodLoading && foodSummary && !foodSummary.failed && (
+                <>
+                  <div
+                    className="flex items-center justify-between rounded-xl border p-4"
+                    style={{ borderColor: 'var(--hud-border)' }}
+                  >
+                    <span className="text-sm font-medium text-[var(--hud-text-muted)]">
+                      {t('lens.food', language)}
+                    </span>
+                    <span className="text-lg font-bold tabular-nums text-[var(--hud-text)]">
+                      {t('food.placesCount', language, { n: foodSummary.totalCount })}
+                    </span>
+                  </div>
+
+                  {foodSummary.topGroups.length > 0 ? (
+                    <section
+                      className="rounded-xl border p-4 space-y-2.5"
+                      style={{ borderColor: 'var(--hud-border)' }}
+                    >
+                      <h3 className="text-xs font-bold text-[var(--hud-text-muted)]">
+                        {t('panel.food.topCategories', language)}
+                      </h3>
+                      <div className="space-y-2">
+                        {foodSummary.topGroups.map(({ groupId, count }) => {
+                          const group = FOOD_GROUP_BY_ID[groupId];
+                          return (
+                            <div
+                              key={groupId}
+                              className="flex items-center justify-between gap-2 text-sm"
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                <span
+                                  aria-hidden="true"
+                                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white dark:text-slate-950"
+                                  style={{ backgroundColor: 'var(--lens-food)' }}
+                                >
+                                  <svg
+                                    viewBox="0 0 24 24"
+                                    width="12"
+                                    height="12"
+                                    fill="currentColor"
+                                  >
+                                    {FOOD_GROUP_SVG_PATHS[groupId].map((d) => (
+                                      <path key={d} d={d} />
+                                    ))}
+                                  </svg>
+                                </span>
+                                <span className="font-medium text-[var(--hud-text)] truncate">
+                                  {t(group.labelKey, language)}
+                                </span>
+                              </span>
+                              <span className="font-semibold tabular-nums text-[var(--hud-text-muted)]">
+                                {formatNumber(count, language)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  ) : (
+                    <p className="text-xs text-[var(--hud-text-muted)]">
+                      {t('panel.food.empty', language)}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      </aside>
+    </>
+  );
+}

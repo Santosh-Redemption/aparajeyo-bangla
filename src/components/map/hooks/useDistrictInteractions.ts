@@ -13,7 +13,10 @@ import { formatCompactNumber, formatDecimal, t } from '@/i18n/map';
 import { getDataStatus } from '@/config/dataStatus';
 import { computeV2MapPadding } from '@/lib/mapPadding';
 import { useMapStore } from '@/store/useMapStore';
-import { useMapUiVersionContext } from '../MapContext';
+import {
+  useMapUiVersionContext,
+  useRegisterFitDistrictBounds,
+} from '../MapContext';
 import { computeFeatureBounds } from '../layers';
 import { syncMapLayerState } from '../installMapLayers';
 import {
@@ -53,6 +56,7 @@ export function useDistrictInteractions({
   const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
   const panelDetent = useMapStore((s) => s.panel.detent);
   const uiVersion = useMapUiVersionContext();
+  const registerFitDistrictBounds = useRegisterFitDistrictBounds();
 
   const openDrawer = useMapStore((s) => s.openDrawer);
   const selectDistrict = useMapStore((s) => s.selectDistrict);
@@ -125,6 +129,48 @@ export function useDistrictInteractions({
     },
     [map, containerRef, enrichedGeoJsonRef]
   );
+
+  const fitDistrictBounds = useCallback(
+    (code: string) => {
+      if (!map || !enrichedGeoJsonRef.current) return;
+      const feat = enrichedGeoJsonRef.current.features.find(
+        (f) => f.properties?.district_code === code
+      );
+      if (!feat) return;
+      const bounds = computeFeatureBounds(feat);
+      if (bounds.isEmpty()) return;
+
+      const containerWidth =
+        containerRef.current?.clientWidth ||
+        (typeof window !== 'undefined' ? window.innerWidth : 1000);
+      const containerHeight =
+        containerRef.current?.clientHeight ||
+        (typeof window !== 'undefined' ? window.innerHeight : 800);
+      const reducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      const padding = computeV2MapPadding({
+        panelOpen: isDrawerOpenRef.current,
+        viewportWidth: containerWidth,
+        viewportHeight: containerHeight,
+        detent: panelDetentRef.current,
+      });
+
+      map.fitBounds(bounds, {
+        padding,
+        maxZoom: 12,
+        duration: reducedMotion ? 0 : 750,
+      });
+    },
+    [map, containerRef, enrichedGeoJsonRef]
+  );
+
+  useEffect(() => {
+    registerFitDistrictBounds(fitDistrictBounds);
+    return () => registerFitDistrictBounds(null);
+  }, [registerFitDistrictBounds, fitDistrictBounds]);
 
   // Attach map mouse/pointer/touch/click handlers once the MapLibre instance is ready
   useEffect(() => {
@@ -471,6 +517,14 @@ export function useDistrictInteractions({
   // Sync selected district outline & camera framing
   useEffect(() => {
     if (!map) return;
+
+    if (map.getLayer('districts-selected-fill')) {
+      map.setFilter('districts-selected-fill', [
+        '==',
+        ['get', 'district_code'],
+        selectedDistrictCode || '',
+      ]);
+    }
 
     if (map.getLayer('districts-selected-outline')) {
       map.setFilter('districts-selected-outline', [

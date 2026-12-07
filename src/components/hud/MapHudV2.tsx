@@ -11,6 +11,7 @@ import { getNationalPriorityIssues } from '@/services/dataService';
 import { HudSurface, IconButton, Popover } from '@/components/hud/primitives';
 import AlertBell from '@/components/hud/AlertBell';
 import CriticalAlertBanner from '@/components/hud/CriticalAlertBanner';
+import FirstRunHint from '@/components/hud/FirstRunHint';
 import FoodFilterStripV2 from '@/components/hud/FoodFilterStripV2';
 import LensDock from '@/components/hud/LensDock';
 import LayersMenu from '@/components/hud/LayersMenu';
@@ -33,13 +34,13 @@ const FoodRankedList = dynamic(
   { ssr: false }
 );
 
-const DistrictDrawer = dynamic(
-  () => import('@/components/drawer/DistrictDrawer').then((m) => m.DistrictDrawer),
+const DistrictPanelV2 = dynamic(
+  () => import('@/components/drawer/DistrictPanelV2').then((m) => m.DistrictPanelV2),
   { ssr: false }
 );
 
-const FoodPinDrawer = dynamic(
-  () => import('@/components/drawer/FoodPinDrawer').then((m) => m.FoodPinDrawer),
+const PlacePanelV2 = dynamic(
+  () => import('@/components/drawer/PlacePanelV2').then((m) => m.PlacePanelV2),
   { ssr: false }
 );
 
@@ -478,6 +479,34 @@ export default function MapHudV2({
         </div>
       )}
 
+      {/* First-run hint chip above the dock (only on plain map without overlays so it never crowds key/controls) */}
+      {!isPanelOpen && lens === 'map' && !isLegendVisible && (
+        <div
+          className={cn(
+            'pointer-events-none fixed z-20 flex transition-[left] duration-[var(--motion-base)] ease-out',
+            isMobile ? 'justify-start' : 'right-0 justify-center'
+          )}
+          style={
+            isMobile
+              ? {
+                  left: 'max(12px, env(safe-area-inset-left, 0px))',
+                  right: '76px',
+                  bottom: 'calc(96px + env(safe-area-inset-bottom, 0px))',
+                }
+              : {
+                  left: 'var(--panel-inset-left, 0px)',
+                  bottom: 'calc(80px + env(safe-area-inset-bottom, 0px))',
+                  paddingLeft: 'max(16px, env(safe-area-inset-left, 0px))',
+                  paddingRight: 'max(16px, env(safe-area-inset-right, 0px))',
+                }
+          }
+        >
+          <div data-hud-zone="hint" className="pointer-events-auto max-w-full">
+            <FirstRunHint />
+          </div>
+        </div>
+      )}
+
       {/* Dock zone (bottom-centre of visible canvas; hidden on <768px while a panel is open) */}
       {!(isMobile && isPanelOpen) && (
         <div
@@ -509,10 +538,10 @@ export default function MapHudV2({
       {/* Ranked food list (v0.4; hidden unless user opens List) */}
       <FoodRankedList />
 
-      {/* Panel zone (container comes in Chunk 12; existing drawers mounted unchanged for now) */}
+      {/* Panel zone (container comes in Chunk 12; v2 panel content mounted inside existing drawers) */}
       <div data-hud-zone="panel" className="pointer-events-none fixed left-0 top-0 h-0 w-0">
-        <DistrictDrawer />
-        <FoodPinDrawer />
+        <DistrictPanelV2 />
+        <PlacePanelV2 />
       </div>
     </div>
   );
