@@ -31,7 +31,12 @@ const LAYERS: LayerItem[] = [
   { id: 'citizen', labelKey: 'overlay.citizen', icon: MessageSquare, comingSoon: true },
 ];
 
-export default function LeftLayerRail() {
+export interface LeftLayerRailProps {
+  layout?: 'v1' | 'v2';
+}
+
+export default function LeftLayerRail({ layout = 'v1' }: LeftLayerRailProps) {
+  const isV2 = layout === 'v2';
   const activeLayers = useMapStore((s) => s.activeLayers);
   const toggleLayer = useMapStore((s) => s.toggleLayer);
   const language = useMapStore((s) => s.language);
@@ -43,7 +48,7 @@ export default function LeftLayerRail() {
   return (
     <div
       className={cn(
-        'fixed left-4 top-1/2 -translate-y-1/2 z-40',
+        isV2 ? 'relative' : 'fixed left-4 top-1/2 -translate-y-1/2 z-40',
         'flex flex-col items-center gap-1.5 p-2 rounded-2xl transition-colors duration-200',
         isDark
           ? 'bg-slate-950/85 backdrop-blur-md border border-slate-800 text-slate-100 shadow-2xl'

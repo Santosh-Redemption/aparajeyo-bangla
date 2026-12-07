@@ -88,213 +88,232 @@ async function getDhakaClickPoint(page: Page): Promise<{ x: number; y: number }>
   });
 }
 
-test.describe('Map smoke suite', () => {
-  test('a & b: "/" loads, map canvas is visible, reaches ready state with no console errors', async ({
-    page,
-  }) => {
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-    page.on('pageerror', (err) => {
-      pageErrors.push(err.message);
-    });
+const UI_VERSIONS = ['v1', 'v2'] as const;
 
-    await page.goto('/');
-    await waitForMapReady(page);
+for (const uiVersion of UI_VERSIONS) {
+  const startUrl = `/?ui=${uiVersion}`;
 
-    const canvas = page.locator('.maplibregl-canvas');
-    await expect(canvas).toBeVisible();
-    const box = await canvas.boundingBox();
-    expect(box).not.toBeNull();
-    expect((box?.width ?? 0) > 200 && (box?.height ?? 0) > 200).toBe(true);
-
-    expect(pageErrors).toEqual([]);
-    expect(consoleErrors).toEqual([]);
-
-    // Basemap/OSM attribution control is visible regardless of active layers
-    await expect(page.locator('.maplibregl-ctrl-attrib')).toBeVisible();
-  });
-
-  test('c: Priority layer ON — clicking inside Dhaka opens the district drawer', async ({
-    page,
-  }) => {
-    await page.goto('/');
-    await waitForMapReady(page);
-
-    const priorityToggle = page.getByTestId('layer-toggle-priority');
-    if ((await priorityToggle.getAttribute('aria-pressed')) !== 'true') {
-      await priorityToggle.click();
-    }
-    await expect(priorityToggle).toHaveAttribute('aria-pressed', 'true');
-
-    const pt = await getDhakaClickPoint(page);
-    await page.mouse.click(pt.x, pt.y);
-
-    const drawer = page.getByTestId('district-drawer');
-    await expect(drawer).toContainText(/Dhaka|ঢাকা/);
-  });
-
-  test('d: All layers OFF — hovering shows tooltip and clicking inside Dhaka still opens the district drawer', async ({
-    page,
-  }) => {
-    await page.goto('/');
-    await waitForMapReady(page);
-
-    for (const id of ['priority', 'news', 'civic'] as const) {
-      const toggle = page.getByTestId(`layer-toggle-${id}`);
-      if ((await toggle.getAttribute('aria-pressed')) === 'true') {
-        await toggle.click();
-      }
-      await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    }
-
-    const pt = await getDhakaClickPoint(page);
-    await page.mouse.move(pt.x, pt.y);
-    const tooltip = page.getByTestId('map-tooltip');
-    await expect(tooltip).toBeVisible();
-    await expect(tooltip).toContainText(/Dhaka|ঢাকা/);
-
-    await page.mouse.click(pt.x, pt.y);
-
-    const drawer = page.getByTestId('district-drawer');
-    await expect(drawer).toContainText(/Dhaka|ঢাকা/);
-  });
-
-  test('e: Turning food on shows the food filter bar', async ({ page }) => {
-    await page.goto('/');
-    await waitForMapReady(page);
-
-    await expect(page.getByTestId('food-filter-bar')).toHaveCount(0);
-
-    const foodToggle = page.getByTestId('layer-toggle-food');
-    await foodToggle.click();
-    await expect(foodToggle).toHaveAttribute('aria-pressed', 'true');
-
-    await expect(page.getByTestId('food-filter-bar')).toBeVisible();
-  });
-
-  test('f: Theme toggle switches theme and language toggle changes a known label', async ({
-    page,
-  }) => {
-    await page.goto('/');
-    await waitForMapReady(page);
-
-    const html = page.locator('html');
-    const initialTheme = await html.getAttribute('data-theme');
-    expect(initialTheme === 'dark' || initialTheme === 'light').toBe(true);
-
-    await page.getByTestId('theme-toggle').click();
-    const expectedTheme = initialTheme === 'dark' ? 'light' : 'dark';
-    await expect(html).toHaveAttribute('data-theme', expectedTheme);
-
-    const searchInput = page.getByTestId('search-input');
-    const initialPlaceholder = await searchInput.getAttribute('placeholder');
-    await page.getByTestId('language-toggle').click();
-    await expect(html).toHaveAttribute('lang', 'bn');
-    await expect(searchInput).not.toHaveAttribute(
-      'placeholder',
-      initialPlaceholder ?? ''
-    );
-  });
-
-  test('g: Switching theme twice preserves all custom layer IDs and district clicks', async ({
-    page,
-  }) => {
-    await page.goto('/');
-    await waitForMapReady(page);
-
-    const getCustomLayerIds = () =>
-      page.evaluate(() => {
-        const map = (window as unknown as { __aparajeyo_map?: TestMapHandle })
-          .__aparajeyo_map;
-        if (!map) return [];
-        const customPrefixes = [
-          'districts-',
-          'priority-beacons-',
-          'news-density-',
-          'civic-',
-          'food-',
-        ];
-        return (map.getStyle().layers ?? [])
-          .map((l) => l.id)
-          .filter((id) => customPrefixes.some((p) => id.startsWith(p)));
+  test.describe(`Map smoke suite (${uiVersion})`, () => {
+    test('a & b: "/" loads, map canvas is visible, reaches ready state with no console errors', async ({
+      page,
+    }) => {
+      const consoleErrors: string[] = [];
+      const pageErrors: string[] = [];
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') consoleErrors.push(msg.text());
+      });
+      page.on('pageerror', (err) => {
+        pageErrors.push(err.message);
       });
 
-    const initialLayers = await getCustomLayerIds();
-    expect(initialLayers.length).toBeGreaterThanOrEqual(15);
+      await page.goto(startUrl);
+      await waitForMapReady(page);
+      await expect(page.locator('[data-ui-version]')).toHaveAttribute(
+        'data-ui-version',
+        uiVersion
+      );
 
-    const html = page.locator('html');
-    const themeToggle = page.getByTestId('theme-toggle');
-    const initialTheme = (await html.getAttribute('data-theme')) ?? 'light';
-    const toggledTheme = initialTheme === 'dark' ? 'light' : 'dark';
+      const canvas = page.locator('.maplibregl-canvas');
+      await expect(canvas).toBeVisible();
+      const box = await canvas.boundingBox();
+      expect(box).not.toBeNull();
+      expect((box?.width ?? 0) > 200 && (box?.height ?? 0) > 200).toBe(true);
 
-    // Switch 1: initial -> opposite
-    await themeToggle.click();
-    await expect(html).toHaveAttribute('data-theme', toggledTheme);
-    await waitForMapReady(page);
+      expect(pageErrors).toEqual([]);
+      expect(consoleErrors).toEqual([]);
 
-    // Switch 2: opposite -> initial
-    await themeToggle.click();
-    await expect(html).toHaveAttribute('data-theme', initialTheme);
-    await waitForMapReady(page);
-
-    const afterLayers = await getCustomLayerIds();
-    expect(afterLayers).toEqual(initialLayers);
-
-    // District click still opens the drawer after double theme swap
-    const pt = await getDhakaClickPoint(page);
-    await page.mouse.click(pt.x, pt.y);
-    const drawer = page.getByTestId('district-drawer');
-    await expect(drawer).toContainText(/Dhaka|ঢাকা/);
-  });
-
-  test('h: Cleared storage loads calm light map, no alert fill/news circles, no stubs; stored dark loads dark', async ({
-    page,
-  }) => {
-    await page.goto('/');
-    await page.evaluate(() => localStorage.clear());
-    await page.reload();
-    await waitForMapReady(page);
-
-    // Light theme by default
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-
-    // No alert fill and no news circles visible on first load
-    const visibilities = await page.evaluate(() => {
-      const map = (window as unknown as { __aparajeyo_map?: TestMapHandle })
-        .__aparajeyo_map;
-      return {
-        districtsFill: map?.getLayoutProperty('districts-fill', 'visibility'),
-        newsCircles: map?.getLayoutProperty('news-density-circles', 'visibility'),
-      };
+      // Basemap/OSM attribution control is visible regardless of active layers
+      await expect(page.locator('.maplibregl-ctrl-attrib')).toBeVisible();
     });
-    expect(visibilities.districtsFill).toBe('none');
-    expect(visibilities.newsCircles).toBe('none');
 
-    // Legend hidden (nothing needs a key), ticker hidden, no Coming Soon stubs
-    await expect(page.getByTestId('map-legend')).toHaveCount(0);
-    await expect(page.getByTestId('priority-ticker')).toHaveCount(0);
-    await expect(page.getByTestId('layer-toggle-flood')).toHaveCount(0);
-    await expect(page.getByTestId('layer-toggle-citizen')).toHaveCount(0);
+    test('c: Priority layer ON — clicking inside Dhaka opens the district drawer', async ({
+      page,
+    }) => {
+      await page.goto(startUrl);
+      await waitForMapReady(page);
 
-    // Districts are clickable on first load
-    const pt = await getDhakaClickPoint(page);
-    await page.mouse.click(pt.x, pt.y);
-    await expect(page.getByTestId('district-drawer')).toContainText(/Dhaka|ঢাকা/);
+      const priorityToggle = page.getByTestId('layer-toggle-priority');
+      if ((await priorityToggle.getAttribute('aria-pressed')) !== 'true') {
+        await priorityToggle.click();
+      }
+      await expect(priorityToggle).toHaveAttribute('aria-pressed', 'true');
 
-    // Turning priority ON reveals collapsed legend and static ticker (no animate-ping)
-    await page.keyboard.press('Escape');
-    await page.getByTestId('layer-toggle-priority').click();
-    await expect(page.getByTestId('map-legend-toggle')).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.getByTestId('priority-ticker')).toBeVisible();
-    await expect(page.locator('[data-testid="priority-ticker"] .animate-ping')).toHaveCount(0);
+      const pt = await getDhakaClickPoint(page);
+      await page.mouse.click(pt.x, pt.y);
 
-    // Stored dark preference loads dark after reload
-    await page.evaluate(() => localStorage.setItem('ab.theme', 'dark'));
-    await page.reload();
-    await waitForMapReady(page);
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+      const drawer = page.getByTestId('district-drawer');
+      await expect(drawer).toContainText(/Dhaka|ঢাকা/);
+    });
+
+    test('d: All layers OFF — hovering shows tooltip and clicking inside Dhaka still opens the district drawer', async ({
+      page,
+    }) => {
+      await page.goto(startUrl);
+      await waitForMapReady(page);
+
+      for (const id of ['priority', 'news', 'civic'] as const) {
+        const toggle = page.getByTestId(`layer-toggle-${id}`);
+        if ((await toggle.getAttribute('aria-pressed')) === 'true') {
+          await toggle.click();
+        }
+        await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+      }
+
+      const pt = await getDhakaClickPoint(page);
+      await page.mouse.move(pt.x, pt.y);
+      const tooltip = page.getByTestId('map-tooltip');
+      await expect(tooltip).toBeVisible();
+      await expect(tooltip).toContainText(/Dhaka|ঢাকা/);
+
+      await page.mouse.click(pt.x, pt.y);
+
+      const drawer = page.getByTestId('district-drawer');
+      await expect(drawer).toContainText(/Dhaka|ঢাকা/);
+    });
+
+    test('e: Turning food on shows the food filter bar', async ({ page }) => {
+      await page.goto(startUrl);
+      await waitForMapReady(page);
+
+      await expect(page.getByTestId('food-filter-bar')).toHaveCount(0);
+
+      const foodToggle = page.getByTestId('layer-toggle-food');
+      await foodToggle.click();
+      await expect(foodToggle).toHaveAttribute('aria-pressed', 'true');
+
+      await expect(page.getByTestId('food-filter-bar')).toBeVisible();
+    });
+
+    test('f: Theme toggle switches theme and language toggle changes a known label', async ({
+      page,
+    }) => {
+      await page.goto(startUrl);
+      await waitForMapReady(page);
+
+      const html = page.locator('html');
+      const initialTheme = await html.getAttribute('data-theme');
+      expect(initialTheme === 'dark' || initialTheme === 'light').toBe(true);
+
+      await page.getByTestId('theme-toggle').click();
+      const expectedTheme = initialTheme === 'dark' ? 'light' : 'dark';
+      await expect(html).toHaveAttribute('data-theme', expectedTheme);
+
+      const searchInput = page.getByTestId('search-input');
+      const initialPlaceholder = await searchInput.getAttribute('placeholder');
+      await page.getByTestId('language-toggle').click();
+      await expect(html).toHaveAttribute('lang', 'bn');
+      await expect(searchInput).not.toHaveAttribute(
+        'placeholder',
+        initialPlaceholder ?? ''
+      );
+    });
+
+    test('g: Switching theme twice preserves all custom layer IDs and district clicks', async ({
+      page,
+    }) => {
+      await page.goto(startUrl);
+      await waitForMapReady(page);
+
+      const getCustomLayerIds = () =>
+        page.evaluate(() => {
+          const map = (window as unknown as { __aparajeyo_map?: TestMapHandle })
+            .__aparajeyo_map;
+          if (!map) return [];
+          const customPrefixes = [
+            'districts-',
+            'priority-beacons-',
+            'news-density-',
+            'civic-',
+            'food-',
+          ];
+          return (map.getStyle().layers ?? [])
+            .map((l) => l.id)
+            .filter((id) => customPrefixes.some((p) => id.startsWith(p)));
+        });
+
+      const initialLayers = await getCustomLayerIds();
+      expect(initialLayers.length).toBeGreaterThanOrEqual(15);
+
+      const html = page.locator('html');
+      const themeToggle = page.getByTestId('theme-toggle');
+      const initialTheme = (await html.getAttribute('data-theme')) ?? 'light';
+      const toggledTheme = initialTheme === 'dark' ? 'light' : 'dark';
+
+      // Switch 1: initial -> opposite
+      await themeToggle.click();
+      await expect(html).toHaveAttribute('data-theme', toggledTheme);
+      await waitForMapReady(page);
+
+      // Switch 2: opposite -> initial
+      await themeToggle.click();
+      await expect(html).toHaveAttribute('data-theme', initialTheme);
+      await waitForMapReady(page);
+
+      const afterLayers = await getCustomLayerIds();
+      expect(afterLayers).toEqual(initialLayers);
+
+      // District click still opens the drawer after double theme swap
+      const pt = await getDhakaClickPoint(page);
+      await page.mouse.click(pt.x, pt.y);
+      const drawer = page.getByTestId('district-drawer');
+      await expect(drawer).toContainText(/Dhaka|ঢাকা/);
+    });
+
+    test('h: Cleared storage loads calm light map, no alert fill/news circles, no stubs; stored dark loads dark', async ({
+      page,
+    }) => {
+      await page.goto(startUrl);
+      await page.evaluate(() => localStorage.clear());
+      await page.reload();
+      await waitForMapReady(page);
+
+      // Light theme by default
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
+      // No alert fill and no news circles visible on first load
+      const visibilities = await page.evaluate(() => {
+        const map = (window as unknown as { __aparajeyo_map?: TestMapHandle })
+          .__aparajeyo_map;
+        return {
+          districtsFill: map?.getLayoutProperty('districts-fill', 'visibility'),
+          newsCircles: map?.getLayoutProperty('news-density-circles', 'visibility'),
+        };
+      });
+      expect(visibilities.districtsFill).toBe('none');
+      expect(visibilities.newsCircles).toBe('none');
+
+      // Legend hidden (nothing needs a key), ticker hidden, no Coming Soon stubs
+      await expect(page.getByTestId('map-legend')).toHaveCount(0);
+      await expect(page.getByTestId('priority-ticker')).toHaveCount(0);
+      await expect(page.getByTestId('layer-toggle-flood')).toHaveCount(0);
+      await expect(page.getByTestId('layer-toggle-citizen')).toHaveCount(0);
+
+      // Districts are clickable on first load
+      const pt = await getDhakaClickPoint(page);
+      await page.mouse.click(pt.x, pt.y);
+      await expect(page.getByTestId('district-drawer')).toContainText(/Dhaka|ঢাকা/);
+
+      // Turning priority ON reveals collapsed legend (and static ticker in v1 only)
+      await page.keyboard.press('Escape');
+      await page.getByTestId('layer-toggle-priority').click();
+      await expect(page.getByTestId('map-legend-toggle')).toHaveAttribute(
+        'aria-expanded',
+        'false'
+      );
+      if (uiVersion === 'v1') {
+        await expect(page.getByTestId('priority-ticker')).toBeVisible();
+        await expect(
+          page.locator('[data-testid="priority-ticker"] .animate-ping')
+        ).toHaveCount(0);
+      } else {
+        await expect(page.getByTestId('priority-ticker')).toHaveCount(0);
+      }
+
+      // Stored dark preference loads dark after reload
+      await page.evaluate(() => localStorage.setItem('ab.theme', 'dark'));
+      await page.reload();
+      await waitForMapReady(page);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    });
   });
-});
+}

@@ -1,0 +1,438 @@
+'use client';
+
+import type { CSSProperties, ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import dynamic from 'next/dynamic';
+import { Globe, Moon, MoreHorizontal, Sun } from 'lucide-react';
+import { useMapStore } from '@/store/useMapStore';
+import { useMapInstance } from '@/components/map/MapContext';
+import { HudSurface, IconButton, Popover } from '@/components/hud/primitives';
+import { computeV2MapPadding, computeV2PanelInsets } from '@/lib/mapPadding';
+import { t } from '@/i18n/map';
+import { cn } from '@/lib/utils';
+
+const TopSearchBar = dynamic(() => import('@/components/hud/TopSearchBar'), {
+  ssr: false,
+});
+
+const LeftLayerRail = dynamic(() => import('@/components/hud/LeftLayerRail'), {
+  ssr: false,
+});
+
+const MapControls = dynamic(() => import('@/components/map/MapControls'), {
+  ssr: false,
+});
+
+const MapLegend = dynamic(() => import('@/components/map/MapLegend'), {
+  ssr: false,
+});
+
+const FoodFilterBar = dynamic(
+  () => import('@/components/map/FoodFilterBar').then((m) => m.FoodFilterBar),
+  { ssr: false }
+);
+
+const FoodRankedList = dynamic(
+  () => import('@/components/map/FoodRankedList').then((m) => m.FoodRankedList),
+  { ssr: false }
+);
+
+const DistrictDrawer = dynamic(
+  () => import('@/components/drawer/DistrictDrawer').then((m) => m.DistrictDrawer),
+  { ssr: false }
+);
+
+const FoodPinDrawer = dynamic(
+  () => import('@/components/drawer/FoodPinDrawer').then((m) => m.FoodPinDrawer),
+  { ssr: false }
+);
+
+interface ViewportSize {
+  width: number;
+  height: number;
+}
+
+const SERVER_VIEWPORT: ViewportSize = { width: 1280, height: 800 };
+let cachedViewport: ViewportSize = SERVER_VIEWPORT;
+
+function getViewportSnapshot(): ViewportSize {
+  if (typeof window === 'undefined') return SERVER_VIEWPORT;
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  if (cachedViewport.width !== width || cachedViewport.height !== height) {
+    cachedViewport = { width, height };
+  }
+  return cachedViewport;
+}
+
+function getServerViewportSnapshot(): ViewportSize {
+  return SERVER_VIEWPORT;
+}
+
+function subscribeViewport(onStoreChange: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener('resize', onStoreChange, { passive: true });
+  return () => window.removeEventListener('resize', onStoreChange);
+}
+
+function useViewportSize(): ViewportSize {
+  return useSyncExternalStore(
+    subscribeViewport,
+    getViewportSnapshot,
+    getServerViewportSnapshot
+  );
+}
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+export interface MapHudV2Props {
+  /** Bell slot rendered in the top-right `app` zone (AlertBell in Chunk 9). */
+  bellSlot?: ReactNode;
+  /** Layers button slot rendered at top of `map-controls` (LayersMenu in Chunk 8). */
+  layersSlot?: ReactNode;
+  /** Dock content rendered in bottom-centre `dock` zone (LensDock in Chunk 8). */
+  dockSlot?: ReactNode;
+}
+
+/**
+ * Map UI v2 layout shell with non-overlapping `[data-hud-zone]` regions
+ * (SPEC.md §2.3), CSS inset variables (`--panel-inset-left`, `--sheet-inset-bottom`),
+ * safe-area/dvh sizing, and automatic MapLibre padding updates when a panel opens.
+ */
+export default function MapHudV2({
+  bellSlot,
+  layersSlot,
+  dockSlot,
+}: MapHudV2Props) {
+  const map = useMapInstance();
+  const viewport = useViewportSize();
+
+  const theme = useMapStore((s) => s.theme);
+  const language = useMapStore((s) => s.language);
+  const toggleTheme = useMapStore((s) => s.toggleTheme);
+  const toggleLanguage = useMapStore((s) => s.toggleLanguage);
+  const lens = useMapStore((s) => s.lens);
+  const activeLayers = useMapStore((s) => s.activeLayers);
+  const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
+  const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
+  const panelDetent = useMapStore((s) => s.panel.detent);
+
+  const [overflowOpen, setOverflowOpen] = useState(false);
+
+  const isDark = theme === 'dark';
+  const isMobile = viewport.width < 768;
+  const isDesktopWide = viewport.width >= 1024;
+  const isPanelOpen = isDrawerOpen || selectedFoodPinId !== null;
+  const hasFilters = lens === 'food';
+  const isLegendVisible = activeLayers.has('priority') || activeLayers.has('food');
+  const gutterPx = isMobile ? 12 : 16;
+
+  const insets = computeV2PanelInsets({
+    panelOpen: isPanelOpen,
+    viewportWidth: viewport.width,
+    viewportHeight: viewport.height,
+    detent: panelDetent,
+  });
+
+  // Sync MapLibre padding when a panel opens, closes, changes detent, or resizes while open.
+  const prevPanelOpenRef = useRef(isPanelOpen);
+  const prevDetentRef = useRef(panelDetent);
+
+  useEffect(() => {
+    if (!map) return;
+
+    const wasOpen = prevPanelOpenRef.current;
+    const prevDetent = prevDetentRef.current;
+    prevPanelOpenRef.current = isPanelOpen;
+    prevDetentRef.current = panelDetent;
+
+    // Avoid mutating initial camera padding until a panel actually opens or closes
+    if (!isPanelOpen && !wasOpen) return;
+
+    const padding = computeV2MapPadding({
+      panelOpen: isPanelOpen,
+      viewportWidth: viewport.width,
+      viewportHeight: viewport.height,
+      detent: panelDetent,
+    });
+
+    const closingOrDetentShift =
+      (wasOpen && !isPanelOpen) ||
+      (wasOpen && isPanelOpen && prevDetent !== panelDetent);
+
+    try {
+      if (closingOrDetentShift && !prefersReducedMotion()) {
+        map.easeTo({ padding, duration: 200 });
+      } else {
+        // Use setPadding on open/resize so in-flight flyTo animations are not cancelled
+        map.setPadding(padding);
+      }
+    } catch {
+      // Ignore if map instance is tearing down
+    }
+  }, [map, isPanelOpen, panelDetent, viewport.width, viewport.height]);
+
+  const rootStyle = {
+    '--panel-inset-left': insets.panelInsetLeftCss,
+    '--sheet-inset-bottom': insets.sheetInsetBottomCss,
+  } as CSSProperties;
+
+  // On <1024px (or small desktop 1024–1279px when panel is open), stack Map key
+  // above the bottom dock row so key and dock can never overlap.
+  const keyAboveDock = !isDesktopWide || (isPanelOpen && viewport.width < 1280);
+
+  return (
+    <div
+      data-testid="map-hud-v2"
+      style={rootStyle}
+      className="pointer-events-none fixed inset-0 h-[100dvh] w-full overflow-hidden"
+    >
+      {/* Top Bar: Search + inline Filters (>=1024px) + App controls; stacked Filters (<1024px) */}
+      <div
+        className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col gap-2"
+        style={{
+          paddingTop: `max(${gutterPx}px, env(safe-area-inset-top, 0px))`,
+          paddingLeft: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
+          paddingRight: `max(${gutterPx}px, env(safe-area-inset-right, 0px))`,
+        }}
+      >
+        <div className="flex w-full items-start gap-2 lg:gap-3">
+          {/* Search zone (top-left) */}
+          <div
+            data-hud-zone="search"
+            className="pointer-events-auto min-w-0 flex-1 md:flex-none"
+          >
+            <TopSearchBar layout="v2" />
+          </div>
+
+          {/* Filters zone (>=1024px: same row, between search and app; food lens only) */}
+          {isDesktopWide && hasFilters && (
+            <div
+              data-hud-zone="filters"
+              className="pointer-events-auto min-w-0 flex-1"
+            >
+              <FoodFilterBar layout="v2" />
+            </div>
+          )}
+
+          {/* App controls zone (top-right: bell slot, language, theme; <768px uses overflow popover) */}
+          <div
+            data-hud-zone="app"
+            className="pointer-events-auto shrink-0 ml-auto"
+          >
+            <HudSurface className="flex items-center gap-1 p-1">
+              {bellSlot}
+
+              {!isMobile ? (
+                <>
+                  <button
+                    type="button"
+                    data-testid="language-toggle"
+                    onClick={toggleLanguage}
+                    aria-label={t('hud.switchLanguageTitle', language)}
+                    title={t('hud.switchLanguageTitle', language)}
+                    className={cn(
+                      'inline-flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] px-2.5',
+                      'text-sm font-semibold text-[var(--ink)] transition-colors duration-[var(--motion-fast)] ease-out cursor-pointer select-none',
+                      'hover:bg-slate-500/12 active:bg-slate-500/18',
+                      'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]'
+                    )}
+                  >
+                    <Globe size={16} className="shrink-0 text-[var(--ink-muted)]" />
+                    <span>{t('hud.languageButton', language)}</span>
+                  </button>
+
+                  <IconButton
+                    data-testid="theme-toggle"
+                    onClick={toggleTheme}
+                    aria-label={
+                      isDark
+                        ? t('controls.switchToLight', language)
+                        : t('controls.switchToDark', language)
+                    }
+                    tooltipSide="bottom"
+                    className={isDark ? 'text-amber-400' : undefined}
+                  >
+                    {isDark ? <Sun size={18} /> : <Moon size={18} />}
+                  </IconButton>
+                </>
+              ) : (
+                <Popover
+                  open={overflowOpen}
+                  onOpenChange={setOverflowOpen}
+                  align="end"
+                  side="bottom"
+                  aria-label={t('hud.moreOptions', language)}
+                  trigger={(triggerProps) => (
+                    <IconButton
+                      {...triggerProps}
+                      data-testid="app-overflow-toggle"
+                      aria-label={t('hud.moreOptions', language)}
+                      tooltipSide="bottom"
+                    >
+                      <MoreHorizontal size={18} />
+                    </IconButton>
+                  )}
+                >
+                  <div className="flex min-w-[200px] flex-col gap-1">
+                    <button
+                      type="button"
+                      data-testid="language-toggle"
+                      onClick={() => {
+                        toggleLanguage();
+                        setOverflowOpen(false);
+                      }}
+                      className={cn(
+                        'flex h-11 w-full items-center justify-between gap-3 rounded-[var(--radius-control)] px-3',
+                        'text-sm font-medium text-[var(--ink)] transition-colors duration-[var(--motion-fast)] ease-out cursor-pointer',
+                        'hover:bg-slate-500/12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]'
+                      )}
+                    >
+                      <span className="flex items-center gap-2">
+                        <Globe size={16} className="text-[var(--ink-muted)]" />
+                        <span>{t('hud.languageLabel', language)}</span>
+                      </span>
+                      <span className="font-semibold text-[var(--brand)]">
+                        {t('hud.languageButton', language)}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="theme-toggle"
+                      onClick={() => {
+                        toggleTheme();
+                        setOverflowOpen(false);
+                      }}
+                      className={cn(
+                        'flex h-11 w-full items-center justify-between gap-3 rounded-[var(--radius-control)] px-3',
+                        'text-sm font-medium text-[var(--ink)] transition-colors duration-[var(--motion-fast)] ease-out cursor-pointer',
+                        'hover:bg-slate-500/12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]'
+                      )}
+                    >
+                      <span className="flex items-center gap-2">
+                        {isDark ? (
+                          <Sun size={16} className="text-amber-400" />
+                        ) : (
+                          <Moon size={16} className="text-[var(--ink-muted)]" />
+                        )}
+                        <span>{t('hud.themeLabel', language)}</span>
+                      </span>
+                      <span className="text-xs font-semibold text-[var(--ink-muted)]">
+                        {isDark
+                          ? t('hud.themeLight', language)
+                          : t('hud.themeDark', language)}
+                      </span>
+                    </button>
+                  </div>
+                </Popover>
+              )}
+            </HudSurface>
+          </div>
+        </div>
+
+        {/* Filters zone (<1024px: stacked directly below search; food lens only) */}
+        {!isDesktopWide && hasFilters && (
+          <div
+            data-hud-zone="filters"
+            className="pointer-events-auto w-full min-w-0"
+          >
+            <FoodFilterBar layout="v2" />
+          </div>
+        )}
+      </div>
+
+      {/* Temporary LeftLayerRail (replaced by LensDock + LayersMenu in Chunk 8) */}
+      {!(isMobile && isPanelOpen) && (
+        <div
+          data-hud-zone="rail-legacy"
+          className="pointer-events-auto fixed top-1/2 -translate-y-1/2 z-20 transition-[left] duration-[var(--motion-base)] ease-out"
+          style={{
+            left: `calc(var(--panel-inset-left, 0px) + max(${gutterPx}px, env(safe-area-inset-left, 0px)))`,
+          }}
+        >
+          <LeftLayerRail layout="v2" />
+        </div>
+      )}
+
+      {/* Map controls zone (right edge: layers slot, +, −, reset) */}
+      <div
+        data-hud-zone="map-controls"
+        className={cn(
+          'pointer-events-auto fixed z-20',
+          !isMobile && 'top-1/2 -translate-y-1/2'
+        )}
+        style={{
+          right: `max(${gutterPx}px, env(safe-area-inset-right, 0px))`,
+          ...(isMobile
+            ? {
+                bottom:
+                  'calc(var(--sheet-inset-bottom, 0px) + 76px + env(safe-area-inset-bottom, 0px))',
+              }
+            : {}),
+        }}
+      >
+        <MapControls
+          layout="v2"
+          layersSlot={layersSlot}
+          hideZoom={isMobile && isPanelOpen && panelDetent !== 'peek'}
+        />
+      </div>
+
+      {/* Map key zone (bottom-left of visible canvas) */}
+      {isLegendVisible && (
+        <div
+          data-hud-zone="key"
+          className="pointer-events-auto fixed z-20 transition-[left,bottom] duration-[var(--motion-base)] ease-out"
+          style={{
+            left: `calc(var(--panel-inset-left, 0px) + max(${gutterPx}px, env(safe-area-inset-left, 0px)))`,
+            bottom: keyAboveDock
+              ? 'calc(var(--sheet-inset-bottom, 0px) + 76px + env(safe-area-inset-bottom, 0px))'
+              : 'calc(16px + env(safe-area-inset-bottom, 0px))',
+          }}
+        >
+          <MapLegend layout="v2" />
+        </div>
+      )}
+
+      {/* Dock zone (bottom-centre of visible canvas; populated by LensDock in Chunk 8) */}
+      {!(isMobile && isPanelOpen) && (
+        <div
+          data-hud-zone="dock"
+          className={cn(
+            'pointer-events-auto fixed z-20 transition-[left] duration-[var(--motion-base)] ease-out',
+            !isMobile && '-translate-x-1/2'
+          )}
+          style={
+            isMobile
+              ? {
+                  left: 'calc(16px + env(safe-area-inset-left, 0px))',
+                  right: 'calc(16px + env(safe-area-inset-right, 0px))',
+                  bottom: 'calc(12px + env(safe-area-inset-bottom, 0px))',
+                }
+              : {
+                  left: 'calc(var(--panel-inset-left, 0px) + (100% - var(--panel-inset-left, 0px)) / 2)',
+                  bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))',
+                }
+          }
+        >
+          {dockSlot}
+        </div>
+      )}
+
+      {/* Ranked food list (v0.4; hidden unless user opens List) */}
+      <FoodRankedList />
+
+      {/* Panel zone (container comes in Chunk 12; existing drawers mounted unchanged for now) */}
+      <div data-hud-zone="panel" className="pointer-events-none fixed left-0 top-0 h-0 w-0">
+        <DistrictDrawer />
+        <FoodPinDrawer />
+      </div>
+    </div>
+  );
+}

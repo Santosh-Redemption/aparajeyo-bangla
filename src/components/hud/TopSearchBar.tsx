@@ -9,7 +9,12 @@ import { formatNumber, latinCaps, t, type MapCopyKey } from '@/i18n/map';
 import type { DistrictSummary, NewsCluster } from '@/types';
 import { cn } from '@/lib/utils';
 
-export default function TopSearchBar() {
+export interface TopSearchBarProps {
+  layout?: 'v1' | 'v2';
+}
+
+export default function TopSearchBar({ layout = 'v1' }: TopSearchBarProps) {
+  const isV2 = layout === 'v2';
   const searchQuery = useMapStore((s) => s.searchQuery);
   const setSearchQuery = useMapStore((s) => s.setSearchQuery);
   const language = useMapStore((s) => s.language);
@@ -69,7 +74,10 @@ export default function TopSearchBar() {
   return (
     <div
       ref={containerRef}
-      className="fixed top-4 left-4 z-40 flex items-center gap-2.5"
+      className={cn(
+        'flex items-center',
+        isV2 ? 'relative w-full min-w-0 gap-2' : 'fixed top-4 left-4 z-40 gap-2.5'
+      )}
     >
       {/* Standalone Home Logo Button */}
       <Link
@@ -87,10 +95,11 @@ export default function TopSearchBar() {
       </Link>
 
       {/* Search box with Instant Autocomplete & Clear Button */}
-      <div className="relative">
+      <div className={cn('relative', isV2 && 'flex-1 min-w-0 md:flex-none')}>
         <div
           className={cn(
-            'flex h-11 items-center gap-2 px-3.5 rounded-xl w-[200px] sm:w-[260px] md:w-[300px] transition-all duration-200',
+            'flex h-11 items-center gap-2 px-3.5 rounded-xl transition-all duration-200',
+            isV2 ? 'w-full md:w-[260px] xl:w-[300px]' : 'w-[200px] sm:w-[260px] md:w-[300px]',
             isDark
               ? 'bg-slate-950/85 backdrop-blur-md border border-slate-800 shadow-2xl text-slate-100'
               : 'bg-white/92 backdrop-blur-md border border-slate-200 shadow-lg text-slate-900',
@@ -224,21 +233,23 @@ export default function TopSearchBar() {
         )}
       </div>
 
-      {/* Language Toggle Pill */}
-      <button
-        data-testid="language-toggle"
-        onClick={toggleLanguage}
-        className={cn(
-          'flex h-11 items-center gap-1.5 px-3 rounded-xl transition-all duration-200 cursor-pointer font-medium text-xs',
-          isDark
-            ? 'bg-slate-950/85 backdrop-blur-md border border-slate-800 text-slate-200 hover:bg-slate-800/80 shadow-2xl'
-            : 'bg-white/92 backdrop-blur-md border border-slate-200 text-slate-800 hover:bg-slate-50 shadow-lg'
-        )}
-        title={t('hud.switchLanguageTitle', language)}
-      >
-        <Globe size={14} className={isDark ? 'text-slate-400' : 'text-slate-500'} />
-        <span>{t('hud.languageButton', language)}</span>
-      </button>
+      {/* Language Toggle Pill (v1 only; in v2 language lives in the app zone) */}
+      {!isV2 && (
+        <button
+          data-testid="language-toggle"
+          onClick={toggleLanguage}
+          className={cn(
+            'flex h-11 items-center gap-1.5 px-3 rounded-xl transition-all duration-200 cursor-pointer font-medium text-xs',
+            isDark
+              ? 'bg-slate-950/85 backdrop-blur-md border border-slate-800 text-slate-200 hover:bg-slate-800/80 shadow-2xl'
+              : 'bg-white/92 backdrop-blur-md border border-slate-200 text-slate-800 hover:bg-slate-50 shadow-lg'
+          )}
+          title={t('hud.switchLanguageTitle', language)}
+        >
+          <Globe size={14} className={isDark ? 'text-slate-400' : 'text-slate-500'} />
+          <span>{t('hud.languageButton', language)}</span>
+        </button>
+      )}
     </div>
   );
 }

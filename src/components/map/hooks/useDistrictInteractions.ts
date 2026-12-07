@@ -10,7 +10,9 @@ import {
   type FoodCategory,
 } from '@/features/food';
 import { formatCompactNumber, formatDecimal, t } from '@/i18n/map';
+import { computeV2MapPadding } from '@/lib/mapPadding';
 import { useMapStore } from '@/store/useMapStore';
+import { useMapUiVersionContext } from '../MapContext';
 import { computeFeatureBounds } from '../layers';
 import { syncMapLayerState } from '../installMapLayers';
 import {
@@ -48,6 +50,8 @@ export function useDistrictInteractions({
   const activeLayers = useMapStore((s) => s.activeLayers);
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
   const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
+  const panelDetent = useMapStore((s) => s.panel.detent);
+  const uiVersion = useMapUiVersionContext();
 
   const openDrawer = useMapStore((s) => s.openDrawer);
   const setHoveredDistrict = useMapStore((s) => s.setHoveredDistrict);
@@ -57,12 +61,16 @@ export function useDistrictInteractions({
   const languageRef = useRef(language);
   const activeLayersRef = useRef(activeLayers);
   const isDrawerOpenRef = useRef(isDrawerOpen);
+  const panelDetentRef = useRef(panelDetent);
+  const uiVersionRef = useRef(uiVersion);
 
   useLayoutEffect(() => {
     languageRef.current = language;
     activeLayersRef.current = activeLayers;
     isDrawerOpenRef.current = isDrawerOpen;
-  }, [language, activeLayers, isDrawerOpen]);
+    panelDetentRef.current = panelDetent;
+    uiVersionRef.current = uiVersion;
+  }, [language, activeLayers, isDrawerOpen, panelDetent, uiVersion]);
 
   const flyToDistrict = useCallback(
     (code: string) => {
@@ -80,18 +88,36 @@ export function useDistrictInteractions({
       const containerWidth =
         containerRef.current?.clientWidth ||
         (typeof window !== 'undefined' ? window.innerWidth : 1000);
-      const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
-      const rightPad =
-        isDesktop && isDrawerOpenRef.current
-          ? Math.min(440, Math.floor(containerWidth * 0.4))
-          : 40;
+      const containerHeight =
+        containerRef.current?.clientHeight ||
+        (typeof window !== 'undefined' ? window.innerHeight : 800);
+
+      const padding =
+        uiVersionRef.current === 'v2'
+          ? computeV2MapPadding({
+              panelOpen: isDrawerOpenRef.current,
+              viewportWidth: containerWidth,
+              viewportHeight: containerHeight,
+              detent: panelDetentRef.current,
+            })
+          : {
+              top: 80,
+              bottom: 40,
+              left: 80,
+              right:
+                typeof window !== 'undefined' &&
+                window.innerWidth >= 768 &&
+                isDrawerOpenRef.current
+                  ? Math.min(440, Math.floor(containerWidth * 0.4))
+                  : 40,
+            };
 
       map.flyTo({
         center,
         zoom: 8.8,
         duration: 1100,
         essential: true,
-        padding: { top: 80, bottom: 40, left: 80, right: rightPad },
+        padding,
       });
     },
     [map, containerRef, enrichedGeoJsonRef]

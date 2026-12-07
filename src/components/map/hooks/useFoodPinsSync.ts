@@ -5,8 +5,10 @@ import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import type { FoodClientErrorCode, FoodPinsFeatureCollection } from '@/features/food';
 import { getFoodService, isFoodApiError, subscribeFoodStale } from '@/services/foodClient';
 import { computeValidFoodBbox, isValidAdm2Pcode } from '@/lib/foodGeo';
+import { computeV2MapPadding } from '@/lib/mapPadding';
 import { t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
+import { useMapUiVersionContext } from '../MapContext';
 
 export interface UseFoodPinsSyncParams {
   map: MapLibreMap | null;
@@ -28,10 +30,16 @@ export function useFoodPinsSync({
   const foodFetchSeqRef = useRef(0);
 
   const language = useMapStore((s) => s.language);
+  const panelDetent = useMapStore((s) => s.panel.detent);
+  const uiVersion = useMapUiVersionContext();
   const languageRef = useRef(language);
+  const panelDetentRef = useRef(panelDetent);
+  const uiVersionRef = useRef(uiVersion);
   useLayoutEffect(() => {
     languageRef.current = language;
-  }, [language]);
+    panelDetentRef.current = panelDetent;
+    uiVersionRef.current = uiVersion;
+  }, [language, panelDetent, uiVersion]);
 
   const activeLayers = useMapStore((s) => s.activeLayers);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
@@ -78,15 +86,34 @@ export function useFoodPinsSync({
       const containerWidth =
         containerRef.current?.clientWidth ||
         (typeof window !== 'undefined' ? window.innerWidth : 1000);
-      const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
-      const rightPad = isDesktop ? Math.min(440, Math.floor(containerWidth * 0.4)) : 40;
+      const containerHeight =
+        containerRef.current?.clientHeight ||
+        (typeof window !== 'undefined' ? window.innerHeight : 800);
+
+      const padding =
+        uiVersionRef.current === 'v2'
+          ? computeV2MapPadding({
+              panelOpen: true,
+              viewportWidth: containerWidth,
+              viewportHeight: containerHeight,
+              detent: panelDetentRef.current,
+            })
+          : {
+              top: 80,
+              bottom: 40,
+              left: 80,
+              right:
+                typeof window !== 'undefined' && window.innerWidth >= 768
+                  ? Math.min(440, Math.floor(containerWidth * 0.4))
+                  : 40,
+            };
 
       map.flyTo({
         center: foodFlyToCoordinates,
         zoom: Math.max(map.getZoom(), 14.5),
         duration: 900,
         essential: true,
-        padding: { top: 80, bottom: 40, left: 80, right: rightPad },
+        padding,
       });
     }
   }, [map, containerRef, selectedFoodIdRef, selectedFoodPinId, foodFlyToCoordinates]);

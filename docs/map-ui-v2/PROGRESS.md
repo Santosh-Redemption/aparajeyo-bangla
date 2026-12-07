@@ -9,7 +9,7 @@
 - [x] **Chunk 4** — Calm defaults (ships to production)
 - [x] **Chunk 5** — Plain-language bilingual copy (ships to production)
 - [x] **Chunk 6** — Design tokens and accessible HUD primitives
-- [ ] **Chunk 7** — Map UI v2 flag and layout zones
+- [x] **Chunk 7** — Map UI v2 flag and layout zones
 - [ ] **Chunk 8** — Lens dock and Layers menu (v2 only)
 - [ ] **Chunk 9** — Alerts: bell, escalation and outline styling (v2 only)
 - [ ] **Chunk 10** — Food lens: grouped filters, single-hue pins, contextual key (v2 only)
@@ -127,6 +127,23 @@
 - **Verify result:** `bun run verify` **PASSED** (0 TS errors; 0 ESLint errors / 4 warnings; **217/217 unit tests pass** across 10 files; production build passes; **7/7 Playwright smoke tests pass**).
 - **Manual check:** Verified on live `/` via Playwright in both light and dark themes: all 4 `MapControls` buttons measure `44×44px`, keyboard Tab traverses every control with a crisp visible brand focus ring (`#005a43` light / `#10b981` dark), and fine-pointer tooltips appear on hover/focus without clipping.
 
+### Chunk 7 — Map UI v2 flag and layout zones
+- **Files added:**
+  - `src/hooks/useMapUiVersion.ts` (`useMapUiVersion`, `resolveMapUiVersion`, `parseMapUiVersion`, `parseEnvUiVersion`, `getDefaultMapUiVersion`; precedence: `?ui=v1|v2` persisted in `sessionStorage['ab.ui']` → `NEXT_PUBLIC_MAP_UI_V2` → `'v1'`)
+  - `src/lib/mapPadding.ts` (`computeV2PanelInsets`, `computeV2MapPadding` for `--panel-inset-left`, `--sheet-inset-bottom`, and MapLibre camera padding)
+  - `src/components/hud/MapHudV2.tsx` (`[data-hud-zone]` containers for `search`, `filters`, `app`, `map-controls`, `dock`, `key`, `panel`, and temporary `rail-legacy`; mobile `<768px` `"⋯"` `Popover` for language & theme; `100dvh` + `env(safe-area-inset-*)`; live MapLibre `setPadding`/`easeTo` sync; omits `PriorityTicker`)
+  - `tests/unit/uiVersion.test.ts` (6 unit tests for flag precedence, panel insets, and map padding)
+  - `e2e/hud-v2.spec.ts` (flag persistence, mobile overflow popover, desktop panel map padding, and 4-viewport × EN/BN collision matrix)
+- **Files modified:**
+  - `src/components/MapShell.tsx` (switches between unchanged v1 HUD and `MapHudV2` via `useMapUiVersion()`, passes `uiVersion` to `MapProvider`, sets `data-ui-version`)
+  - `src/components/map/MapContext.tsx` (added `uiVersion` + `useMapUiVersionContext()`)
+  - `src/components/map/hooks/useDistrictInteractions.ts` & `src/components/map/hooks/useFoodPinsSync.ts` (use v2 left/bottom panel padding when `uiVersion === 'v2'`; v1 unchanged)
+  - `src/components/hud/TopSearchBar.tsx`, `src/components/map/FoodFilterBar.tsx`, `src/components/map/MapControls.tsx`, `src/components/map/MapLegend.tsx`, `src/components/hud/LeftLayerRail.tsx` (added optional `layout?: 'v1' | 'v2'` prop defaulting to `'v1'` so v2 mounts them cleanly inside zones without restyling or altering v1)
+  - `src/i18n/map.ts` (added bilingual labels for mobile overflow menu: `hud.moreOptions`, `hud.languageLabel`, `hud.themeLabel`, `hud.themeLight`, `hud.themeDark`)
+  - `e2e/map-smoke.spec.ts` (parameterized full smoke suite to run for both `?ui=v1` and `?ui=v2`)
+- **Verify result:** Typecheck (`tsc --noEmit`: 0 errors), ESLint (0 errors / 4 pre-existing warnings), unit tests (**223/223 pass** across 11 files), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed), and Playwright e2e (**17/17 pass**: 7 v1 smoke + 7 v2 smoke + 3 v2 flag/padding/collision tests) all **PASSED**.
+- **Manual check:** Captured and visually inspected `?ui=v1` and `?ui=v2` screenshots at `375×812`, `768×1024`, `1024×768`, and `1440×900` — `?ui=v1` is pixel-identical to before; `?ui=v2` places `filters` inline between `search` and `app` at `≥1024px` and stacked below `search` at `<1024px`, moves language/theme into `"⋯"` `Popover` at `<768px`, and renders every zone with zero collisions.
+
 ---
 
 ## Decisions
@@ -141,6 +158,8 @@
    - Light `districtBorder`: `slate-400@70%` (1.71:1 on `#f2f2f2`) → `rgba(71, 85, 105, 0.8)` (`#475569` @ 80%).
    - Dark `districtBorder`: `slate-500@70%` (2.6:1 on `#262626`) → `rgba(148, 163, 184, 0.75)` (`#94a3b8` @ 75%).
 7. **Zero-dependency WAI-ARIA primitives (Chunk 6):** Implemented `HudSurface`, `IconButton`, `Chip`, `SegmentedControl`, `Popover`, and `Switch` directly with WAI-ARIA patterns and keyboard helpers rather than adding a new component library dependency.
+8. **Optional `layout="v2"` prop for temporary mounts (Chunk 7):** Added an optional `layout?: 'v1' | 'v2'` prop (default `'v1'`) to `TopSearchBar`, `FoodFilterBar`, `MapControls`, `MapLegend`, and `LeftLayerRail` so `MapHudV2` positions them inside `[data-hud-zone]` containers (and avoids duplicate language/theme `data-testid`s) without restyling them or changing v1 markup.
+9. **Map key stacking on `<1024px` (Chunk 7):** On `<1024px` (and `1024–1279px` when a panel is open), `[data-hud-zone="key"]` sits above the bottom dock row (`bottom: calc(var(--sheet-inset-bottom) + 76px)`) so the collapsed/expanded key and bottom-centre dock can never intersect at `768×1024` or `1024×768`.
 
 ---
 

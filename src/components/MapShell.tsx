@@ -8,6 +8,7 @@ import { isFoodPinSort } from '@/lib/foodFormat';
 import { districtPcodeToSlug, districtSlugToPcode } from '@/lib/districtPcodes';
 import { findContainingFeature } from '@/lib/pointInPolygon';
 import { MapProvider } from '@/components/map/MapContext';
+import { useMapUiVersion } from '@/hooks/useMapUiVersion';
 import { cn } from '@/lib/utils';
 
 // Dynamically import client components to avoid SSR issues with MapLibre GL
@@ -61,7 +62,14 @@ const FoodRankedList = dynamic(
   { ssr: false }
 );
 
+const MapHudV2 = dynamic(
+  () => import('@/components/hud/MapHudV2'),
+  { ssr: false }
+);
+
 export default function MapShell() {
+  const uiVersion = useMapUiVersion();
+  const isV2 = uiVersion === 'v2';
   const theme = useMapStore((s) => s.theme);
   const language = useMapStore((s) => s.language);
   const hydratePreferences = useMapStore((s) => s.hydratePreferences);
@@ -263,48 +271,56 @@ export default function MapShell() {
   }, [closeDrawer, closeFoodPin, setSearchQuery]);
 
   return (
-    <MapProvider>
+    <MapProvider uiVersion={uiVersion}>
       <div
         data-theme={theme}
+        data-ui-version={uiVersion}
         className={cn(
-          'fixed inset-0 w-screen h-screen overflow-hidden select-none',
+          'fixed inset-0 w-screen overflow-hidden select-none',
+          isV2 ? 'h-[100dvh]' : 'h-screen',
           isDark ? 'dark bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
         )}
       >
-      {/* Full-screen Map Canvas */}
-      <BangladeshMap />
+        {/* Full-screen Map Canvas */}
+        <BangladeshMap />
 
-      {/* Floating HUD Overlays */}
-      <LeftLayerRail />
-      <TopSearchBar />
-      <PriorityTicker />
-      <FoodFilterBar />
-      <FoodRankedList />
+        {isV2 ? (
+          <MapHudV2 />
+        ) : (
+          <>
+            {/* Floating HUD Overlays (v1) */}
+            <LeftLayerRail />
+            <TopSearchBar />
+            <PriorityTicker />
+            <FoodFilterBar />
+            <FoodRankedList />
 
-      {/* Transient Food Toast Notice */}
-      {foodToastMessage && (
-        <div
-          role="status"
-          className={cn(
-            'fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-xs font-semibold shadow-xl border backdrop-blur-md',
-            isDark
-              ? 'bg-slate-900/95 border-slate-700 text-slate-100'
-              : 'bg-white/95 border-slate-200 text-slate-900'
-          )}
-        >
-          {foodToastMessage}
-        </div>
-      )}
+            {/* Map Interactive Controls (v1) */}
+            <MapControls />
+            <MapLegend />
 
-      {/* Map Interactive Controls */}
-      <MapControls />
-      <MapLegend />
+            {/* District Intelligence Slide-over Drawer (v1) */}
+            <DistrictDrawer />
 
-      {/* District Intelligence Slide-over Drawer */}
-      <DistrictDrawer />
+            {/* Food Rich Pin Card Slide-over Drawer (v1) */}
+            <FoodPinDrawer />
+          </>
+        )}
 
-      {/* Food Rich Pin Card Slide-over Drawer */}
-      <FoodPinDrawer />
+        {/* Transient Food Toast Notice */}
+        {foodToastMessage && (
+          <div
+            role="status"
+            className={cn(
+              'fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-xs font-semibold shadow-xl border backdrop-blur-md',
+              isDark
+                ? 'bg-slate-900/95 border-slate-700 text-slate-100'
+                : 'bg-white/95 border-slate-200 text-slate-900'
+            )}
+          >
+            {foodToastMessage}
+          </div>
+        )}
       </div>
     </MapProvider>
   );

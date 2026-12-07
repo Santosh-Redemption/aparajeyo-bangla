@@ -7,7 +7,12 @@ import { useMapStore } from '@/store/useMapStore';
 import { latinCaps, t, type MapCopyKey } from '@/i18n/map';
 import { cn } from '@/lib/utils';
 
-export default function MapLegend() {
+export interface MapLegendProps {
+  layout?: 'v1' | 'v2';
+}
+
+export default function MapLegend({ layout = 'v1' }: MapLegendProps) {
+  const isV2 = layout === 'v2';
   const [collapsed, setCollapsed] = useState(true);
   const theme = useMapStore((s) => s.theme);
   const language = useMapStore((s) => s.language);
@@ -44,7 +49,8 @@ export default function MapLegend() {
     <div
       data-testid="map-legend"
       className={cn(
-        'fixed bottom-5 left-20 z-40 rounded-xl transition-all duration-200 select-none shadow-xl border',
+        'rounded-xl transition-all duration-200 select-none shadow-xl border',
+        isV2 ? 'relative' : 'fixed bottom-5 left-20 z-40',
         isDark
           ? 'bg-slate-950/85 backdrop-blur-md border-slate-800 text-slate-100'
           : 'bg-white/92 backdrop-blur-md border-slate-200 text-slate-900'

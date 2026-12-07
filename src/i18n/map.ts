@@ -26,6 +26,11 @@ export const MAP_COPY = {
   'hud.homeLink': { en: 'Aparajeyo Bangla — Home', bn: 'অপরাজেয় বাংলা — হোম' },
   'hud.switchLanguageTitle': { en: 'Switch language', bn: 'ভাষা পরিবর্তন করুন' },
   'hud.languageButton': { en: 'বাংলা', bn: 'EN' },
+  'hud.moreOptions': { en: 'More options', bn: 'আরও অপশন' },
+  'hud.languageLabel': { en: 'Language', bn: 'ভাষা' },
+  'hud.themeLabel': { en: 'Theme', bn: 'থিম' },
+  'hud.themeLight': { en: 'Light', bn: 'লাইট' },
+  'hud.themeDark': { en: 'Dark', bn: 'ডার্ক' },
   'hud.firstRunHint': {
     en: 'Tap any district to learn about it',
     bn: 'যেকোনো জেলায় ট্যাপ করে বিস্তারিত দেখুন',

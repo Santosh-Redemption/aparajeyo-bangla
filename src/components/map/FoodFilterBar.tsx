@@ -28,7 +28,12 @@ import { cn } from '@/lib/utils';
  * Keeps `hasVideo` (`true` or omitted), multi-select category chips,
  * optional ADM2 district scope pill, stale hint, and non-blocking Retry banner.
  */
-export function FoodFilterBar() {
+export interface FoodFilterBarProps {
+  layout?: 'v1' | 'v2';
+}
+
+export function FoodFilterBar({ layout = 'v1' }: FoodFilterBarProps) {
+  const isV2 = layout === 'v2';
   const activeLayers = useMapStore((s) => s.activeLayers);
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
@@ -70,8 +75,13 @@ export function FoodFilterBar() {
     <div
       data-testid="food-filter-bar"
       className={cn(
-        'fixed top-[68px] left-4 sm:left-20 z-30 flex flex-col gap-2 max-w-[calc(100vw-2rem)] sm:max-w-[calc(100vw-6.5rem)] transition-all duration-300',
-        anyRightDrawerOpen ? 'md:right-[436px]' : 'right-4 sm:right-auto'
+        'flex flex-col gap-2',
+        isV2
+          ? 'relative w-full min-w-0'
+          : cn(
+              'fixed top-[68px] left-4 sm:left-20 z-30 max-w-[calc(100vw-2rem)] sm:max-w-[calc(100vw-6.5rem)] transition-all duration-300',
+              anyRightDrawerOpen ? 'md:right-[436px]' : 'right-4 sm:right-auto'
+            )
       )}
     >
       {/* Main glass filter bar */}
