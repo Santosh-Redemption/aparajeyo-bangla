@@ -12,6 +12,7 @@ import {
   formatCompactCount,
   formatRatingScore,
 } from '@/lib/foodFormat';
+import { getDistrictName } from '@/lib/geo/districtCodes';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 
@@ -69,11 +70,11 @@ export function FoodRankedList() {
             {selectedDistrictPcode && (
               <span
                 className={cn(
-                  'px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold',
+                  'px-1.5 py-0.5 rounded text-[10px] font-semibold',
                   isDark ? 'bg-slate-800 text-sky-300' : 'bg-sky-50 text-sky-700'
                 )}
               >
-                {selectedDistrictPcode}
+                {getDistrictName(selectedDistrictPcode, language) ?? selectedDistrictPcode}
               </span>
             )}
           </div>

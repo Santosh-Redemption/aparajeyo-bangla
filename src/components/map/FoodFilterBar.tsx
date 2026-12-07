@@ -18,6 +18,7 @@ import {
   type FoodPinSort,
 } from '@/features/food';
 import { FOOD_SORT_CHIPS, FOOD_SORT_META } from '@/lib/foodFormat';
+import { getDistrictName } from '@/lib/geo/districtCodes';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 
@@ -244,7 +245,7 @@ export function FoodFilterBar() {
             )}
           >
             <MapPin size={12} />
-            <span className="font-mono">{selectedDistrictPcode}</span>
+            <span>{getDistrictName(selectedDistrictPcode, language) ?? selectedDistrictPcode}</span>
             <button
               type="button"
               onClick={clearSelectedDistrict}

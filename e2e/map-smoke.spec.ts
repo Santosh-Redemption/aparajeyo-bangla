@@ -4,6 +4,7 @@ interface TestMapHandle {
   loaded: () => boolean;
   isStyleLoaded: () => boolean;
   getStyle: () => { layers?: Array<{ id: string }> };
+  getLayoutProperty: (layerId: string, name: string) => unknown;
   getSource: (id: string) => unknown;
   getLayer: (id: string) => unknown;
   project: (lngLat: [number, number]) => { x: number; y: number };
@@ -123,6 +124,9 @@ test.describe('Map smoke suite', () => {
     await waitForMapReady(page);
 
     const priorityToggle = page.getByTestId('layer-toggle-priority');
+    if ((await priorityToggle.getAttribute('aria-pressed')) !== 'true') {
+      await priorityToggle.click();
+    }
     await expect(priorityToggle).toHaveAttribute('aria-pressed', 'true');
 
     const pt = await getDhakaClickPoint(page);
@@ -222,15 +226,17 @@ test.describe('Map smoke suite', () => {
 
     const html = page.locator('html');
     const themeToggle = page.getByTestId('theme-toggle');
+    const initialTheme = (await html.getAttribute('data-theme')) ?? 'light';
+    const toggledTheme = initialTheme === 'dark' ? 'light' : 'dark';
 
-    // Switch 1: dark -> light
+    // Switch 1: initial -> opposite
     await themeToggle.click();
-    await expect(html).toHaveAttribute('data-theme', 'light');
+    await expect(html).toHaveAttribute('data-theme', toggledTheme);
     await waitForMapReady(page);
 
-    // Switch 2: light -> dark
+    // Switch 2: opposite -> initial
     await themeToggle.click();
-    await expect(html).toHaveAttribute('data-theme', 'dark');
+    await expect(html).toHaveAttribute('data-theme', initialTheme);
     await waitForMapReady(page);
 
     const afterLayers = await getCustomLayerIds();
@@ -241,5 +247,53 @@ test.describe('Map smoke suite', () => {
     await page.mouse.click(pt.x, pt.y);
     const drawer = page.getByTestId('district-drawer');
     await expect(drawer).toContainText(/Dhaka|ঢাকা/);
+  });
+
+  test('h: Cleared storage loads calm light map, no alert fill/news circles, no stubs; stored dark loads dark', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await waitForMapReady(page);
+
+    // Light theme by default
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
+    // No alert fill and no news circles visible on first load
+    const visibilities = await page.evaluate(() => {
+      const map = (window as unknown as { __aparajeyo_map?: TestMapHandle })
+        .__aparajeyo_map;
+      return {
+        districtsFill: map?.getLayoutProperty('districts-fill', 'visibility'),
+        newsCircles: map?.getLayoutProperty('news-density-circles', 'visibility'),
+      };
+    });
+    expect(visibilities.districtsFill).toBe('none');
+    expect(visibilities.newsCircles).toBe('none');
+
+    // Legend hidden (nothing needs a key), ticker hidden, no Coming Soon stubs
+    await expect(page.getByTestId('map-legend')).toHaveCount(0);
+    await expect(page.getByTestId('priority-ticker')).toHaveCount(0);
+    await expect(page.getByTestId('layer-toggle-flood')).toHaveCount(0);
+    await expect(page.getByTestId('layer-toggle-citizen')).toHaveCount(0);
+
+    // Districts are clickable on first load
+    const pt = await getDhakaClickPoint(page);
+    await page.mouse.click(pt.x, pt.y);
+    await expect(page.getByTestId('district-drawer')).toContainText(/Dhaka|ঢাকা/);
+
+    // Turning priority ON reveals collapsed legend and static ticker (no animate-ping)
+    await page.keyboard.press('Escape');
+    await page.getByTestId('layer-toggle-priority').click();
+    await expect(page.getByTestId('map-legend-toggle')).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('priority-ticker')).toBeVisible();
+    await expect(page.locator('[data-testid="priority-ticker"] .animate-ping')).toHaveCount(0);
+
+    // Stored dark preference loads dark after reload
+    await page.evaluate(() => localStorage.setItem('ab.theme', 'dark'));
+    await page.reload();
+    await waitForMapReady(page);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   });
 });

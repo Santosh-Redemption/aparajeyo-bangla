@@ -6,7 +6,7 @@
 - [x] **Chunk 1** — Critical fixes (no redesign)
 - [x] **Chunk 2** — Map module refactor (no behaviour change)
 - [x] **Chunk 3** — State model v2 with a compatibility layer (no visible change)
-- [ ] **Chunk 4** — Calm defaults (ships to production)
+- [x] **Chunk 4** — Calm defaults (ships to production)
 - [ ] **Chunk 5** — Plain-language bilingual copy (ships to production)
 - [ ] **Chunk 6** — Design tokens and accessible HUD primitives
 - [ ] **Chunk 7** — Map UI v2 flag and layout zones
@@ -79,6 +79,21 @@
   - `src/components/MapShell.tsx` (added `useLayoutEffect` calling `hydratePreferences()` before first paint)
 - **Verify result:** `bun run verify` **PASSED** (0 TS errors; 0 ESLint errors / 5 warnings; **201/201 unit tests pass**; production build passes; **6/6 Playwright smoke tests pass**).
 - **Manual check:** Verified on live `/` rail toggles: initial `{"priority":true,"news":true,"civic":true,"food":false}`; turning Food ON switches News OFF (`{"priority":true,"news":false,"civic":true,"food":true}`); turning News ON switches Food OFF; Priority and Civic toggle independently; switching to Light + Bangla and reloading preserves `data-theme="light"` and Bangla placeholder (`জেলা বা সংবাদ খুঁজুন…`).
+
+### Chunk 4 — Calm defaults (ships to production)
+- **Files added:**
+  - `src/lib/geo/districtCodes.ts` (all 64 Bangladesh districts from `public/data/bangladesh-districts.geojson`: `slugToPcode`, `pcodeToSlug`, `getDistrictName(slugOrPcode, lang)`)
+  - `tests/unit/districtCodes.test.ts` (round-trip and non-empty EN/BN name verification for all 64 districts)
+- **Files modified:**
+  - `src/store/useMapStore.ts` (calm first-visit defaults: `lens: 'map'`, `overlays: { alerts: false, labels: 'auto' }`, `theme: readStoredTheme() ?? 'light'`)
+  - `src/components/map/MapLegend.tsx` (collapsed by default; shows only sections for active layers; hides toggle completely when neither alerts nor food is active; preserves Food attribution footer when Food is active)
+  - `src/components/hud/PriorityTicker.tsx` (renders only when alerts are on; removed `animate-ping` pulse and auto-rotate interval; improved light-theme dropdown header contrast)
+  - `src/components/hud/LeftLayerRail.tsx` (filtered out locked "Coming Soon" buttons while preserving their types/IDs)
+  - `src/components/map/FoodFilterBar.tsx` & `src/components/map/FoodRankedList.tsx` (display localized district name e.g. `Dhaka` / `ঢাকা` via `getDistrictName` instead of raw `BD3026`)
+  - `tests/unit/mapStore.test.ts` (updated default-state assertions for calm defaults)
+  - `e2e/map-smoke.spec.ts` (added test `h` verifying cleared-storage plain light first load, no alert fill/news circles/stubs/ticker/legend, clickable districts, collapsed legend & static ticker on alerts ON, and persisted dark theme across reload)
+- **Verify result:** `bun run verify` **PASSED** (0 TS errors; 0 ESLint errors / 5 warnings; **203/203 unit tests pass**; production build passes; **7/7 Playwright smoke tests pass**).
+- **Manual check:** Visually verified calm light Carto Positron map at `1440×900` and `375×812` — crisp light HUD legibility, no fills/ticker/legend/stubs on first load; verified `/?overlay=food&district=BD3026` shows `Dhaka` (EN) and `ঢাকা` (BN) with no `BD3026`; verified alerts ON reveals collapsed legend + static ticker; verified dark theme persists across reload.
 
 ---
 

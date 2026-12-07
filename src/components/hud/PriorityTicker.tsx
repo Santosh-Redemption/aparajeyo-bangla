@@ -16,8 +16,6 @@ function getDistrictDisplayName(code: string, lang: 'en' | 'bn'): string {
   return lang === 'bn' ? d.nameBn : d.nameEn;
 }
 
-const ROTATE_INTERVAL = 5500;
-
 const severityBadgeClasses: Record<SeverityLevel, string> = {
   Critical: 'severity-critical',
   High: 'severity-high',
@@ -35,28 +33,19 @@ function timeAgo(timestamp: string, lang: 'en' | 'bn'): string {
 }
 
 export default function PriorityTicker() {
+  const activeLayers = useMapStore((s) => s.activeLayers);
   const openDrawer = useMapStore((s) => s.openDrawer);
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
   const isDark = theme === 'dark';
 
   const [issues, setIssues] = useState<PriorityIssue[]>([]);
-  const [currentIndex, setCurrentIndex] = useState(0);
   const [isExpanded, setIsExpanded] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     getNationalPriorityIssues().then((data) => setIssues(data));
   }, []);
-
-  // Auto-rotate ticker
-  useEffect(() => {
-    if (issues.length <= 1 || isExpanded) return;
-    const timer = setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % issues.length);
-    }, ROTATE_INTERVAL);
-    return () => clearInterval(timer);
-  }, [issues.length, isExpanded]);
 
   // Click outside to collapse
   useEffect(() => {
@@ -77,13 +66,14 @@ export default function PriorityTicker() {
     [openDrawer]
   );
 
-  if (issues.length === 0) return null;
+  if (!activeLayers.has('priority') || issues.length === 0) return null;
 
-  const current = issues[currentIndex];
+  const current = issues[0];
 
   return (
     <div
       ref={containerRef}
+      data-testid="priority-ticker"
       className="fixed top-4 left-1/2 -translate-x-1/2 z-40 hidden sm:block"
     >
       {/* Main Priority Ticker Pill */}
@@ -96,11 +86,8 @@ export default function PriorityTicker() {
             : 'bg-white/92 backdrop-blur-md border border-red-500/30 text-slate-900 shadow-lg hover:border-red-500/60'
         )}
       >
-        {/* Pulsing red live broadcast indicator */}
-        <span className="relative flex h-2.5 w-2.5 shrink-0">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
-          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500" />
-        </span>
+        {/* Static red broadcast indicator (no pulse) */}
+        <span className="inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-red-500" />
 
         {/* Priority Badge / Count */}
         <span className="text-xs font-bold text-red-500 dark:text-red-400 whitespace-nowrap tracking-tight">
@@ -140,11 +127,11 @@ export default function PriorityTicker() {
           )}
         >
           <div className="flex items-center justify-between px-2.5 py-1 border-b pb-1.5 border-slate-200 dark:border-slate-800">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1.5">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
               <ShieldAlert size={13} className="text-red-500" />
               {language === 'bn' ? 'জরুরি জাতীয় সম্প্রচার' : 'National Broadcasts'}
             </span>
-            <span className="text-[10px] text-slate-400 dark:text-slate-500">
+            <span className="text-[10px] text-slate-500 dark:text-slate-400">
               {issues.length} {language === 'bn' ? 'টি সক্রিয়' : 'active'}
             </span>
           </div>

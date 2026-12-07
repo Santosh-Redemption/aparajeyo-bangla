@@ -224,9 +224,9 @@ export interface MapState {
   setFoodToastMessage: (msg: string | null) => void;
 }
 
-// Initial v1-compatible defaults (changed to calm defaults in Chunk 4)
-const INITIAL_LENS: MapLens = 'news';
-const INITIAL_OVERLAYS: MapOverlays = { alerts: true, labels: 'auto' };
+// Calm first-visit defaults (SPEC.md §2.1 & Chunk 4)
+const INITIAL_LENS: MapLens = 'map';
+const INITIAL_OVERLAYS: MapOverlays = { alerts: false, labels: 'auto' };
 
 export const useMapStore = create<MapState>((set, get) => ({
   lens: INITIAL_LENS,
@@ -242,7 +242,7 @@ export const useMapStore = create<MapState>((set, get) => ({
   selectedDistrictPcode: null,
   hoveredDistrictCode: null,
   activeLayers: deriveActiveLayers(INITIAL_LENS, INITIAL_OVERLAYS),
-  theme: readStoredTheme() ?? 'dark',
+  theme: readStoredTheme() ?? 'light',
   homeTheme: 'light',
   language: 'en',
   activeNewsCategory: 'All',

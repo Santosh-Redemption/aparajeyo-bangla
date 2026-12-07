@@ -50,7 +50,7 @@ export default function LeftLayerRail() {
           : 'bg-white/92 backdrop-blur-md border border-slate-200 text-slate-900 shadow-lg'
       )}
     >
-      {LAYERS.map((layer) => {
+      {LAYERS.filter((layer) => !layer.comingSoon).map((layer) => {
         const Icon = layer.icon;
         const isActive = activeLayers.has(layer.id);
         const label = language === 'bn' ? layer.labelBn : layer.labelEn;

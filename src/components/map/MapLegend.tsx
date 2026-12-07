@@ -7,13 +7,18 @@ import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 
 export default function MapLegend() {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
   const theme = useMapStore((s) => s.theme);
   const language = useMapStore((s) => s.language);
   const activeLayers = useMapStore((s) => s.activeLayers);
   const foodPinsStatus = useMapStore((s) => s.foodPinsStatus);
   const isDark = theme === 'dark';
+  const isPriorityActive = activeLayers.has('priority');
   const isFoodActive = activeLayers.has('food');
+
+  if (!isPriorityActive && !isFoodActive) {
+    return null;
+  }
 
   const legendItems = [
     {
@@ -40,6 +45,7 @@ export default function MapLegend() {
 
   return (
     <div
+      data-testid="map-legend"
       className={cn(
         'fixed bottom-5 left-20 z-40 rounded-xl transition-all duration-200 select-none shadow-xl border',
         isDark
@@ -49,7 +55,9 @@ export default function MapLegend() {
     >
       {/* Header / Collapse Toggle */}
       <button
+        data-testid="map-legend-toggle"
         onClick={() => setCollapsed((c) => !c)}
+        aria-expanded={!collapsed}
         className={cn(
           'flex w-full items-center justify-between gap-3 px-3.5 py-2 text-xs font-semibold tracking-wide cursor-pointer',
           isDark ? 'text-slate-200 hover:text-white' : 'text-slate-700 hover:text-slate-950'
@@ -61,23 +69,29 @@ export default function MapLegend() {
 
       {/* Legend Items */}
       {!collapsed && (
-        <div className="flex flex-col gap-2 px-3.5 pb-3 pt-0.5 border-t border-slate-100 dark:border-slate-800/60">
-          {legendItems.map((item) => (
-            <div key={item.labelEn} className="flex items-center gap-2.5">
-              <span
-                className={cn(
-                  'inline-block h-3 w-3 rounded-full border shadow-sm shrink-0',
-                  item.color
-                )}
-              />
-              <span className={cn('text-[11px] font-medium leading-none', isDark ? 'text-slate-300' : 'text-slate-600')}>
-                {language === 'bn' ? item.labelBn : item.labelEn}
-              </span>
-            </div>
-          ))}
+        <div className="flex flex-col gap-2 px-3.5 pb-3 pt-1.5 border-t border-slate-100 dark:border-slate-800/60">
+          {isPriorityActive &&
+            legendItems.map((item) => (
+              <div key={item.labelEn} className="flex items-center gap-2.5">
+                <span
+                  className={cn(
+                    'inline-block h-3 w-3 rounded-full border shadow-sm shrink-0',
+                    item.color
+                  )}
+                />
+                <span className={cn('text-[11px] font-medium leading-none', isDark ? 'text-slate-300' : 'text-slate-600')}>
+                  {language === 'bn' ? item.labelBn : item.labelEn}
+                </span>
+              </div>
+            ))}
 
           {isFoodActive && (
-            <div className="pt-2 mt-1 border-t border-slate-200/70 dark:border-slate-800/70 flex flex-col gap-1.5">
+            <div
+              className={cn(
+                'flex flex-col gap-1.5',
+                isPriorityActive && 'pt-2 mt-1 border-t border-slate-200/70 dark:border-slate-800/70'
+              )}
+            >
               <span className={cn('text-[10px] font-bold uppercase tracking-wider', isDark ? 'text-emerald-400' : 'text-emerald-700')}>
                 {language === 'bn' ? 'খাবার ও স্পট' : 'Food & Spots'}
               </span>
