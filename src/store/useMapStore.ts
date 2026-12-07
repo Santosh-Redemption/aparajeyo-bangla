@@ -6,6 +6,16 @@ import type {
   FoodPinSort,
   LngLat,
 } from '@/features/food';
+import {
+  bstDateMinuteToEpoch,
+  getTodayBstDate,
+  isoToBstDate,
+  type ClusterRemovedPayload,
+  type NewsCategory as ContractNewsCategory,
+  type NewsDaySliceFeatureCollection,
+  type NewsPinDetail,
+  type NewsPinFeature,
+} from '@/features/news';
 import type { MapLayerType, Theme, Language, NewsCategory } from '@/types';
 import { districtPcodeToSlug, districtSlugToPcode } from '@/lib/districtPcodes';
 
@@ -23,6 +33,12 @@ export interface FoodPinsStatus {
   attributionText: string | null;
   staleCode: FoodClientErrorCode | null;
   error: { code: FoodClientErrorCode; message: string } | null;
+}
+
+export interface NewsStatus {
+  loading: boolean;
+  sseConnected: boolean;
+  error: string | null;
 }
 
 interface MapState {
@@ -54,6 +70,17 @@ interface MapState {
   foodPinsStatus: FoodPinsStatus;
   foodReloadNonce: number;
   foodToastMessage: string | null;
+
+  // News overlay state
+  selectedNewsPinId: string | null;
+  hoveredNewsPinId: string | null;
+  newsFlyToCoordinates: LngLat | null;
+  newsDate: string;
+  newsScrubberMinute: number | null;
+  newsCategories: ContractNewsCategory[];
+  newsDaySlice: NewsDaySliceFeatureCollection | null;
+  newsNationalClusters: NewsPinDetail[];
+  newsStatus: NewsStatus;
 
   setSelectedDistrict: (code: string | null) => void;
   setHoveredDistrict: (code: string | null) => void;
@@ -89,6 +116,22 @@ interface MapState {
   setFoodPinsStatus: (patch: Partial<FoodPinsStatus>) => void;
   triggerFoodReload: () => void;
   setFoodToastMessage: (msg: string | null) => void;
+
+  // News overlay actions
+  openNewsPin: (pinId: string, coords?: LngLat | null) => void;
+  closeNewsPin: () => void;
+  setHoveredNewsPinId: (pinId: string | null) => void;
+  setNewsFlyToCoordinates: (coords: LngLat | null) => void;
+  setNewsDate: (date: string) => void;
+  setNewsScrubberMinute: (minute: number | null) => void;
+  toggleNewsCategory: (category: ContractNewsCategory) => void;
+  clearNewsCategories: () => void;
+  setNewsDaySlice: (fc: NewsDaySliceFeatureCollection | null) => void;
+  upsertNewsFeature: (feature: NewsPinFeature) => void;
+  removeNewsFeature: (payload: ClusterRemovedPayload) => void;
+  setNationalClusters: (items: NewsPinDetail[]) => void;
+  upsertNationalCluster: (detail: NewsPinDetail) => void;
+  setNewsStatus: (patch: Partial<NewsStatus>) => void;
 }
 
 export const useMapStore = create<MapState>((set) => ({
@@ -126,6 +169,20 @@ export const useMapStore = create<MapState>((set) => ({
   foodReloadNonce: 0,
   foodToastMessage: null,
 
+  selectedNewsPinId: null,
+  hoveredNewsPinId: null,
+  newsFlyToCoordinates: null,
+  newsDate: getTodayBstDate(),
+  newsScrubberMinute: null,
+  newsCategories: [],
+  newsDaySlice: null,
+  newsNationalClusters: [],
+  newsStatus: {
+    loading: false,
+    sseConnected: false,
+    error: null,
+  },
+
   setSelectedDistrict: (code) =>
     set({
       selectedDistrictCode: code,
@@ -142,7 +199,17 @@ export const useMapStore = create<MapState>((set) => ({
             activeLayers: next,
             selectedFoodPinId: null,
             hoveredFoodPinId: null,
+            foodFlyToCoordinates: null,
             isFoodListOpen: false,
+          };
+        }
+        if (layer === 'news') {
+          return {
+            activeLayers: next,
+            selectedNewsPinId: null,
+            hoveredNewsPinId: null,
+            newsFlyToCoordinates: null,
+            newsStatus: { ...state.newsStatus, sseConnected: false },
           };
         }
       } else {
@@ -177,6 +244,9 @@ export const useMapStore = create<MapState>((set) => ({
       isDrawerOpen: true,
       drawerActiveTab: tab,
       selectedFoodPinId: null,
+      foodFlyToCoordinates: null,
+      selectedNewsPinId: null,
+      newsFlyToCoordinates: null,
     }),
   closeDrawer: () =>
     set({ isDrawerOpen: false, selectedDistrictCode: null, selectedDistrictPcode: null }),
@@ -212,6 +282,8 @@ export const useMapStore = create<MapState>((set) => ({
         activeLayers: next,
         selectedFoodPinId: pinId,
         foodFlyToCoordinates: coords,
+        selectedNewsPinId: null,
+        newsFlyToCoordinates: null,
         isDrawerOpen: false,
       };
     }),
@@ -238,4 +310,129 @@ export const useMapStore = create<MapState>((set) => ({
   triggerFoodReload: () =>
     set((state) => ({ foodReloadNonce: state.foodReloadNonce + 1 })),
   setFoodToastMessage: (foodToastMessage) => set({ foodToastMessage }),
+
+  openNewsPin: (pinId, coords = null) =>
+    set((state) => {
+      const next = new Set(state.activeLayers);
+      next.add('news');
+      return {
+        activeLayers: next,
+        selectedNewsPinId: pinId,
+        newsFlyToCoordinates: coords,
+        selectedFoodPinId: null,
+        foodFlyToCoordinates: null,
+        isDrawerOpen: false,
+      };
+    }),
+  closeNewsPin: () => set({ selectedNewsPinId: null, newsFlyToCoordinates: null }),
+  setHoveredNewsPinId: (hoveredNewsPinId) => set({ hoveredNewsPinId }),
+  setNewsFlyToCoordinates: (newsFlyToCoordinates) => set({ newsFlyToCoordinates }),
+  setNewsDate: (newsDate) =>
+    set((state) =>
+      state.newsDate === newsDate
+        ? state
+        : {
+            newsDate,
+            newsDaySlice: null,
+            newsNationalClusters: [],
+          }
+    ),
+  setNewsScrubberMinute: (newsScrubberMinute) => set({ newsScrubberMinute }),
+  toggleNewsCategory: (category) =>
+    set((state) => {
+      const exists = state.newsCategories.includes(category);
+      const next = exists
+        ? state.newsCategories.filter((c) => c !== category)
+        : [...state.newsCategories, category];
+      return { newsCategories: next };
+    }),
+  clearNewsCategories: () => set({ newsCategories: [] }),
+  setNewsDaySlice: (newsDaySlice) => set({ newsDaySlice }),
+  upsertNewsFeature: (feature) =>
+    set((state) => {
+      const lookbackStart = bstDateMinuteToEpoch(state.newsDate, 0) - 7200;
+      const dayEnd = bstDateMinuteToEpoch(state.newsDate, 1439) + 59;
+      const inSliceWindow =
+        feature.properties.event_time_epoch >= lookbackStart &&
+        feature.properties.event_time_epoch <= dayEnd;
+      if (!inSliceWindow) return state;
+
+      const baseSlice: NewsDaySliceFeatureCollection = state.newsDaySlice ?? {
+        type: 'FeatureCollection',
+        metadata: {
+          overlay: 'news',
+          date: state.newsDate,
+          timezone: 'Asia/Dhaka',
+          window_default_minutes: 60,
+          decay_tail_minutes: 60,
+          lookback_start_epoch: lookbackStart,
+        },
+        features: [],
+      };
+
+      const existingIdx = baseSlice.features.findIndex((f) => f.id === feature.id);
+      const nextFeatures =
+        existingIdx >= 0
+          ? baseSlice.features.map((f, idx) => (idx === existingIdx ? feature : f))
+          : [...baseSlice.features, feature];
+
+      return {
+        newsDaySlice: {
+          ...baseSlice,
+          features: nextFeatures,
+        },
+      };
+    }),
+  removeNewsFeature: (payload) =>
+    set((state) => {
+      const nextSelectedId =
+        state.selectedNewsPinId === payload.id && payload.merged_into_id
+          ? payload.merged_into_id
+          : state.selectedNewsPinId;
+
+      if (!state.newsDaySlice) {
+        return nextSelectedId !== state.selectedNewsPinId
+          ? { selectedNewsPinId: nextSelectedId }
+          : state;
+      }
+
+      const matchesDate =
+        payload.date === state.newsDate ||
+        payload.date === state.newsDaySlice.metadata.date ||
+        state.newsDaySlice.features.some(
+          (f) => f.id === payload.id && isoToBstDate(f.properties.event_time) === payload.date
+        );
+
+      if (!matchesDate) {
+        return nextSelectedId !== state.selectedNewsPinId
+          ? { selectedNewsPinId: nextSelectedId }
+          : state;
+      }
+
+      const nextFeatures = state.newsDaySlice.features.filter((f) => f.id !== payload.id);
+      return {
+        selectedNewsPinId: nextSelectedId,
+        newsDaySlice:
+          nextFeatures.length !== state.newsDaySlice.features.length
+            ? { ...state.newsDaySlice, features: nextFeatures }
+            : state.newsDaySlice,
+      };
+    }),
+  setNationalClusters: (newsNationalClusters) => set({ newsNationalClusters }),
+  upsertNationalCluster: (detail) =>
+    set((state) => {
+      const eventDate = isoToBstDate(detail.event_time);
+      if (eventDate && eventDate !== state.newsDate) return state;
+
+      const exists = state.newsNationalClusters.some((item) => item.id === detail.id);
+      const nextItems = exists
+        ? state.newsNationalClusters.map((item) => (item.id === detail.id ? detail : item))
+        : [detail, ...state.newsNationalClusters];
+
+      return { newsNationalClusters: nextItems };
+    }),
+  setNewsStatus: (patch) =>
+    set((state) => ({
+      newsStatus: { ...state.newsStatus, ...patch },
+    })),
 }));
