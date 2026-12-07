@@ -49,3 +49,17 @@ test("a hidden place disappears after an epoch bump, and the 404 is not cached",
   await db.sql`UPDATE places SET is_hidden = false WHERE id = ${placeId}`;
   expect((await getDetail()).status).toBe(200);
 });
+
+// A view never bumps food:epoch, so the detail's view_count (like the pins') shows up when its cache entry expires.
+test("a cached detail lives at most one hour", async () => {
+  const fresh = await insertPlace(db.sql);
+
+  const res = await t.app.request(`/api/v1/pins/food/${fresh}`);
+  await res.arrayBuffer();
+
+  const [key] = await valkey.client.keys(`food:v2:detail:*:${fresh}`);
+  expect(key).toBeDefined();
+  const ttl = await valkey.client.ttl(key!);
+  expect(ttl).toBeGreaterThan(0);
+  expect(ttl).toBeLessThanOrEqual(3600);
+});

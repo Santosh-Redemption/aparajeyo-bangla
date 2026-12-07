@@ -1,7 +1,9 @@
 import { hc } from "hono/client";
 import { z } from "zod";
 import type { FoodApiApp } from "./api/app";
-import { FOOD_CATEGORIES, type FOOD_ERROR_CODES } from "./contract/enums";
+import {
+  FOOD_CATEGORIES, FOOD_PIN_SORTS, type FOOD_ERROR_CODES, PINS_LIMIT_MAX, PINS_LIMIT_MIN,
+} from "./contract/enums";
 import {
   ApiErrorResponseSchema,
   FoodPinDetailSchema,
@@ -12,6 +14,7 @@ import {
 import type {
   FoodCategory,
   FoodPinDetail,
+  FoodPinSort,
   FoodPinsFeatureCollection,
   FoodReviewsResponse,
   SubmitFoodReviewInput,
@@ -38,6 +41,10 @@ export interface FoodPinsFilter {
   bbox?: string;
   categories?: FoodCategory[];
   hasVideo?: boolean;
+  /** v0.4: the order of the pins. Omitted is `"default"`, the order of v0.2. */
+  sort?: FoodPinSort;
+  /** v0.4: at most this many pins, after sorting. A whole number from 1 to 5000. */
+  limit?: number;
 }
 
 /** The API's codes, plus the client-only code for a request that got no response (contract C2). */
@@ -69,6 +76,8 @@ export interface FoodReviewsPage {
 export type SubmitFoodReviewResult = SubmitFoodReviewResponse & { created: boolean };
 
 const CategoriesSchema = z.array(z.enum(FOOD_CATEGORIES)).min(1).optional();
+const SortSchema = z.enum(FOOD_PIN_SORTS).optional();
+const LimitSchema = z.number().int().min(PINS_LIMIT_MIN).max(PINS_LIMIT_MAX).optional();
 
 /** Maps a non-2xx response. A body that is not the contract envelope (a proxy page, say) is internal. */
 async function toApiError(res: Pick<Response, "status" | "json" | "headers">): Promise<FoodApiError> {
@@ -258,6 +267,13 @@ export function createFoodService({
       if (!CategoriesSchema.safeParse(filter.categories).success) {
         throw new FoodApiError(400, "INVALID_CATEGORY", "categories must be one or more FoodCategory values.");
       }
+      if (!SortSchema.safeParse(filter.sort).success || !LimitSchema.safeParse(filter.limit).success) {
+        throw new FoodApiError(
+          400,
+          "INVALID_QUERY",
+          `sort must be one of ${FOOD_PIN_SORTS.join(", ")}, and limit a whole number from ${PINS_LIMIT_MIN} to ${PINS_LIMIT_MAX}.`,
+        );
+      }
       const res = await client.api.v1.pins.$get({
         query: {
           overlay: "food",
@@ -265,6 +281,8 @@ export function createFoodService({
           bbox: filter.bbox,
           category: filter.categories?.join(","),
           has_video: filter.hasVideo?.toString(),
+          sort: filter.sort,
+          limit: filter.limit?.toString(),
         },
       });
       if (!res.ok) throw await toApiError(res);
@@ -301,6 +319,19 @@ export function createFoodService({
       });
       if (!res.ok) throw await toApiError(res);
       return { ...SubmitFoodReviewResponseSchema.parse(await res.json()), created: res.status === 201 };
+    },
+
+    /**
+     * Counts a view of a place (`POST /api/v1/pins/food/:id/view`), for the badge and the sort orders.
+     * A beacon: sent once and never retried, and it never rejects, so it is safe to call without
+     * `await` from a click handler. A network failure, a 429 or any other answer is ignored.
+     */
+    async recordFoodPinView(placeId: string): Promise<void> {
+      try {
+        await client.api.v1.pins.food[":id"].view.$post({ param: { id: encodeURIComponent(placeId) } });
+      } catch {
+        // Nothing to tell the user about a lost view.
+      }
     },
   };
 }

@@ -4,6 +4,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { inject } from "vitest";
 
+// Ample: the sequencer in vitest.config.ts queues the pair first and together, so both start at once.
 const BUDGET_MS = 20_000;
 
 export async function meetPeer(me: "a" | "b"): Promise<void> {

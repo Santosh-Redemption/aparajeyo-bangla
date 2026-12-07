@@ -44,7 +44,7 @@ test.each(CONTRACT_MATRIX.map((row) => [label(row), row] as const))("%s", async 
   }
 
   expect(res.status).toBe(row.status);
-  if (row.status === 304) {
+  if (row.status === 204 || row.status === 304) {
     expect(await res.text()).toBe("");
     return;
   }

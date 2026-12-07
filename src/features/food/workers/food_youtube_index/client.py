@@ -6,6 +6,7 @@ The port has exactly the two one-unit calls the workers may make.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol, Self
@@ -38,6 +39,8 @@ class Video:
     embeddable: bool
     upload_status: str
     duration: str | None
+    # statistics.viewCount, read by the same videos.list call at no extra quota. None: not reported.
+    view_count: int | None = None
 
 
 class YouTubeClient(Protocol):
@@ -74,7 +77,8 @@ class HttpxYouTubeClient:
 
     def list_videos(self, video_ids: Sequence[str]) -> list[Video]:
         body = self._get(
-            "videos", {"part": "snippet,contentDetails,status", "id": ",".join(video_ids)}
+            "videos",
+            {"part": "snippet,contentDetails,status,statistics", "id": ",".join(video_ids)},
         )
         return [_video(item) for item in body.get("items", [])]
 
@@ -123,4 +127,17 @@ def _video(item: dict[str, Any]) -> Video:
         embeddable=status.get("embeddable") is True,
         upload_status=status.get("uploadStatus", ""),
         duration=item.get("contentDetails", {}).get("duration"),
+        view_count=_view_count(item.get("statistics", {})),
     )
+
+
+BIGINT_MAX = 2**63 - 1
+
+
+def _view_count(statistics: dict[str, Any]) -> int | None:
+    """A whole number that fits youtube_videos.view_count; anything else is unknown."""
+    raw = statistics.get("viewCount")
+    if not isinstance(raw, str) or re.fullmatch(r"[0-9]+", raw) is None:
+        return None
+    count = int(raw)
+    return count if count <= BIGINT_MAX else None

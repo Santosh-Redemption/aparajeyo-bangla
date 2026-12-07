@@ -14,6 +14,11 @@ const NAME_RULE = { message: "at least one of name_en / name_bn must be non-null
 
 export const LngLatSchema = z.tuple([z.number().gte(88).lte(93), z.number().gte(20.5).lte(26.8)]);
 
+/** The rounded average of approved reviews, or null when there are none. */
+const ReviewAverageSchema = z.number().gte(1).lte(5).nullable();
+/** v0.4 (Proposed): on-platform views plus the place's share of its videos' YouTube views; 0 when none. */
+const ViewCountSchema = z.number().int().nonnegative();
+
 export const FoodPinPropertiesSchema = z.object({
   id: z.uuidv4(),
   pin_type: z.literal("food_poi"),
@@ -25,6 +30,8 @@ export const FoodPinPropertiesSchema = z.object({
   has_video: z.boolean(),
   thumbnail_url: z.url().nullable(),
   source: z.enum(PLACE_SOURCES),
+  view_count: ViewCountSchema,
+  rating: ReviewAverageSchema,
 }).refine(hasAName, NAME_RULE);
 
 export const FoodPinFeatureSchema = z.object({
@@ -110,6 +117,7 @@ export const FoodPinDetailSchema = z.object({
   osm_attribution: OsmAttributionSchema,
   rating: z.number().nullable(),
   review_count: z.number().int().nonnegative().nullable(),
+  view_count: ViewCountSchema,
   updated_at: z.string().regex(BST_ISO),
 })
   .refine(hasAName, NAME_RULE)
@@ -124,8 +132,6 @@ export const REVIEW_COMMENT_MAX = 500;
 const REVIEWER_TOKEN = /^[A-Za-z0-9_-]{16,128}$/;
 
 const ReviewRatingSchema = z.literal(FOOD_REVIEW_RATINGS);
-/** The rounded average of approved reviews, or null when there are none. */
-const ReviewAverageSchema = z.number().gte(1).lte(5).nullable();
 /** The number of approved reviews, or null when there are none. */
 const ReviewCountSchema = z.number().int().positive().nullable();
 

@@ -269,3 +269,43 @@ def test_edited_text_is_refreshed_marked_as_changed_and_published(db, api, valke
         "content_changed_at": NOW,
     }
     assert valkey_db.get("food:epoch") == "1"
+
+
+def stored(db, video_id: str) -> dict:
+    return db.conn.execute(
+        "SELECT view_count, content_changed_at, content_hash FROM youtube_videos"
+        " WHERE video_id = %s",
+        (video_id,),
+    ).fetchone()
+
+
+def test_revalidation_refreshes_the_view_count_without_marking_it_changed(db, api, valkey_db):
+    seed_videos(db, api, 1)  # stored with an unknown view count
+    api.video(vid(0), views=500)
+    first = stored(db, vid(0))
+    assert first["view_count"] is None
+
+    run(db, valkey_db)
+
+    after_first = stored(db, vid(0))
+    assert after_first["view_count"] == 500
+    api.video(vid(0), views=900)
+    run(db, valkey_db, day=1)
+
+    after_second = stored(db, vid(0))
+    assert after_second["view_count"] == 900
+    # Views are not the text the matcher reads: no re-match, and nothing to publish.
+    assert after_second["content_changed_at"] == first["content_changed_at"]
+    assert after_second["content_hash"] == first["content_hash"]
+    assert valkey_db.get("food:epoch") is None
+
+
+def test_a_response_without_a_view_count_keeps_the_last_known_one(db, api, valkey_db):
+    seed_videos(db, api, 1)
+    api.video(vid(0), views=500)
+    run(db, valkey_db)
+    api.video(vid(0), statistics={})  # the owner hides the count, or it is missing for a moment
+
+    run(db, valkey_db, day=1)
+
+    assert stored(db, vid(0))["view_count"] == 500

@@ -56,6 +56,45 @@ test("food_api can read, add and edit guest reviews, but not delete them", async
   await expect(remove).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
 });
 
+test("food_api can count a view in ugc.place_stats, but cannot write the aggregates or the YouTube share", async () => {
+  const viewed = placeId;
+  const count = (sql: postgres.Sql) => sql`INSERT INTO ugc.place_stats AS s (place_id, app_view_count)
+    VALUES (${viewed}, 1)
+    ON CONFLICT (place_id) DO UPDATE SET app_view_count = s.app_view_count + 1, updated_at = now()`;
+
+  await asRole("food_api", async (sql) => {
+    await count(sql);
+    await count(sql);
+    const [row] = await sql`SELECT view_count::int AS n FROM ugc.place_stats WHERE place_id = ${viewed}`;
+    expect(row!.n).toBe(2);
+  });
+
+  for (const forbidden of [
+    (sql: postgres.Sql) => sql`UPDATE ugc.place_stats SET youtube_view_count = 99`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.place_stats SET review_count = 1, review_sum = 5`,
+    (sql: postgres.Sql) => sql`DELETE FROM ugc.place_stats`,
+  ]) {
+    await expect(asRole("food_api", forbidden)).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+  }
+});
+
+test("food_worker may run ugc.refresh_youtube_view_counts() but has no access to the ugc tables", async () => {
+  await asRole("food_worker", async (sql) => {
+    const [row] = await sql`SELECT ugc.refresh_youtube_view_counts() AS n`;
+    expect(row!.n).toBeGreaterThanOrEqual(0);
+  });
+
+  for (const forbidden of [
+    (sql: postgres.Sql) => sql`UPDATE ugc.place_stats SET youtube_view_count = 99`,
+    (sql: postgres.Sql) => sql`SELECT 1 FROM ugc.place_stats`,
+    (sql: postgres.Sql) => sql`SELECT 1 FROM ugc.place_reviews`,
+    // The refresh of review aggregates is the trigger's, not the worker's.
+    (sql: postgres.Sql) => sql`SELECT ugc.refresh_review_stats(ARRAY[]::uuid[])`,
+  ]) {
+    await expect(asRole("food_worker", forbidden)).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+  }
+});
+
 test("food_worker cannot create tables in public", async () => {
   const create = asRole("food_worker", (sql) => sql`CREATE TABLE x (id int)`);
 

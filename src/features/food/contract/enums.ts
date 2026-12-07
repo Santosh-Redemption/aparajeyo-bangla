@@ -16,6 +16,13 @@ export const FOOD_PHOTO_SOURCES = ["wikimedia", "ugc"] as const;
 /** Star ratings a guest review can carry (contract v0.3, Proposed). */
 export const FOOD_REVIEW_RATINGS = [1, 2, 3, 4, 5] as const;
 
+/** The order of GET /api/v1/pins (contract v0.4, Proposed). "default" is the v0.2 order. */
+export const FOOD_PIN_SORTS = ["default", "most_popular", "most_viewed", "top_rated"] as const;
+
+/** The bounds of the `limit` of GET /api/v1/pins (contract v0.4, Proposed): whole numbers, inclusive. */
+export const PINS_LIMIT_MIN = 1;
+export const PINS_LIMIT_MAX = 5000;
+
 export const FOOD_ERROR_CODES = [
   "INVALID_ID", "INVALID_DISTRICT", "INVALID_BBOX", "INVALID_CATEGORY", "INVALID_QUERY",
   "FOOD_PLACE_NOT_FOUND", "NOT_FOUND", "INTERNAL_ERROR",

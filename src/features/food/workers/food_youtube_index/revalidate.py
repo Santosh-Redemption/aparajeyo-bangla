@@ -103,6 +103,20 @@ def _verify(
                 },
             ).rowcount:
                 changed.add(video.video_id)
+        # Views are not what the matcher reads: refreshed, never "changed". A response without a
+        # usable count keeps the last known one.
+        views = [
+            {"view_count": video.view_count, "video_id": video.video_id}
+            for video in usable.values()
+            if video.view_count is not None
+        ]
+        if views:
+            with conn.cursor() as cur:
+                cur.executemany(
+                    "UPDATE youtube_videos SET view_count = %(view_count)s"
+                    " WHERE video_id = %(video_id)s AND view_count IS DISTINCT FROM %(view_count)s",
+                    views,
+                )
         # A trigger takes an unavailable video off its places, and puts a restored one back.
         with conn.cursor(row_factory=scalar_row) as cur:
             cur.execute(

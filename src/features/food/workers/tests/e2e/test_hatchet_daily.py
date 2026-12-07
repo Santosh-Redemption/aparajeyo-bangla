@@ -139,6 +139,9 @@ def test_a_manual_run_succeeds_in_all_five_steps(worker, seeded_db, valkey_db, n
     runs = seeded_db.conn.execute("SELECT status FROM youtube_index_runs").fetchall()
     assert runs == [{"status": "succeeded"}] * 2
     assert int(valkey_db.get("food:epoch")) >= 1
+    # The video's views, read by the same videos.list call, are shared out to the place it is on.
+    shares = seeded_db.conn.execute("SELECT youtube_view_count FROM ugc.place_stats").fetchall()
+    assert shares == [{"youtube_view_count": 1234}]
 
 
 def test_a_channel_that_cannot_succeed_is_dead_lettered_at_once_and_alone(

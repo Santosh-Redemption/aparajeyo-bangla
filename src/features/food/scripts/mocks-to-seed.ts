@@ -113,10 +113,46 @@ function placeOfPin({ geometry, properties: pin }: FoodPinFeature): FoodPinDetai
     videos: pin.has_video ? [video] : [],
     source_id: `mock/${pin.id}`,
     osm_attribution: { text: license, url: placeholder, license },
-    rating: null,
-    review_count: null,
+    // A pin shows only the average, so the seed invents the count behind it.
+    rating: pin.rating,
+    review_count: pin.rating === null ? null : REVIEWS_PER_RATED_PIN,
     updated_at: "2026-01-01T00:00:00+06:00",
   };
+}
+
+/** How many approved reviews the seed writes for a pin that has a rating but no detail mock. */
+const REVIEWS_PER_RATED_PIN = 10;
+
+/**
+ * `review_count` approved guest reviews whose average rounds to the mocked rating: the rating sum is
+ * round(rating * n), and it is spread over the reviews as evenly as whole stars allow.
+ */
+function insertReviews(d: FoodPinDetail): string[] {
+  const n = d.review_count ?? 0;
+  if (d.rating === null || n === 0) return [];
+  const sum = Math.round(d.rating * n);
+  if (sum < n || sum > 5 * n || Math.round((sum / n) * 10) / 10 !== d.rating) {
+    throw new Error(`rating ${d.rating} cannot be the average of ${n} whole-star reviews (${d.id})`);
+  }
+  const base = Math.floor(sum / n);
+  const higher = sum - n * base; // this many reviews give one star more than the rest
+  return Array.from({ length: n }, (_, i) => {
+    const rating = i < higher ? base + 1 : base;
+    return (
+      "INSERT INTO ugc.place_reviews (place_id, reviewer_hash, author_name, rating) VALUES" +
+      ` (${literal(d.id)}, ${literal(`mock-${d.id}-${i}`)}, 'Anonymous', ${rating});`
+    );
+  });
+}
+
+/** On-platform views; the place_stats row already exists when the place has reviews. */
+function insertViews(d: FoodPinDetail): string[] {
+  if (d.view_count === 0) return [];
+  return [
+    "INSERT INTO ugc.place_stats (place_id, app_view_count) VALUES" +
+      ` (${literal(d.id)}, ${d.view_count})` +
+      " ON CONFLICT (place_id) DO UPDATE SET app_view_count = EXCLUDED.app_view_count;",
+  ];
 }
 
 /** One record per mocked place. A detail mock wins over its pin, and comes last so its names do too. */
@@ -175,6 +211,8 @@ export function mocksToSeed(mocksDir = MOCKS): string {
     d.photos.forEach((photo, order) => lines.push(insertPhoto(d.id, order, photo)));
     d.videos.forEach((video, order) => lines.push(...insertVideo(d.id, order, video)));
   }
+
+  for (const d of places) lines.push(...insertReviews(d), ...insertViews(d));
 
   // Last: adding media advances updated_at.
   for (const d of places) {

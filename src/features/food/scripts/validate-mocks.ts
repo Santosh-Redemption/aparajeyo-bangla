@@ -39,6 +39,9 @@ export function validateMocks(mocksDir: string, geoCodesFile = GEO_CODES): MockV
   const districts = new Set(geo.districts.map((d) => d.id));
   const parentOf = new Map(geo.upazilas.map((u) => [u.id, u.district_id]));
   const violations: MockViolation[] = [];
+  /** For c9: the pins of every pins mock by place id, and every detail mock with its file. */
+  const pinsById = new Map<unknown, Loose>();
+  const details: { file: string; place: Loose }[] = [];
   const files = readdirSync(mocksDir).filter((file) => file.endsWith(".json"));
   if (files.length === 0) violations.push({ rule: "c1", file: mocksDir, message: "no mocks found" });
 
@@ -63,6 +66,8 @@ export function validateMocks(mocksDir: string, geoCodesFile = GEO_CODES): MockV
       report("c4", `unknown metadata.district_id ${metadataDistrict}`);
     }
     for (const { place, coordinates, featureId } of placesOf(mock)) {
+      if (isPins) pinsById.set(place.id, place);
+      else details.push({ file, place });
       if (featureId !== undefined && featureId !== place.id) {
         report("c2", `feature.id ${featureId} differs from properties.id ${place.id}`);
       }
@@ -88,6 +93,20 @@ export function validateMocks(mocksDir: string, geoCodesFile = GEO_CODES): MockV
       for (const [key, members] of [["category", FOOD_CATEGORIES], ["source", PLACE_SOURCES]] as const) {
         const seen = new Set(places.map((p) => p[key]));
         for (const member of members.filter((m) => !seen.has(m))) report("c7", `no pin has ${key} ${member}`);
+      }
+    }
+  }
+  // c9 (v0.4): a pin badge and the detail card of the same place show the same numbers.
+  for (const { file, place } of details) {
+    const pin = pinsById.get(place.id);
+    if (pin === undefined) continue;
+    for (const field of ["view_count", "rating"] as const) {
+      if (pin[field] !== place[field]) {
+        violations.push({
+          rule: "c9",
+          file,
+          message: `${field} ${place[field]} differs from the pin's ${pin[field]} for ${place.id}`,
+        });
       }
     }
   }

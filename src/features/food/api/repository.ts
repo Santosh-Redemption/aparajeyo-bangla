@@ -2,7 +2,7 @@
 // Baseline identifiers differ from the appendix: geo tables are keyed by `id`, and sync_runs has
 // no `job` column (the POI importer is its only writer).
 import type {
-  FoodCategory, FoodCuisine, FoodPhotoSource, FoodReviewRating, FoodReviewStatus, PlaceSource,
+  FoodCategory, FoodCuisine, FoodPhotoSource, FoodPinSort, FoodReviewRating, FoodReviewStatus, PlaceSource,
 } from "../types";
 import type { PgPool } from "./db";
 import type { ModerationAudit } from "./moderation";
@@ -13,9 +13,11 @@ export type PinScope =
   | { kind: "bbox"; tiles: TileRange }
   | { kind: "featured" };
 
-interface PinFilters {
+export interface PinFilters {
   category?: readonly string[];
   has_video?: boolean;
+  sort?: FoodPinSort;
+  limit?: number;
 }
 
 // Enum columns carry the contract types: the CHECK constraints in db/migrations enforce them.
@@ -31,12 +33,17 @@ export interface PinRow {
   lat: number;
   has_video: boolean;
   thumb_s3_key: string | null;
+  view_count: number;
+  rating: number | null;
 }
 
 const FEATURED_CAP = 2000;
 const SCOPED_CAP = 5000;
 
-export const pinCap = (scope: PinScope) => (scope.kind === "featured" ? FEATURED_CAP : SCOPED_CAP);
+const pinCap = (scope: PinScope) => (scope.kind === "featured" ? FEATURED_CAP : SCOPED_CAP);
+
+/** How many pins a response may hold: the client's `limit`, never above the scope's cap. */
+export const pinLimit = (scope: PinScope, limit?: number) => Math.min(limit ?? Infinity, pinCap(scope));
 
 export interface PlaceRow {
   id: string;
@@ -58,6 +65,7 @@ export interface PlaceRow {
   source_license: string;
   youtube_video_ids: string[];
   updated_at: string;
+  view_count: number;
 }
 
 /** A row of ugc.place_reviews as the API sends it. The rating CHECK constraint enforces 1-5. */
@@ -83,7 +91,10 @@ export interface ReviewWrite {
   moderation: ModerationAudit;
 }
 
-/** Aggregates of a place's approved reviews (ugc.place_reviews). review_avg is null when the count is 0. */
+/**
+ * Aggregates of a place's approved reviews, read from ugc.place_stats: a trigger on ugc.place_reviews keeps
+ * them in the review's own transaction. review_avg is null when the count is 0.
+ */
 export interface ReviewStatsRow {
   review_avg: number | null;
   review_count: number;
@@ -129,13 +140,12 @@ export function createFoodRepository(sql: PgPool) {
     to_char(created_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD"T"HH24:MI:SS"+06:00"') AS created_at,
     to_char(updated_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD"T"HH24:MI:SS"+06:00"') AS updated_at`;
 
-  /** Joins `rs`, the ReviewStatsRow of place `p`. Uses the partial index place_reviews_place_approved_idx. */
-  const reviewStatsJoin = () => sql`
-    LEFT JOIN LATERAL (
-      SELECT round(avg(r.rating), 1)::float8 AS review_avg, count(*)::int AS review_count
-      FROM ugc.place_reviews r
-      WHERE r.place_id = p.id AND r.status = 'approved'
-    ) rs ON true`;
+  /** Joins `ps`, the ugc.place_stats row of place `p`. A place without one has no views and no reviews. */
+  const placeStatsJoin = () => sql`LEFT JOIN ugc.place_stats ps ON ps.place_id = p.id`;
+  /** One expression for pins and detail, so that a badge and its card show the same number. */
+  const viewCountColumn = () => sql`coalesce(ps.view_count, 0)::float8 AS view_count`;
+  /** The ReviewStatsRow columns of `ps`; 0 and null without a row. */
+  const reviewStatsColumns = () => sql`ps.rating::float8 AS review_avg, coalesce(ps.review_count, 0) AS review_count`;
 
   /** The BST calendar date of the latest successful import, or null when there is none. Not memoized. */
   async function readDatasetVersion(): Promise<string | null> {
@@ -159,24 +169,38 @@ export function createFoodRepository(sql: PgPool) {
 
     /** Returns up to cap + 1 rows so the caller can detect truncation. */
     async findPins(scope: PinScope, filters: PinFilters = {}): Promise<PinRow[]> {
-      const order =
+      const byName = sql`p.eff_name_en NULLS LAST, p.eff_name_bn NULLS LAST, p.id`;
+      let order =
         scope.kind === "featured"
           ? sql`p.is_featured DESC, cardinality(p.youtube_video_ids) DESC, p.eff_name_en NULLS LAST, p.id`
-          : sql`p.eff_name_en NULLS LAST, p.eff_name_bn NULLS LAST, p.id`;
+          : byName;
+      if (filters.sort === "most_viewed") {
+        order = sql`coalesce(ps.view_count, 0) DESC, coalesce(ps.popularity_score, 0) DESC, ${byName}`;
+      } else if (filters.sort === "most_popular") {
+        order = sql`coalesce(ps.popularity_score, 0) DESC, coalesce(ps.view_count, 0) DESC,
+          coalesce(ps.review_count, 0) DESC, ${byName}`;
+      } else if (filters.sort === "top_rated") {
+        // The Bayesian score, so one 5-star review does not beat many good ones. Unrated places last.
+        order = sql`ps.rating_score DESC NULLS LAST, coalesce(ps.review_count, 0) DESC,
+          coalesce(ps.view_count, 0) DESC, ${byName}`;
+      }
       return await sql<PinRow[]>`
         SELECT p.id, p.district_id, p.upazila_id,
                p.eff_name_en AS name_en, p.eff_name_bn AS name_bn,
                p.category, p.source,
                ST_X(p.eff_geom) AS lng, ST_Y(p.eff_geom) AS lat,
                cardinality(p.youtube_video_ids) > 0 AS has_video,
-               p.wikimedia_s3_keys ->> 0 AS thumb_s3_key
+               p.wikimedia_s3_keys ->> 0 AS thumb_s3_key,
+               ${viewCountColumn()},
+               ps.rating::float8 AS rating
         FROM places p
+        ${placeStatsJoin()}
         WHERE p.overlay_type = 'food' AND p.is_active AND NOT p.is_hidden
           ${scopeFragment(scope)}
           ${filters.category ? sql`AND p.category = ANY (${[...filters.category]}::text[])` : sql``}
           ${filters.has_video ? sql`AND cardinality(p.youtube_video_ids) > 0` : sql``}
         ORDER BY ${order}
-        LIMIT ${pinCap(scope) + 1}`;
+        LIMIT ${pinLimit(scope, filters.limit) + 1}`;
     },
 
     async findDetail(
@@ -189,11 +213,12 @@ export function createFoodRepository(sql: PgPool) {
                p.eff_name_en AS name_en, p.eff_name_bn AS name_bn, p.category, p.cuisines, p.tags,
                p.source, p.source_id, p.source_license, p.youtube_video_ids,
                to_char(p.updated_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD"T"HH24:MI:SS"+06:00"') AS updated_at,
-               rs.review_avg, rs.review_count
+               ${reviewStatsColumns()},
+               ${viewCountColumn()}
         FROM places p
         JOIN geo_districts gd ON gd.id = p.district_id
         LEFT JOIN geo_upazilas gu ON gu.id = p.upazila_id
-        ${reviewStatsJoin()}
+        ${placeStatsJoin()}
         WHERE p.id = ${id} AND p.overlay_type = 'food' AND p.is_active AND NOT p.is_hidden`;
       if (!place) return null;
 
@@ -249,15 +274,28 @@ export function createFoodRepository(sql: PgPool) {
       return row ?? null;
     },
 
+    /**
+     * Counts one on-platform view of a visible food place. Nothing is written when the place does not
+     * exist, is not food, or is inactive or hidden.
+     */
+    async recordView(placeId: string): Promise<void> {
+      await sql`
+        INSERT INTO ugc.place_stats AS s (place_id, app_view_count)
+        SELECT p.id, 1
+        FROM places p
+        WHERE p.id = ${placeId} AND p.overlay_type = 'food' AND p.is_active AND NOT p.is_hidden
+        ON CONFLICT (place_id) DO UPDATE SET app_view_count = s.app_view_count + 1, updated_at = now()`;
+    },
+
     /** A page of approved reviews, newest first, with the aggregates; null when the place is not visible. */
     async findReviews(
       placeId: string,
       page: { limit: number; offset: number },
     ): Promise<{ stats: ReviewStatsRow; reviews: ReviewRow[] } | null> {
       const [stats] = await sql<ReviewStatsRow[]>`
-        SELECT rs.review_avg, rs.review_count
+        SELECT ${reviewStatsColumns()}
         FROM places p
-        ${reviewStatsJoin()}
+        ${placeStatsJoin()}
         WHERE p.id = ${placeId} AND p.overlay_type = 'food' AND p.is_active AND NOT p.is_hidden`;
       if (!stats) return null;
       const reviews = await sql<ReviewRow[]>`
@@ -271,9 +309,9 @@ export function createFoodRepository(sql: PgPool) {
 
     async findReviewStats(placeId: string): Promise<ReviewStatsRow> {
       const [row] = await sql<ReviewStatsRow[]>`
-        SELECT rs.review_avg, rs.review_count
+        SELECT ${reviewStatsColumns()}
         FROM (SELECT ${placeId}::uuid AS id) p
-        ${reviewStatsJoin()}`;
+        ${placeStatsJoin()}`;
       return row ?? { review_avg: null, review_count: 0 };
     },
   };

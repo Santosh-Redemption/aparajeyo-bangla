@@ -1,8 +1,9 @@
 """Replays the dead letters of `food_youtube_daily` (Guide §10.4 runbook).
 
 `food-youtube-index --replay-dead-letters [--since YYYY-MM-DD]` redoes the work of the open dead
-letters and resolves those that now succeed. Without that flag (or with `--run`) the command indexes
-every active channel, as the first step of `food_youtube_daily` does.
+letters and resolves those that now succeed. `food-youtube-index --backfill-stats` reads the view
+counts that stored videos still lack (backfill.py). Without either flag (or with `--run`) the
+command indexes every active channel, as the first step of `food_youtube_daily` does.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from food_shared.db import get_pg_connection
 from food_video_match.areas import load_gazetteer
 from food_video_match.match import match_incremental
 from food_youtube_index import daily
+from food_youtube_index.backfill import backfill_stats
 from food_youtube_index.client import HttpxYouTubeClient, YouTubeClient
 from food_youtube_index.daily import DAILY
 from food_youtube_index.dead_letters import count_open, on_failure
@@ -137,7 +139,8 @@ class Replay:
                 gazetteer = load_gazetteer(self.config.geo_codes)
                 match_incremental(self.conn, self.valkey, self.clock, gazetteer)
             case "bump_and_warm":
-                daily.bump_and_warm(
+                daily.publish_changes(
+                    self.conn,
                     self.valkey,
                     self.config.api_base_url,
                     district_ids(self.config.geo_codes),
@@ -206,6 +209,11 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--run", action="store_true", help="index every active channel (default)")
     mode.add_argument("--replay-dead-letters", action="store_true")
+    mode.add_argument(
+        "--backfill-stats",
+        action="store_true",
+        help="read the missing view counts of available videos, then share them out and publish",
+    )
     parser.add_argument(
         "--since",
         type=date.fromisoformat,
@@ -223,6 +231,13 @@ def main() -> None:
         Valkey.from_url(config.valkey_url) as valkey,
         HttpxYouTubeClient(config.api_key) as youtube,
     ):
+        if args.backfill_stats:
+            filled = backfill_stats(
+                conn, valkey, youtube, SystemClock(), daily_budget=config.daily_budget
+            )
+            print(json.dumps(asdict(filled)))
+            # Videos left without a count: a rerun, after the quota resets, reads them.
+            raise SystemExit(1 if filled.deferred else 0)
         replay = Replay(conn, valkey, youtube, SystemClock(), config)
         outcome = replay.run(args.since) if args.replay_dead_letters else replay.index_all()
     print(json.dumps(asdict(outcome)))

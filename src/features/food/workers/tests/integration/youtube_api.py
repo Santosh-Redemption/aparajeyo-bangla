@@ -65,7 +65,11 @@ class YouTubeApi:
         embeddable: bool = True,
         upload: str = "processed",
         duration: str | None = "PT10M",
+        views: int | None = None,
+        statistics: dict | None = None,
     ) -> None:
+        """`views` becomes `statistics.viewCount`, a string as in the real API. `statistics` is
+        the raw object, for an owner who hides the count. Without either, the item has none."""
         self._videos[video_id] = {
             "id": video_id,
             "snippet": {
@@ -76,6 +80,10 @@ class YouTubeApi:
             "contentDetails": {} if duration is None else {"duration": duration},
             "status": {"privacyStatus": privacy, "embeddable": embeddable, "uploadStatus": upload},
         }
+        if views is not None:
+            statistics = {"viewCount": str(views)}
+        if statistics is not None:
+            self._videos[video_id]["statistics"] = statistics
 
     def recover(self) -> None:
         """Serves `videos` again after a test made it fail."""

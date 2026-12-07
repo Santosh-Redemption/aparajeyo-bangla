@@ -106,8 +106,8 @@ def _store(conn: psycopg.Connection[Any], clock: Clock, channel_id: str, video: 
         INSERT INTO youtube_videos (
           video_id, channel_id, title, description,
           published_at, duration_seconds, is_available, last_verified_at,
-          content_hash, content_changed_at
-        ) VALUES (%s, %s, %s, %s, %s, %s, true, %s, %s, %s)
+          content_hash, content_changed_at, view_count
+        ) VALUES (%s, %s, %s, %s, %s, %s, true, %s, %s, %s, %s)
         ON CONFLICT (video_id) DO NOTHING
         """,
         (
@@ -120,6 +120,7 @@ def _store(conn: psycopg.Connection[Any], clock: Clock, channel_id: str, video: 
             now,
             content_hash(video),
             now,
+            video.view_count,
         ),
     )
 

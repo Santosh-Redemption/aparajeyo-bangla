@@ -5,17 +5,20 @@ import type { z } from "zod";
 import type { Clock } from "./clock";
 import type { Logger } from "./logger";
 import type { Metrics } from "./metrics";
-import type { PinScope } from "./repository";
+import type { PinFilters, PinScope } from "./repository";
 
 const EPOCH_KEY = "food:epoch";
 const EPOCH_MEMO_MS = 5000;
 
 export type ValkeyOperation = "connect" | "get" | "set" | "incr" | "parse";
 
-export function filterHash(filters: { category?: readonly string[]; has_video?: boolean }): string {
+export function filterHash(filters: PinFilters): string {
   const canonical = JSON.stringify({
     categories: [...new Set(filters.category ?? [])].sort(),
     has_video: filters.has_video ?? null,
+    // Only when set, so that every key cached before v0.4 stays what it was (and warm_parity holds).
+    ...(filters.sort !== undefined && filters.sort !== "default" ? { sort: filters.sort } : {}),
+    ...(filters.limit !== undefined ? { limit: filters.limit } : {}),
   });
   return crypto.createHash("sha1").update(canonical).digest("hex").slice(0, 12);
 }

@@ -139,6 +139,18 @@ test.each([
   expect(validateMocks(dir)).toContainEqual(violation("c8", file));
 });
 
+// v0.4: a pin badge and the detail card of the same place must agree.
+test.each([
+  ["view_count", (mock: Mock) => (mock.view_count = mock.view_count + 1)],
+  ["rating", (mock: Mock) => (mock.rating = 4.5)],
+])("c9 a detail mock whose %s differs from its pin's is rejected", (field, change) => {
+  const dir = broken(DETAIL, edit(change));
+
+  expect(validateMocks(dir)).toContainEqual(
+    expect.objectContaining({ rule: "c9", file: DETAIL, message: expect.stringContaining(field) }),
+  );
+});
+
 const REVIEWS = "food_pin_reviews.json";
 const SUBMIT = "food_review_submit.json";
 

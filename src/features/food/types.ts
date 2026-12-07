@@ -1,5 +1,5 @@
 /**
- * Aparajeyo: Food <-> Map Integration Contract Types (v0.2, with the v0.3 review proposal)
+ * Aparajeyo: Food <-> Map Integration Contract Types (v0.2, with the v0.3 review proposal and the v0.4 popularity proposal)
  *
  * Zero-dependency TypeScript types shared between the Food track
  * (places-media-sync / geospatial-api) and Product B (Interactive Map).
@@ -47,6 +47,9 @@ export type FoodPhotoSource = "wikimedia" | "ugc";
 /* 1. GET /api/v1/pins?overlay=food                                           */
 /* -------------------------------------------------------------------------- */
 
+/** v0.4 (Proposed): the order of GET /api/v1/pins. "default" is the v0.2 order. */
+export type FoodPinSort = "default" | "most_popular" | "most_viewed" | "top_rated";
+
 /**
  * Query parameters of GET /api/v1/pins.
  *
@@ -70,6 +73,13 @@ export interface FoodPinsQueryParams {
   category?: string;
   /** When true, return only places with at least one approved, available video. */
   has_video?: boolean;
+  /** v0.4 (Proposed): order of the pins; "default" when omitted. Ties break by name_en, name_bn, then id. */
+  sort?: FoodPinSort;
+  /**
+   * v0.4 (Proposed): return at most this many pins (a plain decimal integer, 1-5000), after sorting.
+   * The scope cap (2,000 national / 5,000 district or bbox) still applies.
+   */
+  limit?: number;
 }
 
 export interface FoodPinProperties {
@@ -94,6 +104,13 @@ export interface FoodPinProperties {
   /** HMAC-signed imgproxy URL (~320px thumbnail), or null if no photo. */
   thumbnail_url: string | null;
   source: PlaceSource;
+  /**
+   * v0.4 (Proposed): deduplicated on-platform views plus this place's share of its videos' YouTube
+   * views. 0 when there are none. Equals the detail's view_count.
+   */
+  view_count: number;
+  /** v0.4 (Proposed): average of approved guest reviews, rounded to 1 decimal; null when there are none. Equals the detail's rating. */
+  rating: number | null;
 }
 
 export interface FoodPinFeature {
@@ -116,7 +133,10 @@ export interface FoodPinsMetadata {
    * It is not the total number of matching places.
    */
   total_count: number;
-  /** True when the response cap was hit (2,000 national / 5,000 district or bbox). */
+  /**
+   * True when more pins matched than the response holds: the cap was hit (2,000 national / 5,000
+   * district or bbox), or the v0.4 `limit` left some out.
+   */
   truncated: boolean;
   /**
    * Asia/Dhaka calendar date (YYYY-MM-DD) of the latest successful
@@ -216,6 +236,8 @@ export interface FoodPinDetail {
   rating: number | null;
   /** v0.3 (Proposed): number of approved guest reviews; null (never 0) when there are none. */
   review_count: number | null;
+  /** v0.4 (Proposed): same value as the pin's view_count. */
+  view_count: number;
   /** ISO 8601 timestamp in Asia/Dhaka (+06:00). */
   updated_at: string;
 }

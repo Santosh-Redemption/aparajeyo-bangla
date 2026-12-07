@@ -205,7 +205,8 @@ def match(_: EmptyModel, ctx: Context) -> Changed:
 def publish(_: EmptyModel, ctx: Context) -> None:
     changed = ctx.task_output(revalidate).rows + ctx.task_output(match).rows
     with youtube_services() as services:
-        daily.bump_and_warm(
+        daily.publish_changes(
+            services.conn,
             services.valkey,
             services.config.api_base_url,
             district_ids(services.config.geo_codes),

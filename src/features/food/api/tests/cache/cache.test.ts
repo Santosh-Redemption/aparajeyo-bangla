@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { FoodPinsFeatureCollectionSchema } from "../../../contract/schemas";
 import { createTestApp, type TestApp } from "../support/app";
 import { fixedClock } from "../support/clock";
-import { insertImportRun, insertPlace } from "../support/fixtures";
+import { insertImportRun, insertPlace, insertPlaceStats } from "../support/fixtures";
 import { connectFileDb, type FileDb } from "../support/pg";
 import { createFileValkey, type FileValkey } from "../support/valkey";
 
@@ -94,4 +94,48 @@ test("c4 with Valkey down, the database serves and every error is logged and cou
   expect(await count("get")).toBeGreaterThanOrEqual(1);
   const warnings = down.logs.filter((entry) => entry.level === "warn");
   expect(warnings).toHaveLength((await count("connect")) + (await count("get")) + (await count("set")));
+});
+
+// Guard (contract v0.4, hard rule 3): green on arrival. Counting a view must not invalidate anything.
+test("c5 a recorded view leaves food:epoch alone and the cached pins a HIT, and no Valkey key holds the raw IP", async () => {
+  const ip = "198.51.100.77";
+  const epoch = await valkey.client.get("food:epoch");
+  expect(await getPins()).toMatchObject({ xCache: "HIT" });
+
+  const res = await t.app.request(`/api/v1/pins/food/${placeId}/view`, {
+    method: "POST",
+    headers: { "X-Forwarded-For": ip },
+  });
+
+  expect(res.status).toBe(204);
+  expect(await valkey.client.get("food:epoch")).toBe(epoch);
+  expect(await getPins()).toMatchObject({ xCache: "HIT" });
+  // Counted in the database; the cached pins show it when they expire.
+  const [stats] = await db.sql`SELECT app_view_count::int AS n FROM ugc.place_stats WHERE place_id = ${placeId}`;
+  expect(stats!.n).toBe(1);
+  const keys = await valkey.client.keys("*");
+  // Dedupe keys have their own namespace; the per-IP budget stays a rate limit.
+  expect(keys.some((key) => key.startsWith("food:view:"))).toBe(true);
+  expect(keys.some((key) => key.startsWith("food:ratelimit:view:"))).toBe(false);
+  expect(keys.some((key) => key.startsWith("food:ratelimit:view-ip:"))).toBe(true);
+  expect(keys.filter((key) => key.includes(ip))).toEqual([]);
+});
+
+test("c6 a different sort or limit is a different cache entry; the default's key does not change", async () => {
+  const zed = await insertPlace(db.sql, { name_en: "Zed Zone" });
+  await insertPlaceStats(db.sql, zed, { app_view_count: 50 });
+  await t.cache.bumpEpoch("test"); // fresh entries, whatever the earlier tests cached
+  const fetchNames = async (query: string) => {
+    const res = await t.app.request(`${PINS}${query}`);
+    expect(res.status).toBe(200);
+    const { features } = FoodPinsFeatureCollectionSchema.parse(await res.json());
+    return { xCache: res.headers.get("X-Cache"), names: features.map((f) => f.properties.name_en) };
+  };
+
+  expect(await fetchNames("")).toEqual({ xCache: "MISS", names: ["New Name", "Zed Zone"] });
+  expect(await fetchNames("&sort=default")).toEqual({ xCache: "HIT", names: ["New Name", "Zed Zone"] });
+  expect(await fetchNames("&sort=most_viewed")).toEqual({ xCache: "MISS", names: ["Zed Zone", "New Name"] });
+  expect(await fetchNames("&sort=most_viewed")).toMatchObject({ xCache: "HIT" });
+  expect(await fetchNames("&sort=most_viewed&limit=1")).toEqual({ xCache: "MISS", names: ["Zed Zone"] });
+  expect(await fetchNames("&limit=1")).toEqual({ xCache: "MISS", names: ["New Name"] });
 });

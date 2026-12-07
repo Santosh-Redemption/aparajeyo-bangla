@@ -8,7 +8,7 @@ export const FOOD_OVERLAY_SPEC = {
   default_local_port: 8002,
 } as const;
 
-export { FOOD_CATEGORIES, FOOD_CUISINES } from "./contract/enums";
+export { FOOD_CATEGORIES, FOOD_CUISINES, FOOD_PIN_SORTS, PINS_LIMIT_MAX, PINS_LIMIT_MIN } from "./contract/enums";
 
 export interface FoodCategoryMeta {
   label_en: string;

@@ -20,10 +20,27 @@ describe("invalid pins queries", () => {
     ["c8 wrong overlay", "overlay=news", "INVALID_QUERY"],
     ["c9 non-boolean has_video", "overlay=food&has_video=maybe", "INVALID_QUERY"],
     ["c10 district and bbox together", "overlay=food&district_id=BD3026&bbox=90.3,23.7,90.5,23.9", "INVALID_QUERY"],
+    // v0.4: an unknown sort is the existing INVALID_QUERY, so no exhaustive error switch breaks.
+    ["c11 unknown sort", "overlay=food&sort=hot", "INVALID_QUERY"],
+    ["c12 empty sort", "overlay=food&sort=", "INVALID_QUERY"],
+    ["c13 sort in the wrong case", "overlay=food&sort=Most_Viewed", "INVALID_QUERY"],
   ])("%s", async (_name, query, code) => {
     const res = await t.app.request(`/api/v1/pins?${query}`);
 
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ error: { code } });
   });
+});
+
+// v0.4: limit is a plain base-10 integer from 1 to 5000. Number() would also accept 0x10, 1e2 and " 5".
+describe("invalid limit", () => {
+  test.each(["0", "5001", "1.5", "abc", "", "0x10", "1e2", "-1", "+5", "%205", "5%20", "%EF%BC%95"])(
+    "limit=%s is INVALID_QUERY",
+    async (limit) => {
+      const res = await t.app.request(`/api/v1/pins?overlay=food&limit=${limit}`);
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: { code: "INVALID_QUERY" } });
+    },
+  );
 });

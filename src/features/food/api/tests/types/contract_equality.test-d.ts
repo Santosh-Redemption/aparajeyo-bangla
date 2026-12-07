@@ -1,6 +1,7 @@
 // Zero drift (Guide §7.2): each contract type is exactly the type its zod schema produces.
 import { expectTypeOf, test } from "vitest";
 import type { z } from "zod";
+import type * as enums from "../../../contract/enums";
 import type * as schemas from "../../../contract/schemas";
 import type * as contract from "../../../types";
 
@@ -62,4 +63,10 @@ test("SubmitFoodReviewResponse", () => {
 
 test("FoodReviewStatus", () => {
   expectTypeOf<z.infer<typeof schemas.FoodReviewStatusSchema>>().toEqualTypeOf<contract.FoodReviewStatus>();
+});
+
+test("FoodPinSort", () => {
+  expectTypeOf<(typeof enums.FOOD_PIN_SORTS)[number]>().toEqualTypeOf<contract.FoodPinSort>();
+  expectTypeOf<contract.FoodPinsQueryParams["sort"]>().toEqualTypeOf<contract.FoodPinSort | undefined>();
+  expectTypeOf<contract.FoodPinsQueryParams["limit"]>().toEqualTypeOf<number | undefined>();
 });

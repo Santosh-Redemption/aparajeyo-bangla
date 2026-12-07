@@ -4,7 +4,7 @@ import type {
 } from "../types";
 import type { ImgproxySigner } from "./imgproxy";
 import {
-  pinCap, type PhotoRow, type PinRow, type PinScope, type PlaceRow, type ReviewRow, type ReviewStatsRow,
+  pinLimit, type PhotoRow, type PinRow, type PinScope, type PlaceRow, type ReviewRow, type ReviewStatsRow,
   type VideoRow,
 } from "./repository";
 
@@ -117,6 +117,7 @@ export function toPinDetail(
       license: row.source_license,
     },
     ...toReviewStats(row),
+    view_count: row.view_count,
     updated_at: row.updated_at,
   };
 }
@@ -137,15 +138,18 @@ function toPinFeature(row: PinRow, signer: ImgproxySigner): FoodPinFeature {
       has_video: row.has_video,
       thumbnail_url: row.thumb_s3_key === null ? null : signer.sign(row.thumb_s3_key, 320),
       source: row.source,
+      view_count: row.view_count,
+      rating: row.rating,
     },
   };
 }
 
 export function toCollection(
   rows: PinRow[],
-  context: { scope: PinScope; datasetVersion: string; signer: ImgproxySigner },
+  context: { scope: PinScope; datasetVersion: string; signer: ImgproxySigner; limit?: number },
 ): FoodPinsFeatureCollection {
-  const cap = pinCap(context.scope);
+  // Truncated: more pins matched than the response may hold, because of the scope's cap or the limit.
+  const cap = pinLimit(context.scope, context.limit);
   const truncated = rows.length > cap;
   const features = rows.slice(0, cap).map((row) => toPinFeature(row, context.signer));
   return {

@@ -26,8 +26,8 @@ afterAll(async () => {
   await db.close();
 });
 
-async function getNational() {
-  const res = await t.app.request("/api/v1/pins?overlay=food");
+async function getNational(query = "") {
+  const res = await t.app.request(`/api/v1/pins?overlay=food${query}`);
   expect(res.status).toBe(200);
   return FoodPinsFeatureCollectionSchema.parse(await res.json());
 }
@@ -61,4 +61,8 @@ test("c3 caps the set at 2,000 and says so", async () => {
 
   expect(collection.features).toHaveLength(2000);
   expect(collection.metadata.truncated).toBe(true);
+  // Contract v0.4: a client's limit never lifts the cap.
+  const limited = await getNational("&limit=5000");
+  expect(limited.features).toHaveLength(2000);
+  expect(limited.metadata.truncated).toBe(true);
 });

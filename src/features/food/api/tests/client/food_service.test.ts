@@ -4,7 +4,7 @@ import { FoodPinDetailSchema, FoodPinsFeatureCollectionSchema } from "../../../c
 import { createFoodService, FoodApiError } from "../../../foodService";
 import type { FoodCategory } from "../../../types";
 import { createTestApp, type TestApp } from "../support/app";
-import { DHAKA, insertImportRun, insertPlace } from "../support/fixtures";
+import { DHAKA, insertImportRun, insertPlace, insertPlaceStats } from "../support/fixtures";
 import { connectFileDb, type FileDb } from "../support/pg";
 
 const BASE_URL = "http://food.example.test";
@@ -12,11 +12,12 @@ const BASE_URL = "http://food.example.test";
 let db: FileDb;
 let t: TestApp;
 let zinda: string;
+let anna: string;
 
 beforeAll(async () => {
   db = connectFileDb();
   zinda = await insertPlace(db.sql, { district_id: DHAKA, name_en: "Zinda Kebab" });
-  await insertPlace(db.sql, { district_id: DHAKA, name_en: "Anna Sweets", category: "cafe" });
+  anna = await insertPlace(db.sql, { district_id: DHAKA, name_en: "Anna Sweets", category: "cafe" });
   await insertImportRun(db.sql);
   t = createTestApp({ databaseUrl: db.url });
 });
@@ -216,4 +217,73 @@ test("getFoodPinDetail rejects a 200 body that breaks the contract", async () =>
   const service = createFoodService({ baseUrl: BASE_URL, fetch });
 
   await expect(service.getFoodPinDetail(zinda)).rejects.toMatchObject({ name: "ZodError" });
+});
+
+test("getFoodPins({ districtId, sort, limit }) returns the pins in sort order, cut at the limit", async () => {
+  await insertPlaceStats(db.sql, zinda, { app_view_count: 9 });
+  const service = createFoodService({ baseUrl: BASE_URL, fetch: t.app.fetch });
+  const names = (pins: { features: { properties: { name_en: string | null } }[] }) =>
+    pins.features.map((f) => f.properties.name_en); // not sorted: the order is the point
+
+  const byViews = await service.getFoodPins({ districtId: DHAKA, sort: "most_viewed" });
+  const top = await service.getFoodPins({ districtId: DHAKA, sort: "most_viewed", limit: 1 });
+
+  expect(names(byViews)).toEqual(["Zinda Kebab", "Anna Sweets"]);
+  expect(byViews.features[0]!.properties).toMatchObject({ view_count: 9, rating: null });
+  expect(names(top)).toEqual(["Zinda Kebab"]);
+  expect(top.metadata).toMatchObject({ total_count: 1, truncated: true });
+});
+
+test.each([
+  ["an unknown sort", { sort: "hot" as never }],
+  ["a limit of 0", { limit: 0 }],
+  ["a limit above 5000", { limit: 5001 }],
+  ["a fractional limit", { limit: 1.5 }],
+  ["a limit that is not finite", { limit: Number.POSITIVE_INFINITY }],
+  ["a limit that is not a number", { limit: "5" as never }],
+])("getFoodPins rejects %s without sending a request", async (_what, bad) => {
+  const fetch = vi.fn(t.app.fetch);
+  const service = createFoodService({ baseUrl: BASE_URL, fetch });
+
+  const error = await service.getFoodPins({ districtId: DHAKA, ...bad }).catch((e: unknown) => e);
+
+  expect(error).toBeInstanceOf(FoodApiError);
+  expect(error).toMatchObject({ status: 400, code: "INVALID_QUERY" });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test("recordFoodPinView(id) resolves with nothing, and the pin's view_count becomes 1", async () => {
+  const service = createFoodService({ baseUrl: BASE_URL, fetch: t.app.fetch });
+  const viewsOfAnna = async () =>
+    (await service.getFoodPins({ districtId: DHAKA })).features.find((f) => f.id === anna)!.properties.view_count;
+  expect(await viewsOfAnna()).toBe(0);
+
+  await expect(service.recordFoodPinView(anna)).resolves.toBeUndefined();
+
+  // The pins list is revalidated by ETag, and a view bumps no epoch: ask the database directly.
+  const [row] = await db.sql`SELECT app_view_count::int AS n FROM ugc.place_stats WHERE place_id = ${anna}`;
+  expect(row!.n).toBe(1);
+});
+
+// Guard: green on arrival, because of the try/catch and because only a GET is retried.
+test.each([
+  ["a network failure", () => Promise.reject(new TypeError("offline"))],
+  ["a 5xx answer", () => Promise.resolve(Response.json({ error: { code: "INTERNAL_ERROR", message: "x" } }, { status: 500 }))],
+  [
+    "a 429 answer",
+    () =>
+      Promise.resolve(
+        Response.json({ error: { code: "RATE_LIMITED", message: "x" } }, { status: 429, headers: { "Retry-After": "60" } }),
+      ),
+  ],
+  ["a 404 answer", () => Promise.resolve(Response.json({ error: { code: "NOT_FOUND", message: "x" } }, { status: 404 }))],
+])("recordFoodPinView never rejects on %s, and sends the beacon once", async (_what, answer) => {
+  const fetch = vi.fn((_request: Request) => answer());
+  const service = createFoodService({ baseUrl: BASE_URL, fetch });
+
+  await expect(service.recordFoodPinView(anna)).resolves.toBeUndefined();
+
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(new URL(fetch.mock.calls[0]![0].url).pathname).toBe(`/api/v1/pins/food/${anna}/view`);
+  expect(fetch.mock.calls[0]![0].method).toBe("POST");
 });

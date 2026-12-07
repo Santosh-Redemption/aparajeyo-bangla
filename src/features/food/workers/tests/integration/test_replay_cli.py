@@ -205,3 +205,75 @@ def test_without_the_replay_flag_the_command_indexes_every_active_channel(
     assert json.loads(capsys.readouterr().out) == {"channels": 1, "succeeded": 1, "failed": 0}
     videos = db.conn.execute("SELECT video_id FROM youtube_videos").fetchall()
     assert videos == [{"video_id": "video000001"}]
+
+
+def backfill(monkeypatch, capsys, *args: str) -> tuple[int, str]:
+    """The exit code and what the command printed on stdout."""
+    monkeypatch.setattr("sys.argv", ["food-youtube-index", "--backfill-stats", *args])
+    code = 0
+    try:
+        main()
+    except SystemExit as stopped:
+        code = int(stopped.code or 0)
+    return code, capsys.readouterr().out
+
+
+def test_backfill_stats_fills_the_missing_view_counts_and_prints_its_outcome(
+    db, http_mock, monkeypatch, capsys
+):
+    add_unmatched_video(db)
+    YouTubeApi(http_mock).video("video000009", views=42)
+
+    code, out = backfill(monkeypatch, capsys)
+
+    assert (code, json.loads(out)) == (0, {"videos_updated": 1, "places_changed": 0, "deferred": 0})
+    assert db.conn.execute("SELECT view_count FROM youtube_videos").fetchone() == {"view_count": 42}
+
+
+def test_backfill_stats_exits_with_1_when_the_quota_leaves_videos_without_a_count(
+    db, http_mock, monkeypatch, capsys
+):
+    add_unmatched_video(db)
+    db.conn.execute(
+        "INSERT INTO youtube_quota_ledger (bst_date, units_budget, units_used) VALUES (%s, 5, 5)",
+        (TODAY,),
+    )
+
+    code, out = backfill(monkeypatch, capsys)
+
+    assert (code, json.loads(out)) == (1, {"videos_updated": 0, "places_changed": 0, "deferred": 1})
+    assert http_mock.calls.call_count == 0
+
+
+def test_backfill_stats_cannot_be_combined_with_another_mode(db, monkeypatch, capsys):
+    both = ["--backfill-stats", "--replay-dead-letters"]
+    monkeypatch.setattr("sys.argv", ["food-youtube-index", *both])
+
+    with pytest.raises(SystemExit) as stopped:
+        main()
+
+    assert stopped.value.code == 2
+    assert "not allowed with" in capsys.readouterr().err
+
+
+def test_a_replayed_publish_shares_the_youtube_views_like_the_real_one(
+    db, http_mock, valkey_db, monkeypatch, capsys
+):
+    db.seed_geo()
+    place = db.insert_place()
+    add_unmatched_video(db)
+    db.conn.execute("UPDATE youtube_videos SET view_count = 600")
+    db.conn.execute(
+        "INSERT INTO video_place_matches (video_id, place_id, confidence, method, status)"
+        " VALUES ('video000009', %s, 0.95, 'chapter', 'auto_approved')",
+        (place,),
+    )
+    http_mock.get(url__startswith="http://food-api.test").respond(200, json={})
+    day = str(TODAY - timedelta(days=1))
+    dead_letter(db, "bump_and_warm", day, {"bst_date": day}, days_ago=1)
+
+    outcome = replay(monkeypatch, capsys)
+
+    assert outcome == (0, {"resolved": 1, "left_open": 0, "failed": 0})
+    shares = db.conn.execute("SELECT youtube_view_count FROM ugc.place_stats").fetchall()
+    assert shares == [{"youtube_view_count": 600}]

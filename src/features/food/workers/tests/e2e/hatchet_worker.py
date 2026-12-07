@@ -42,7 +42,7 @@ def serve() -> None:
         youtube = YouTubeApi(router)
         for channel, video in zip(CHANNELS, VIDEOS, strict=True):
             youtube.playlist(uploads(channel), [video])
-        youtube.video(VIDEOS[0], description="12:34 Nanna Biryani, Old Dhaka")
+        youtube.video(VIDEOS[0], description="12:34 Nanna Biryani, Old Dhaka", views=1234)
         router.get(url__startswith=os.environ["FOOD_API_BASE_URL"]).respond(200, json={})
         # The import itself downloads the country's datasets and has tests of its own: here only the
         # workflow around it runs.

@@ -36,6 +36,15 @@ def plan_run(conn: psycopg.Connection[Any], clock: Clock, *, daily_budget: int) 
         return RunPlan(day, cur.fetchall())
 
 
+def refresh_view_counts(conn: psycopg.Connection[Any]) -> int:
+    """Shares each visible video's YouTube views across its visible places (ugc.place_stats).
+    Returns how many places' shares changed: what the API shows, so a reason to publish."""
+    with conn.cursor(row_factory=scalar_row) as cur:
+        cur.execute("SELECT ugc.refresh_youtube_view_counts()")
+        changed = cur.fetchone()
+    return changed or 0
+
+
 def bump_and_warm(
     valkey: Valkey, api_base_url: str, district_ids: list[str], *, changed: bool
 ) -> None:
@@ -43,3 +52,17 @@ def bump_and_warm(
     if changed:
         bump_epoch(valkey, DAILY)
     warm(api_base_url, district_ids)
+
+
+def publish_changes(
+    conn: psycopg.Connection[Any],
+    valkey: Valkey,
+    api_base_url: str,
+    district_ids: list[str],
+    *,
+    changed: bool,
+) -> None:
+    """The last step of the run: shares the views of the videos on their places, then publishes.
+    The shares count as a change of their own, since a place's view_count is what the API shows."""
+    shares_changed = refresh_view_counts(conn) > 0
+    bump_and_warm(valkey, api_base_url, district_ids, changed=changed or shares_changed)

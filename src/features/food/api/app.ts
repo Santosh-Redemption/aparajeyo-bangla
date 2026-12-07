@@ -28,7 +28,9 @@ import { createValkeyCache, detailKey, filterHash, pinsKey, reviewsKey, type Val
 
 const CORS_304_HEADERS = ["access-control-allow-origin", "access-control-expose-headers"];
 const PINS_TTL_SECONDS = 3600;
-const DETAIL_TTL_SECONDS = 86_400;
+// An hour, like the pins: a view never bumps food:epoch, so view_count reaches a cached detail only when
+// it expires. A longer life would let a pin badge and its detail card disagree for a day.
+const DETAIL_TTL_SECONDS = 3600;
 const REVIEWS_TTL_SECONDS = 3600;
 
 interface FoodAppDeps {
@@ -49,8 +51,17 @@ const ANONYMOUS = "Anonymous";
 // stops one device that rotates IPs.
 const REVIEWS_PER_IP = { limit: 10, windowSeconds: 600 };
 const REVIEWS_PER_TOKEN = { limit: 5, windowSeconds: 600 };
+/** Generous, because many phones share one carrier-grade NAT address. */
+const VIEWS_PER_IP = { limit: 120, windowSeconds: 600 };
+/** A visitor counts once per place and hour (contract v0.4). */
+const VIEW_PER_VISITOR_AND_PLACE = { limit: 1, windowSeconds: 3600 };
 
 /** The socket address under Bun.serve; null where there is no socket (app.request in tests). */
+function rateLimited(c: Context, retryAfterSeconds: number) {
+  c.header("Retry-After", String(retryAfterSeconds));
+  return c.json(errorBody("RATE_LIMITED"), 429);
+}
+
 function socketIp(c: Context): string | null {
   try {
     return getConnInfo(c).remote.address ?? null;
@@ -111,7 +122,9 @@ export function createFoodApp(deps: FoodAppDeps) {
         return c.json(errorBody("INTERNAL_ERROR"), 500);
       }
       const produce = async () =>
-        toCollection(await deps.repo.findPins(scope, q), { scope, datasetVersion, signer: deps.signer });
+        toCollection(await deps.repo.findPins(scope, q), {
+          scope, datasetVersion, signer: deps.signer, limit: q.limit,
+        });
       const { value, hit } = await deps.cache.cached(
         pinsKey({ datasetVersion, epoch, scope, filterHash: filterHash(q) }),
         PINS_TTL_SECONDS,
@@ -172,10 +185,7 @@ export function createFoodApp(deps: FoodAppDeps) {
       const rules: RateRule[] = [{ key: `ip:${reviewerHash(reviews.hashSecretHex, { ip })}`, ...REVIEWS_PER_IP }];
       if (input.reviewer_token !== undefined) rules.push({ key: `token:${hash}`, ...REVIEWS_PER_TOKEN });
       const decision = await deps.rateLimiter.hit(rules);
-      if (!decision.allowed) {
-        c.header("Retry-After", String(decision.retryAfterSeconds));
-        return c.json(errorBody("RATE_LIMITED"), 429);
-      }
+      if (!decision.allowed) return rateLimited(c, decision.retryAfterSeconds);
       const comment = input.comment || null;
       // Before any write. The rejected text is neither stored nor logged, and the guest never learns
       // why: the Judge's reason stays in the audit columns of the reviews that are kept.
@@ -196,6 +206,23 @@ export function createFoodApp(deps: FoodAppDeps) {
       const stats = toReviewStats(await deps.repo.findReviewStats(id));
       const body: SubmitFoodReviewResponse = { review: toFoodReview(saved), ...stats, status: saved.status };
       return c.json(body, saved.inserted ? 201 : 200);
+    })
+    // A fire-and-forget beacon (contract v0.4). It must not bump food:epoch: cached responses show the new
+    // count when they expire.
+    .post("/api/v1/pins/food/:id/view", detailParamValidator, async (c) => {
+      const { id } = c.req.valid("param");
+      const { reviews } = deps.config;
+      const ip = clientIp(c.req.raw.headers, socketIp(c), reviews.clientIpHeader);
+      const visitor = reviewerHash(reviews.hashSecretHex, { ip });
+      // The IP budget comes first: repeats are deduped below, but they still use it up.
+      const budget = await deps.rateLimiter.hit([{ key: `view-ip:${visitor}`, ...VIEWS_PER_IP }]);
+      if (!budget.allowed) return rateLimited(c, budget.retryAfterSeconds);
+      // One view per visitor, place and hour. A repeat is answered like a counted view: the client cannot tell.
+      const first = await deps.rateLimiter.hit([
+        { namespace: "view", key: `${id}:${visitor}`, ...VIEW_PER_VISITOR_AND_PLACE },
+      ]);
+      if (first.allowed) await deps.repo.recordView(id);
+      return c.body(null, 204);
     })
     .get("/api/v1/food/health", (c) => healthHandler(c, deps));
 

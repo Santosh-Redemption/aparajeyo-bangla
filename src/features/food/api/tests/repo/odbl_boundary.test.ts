@@ -52,3 +52,15 @@ test("R13: user-generated content points one way only, from ugc to public.places
   const violations = keys.filter((k) => !k.from_table.startsWith("ugc.") || k.to_table !== "public.places");
   expect(violations).toEqual([]);
 });
+
+test("R13: view counts and review aggregates live in ugc.place_stats, which points one way to public.places", async () => {
+  const keys = [...(await ugcForeignKeys())];
+
+  expect(keys).toContainEqual(expect.objectContaining({ from_table: "ugc.place_stats", to_table: "public.places" }));
+  // public.places gains no column for them.
+  const columns = await db.sql`
+    SELECT column_name FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'places'
+      AND column_name ~ '(view_count|rating|popularity|review)'`;
+  expect([...columns]).toEqual([]);
+});

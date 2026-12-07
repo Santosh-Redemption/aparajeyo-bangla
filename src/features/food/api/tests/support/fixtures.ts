@@ -101,6 +101,17 @@ export async function insertImportRun(sql: postgres.Sql, finishedAt = "2026-11-2
 }
 
 /** A guest review in ugc.place_reviews (R13). Each call is a different reviewer unless reviewer_hash is given. */
+/** A ugc.place_stats row, as only the owner may write it. Its scores are generated from these counts. */
+export async function insertPlaceStats(
+  sql: postgres.Sql,
+  placeId: string,
+  counts: { app_view_count?: number; youtube_view_count?: number; review_count?: number; review_sum?: number },
+): Promise<void> {
+  // Unset counts keep their column default (0).
+  const set = Object.fromEntries(Object.entries(counts).filter(([, value]) => value !== undefined));
+  await sql`INSERT INTO ugc.place_stats ${sql({ place_id: placeId, ...set })}`;
+}
+
 export async function insertReview(
   sql: postgres.Sql,
   placeId: string,

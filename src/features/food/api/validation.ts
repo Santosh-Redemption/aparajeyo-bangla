@@ -2,7 +2,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
-import { FOOD_CATEGORIES } from "../contract/enums";
+import { FOOD_CATEGORIES, FOOD_PIN_SORTS, PINS_LIMIT_MAX, PINS_LIMIT_MIN } from "../contract/enums";
 import { SubmitFoodReviewInputSchema } from "../contract/schemas";
 import { errorBody, type FoodErrorCode } from "./errors";
 
@@ -33,6 +33,9 @@ export const makePinsQuerySchema = (districtIds: ReadonlySet<string>) =>
         .transform(sortUnique)
         .optional(),
       has_video: z.stringbool().optional(),
+      sort: z.enum(FOOD_PIN_SORTS).optional(),
+      // Plain base-10 digits only: z.coerce.number() would accept 0x10, 1e2 and " 5".
+      limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(PINS_LIMIT_MIN).max(PINS_LIMIT_MAX)).optional(),
     })
     .refine((q) => !(q.district_id !== undefined && q.bbox !== undefined), {
       path: ["scope"],
@@ -45,7 +48,10 @@ const CODE_BY_FIELD: Readonly<Record<string, FoodErrorCode>> = {
   category: "INVALID_CATEGORY",
 };
 
-export const detailParamValidator = zValidator("param", z.object({ id: z.uuidv4() }), (result, c) => {
+// One spelling per place: Postgres reads any letter case as the same uuid, so cache and dedupe keys must too.
+const placeId = z.uuidv4().transform((id) => id.toLowerCase());
+
+export const detailParamValidator = zValidator("param", z.object({ id: placeId }), (result, c) => {
   if (!result.success) return c.json(errorBody("INVALID_ID"), 400);
 });
 
