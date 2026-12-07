@@ -3,6 +3,7 @@
 import { Phone, Shield, ChevronRight, AlertCircle, Building } from 'lucide-react';
 import type { CivicInfo, Language } from '@/types';
 import { useMapStore } from '@/store/useMapStore';
+import { latinCaps, t } from '@/i18n/map';
 import { cn } from '@/lib/utils';
 
 interface CivicInfoTabProps {
@@ -25,9 +26,14 @@ export function CivicInfoTab({ civic, language }: CivicInfoTabProps) {
             : 'bg-slate-50 border-slate-200/90 shadow-sm'
         )}
       >
-        <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+        <h3
+          className={cn(
+            'text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5',
+            latinCaps(language)
+          )}
+        >
           <Building size={13} />
-          {language === 'bn' ? 'সংক্ষিপ্ত জেলা বিবরণ' : 'District Overview'}
+          {t('overview.districtOverview', language)}
         </h3>
         <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
           {language === 'bn' ? civic.overviewBn : civic.overviewEn}
@@ -43,9 +49,14 @@ export function CivicInfoTab({ civic, language }: CivicInfoTabProps) {
             : 'bg-slate-50 border-slate-200/90 shadow-sm'
         )}
       >
-        <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+        <h3
+          className={cn(
+            'text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5',
+            latinCaps(language)
+          )}
+        >
           <Phone size={13} className="text-red-500" />
-          {language === 'bn' ? 'জরুরি যোগাযোগ নম্বর' : 'Emergency Hotlines'}
+          {t('overview.emergencyHotlines', language)}
         </h3>
         <div className="grid grid-cols-1 gap-2 pt-1">
           {civic.emergencyNumbers.map((entry) => (
@@ -85,9 +96,14 @@ export function CivicInfoTab({ civic, language }: CivicInfoTabProps) {
               : 'bg-slate-50 border-slate-200/90 shadow-sm'
           )}
         >
-          <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+          <h3
+            className={cn(
+              'text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5',
+              latinCaps(language)
+            )}
+          >
             <AlertCircle size={13} />
-            {language === 'bn' ? 'প্রশাসনিক নোটিশ' : 'Civic Notices'}
+            {t('overview.civicNotices', language)}
           </h3>
           <ul className="divide-y divide-slate-200 dark:divide-slate-800/60">
             {civic.notices.map((notice, idx) => (
@@ -119,9 +135,14 @@ export function CivicInfoTab({ civic, language }: CivicInfoTabProps) {
             : 'bg-slate-50 border-slate-200/90 shadow-sm'
         )}
       >
-        <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+        <h3
+          className={cn(
+            'text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5',
+            latinCaps(language)
+          )}
+        >
           <Shield size={13} />
-          {language === 'bn' ? 'প্রশাসনিক তথ্য' : 'Administrative Intelligence'}
+          {t('overview.adminDetails', language)}
         </h3>
         <dl className="divide-y divide-slate-200 dark:divide-slate-800/60 pt-0.5">
           {civic.adminInfo.map((item, idx) => (

@@ -10,6 +10,7 @@ import {
 } from '@/features/food';
 import { getFoodService } from '@/services/foodClient';
 import { getReviewerToken } from '@/lib/reviewerToken';
+import { formatDecimal, formatNumber, latinCaps, t } from '@/i18n/map';
 import { cn } from '@/lib/utils';
 
 const PAGE_SIZE = 20;
@@ -47,26 +48,28 @@ export function RatingSummary({
   reviewCount: number | null;
   isBangla: boolean;
 }) {
+  const lang = isBangla ? 'bn' : 'en';
   if (rating === null) {
     return (
       <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-        {isBangla ? 'এখনো কোনো রেটিং নেই' : 'No ratings yet'}
+        {t('reviews.noRatings', lang)}
       </span>
     );
   }
+  const formattedRating = formatDecimal(rating, lang, 1);
+  const formattedCount = formatNumber(reviewCount ?? 0, lang);
   return (
     <span
       className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
-      aria-label={
-        isBangla
-          ? `রেটিং ${rating.toFixed(1)}, ${reviewCount ?? 0}টি রিভিউ`
-          : `Rated ${rating.toFixed(1)} from ${reviewCount ?? 0} reviews`
-      }
+      aria-label={t('reviews.ratingAria', lang, {
+        rating: formattedRating,
+        count: formattedCount,
+      })}
     >
       <StarRow value={rating} size={13} />
-      <span className="tabular-nums">{rating.toFixed(1)}</span>
+      <span className="tabular-nums">{formattedRating}</span>
       <span className="font-normal text-slate-500 dark:text-slate-400 tabular-nums">
-        ({reviewCount ?? 0})
+        ({formattedCount})
       </span>
     </span>
   );
@@ -93,7 +96,7 @@ function ReviewItem({ review, isBangla }: { review: FoodReview; isBangla: boolea
         </span>
         <span className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
           {formatReviewDate(review.created_at, isBangla)}
-          {edited && ` · ${isBangla ? 'সম্পাদিত' : 'edited'}`}
+          {edited && ` · ${t('reviews.edited', isBangla ? 'bn' : 'en')}`}
         </span>
       </div>
       <div className="mt-1">
@@ -238,23 +241,16 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
       // The aggregates count approved reviews only, so they are right for a pending review too
       onAggregatesChange(result.rating, result.review_count);
       // A server without moderation sends no status: its reviews are public at once
+      const lang = isBangla ? 'bn' : 'en';
       if (result.status === 'pending') {
         setNotice({
           tone: 'pending',
-          message: isBangla
-            ? 'ধন্যবাদ! আপনার রিভিউ জমা হয়েছে। যাচাইয়ের পরে এটি সবার জন্য দেখানো হবে।'
-            : 'Thanks! Your review was submitted and is awaiting moderation before appearing publicly.',
+          message: t('reviews.noticePending', lang),
         });
       } else {
         setNotice({
           tone: 'posted',
-          message: result.created
-            ? isBangla
-              ? 'ধন্যবাদ! আপনার রিভিউ যোগ হয়েছে।'
-              : 'Thanks! Your review was posted.'
-            : isBangla
-            ? 'আপনার রিভিউ আপডেট হয়েছে।'
-            : 'Your review was updated.',
+          message: t(result.created ? 'reviews.noticePosted' : 'reviews.noticeUpdated', lang),
         });
       }
       setRating(0);
@@ -263,20 +259,19 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
       // stays out, and an approved review that an edit made pending drops out.
       setReloadSeq((n) => n + 1);
     } catch (err) {
+      const lang = isBangla ? 'bn' : 'en';
       // Keep the guest's text so they can fix it
       if (!(err instanceof FoodApiError)) {
         console.error('[FoodReviews] Unexpected submit error', err);
         setFormError({
-          message: isBangla ? 'কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন।' : 'Something went wrong. Please try again.',
+          message: t('reviews.errorGeneric', lang),
         });
         return;
       }
       switch (err.code) {
         case 'REVIEW_INAPPROPRIATE_CONTENT':
           setFormError({
-            message: isBangla
-              ? 'অনুগ্রহ করে আপত্তিকর শব্দ, লিংক বা ফোন নম্বর সরিয়ে দিন।'
-              : 'Please remove offensive words, links or phone numbers.',
+            message: t('reviews.errorInappropriate', lang),
           });
           break;
         case 'RATE_LIMITED': {
@@ -284,9 +279,11 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
           const minutes = Math.max(1, Math.ceil(seconds / 60));
           setRateLimitedUntil(Date.now() + seconds * 1000);
           setFormError({
-            message: isBangla
-              ? `অনেক বেশি রিভিউ। ${minutes} মিনিট পরে আবার চেষ্টা করুন।`
-              : `Too many reviews. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
+            message: t(
+              minutes === 1 ? 'reviews.errorRateLimitedOne' : 'reviews.errorRateLimitedMany',
+              lang,
+              { n: minutes }
+            ),
           });
           break;
         }
@@ -296,20 +293,18 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
           break;
         case 'UPSTREAM_UNAVAILABLE':
           setFormError({
-            message: isBangla
-              ? 'পাঠানো যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।'
-              : 'Could not send. Check your connection and try again.',
+            message: t('reviews.errorOffline', lang),
           });
           break;
         case 'INVALID_REVIEW':
           console.error('[FoodReviews] INVALID_REVIEW', err.message);
           setFormError({
-            message: isBangla ? 'রিভিউ পাঠানো যায়নি। আবার চেষ্টা করুন।' : 'Could not submit your review. Please try again.',
+            message: t('reviews.errorInvalid', lang),
           });
           break;
         default:
           setFormError({
-            message: isBangla ? 'কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন।' : 'Something went wrong. Please try again.',
+            message: t('reviews.errorGeneric', lang),
           });
       }
     } finally {
@@ -317,6 +312,7 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
     }
   };
 
+  const lang = isBangla ? 'bn' : 'en';
   const shownRating = hoverRating || rating;
   const hasMore = list !== null && list.reviews.length < list.total;
 
@@ -324,19 +320,22 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
     <section className="space-y-3" aria-labelledby={`reviews-heading-${placeId}`}>
       <div
         id={`reviews-heading-${placeId}`}
-        className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+        className={cn(
+          'flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400',
+          latinCaps(lang)
+        )}
       >
         <MessageSquare size={14} className="text-amber-500" />
         <span>
-          {isBangla ? 'রিভিউ' : 'Reviews'}
-          {list && list.total > 0 ? ` (${list.total})` : ''}
+          {t('reviews.heading', lang)}
+          {list && list.total > 0 ? ` (${formatNumber(list.total, lang)})` : ''}
         </span>
       </div>
 
       {/* Write a review */}
       {placeGone ? (
         <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-700 dark:text-amber-300">
-          {isBangla ? 'এই স্থানটি আর পাওয়া যাচ্ছে না।' : 'This place is no longer available.'}
+          {t('place.notFoundBody', lang)}
         </p>
       ) : (
         <form
@@ -345,11 +344,11 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-              {isBangla ? 'আপনার রেটিং' : 'Your rating'}
+              {t('reviews.yourRating', lang)}
             </span>
             <div
               role="radiogroup"
-              aria-label={isBangla ? 'রেটিং দিন' : 'Choose a rating'}
+              aria-label={t('reviews.chooseRating', lang)}
               className="flex items-center gap-0.5"
               onMouseLeave={() => setHoverRating(0)}
             >
@@ -359,7 +358,7 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
                   type="button"
                   role="radio"
                   aria-checked={rating === n}
-                  aria-label={isBangla ? `${n} তারা` : `${n} star${n === 1 ? '' : 's'}`}
+                  aria-label={t(n === 1 ? 'reviews.starOne' : 'reviews.starMany', lang, { n })}
                   onClick={() => setRating(n)}
                   onMouseEnter={() => setHoverRating(n)}
                   className="p-0.5 rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-400"
@@ -384,12 +383,12 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
               value={authorName}
               onChange={(e) => setAuthorName(e.target.value.slice(0, MAX_NAME))}
               maxLength={MAX_NAME}
-              placeholder={isBangla ? 'আপনার নাম (ঐচ্ছিক)' : 'Your name (optional)'}
-              aria-label={isBangla ? 'আপনার নাম' : 'Your name'}
+              placeholder={t('reviews.namePlaceholder', lang)}
+              aria-label={t('reviews.nameLabel', lang)}
               className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
             />
             <div className="mt-0.5 text-right text-[10px] tabular-nums text-slate-400">
-              {authorName.length}/{MAX_NAME}
+              {formatNumber(authorName.length, lang)}/{formatNumber(MAX_NAME, lang)}
             </div>
           </div>
 
@@ -399,12 +398,12 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
               onChange={(e) => setComment(e.target.value.slice(0, MAX_COMMENT))}
               maxLength={MAX_COMMENT}
               rows={3}
-              placeholder={isBangla ? 'আপনার অভিজ্ঞতা লিখুন (ঐচ্ছিক)' : 'Share your experience (optional)'}
-              aria-label={isBangla ? 'মন্তব্য' : 'Comment'}
+              placeholder={t('reviews.commentPlaceholder', lang)}
+              aria-label={t('reviews.commentLabel', lang)}
               className="w-full resize-none rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-xs leading-relaxed text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
             />
             <div className="mt-0.5 text-right text-[10px] tabular-nums text-slate-400">
-              {comment.length}/{MAX_COMMENT}
+              {formatNumber(comment.length, lang)}/{formatNumber(MAX_COMMENT, lang)}
             </div>
           </div>
 
@@ -438,15 +437,7 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
             )}
           >
             {submitting && <Loader2 size={13} className="animate-spin" />}
-            <span>
-              {submitting
-                ? isBangla
-                  ? 'পাঠানো হচ্ছে…'
-                  : 'Sending…'
-                : isBangla
-                ? 'রিভিউ জমা দিন'
-                : 'Submit review'}
-            </span>
+            <span>{t(submitting ? 'reviews.sending' : 'reviews.submit', lang)}</span>
           </button>
         </form>
       )}
@@ -455,26 +446,26 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
       {listLoading && !list && (
         <div className="flex items-center gap-2 py-2 text-xs text-slate-500 dark:text-slate-400">
           <Loader2 size={13} className="animate-spin" />
-          <span>{isBangla ? 'রিভিউ লোড হচ্ছে…' : 'Loading reviews…'}</span>
+          <span>{t('reviews.loading', lang)}</span>
         </div>
       )}
 
       {list?.failed && list.reviews.length === 0 && (
         <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-          <span>{isBangla ? 'রিভিউ লোড করা যায়নি।' : "Couldn't load reviews."}</span>
+          <span>{t('reviews.loadFailed', lang)}</span>
           <button
             type="button"
             onClick={() => setReloadSeq((n) => n + 1)}
             className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
           >
-            {isBangla ? 'আবার চেষ্টা' : 'Retry'}
+            {t('food.retry', lang)}
           </button>
         </div>
       )}
 
       {list && !list.failed && list.reviews.length === 0 && !listLoading && (
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          {isBangla ? 'প্রথম রিভিউটি আপনিই লিখুন।' : 'Be the first to review this place.'}
+          {t('reviews.empty', lang)}
         </p>
       )}
 
@@ -493,7 +484,7 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 cursor-pointer disabled:cursor-wait"
             >
               {loadingMore && <Loader2 size={12} className="animate-spin" />}
-              <span>{isBangla ? 'আরও দেখুন' : 'Show more'}</span>
+              <span>{t('reviews.showMore', lang)}</span>
             </button>
           )}
         </>

@@ -7,12 +7,9 @@ import {
   getFoodDeepLink,
   getFoodDisplayName,
 } from '@/features/food';
-import {
-  FOOD_SORT_META,
-  formatCompactCount,
-  formatRatingScore,
-} from '@/lib/foodFormat';
+import { FOOD_SORT_META } from '@/lib/foodFormat';
 import { getDistrictName } from '@/lib/geo/districtCodes';
+import { formatCompactNumber, formatDecimal, formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 
@@ -47,7 +44,7 @@ export function FoodRankedList() {
 
   return (
     <section
-      aria-label={isBn ? 'খাবারের স্থানের তালিকা' : 'Food places list'}
+      aria-label={t('food.listAriaLabel', language)}
       className={cn(
         'fixed top-[120px] left-4 sm:left-20 z-30 flex flex-col w-[320px] max-w-[calc(100vw-2rem)] max-h-[calc(100vh-12rem)] rounded-xl border shadow-lg overflow-hidden',
         isDark
@@ -80,19 +77,15 @@ export function FoodRankedList() {
           </div>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
             {foodPinsStatus.loading
-              ? isBn
-                ? 'লোড হচ্ছে…'
-                : 'Loading…'
-              : isBn
-                ? `${foodPins.length}টি স্থান`
-                : `${foodPins.length} places`}
+              ? t('panel.loading', language)
+              : t('food.placesCount', language, { n: foodPins.length })}
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => setIsFoodListOpen(false)}
-          aria-label={isBn ? 'তালিকা বন্ধ করুন' : 'Close list'}
+          aria-label={t('food.closeList', language)}
           className={cn(
             'p-1 rounded-lg transition-colors cursor-pointer shrink-0',
             isDark
@@ -109,11 +102,11 @@ export function FoodRankedList() {
         {foodPinsStatus.loading && foodPins.length === 0 ? (
           <div className="flex items-center justify-center gap-2 py-10 text-xs text-slate-500 dark:text-slate-400">
             <Loader2 size={14} className="animate-spin" />
-            <span>{isBn ? 'খাবারের স্থান লোড হচ্ছে…' : 'Loading food places…'}</span>
+            <span>{t('food.loadingPlaces', language)}</span>
           </div>
         ) : foodPins.length === 0 ? (
           <div className="px-4 py-8 text-center text-xs text-slate-500 dark:text-slate-400">
-            {isBn ? 'কোনো খাবারের স্থান পাওয়া যায়নি।' : 'No food places match these filters.'}
+            {t('food.empty', language)}
           </div>
         ) : (
           <ol className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
@@ -151,7 +144,7 @@ export function FoodRankedList() {
                     )}
                   >
                     <span className="w-6 shrink-0 pt-0.5 text-[11px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
-                      {index + 1}
+                      {formatNumber(index + 1, language)}
                     </span>
 
                     <div className="min-w-0 flex-1">
@@ -171,14 +164,10 @@ export function FoodRankedList() {
                         {/* View count badge (properties.view_count is always a number) */}
                         <span
                           className="inline-flex items-center gap-1 tabular-nums text-slate-600 dark:text-slate-300"
-                          title={
-                            isBn
-                              ? `${properties.view_count.toLocaleString()} ভিউ`
-                              : `${properties.view_count.toLocaleString()} views`
-                          }
+                          title={`${formatNumber(properties.view_count, language)} ${t('food.viewsUnit', language)}`}
                         >
                           <Eye size={11} className="shrink-0 text-slate-400" />
-                          <span>{formatCompactCount(properties.view_count)}</span>
+                          <span>{formatCompactNumber(properties.view_count, language)}</span>
                         </span>
 
                         {/* Rating badge (shown only when rating !== null) */}
@@ -188,14 +177,14 @@ export function FoodRankedList() {
                               size={11}
                               className="shrink-0 fill-amber-400 text-amber-400"
                             />
-                            <span>{formatRatingScore(properties.rating)}</span>
+                            <span>{formatDecimal(properties.rating, language, 1)}</span>
                           </span>
                         )}
 
                         {properties.has_video && (
                           <span className="inline-flex items-center gap-0.5 text-rose-500 dark:text-rose-400 font-medium">
                             <Video size={11} className="shrink-0" />
-                            <span>{isBn ? 'ভিডিও' : 'Video'}</span>
+                            <span>{t('food.videoBadge', language)}</span>
                           </span>
                         )}
                       </div>
@@ -219,9 +208,7 @@ export function FoodRankedList() {
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               )}
             >
-              {isBn
-                ? `আরও দেখুন (${foodPins.length - visibleLimit} বাকি)`
-                : `Show more (${foodPins.length - visibleLimit} remaining)`}
+              {t('food.showMoreRemaining', language, { n: foodPins.length - visibleLimit })}
             </button>
           </div>
         )}
@@ -237,9 +224,7 @@ export function FoodRankedList() {
               : 'border-amber-200 bg-amber-50/90 text-amber-800'
           )}
         >
-          {isBn
-            ? `শীর্ষ ${foodPinsStatus.totalCount}টি স্থান দেখানো হচ্ছে — আরও দেখতে ফিল্টার বা জুম করুন`
-            : `Showing top ${foodPinsStatus.totalCount} places — refine filters or zoom in for more`}
+          {t('food.truncated', language, { shown: foodPinsStatus.totalCount })}
         </div>
       )}
     </section>

@@ -1,4 +1,5 @@
 import type { Language } from '@/types';
+import { latinCaps, t } from '@/i18n/map';
 
 export interface TooltipPoint {
   x: number;
@@ -118,7 +119,12 @@ export function renderDistrictTooltip<TNode extends TooltipElementLike<TNode> = 
   const titleWrap = makeEl(doc, 'div', '');
 
   titleWrap.appendChild(
-    makeEl(doc, 'span', 'font-bold text-sm tracking-wide text-slate-100', isBn ? nameBn : nameEn)
+    makeEl(
+      doc,
+      'span',
+      `font-bold text-sm text-slate-100 ${latinCaps(language, 'tracking-wide')}`.trim(),
+      isBn ? nameBn : nameEn
+    )
   );
 
   if (nameBn && !isBn) {
@@ -136,18 +142,22 @@ export function renderDistrictTooltip<TNode extends TooltipElementLike<TNode> = 
     makeEl(
       doc,
       'span',
-      'text-[10px] text-slate-400 uppercase tracking-wider font-semibold',
+      `text-[10px] text-slate-400 font-semibold ${latinCaps(language)}`.trim(),
       division
     )
   );
 
   const metaRow = makeEl(doc, 'div', 'text-xs text-slate-300 mt-1.5 flex items-center gap-2');
-  const alertText = `${alerts} ${isBn ? 'জরুরি সতর্কতা' : alerts === 1 ? 'alert' : 'alerts'}`;
+  const alertText = t(
+    alerts === 1 ? 'tooltip.alertSingular' : 'tooltip.alertPlural',
+    language,
+    { n: alerts }
+  );
   metaRow.appendChild(
     makeEl(doc, 'span', alerts > 0 ? 'text-red-400 font-bold' : 'text-slate-400', alertText)
   );
   metaRow.appendChild(makeEl(doc, 'span', 'text-slate-600', '·'));
-  const newsText = `${news} ${isBn ? 'সংবাদ' : 'news'}`;
+  const newsText = t('tooltip.newsCount', language, { n: news });
   metaRow.appendChild(
     makeEl(doc, 'span', news > 0 ? 'text-sky-300 font-medium' : 'text-slate-400', newsText)
   );
@@ -163,18 +173,17 @@ export function renderFoodClusterTooltip<TNode extends TooltipElementLike<TNode>
   data: FoodClusterTooltipData,
   doc: TooltipDocumentLike<TNode> = document as unknown as TooltipDocumentLike<TNode>
 ): void {
-  const isBn = data.language === 'bn';
   const countRow = makeEl(
     doc,
     'div',
     'text-xs font-bold text-emerald-300',
-    `${data.count} ${isBn ? 'টি খাবার স্পট' : 'food spots'}`
+    t('tooltip.foodSpots', data.language, { n: data.count })
   );
   const hintRow = makeEl(
     doc,
     'div',
     'text-[11px] text-slate-400 mt-0.5',
-    isBn ? 'বিস্তারিত দেখতে ক্লিক করুন' : 'Click to expand cluster'
+    t('tooltip.expandCluster', data.language)
   );
   container.replaceChildren(countRow, hintRow);
 }
@@ -187,14 +196,17 @@ export function renderFoodPinTooltip<TNode extends TooltipElementLike<TNode> = H
   data: FoodPinTooltipData,
   doc: TooltipDocumentLike<TNode> = document as unknown as TooltipDocumentLike<TNode>
 ): void {
-  const isBn = data.language === 'bn';
-
   const titleRow = makeEl(doc, 'div', 'flex items-center gap-2');
   const dot = makeEl(doc, 'span', 'inline-block w-2.5 h-2.5 rounded-full shrink-0');
   dot.style.backgroundColor = data.categoryColor;
   titleRow.appendChild(dot);
   titleRow.appendChild(
-    makeEl(doc, 'span', 'font-bold text-sm tracking-wide text-slate-100 truncate', data.displayName)
+    makeEl(
+      doc,
+      'span',
+      `font-bold text-sm text-slate-100 truncate ${latinCaps(data.language, 'tracking-wide')}`.trim(),
+      data.displayName
+    )
   );
 
   const subRow = makeEl(
@@ -205,7 +217,7 @@ export function renderFoodPinTooltip<TNode extends TooltipElementLike<TNode> = H
   subRow.appendChild(makeEl(doc, 'span', '', data.categoryLabel));
   if (data.hasVideo) {
     subRow.appendChild(
-      makeEl(doc, 'span', 'text-rose-400 font-semibold', `· ${isBn ? 'ভিডিও আছে' : 'Video'}`)
+      makeEl(doc, 'span', 'text-rose-400 font-semibold', `· ${t('food.hasVideoBadge', data.language)}`)
     );
   }
 

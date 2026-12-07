@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Search, Globe, ChevronRight, X, Home } from 'lucide-react';
 import { useMapStore } from '@/store/useMapStore';
 import { searchDistrictsAndNews } from '@/services/dataService';
+import { formatNumber, latinCaps, t, type MapCopyKey } from '@/i18n/map';
 import type { DistrictSummary, NewsCluster } from '@/types';
 import { cn } from '@/lib/utils';
 
@@ -14,8 +15,16 @@ export default function TopSearchBar() {
   const language = useMapStore((s) => s.language);
   const toggleLanguage = useMapStore((s) => s.toggleLanguage);
   const openDrawer = useMapStore((s) => s.openDrawer);
+  const lens = useMapStore((s) => s.lens);
   const theme = useMapStore((s) => s.theme);
   const isDark = theme === 'dark';
+
+  const placeholderKey: MapCopyKey =
+    lens === 'food'
+      ? 'search.placeholder.food'
+      : lens === 'news'
+        ? 'search.placeholder.news'
+        : 'search.placeholder.map';
 
   const [isFocused, setIsFocused] = useState(false);
   const [results, setResults] = useState<{
@@ -65,8 +74,8 @@ export default function TopSearchBar() {
       {/* Standalone Home Logo Button */}
       <Link
         href="/home"
-        title="Aparajeyo Bangla — Home"
-        aria-label="Aparajeyo Bangla — Home"
+        title={t('hud.homeLink', language)}
+        aria-label={t('hud.homeLink', language)}
         className={cn(
           'flex h-11 w-11 items-center justify-center rounded-xl transition-all duration-200 cursor-pointer shrink-0',
           isDark
@@ -100,7 +109,7 @@ export default function TopSearchBar() {
                 setIsFocused(false);
               }
             }}
-            placeholder={language === 'bn' ? 'জেলা বা সংবাদ খুঁজুন…' : 'Search districts or news…'}
+            placeholder={t(placeholderKey, language)}
             className={cn(
               'flex-1 min-w-0 bg-transparent text-sm outline-none',
               isDark
@@ -120,7 +129,7 @@ export default function TopSearchBar() {
                   ? 'text-slate-400 hover:text-white hover:bg-slate-800'
                   : 'text-slate-400 hover:text-slate-900 hover:bg-slate-200'
               )}
-              aria-label="Clear search"
+              aria-label={t('search.clear', language)}
             >
               <X size={13} />
             </button>
@@ -141,10 +150,11 @@ export default function TopSearchBar() {
             {results.districts.length > 0 && (
               <div className="p-2">
                 <p className={cn(
-                  'text-[10px] font-semibold uppercase px-2 py-1 tracking-wider',
+                  'text-[10px] font-semibold px-2 py-1',
+                  latinCaps(language),
                   isDark ? 'text-slate-400' : 'text-slate-600'
                 )}>
-                  {language === 'bn' ? 'জেলাসমূহ' : 'Districts'}
+                  {t('search.group.districts', language)}
                 </p>
                 {results.districts.slice(0, 5).map((d) => (
                   <button
@@ -165,8 +175,8 @@ export default function TopSearchBar() {
                         {language === 'bn' ? d.nameBn : d.nameEn}
                       </span>
                       {d.activePriorityCount > 0 && (
-                        <span className="px-1.5 py-0.2 rounded-full text-[10px] font-semibold severity-critical">
-                          {d.activePriorityCount}
+                        <span className="px-1.5 py-0.2 rounded-full text-[10px] font-semibold severity-critical tabular-nums">
+                          {formatNumber(d.activePriorityCount, language)}
                         </span>
                       )}
                     </div>
@@ -183,10 +193,11 @@ export default function TopSearchBar() {
             {results.news.length > 0 && (
               <div className="p-2">
                 <p className={cn(
-                  'text-[10px] font-semibold uppercase px-2 py-1 tracking-wider',
+                  'text-[10px] font-semibold px-2 py-1',
+                  latinCaps(language),
                   isDark ? 'text-slate-400' : 'text-slate-600'
                 )}>
-                  {language === 'bn' ? 'সংবাদ' : 'News'}
+                  {t('search.group.news', language)}
                 </p>
                 {results.news.slice(0, 5).map((n) => (
                   <button
@@ -223,10 +234,10 @@ export default function TopSearchBar() {
             ? 'bg-slate-950/85 backdrop-blur-md border border-slate-800 text-slate-200 hover:bg-slate-800/80 shadow-2xl'
             : 'bg-white/92 backdrop-blur-md border border-slate-200 text-slate-800 hover:bg-slate-50 shadow-lg'
         )}
-        title="Switch Language / ভাষা পরিবর্তন"
+        title={t('hud.switchLanguageTitle', language)}
       >
         <Globe size={14} className={isDark ? 'text-slate-400' : 'text-slate-500'} />
-        <span>{language === 'en' ? 'বাংলা' : 'EN'}</span>
+        <span>{t('hud.languageButton', language)}</span>
       </button>
     </div>
   );

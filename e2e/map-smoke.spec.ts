@@ -192,6 +192,7 @@ test.describe('Map smoke suite', () => {
     const searchInput = page.getByTestId('search-input');
     const initialPlaceholder = await searchInput.getAttribute('placeholder');
     await page.getByTestId('language-toggle').click();
+    await expect(html).toHaveAttribute('lang', 'bn');
     await expect(searchInput).not.toHaveAttribute(
       'placeholder',
       initialPlaceholder ?? ''

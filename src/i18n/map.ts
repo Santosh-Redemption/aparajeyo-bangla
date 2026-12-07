@@ -1,0 +1,380 @@
+import type { Language, NewsCategory, SeverityLevel } from '@/types';
+
+export interface BilingualCopy {
+  readonly en: string;
+  readonly bn: string;
+}
+
+/**
+ * Typed EN / BN dictionary for the Map HUD, controls, legend, search, tooltips,
+ * filter bar, ranked list, and district / place drawers (SPEC.md §2.6).
+ */
+export const MAP_COPY = {
+  // Lenses & Overlays (SPEC.md §2.6)
+  'lens.map': { en: 'Map', bn: 'মানচিত্র' },
+  'lens.food': { en: 'Food', bn: 'খাবার' },
+  'lens.news': { en: 'News', bn: 'খবর' },
+  'overlay.alerts': { en: 'Alerts', bn: 'সতর্কতা' },
+  'overlay.labels': { en: 'Place names', bn: 'স্থানের নাম' },
+  'overlay.flood': { en: 'Flood / Weather', bn: 'বন্যা ও আবহাওয়া' },
+  'overlay.citizen': { en: 'Citizen Reports', bn: 'নাগরিক রিপোর্ট' },
+  'hud.layers': { en: 'Layers', bn: 'স্তর' },
+  'hud.legend': { en: 'Map key', bn: 'প্রতীক' },
+  'hud.active': { en: 'Active', bn: 'সক্রিয়' },
+  'hud.off': { en: 'Off', bn: 'বন্ধ' },
+  'hud.comingSoon': { en: 'Coming soon', bn: 'শীঘ্রই আসছে' },
+  'hud.homeLink': { en: 'Aparajeyo Bangla — Home', bn: 'অপরাজেয় বাংলা — হোম' },
+  'hud.switchLanguageTitle': { en: 'Switch language', bn: 'ভাষা পরিবর্তন করুন' },
+  'hud.languageButton': { en: 'বাংলা', bn: 'EN' },
+  'hud.firstRunHint': {
+    en: 'Tap any district to learn about it',
+    bn: 'যেকোনো জেলায় ট্যাপ করে বিস্তারিত দেখুন',
+  },
+  'hud.sampleData': { en: 'Sample data', bn: 'নমুনা তথ্য' },
+
+  // Map Controls (aria-labels)
+  'controls.zoomIn': { en: 'Zoom in', bn: 'জুম ইন' },
+  'controls.zoomOut': { en: 'Zoom out', bn: 'জুম আউট' },
+  'controls.resetView': { en: 'Reset map view', bn: 'মানচিত্র রিসেট করুন' },
+  'controls.switchToLight': { en: 'Switch to light theme', bn: 'লাইট থিম চালু করুন' },
+  'controls.switchToDark': { en: 'Switch to dark theme', bn: 'ডার্ক থিম চালু করুন' },
+
+  // Alerts, Bell & Severity (SPEC.md §2.6)
+  'alerts.bellLabel': { en: 'Alerts, {n} active', bn: 'সতর্কতা, {n}টি চলমান' },
+  'alerts.countPill': { en: '{n} Alerts', bn: '{n}টি সতর্কতা' },
+  'alerts.listHeader': { en: 'Active alerts', bn: 'চলমান সতর্কতা' },
+  'alerts.activeCount': { en: '{n} active', bn: '{n}টি চলমান' },
+  'alerts.criticalBanner': {
+    en: '{title} · {n} districts · View',
+    bn: '{title} · {n}টি জেলা · দেখুন',
+  },
+  'severity.critical': { en: 'Critical', bn: 'জরুরি' },
+  'severity.high': { en: 'High', bn: 'উচ্চ' },
+  'severity.advisory': { en: 'Advisory', bn: 'পরামর্শ' },
+  'severity.normal': { en: 'Normal', bn: 'স্বাভাবিক' },
+
+  // Search (SPEC.md §2.6)
+  'search.placeholder.map': {
+    en: 'Search districts or places',
+    bn: 'জেলা বা জায়গা খুঁজুন',
+  },
+  'search.placeholder.food': {
+    en: 'Search food spots or districts',
+    bn: 'খাবারের জায়গা বা জেলা খুঁজুন',
+  },
+  'search.placeholder.news': {
+    en: 'Search news or districts',
+    bn: 'খবর বা জেলা খুঁজুন',
+  },
+  'search.clear': { en: 'Clear search', bn: 'খোঁজ মুছুন' },
+  'search.group.districts': { en: 'Districts', bn: 'জেলা' },
+  'search.group.news': { en: 'News', bn: 'খবর' },
+  'search.group.food': { en: 'Food spots', bn: 'খাবারের জায়গা' },
+
+  // Food Groups, Filters & Ranked List (SPEC.md §2.6 + v0.4)
+  'food.group.all': { en: 'All', bn: 'সব' },
+  'food.group.restaurants': { en: 'Restaurants', bn: 'রেস্তোরাঁ' },
+  'food.group.streetTea': { en: 'Street food & tea', bn: 'স্ট্রিট ফুড ও চা' },
+  'food.group.sweets': { en: 'Sweets & desserts', bn: 'মিষ্টি ও ডেজার্ট' },
+  'food.group.cafeFast': { en: 'Cafés & fast food', bn: 'ক্যাফে ও ফাস্ট ফুড' },
+  'food.group.more': { en: 'More', bn: 'আরও' },
+  'food.videoFilter': { en: 'Video reviews', bn: 'ভিডিও রিভিউ' },
+  'food.listToggle': { en: 'List', bn: 'তালিকা' },
+  'food.sortGroupLabel': { en: 'Sort food places', bn: 'সাজানোর ধরন' },
+  'food.clearDistrict': { en: 'Clear district filter', bn: 'জেলা ফিল্টার সরান' },
+  'food.stale': { en: 'Showing earlier results', bn: 'আগের তথ্য দেখানো হচ্ছে' },
+  'food.staleWithRetry': {
+    en: 'Showing earlier results · Retry',
+    bn: 'আগের তথ্য দেখানো হচ্ছে · আবার চেষ্টা করুন',
+  },
+  'food.retry': { en: 'Retry', bn: 'আবার চেষ্টা করুন' },
+  'food.truncatedCount': {
+    en: 'Showing {shown} of {total} · Zoom in for more',
+    bn: '{total}টির মধ্যে {shown}টি দেখানো হচ্ছে · আরও দেখতে জুম করুন',
+  },
+  'food.truncated': {
+    en: 'Showing {shown} places · Zoom in for more',
+    bn: '{shown}টি জায়গা দেখানো হচ্ছে · আরও দেখতে জুম করুন',
+  },
+  'food.empty': {
+    en: 'No food spots match. Zoom out or clear filters.',
+    bn: 'মিলছে এমন কোনো খাবারের জায়গা নেই। জুম আউট করুন বা ফিল্টার সরান।',
+  },
+  'food.listAriaLabel': { en: 'Food places list', bn: 'খাবারের জায়গার তালিকা' },
+  'food.closeList': { en: 'Close list', bn: 'তালিকা বন্ধ করুন' },
+  'food.placesCount': { en: '{n} places', bn: '{n}টি জায়গা' },
+  'food.loadingPlaces': { en: 'Loading food places…', bn: 'খাবারের জায়গা লোড হচ্ছে…' },
+  'food.showMoreRemaining': {
+    en: 'Show more ({n} remaining)',
+    bn: 'আরও দেখুন ({n}টি বাকি)',
+  },
+  'food.viewsUnit': { en: 'views', bn: 'ভিউ' },
+  'food.videoBadge': { en: 'Video', bn: 'ভিডিও' },
+  'food.hasVideoBadge': { en: 'Video review', bn: 'ভিডিও রিভিউ' },
+  'food.toast.invalidDistrict': {
+    en: 'Invalid district filter cleared',
+    bn: 'জেলা ফিল্টারটি সঠিক নয়, সরানো হয়েছে',
+  },
+  'food.toast.invalidCategory': {
+    en: 'Category filter reset',
+    bn: 'ধরন ফিল্টার রিসেট করা হয়েছে',
+  },
+  'food.error.unavailable': {
+    en: 'Food spots temporarily unavailable',
+    bn: 'খাবারের তথ্য এই মুহূর্তে লোড করা যাচ্ছে না',
+  },
+  'food.attributionFallback': {
+    en: '© OpenStreetMap contributors, Overture Maps Foundation',
+    bn: '© OpenStreetMap contributors, Overture Maps Foundation',
+  },
+
+  // Map Tooltips
+  'tooltip.foodSpots': { en: '{n} food spots', bn: '{n}টি খাবারের জায়গা' },
+  'tooltip.expandCluster': {
+    en: 'Click to expand cluster',
+    bn: 'বিস্তারিত দেখতে ক্লিক করুন',
+  },
+  'tooltip.alertSingular': { en: '{n} alert', bn: '{n}টি সতর্কতা' },
+  'tooltip.alertPlural': { en: '{n} alerts', bn: '{n}টি সতর্কতা' },
+  'tooltip.newsCount': { en: '{n} news', bn: '{n}টি খবর' },
+
+  // District Panel / Drawer (SPEC.md §2.6)
+  'panel.section.overview': { en: 'Overview', bn: 'একনজরে' },
+  'panel.section.alerts': { en: 'Alerts', bn: 'সতর্কতা' },
+  'panel.section.news': { en: 'News', bn: 'খবর' },
+  'panel.section.food': { en: 'Food', bn: 'খাবার' },
+  'panel.loading': { en: 'Loading…', bn: 'লোড হচ্ছে…' },
+  'panel.loadingDistrict': { en: 'Loading {district}…', bn: '{district} লোড হচ্ছে…' },
+  'panel.divisionLine': { en: '{division} Division · Bangladesh', bn: '{division} বিভাগ · বাংলাদেশ' },
+  'panel.close': { en: 'Close panel', bn: 'প্যানেল বন্ধ করুন' },
+  'panel.showFoodInDistrict': {
+    en: 'Show food in {district}',
+    bn: '{district} — খাবার দেখুন',
+  },
+
+  // Alerts Tab
+  'alertsTab.emptyTitle': { en: 'No active alerts', bn: 'কোনো চলমান সতর্কতা নেই' },
+  'alertsTab.emptyBody': {
+    en: 'There are currently no active alerts for this district.',
+    bn: 'এই জেলায় বর্তমানে কোনো চলমান সতর্কতা নেই।',
+  },
+
+  // News Tab
+  'news.category.All': { en: 'All', bn: 'সব' },
+  'news.category.Disaster': { en: 'Disaster', bn: 'দুর্যোগ' },
+  'news.category.Infrastructure': { en: 'Infrastructure', bn: 'অবকাঠামো' },
+  'news.category.Politics': { en: 'Politics', bn: 'রাজনীতি' },
+  'news.category.Economy': { en: 'Economy', bn: 'অর্থনীতি' },
+  'news.category.Crime': { en: 'Crime', bn: 'অপরাধ' },
+  'news.category.Local': { en: 'Local', bn: 'স্থানীয়' },
+  'news.filterOutlet': { en: 'Outlet:', bn: 'গণমাধ্যম:' },
+  'news.allOutlets': { en: 'All outlets', bn: 'সব গণমাধ্যম' },
+  'news.emptyTitle': { en: 'No news in this view', bn: 'কোনো খবর পাওয়া যায়নি' },
+  'news.emptyBody': {
+    en: 'No reports match the selected category or outlet.',
+    bn: 'নির্বাচিত ধরন বা গণমাধ্যমে কোনো প্রতিবেদন নেই।',
+  },
+  'news.coveredByOne': { en: 'Covered by {n} outlet', bn: '{n}টি গণমাধ্যমে প্রকাশিত' },
+  'news.coveredByMany': { en: 'Covered by {n} outlets', bn: '{n}টি গণমাধ্যমে প্রকাশিত' },
+  'news.readOutlets': { en: 'Read source', bn: 'মূল প্রতিবেদন পড়ুন' },
+  'news.outletTitle': { en: 'Read {outlet}', bn: '{outlet} প্রতিবেদন দেখুন' },
+
+  // Overview / Civic Info Tab
+  'overview.districtOverview': { en: 'District overview', bn: 'জেলা পরিচিতি' },
+  'overview.emergencyHotlines': { en: 'Emergency helplines', bn: 'জরুরি যোগাযোগ নম্বর' },
+  'overview.civicNotices': { en: 'Public notices', bn: 'প্রশাসনিক নোটিশ' },
+  'overview.adminDetails': { en: 'Administrative details', bn: 'প্রশাসনিক তথ্য' },
+
+  // Relative Time
+  'time.justNow': { en: 'Just now', bn: 'এইমাত্র' },
+  'time.minutesAgo': { en: '{n}m ago', bn: '{n} মি. আগে' },
+  'time.hoursAgo': { en: '{n}h ago', bn: '{n} ঘণ্টা আগে' },
+  'time.daysAgo': { en: '{n}d ago', bn: '{n} দিন আগে' },
+
+  // Place Panel / FoodPinDrawer (SPEC.md §2.6)
+  'place.ariaLabel': { en: 'Food place details', bn: 'খাবারের জায়গার বিস্তারিত' },
+  'place.loadingTitle': { en: 'Loading place…', bn: 'জায়গার তথ্য লোড হচ্ছে…' },
+  'place.loadingBody': { en: 'Loading place details…', bn: 'খাবারের জায়গার তথ্য লোড হচ্ছে…' },
+  'place.notFoundTitle': { en: 'Place not found', bn: 'জায়গাটি পাওয়া যায়নি' },
+  'place.notFoundBody': {
+    en: 'This place is no longer available.',
+    bn: 'এই জায়গাটি আর পাওয়া যাচ্ছে না।',
+  },
+  'place.unavailableTitle': { en: 'Food service unavailable', bn: 'খাবার সেবা অনুপলব্ধ' },
+  'place.unavailableBody': {
+    en: "Can't reach the food service.",
+    bn: 'খাবার সেবায় পৌঁছানো যাচ্ছে না।',
+  },
+  'place.action.share': { en: 'Share', bn: 'শেয়ার' },
+  'place.action.copied': { en: 'Copied', bn: 'কপি হয়েছে' },
+  'place.action.directions': { en: 'Directions', bn: 'দিকনির্দেশ' },
+  'place.action.copyCoords': { en: 'Copy coordinates', bn: 'স্থানাঙ্ক কপি' },
+  'place.action.moreNearby': { en: 'More nearby', bn: 'আশেপাশে আরও' },
+  'place.photoExpand': { en: 'Toggle full photo', bn: 'বড় করে দেখুন' },
+  'place.photoUnavailable': { en: 'Photo unavailable', bn: 'ছবিটি দেখানো যাচ্ছে না' },
+  'place.videosHeading': { en: 'Video reviews ({n})', bn: 'ভিডিও রিভিউ ({n})' },
+  'place.videoStarts': { en: 'Starts', bn: 'শুরু' },
+  'place.sourceLabel': { en: 'Source: ', bn: 'উৎস: ' },
+  'place.close': { en: 'Close place panel', bn: 'জায়গার প্যানেল বন্ধ করুন' },
+
+  // Guest Reviews (FoodReviewsSection)
+  'reviews.heading': { en: 'Reviews', bn: 'রিভিউ' },
+  'reviews.noRatings': { en: 'No ratings yet', bn: 'এখনো কোনো রেটিং নেই' },
+  'reviews.ratingAria': {
+    en: 'Rated {rating} from {count} reviews',
+    bn: 'রেটিং {rating}, {count}টি রিভিউ',
+  },
+  'reviews.edited': { en: 'edited', bn: 'সম্পাদিত' },
+  'reviews.yourRating': { en: 'Your rating', bn: 'আপনার রেটিং' },
+  'reviews.chooseRating': { en: 'Choose a rating', bn: 'রেটিং দিন' },
+  'reviews.starOne': { en: '{n} star', bn: '{n} তারা' },
+  'reviews.starMany': { en: '{n} stars', bn: '{n} তারা' },
+  'reviews.namePlaceholder': { en: 'Your name (optional)', bn: 'আপনার নাম (ঐচ্ছিক)' },
+  'reviews.nameLabel': { en: 'Your name', bn: 'আপনার নাম' },
+  'reviews.commentPlaceholder': {
+    en: 'Share your experience (optional)',
+    bn: 'আপনার অভিজ্ঞতা লিখুন (ঐচ্ছিক)',
+  },
+  'reviews.commentLabel': { en: 'Comment', bn: 'মন্তব্য' },
+  'reviews.sending': { en: 'Sending…', bn: 'পাঠানো হচ্ছে…' },
+  'reviews.submit': { en: 'Submit review', bn: 'রিভিউ জমা দিন' },
+  'reviews.loading': { en: 'Loading reviews…', bn: 'রিভিউ লোড হচ্ছে…' },
+  'reviews.loadFailed': { en: "Couldn't load reviews.", bn: 'রিভিউ লোড করা যায়নি।' },
+  'reviews.empty': {
+    en: 'Be the first to review this place.',
+    bn: 'প্রথম রিভিউটি আপনিই লিখুন।',
+  },
+  'reviews.showMore': { en: 'Show more', bn: 'আরও দেখুন' },
+  'reviews.noticePending': {
+    en: 'Thanks! Your review was submitted and is awaiting moderation before appearing publicly.',
+    bn: 'ধন্যবাদ! আপনার রিভিউ জমা হয়েছে। যাচাইয়ের পরে এটি সবার জন্য দেখানো হবে।',
+  },
+  'reviews.noticePosted': {
+    en: 'Thanks! Your review was posted.',
+    bn: 'ধন্যবাদ! আপনার রিভিউ যোগ হয়েছে।',
+  },
+  'reviews.noticeUpdated': {
+    en: 'Your review was updated.',
+    bn: 'আপনার রিভিউ আপডেট হয়েছে।',
+  },
+  'reviews.errorGeneric': {
+    en: 'Something went wrong. Please try again.',
+    bn: 'কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন।',
+  },
+  'reviews.errorInappropriate': {
+    en: 'Please remove offensive words, links or phone numbers.',
+    bn: 'অনুগ্রহ করে আপত্তিকর শব্দ, লিংক বা ফোন নম্বর সরিয়ে দিন।',
+  },
+  'reviews.errorRateLimitedOne': {
+    en: 'Too many reviews. Try again in {n} minute.',
+    bn: 'অনেক বেশি রিভিউ। {n} মিনিট পরে আবার চেষ্টা করুন।',
+  },
+  'reviews.errorRateLimitedMany': {
+    en: 'Too many reviews. Try again in {n} minutes.',
+    bn: 'অনেক বেশি রিভিউ। {n} মিনিট পরে আবার চেষ্টা করুন।',
+  },
+  'reviews.errorOffline': {
+    en: 'Could not send. Check your connection and try again.',
+    bn: 'পাঠানো যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।',
+  },
+  'reviews.errorInvalid': {
+    en: 'Could not submit your review. Please try again.',
+    bn: 'রিভিউ পাঠানো যায়নি। আবার চেষ্টা করুন।',
+  },
+} as const satisfies Record<string, BilingualCopy>;
+
+export type MapCopyKey = keyof typeof MAP_COPY;
+
+const EN_INT_FMT = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const BN_INT_FMT = new Intl.NumberFormat('bn-BD', { maximumFractionDigits: 0 });
+
+/** Formats an integer using Bengali digits (`bn-BD`) or Western digits (`en-US`). */
+export function formatNumber(n: number, lang: Language): string {
+  const safe = Number.isFinite(n) ? n : 0;
+  return (lang === 'bn' ? BN_INT_FMT : EN_INT_FMT).format(safe);
+}
+
+/** Formats a decimal number (e.g. ratings) with localized digits. */
+export function formatDecimal(n: number, lang: Language, digits = 1): string {
+  const safe = Number.isFinite(n) ? n : 0;
+  return new Intl.NumberFormat(lang === 'bn' ? 'bn-BD' : 'en-US', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(safe);
+}
+
+/** Formats a compact count (e.g. 1.2K / ১.২K, 3.8M / ৩.৮M) with localized numerals. */
+export function formatCompactNumber(count: number, lang: Language): string {
+  const safe = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+  if (safe < 1_000) return formatNumber(safe, lang);
+
+  const units: readonly [number, string][] = [
+    [1_000_000_000, 'B'],
+    [1_000_000, 'M'],
+    [1_000, 'K'],
+  ];
+
+  for (let i = 0; i < units.length; i++) {
+    const [threshold, suffix] = units[i];
+    if (safe >= threshold) {
+      const scaled = Math.round((safe / threshold) * 10) / 10;
+      if (scaled >= 1000 && i > 0) {
+        const [, nextSuffix] = units[i - 1];
+        return `${formatNumber(1, lang)}${nextSuffix}`;
+      }
+      const digits = Number.isInteger(scaled) ? 0 : 1;
+      return `${formatDecimal(scaled, lang, digits)}${suffix}`;
+    }
+  }
+
+  return formatNumber(safe, lang);
+}
+
+/** Translates a typed copy key and interpolates `{placeholder}` tokens. */
+export function t(
+  key: MapCopyKey,
+  lang: Language,
+  vars?: Record<string, string | number>
+): string {
+  let text: string = MAP_COPY[key][lang];
+  if (!vars) return text;
+  for (const [k, raw] of Object.entries(vars)) {
+    const replacement = typeof raw === 'number' ? formatNumber(raw, lang) : raw;
+    text = text.replaceAll(`{${k}}`, replacement);
+  }
+  return text;
+}
+
+export function severityLabel(severity: SeverityLevel, lang: Language): string {
+  switch (severity) {
+    case 'Critical':
+      return t('severity.critical', lang);
+    case 'High':
+      return t('severity.high', lang);
+    case 'Advisory':
+      return t('severity.advisory', lang);
+  }
+}
+
+export function newsCategoryLabel(category: NewsCategory, lang: Language): string {
+  return t(`news.category.${category}` as MapCopyKey, lang);
+}
+
+export function formatRelativeTime(timestamp: string, lang: Language): string {
+  const diff = Date.now() - new Date(timestamp).getTime();
+  const mins = Math.floor(diff / 60_000);
+  if (mins < 1) return t('time.justNow', lang);
+  if (mins < 60) return t('time.minutesAgo', lang, { n: mins });
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return t('time.hoursAgo', lang, { n: hours });
+  const days = Math.floor(hours / 24);
+  return t('time.daysAgo', lang, { n: days });
+}
+
+/**
+ * Returns Latin uppercase/letter-spacing utilities only for English.
+ * Never applies `uppercase` or `tracking-*` to Bangla text (SPEC.md §2.5).
+ */
+export function latinCaps(lang: Language, classes = 'uppercase tracking-wider'): string {
+  return lang === 'bn' ? '' : classes;
+}

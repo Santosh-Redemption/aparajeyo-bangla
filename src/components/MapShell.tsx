@@ -63,6 +63,7 @@ const FoodRankedList = dynamic(
 
 export default function MapShell() {
   const theme = useMapStore((s) => s.theme);
+  const language = useMapStore((s) => s.language);
   const hydratePreferences = useMapStore((s) => s.hydratePreferences);
   const closeDrawer = useMapStore((s) => s.closeDrawer);
   const openDrawer = useMapStore((s) => s.openDrawer);
@@ -88,6 +89,11 @@ export default function MapShell() {
     document.documentElement.classList.toggle('dark', theme === 'dark');
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  // Synchronize <html lang> with active language
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
 
   // Deep-linking: support /?district=<code>, /?view=priority, and /?overlay=food&pin=...&district=BDxxxx
   useEffect(() => {

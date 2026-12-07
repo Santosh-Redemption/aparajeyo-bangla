@@ -4,6 +4,8 @@ import { useEffect, useState, useCallback } from 'react';
 import { X, AlertTriangle, Newspaper, Info } from 'lucide-react';
 import { useMapStore } from '@/store/useMapStore';
 import { getDistrictDetails } from '@/services/dataService';
+import { getDistrictName } from '@/lib/geo/districtCodes';
+import { latinCaps, severityLabel, t, type MapCopyKey } from '@/i18n/map';
 import { cn } from '@/lib/utils';
 import type { DistrictDetail, SeverityLevel } from '@/types';
 import { PriorityTab } from './PriorityTab';
@@ -12,10 +14,10 @@ import { CivicInfoTab } from './CivicInfoTab';
 
 type DrawerTab = 'priority' | 'news' | 'info';
 
-const TAB_CONFIG: Record<DrawerTab, { en: string; bn: string; icon: React.ElementType }> = {
-  priority: { en: 'Alerts', bn: 'জরুরি সতর্কতা', icon: AlertTriangle },
-  news: { en: 'News Feed', bn: 'সংবাদ ফিড', icon: Newspaper },
-  info: { en: 'Civic Info', bn: 'নাগরিক তথ্য', icon: Info },
+const TAB_CONFIG: Record<DrawerTab, { labelKey: MapCopyKey; icon: React.ElementType }> = {
+  priority: { labelKey: 'panel.section.alerts', icon: AlertTriangle },
+  news: { labelKey: 'panel.section.news', icon: Newspaper },
+  info: { labelKey: 'panel.section.overview', icon: Info },
 };
 
 const SEVERITY_BADGE: Record<SeverityLevel, string> = {
@@ -87,6 +89,8 @@ export function DistrictDrawer() {
 
   const tabs: DrawerTab[] = ['priority', 'news', 'info'];
 
+  const loadingDistrictName = getDistrictName(selectedDistrictCode, language);
+
   return (
     <>
       {/* Dimmed Overlay Backdrop — Mobile ONLY (md:hidden keeps desktop map crisp, unblurred and directly clickable) */}
@@ -119,23 +123,33 @@ export function DistrictDrawer() {
         <div className="flex items-start justify-between gap-3 border-b p-5 border-slate-200 dark:border-slate-800/80">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h2 className="text-xl font-bold tracking-tight truncate text-slate-900 dark:text-slate-100">
-                {loading ? (language === 'bn' ? 'লোড হচ্ছে…' : 'Loading…') : districtName}
+              <h2
+                className={cn(
+                  'text-xl font-bold truncate text-slate-900 dark:text-slate-100',
+                  latinCaps(language, 'tracking-tight')
+                )}
+              >
+                {loading
+                  ? loadingDistrictName
+                    ? t('panel.loadingDistrict', language, { district: loadingDistrictName })
+                    : t('panel.loading', language)
+                  : districtName}
               </h2>
               {highestSeverity && (
                 <span
                   className={cn(
-                    'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold tracking-wide',
+                    'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                    latinCaps(language, 'tracking-wide'),
                     SEVERITY_BADGE[highestSeverity]
                   )}
                 >
-                  {highestSeverity}
+                  {severityLabel(highestSeverity, language)}
                 </span>
               )}
             </div>
             {divisionName && (
               <p className="mt-1 text-xs font-medium text-slate-600 dark:text-slate-400">
-                {divisionName} {language === 'bn' ? 'বিভাগ' : 'Division'} · Bangladesh
+                {t('panel.divisionLine', language, { division: divisionName })}
               </p>
             )}
           </div>
@@ -148,7 +162,7 @@ export function DistrictDrawer() {
                 ? 'text-slate-400 hover:text-white hover:bg-slate-800'
                 : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
             )}
-            aria-label="Close drawer"
+            aria-label={t('panel.close', language)}
           >
             <X size={18} />
           </button>
@@ -164,7 +178,7 @@ export function DistrictDrawer() {
               const item = TAB_CONFIG[tab];
               const Icon = item.icon;
               const isActive = activeTab === tab;
-              const label = language === 'bn' ? item.bn : item.en;
+              const label = t(item.labelKey, language);
 
               return (
                 <button
@@ -195,7 +209,9 @@ export function DistrictDrawer() {
             <div className="flex flex-col items-center justify-center py-24 gap-3">
               <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-300 border-t-sky-500 dark:border-slate-700 dark:border-t-sky-400" />
               <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                {language === 'bn' ? 'তথ্য লোড হচ্ছে…' : 'Loading district intelligence…'}
+                {loadingDistrictName
+                  ? t('panel.loadingDistrict', language, { district: loadingDistrictName })
+                  : t('panel.loading', language)}
               </p>
             </div>
           )}

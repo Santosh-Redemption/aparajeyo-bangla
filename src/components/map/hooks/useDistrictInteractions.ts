@@ -9,7 +9,7 @@ import {
   getFoodDisplayName,
   type FoodCategory,
 } from '@/features/food';
-import { formatCompactCount, formatRatingScore } from '@/lib/foodFormat';
+import { formatCompactNumber, formatDecimal, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { computeFeatureBounds } from '../layers';
 import { syncMapLayerState } from '../installMapLayers';
@@ -217,10 +217,12 @@ export function useDistrictInteractions({
                 typeof rawRating === 'number' && Number.isFinite(rawRating)
                   ? rawRating
                   : null;
-              const viewCountLabel = `${formatCompactCount(viewCount)} ${
-                currentLang === 'bn' ? 'ভিউ' : 'views'
-              }`;
-              const ratingLabel = rating !== null ? formatRatingScore(rating) : null;
+              const viewCountLabel = `${formatCompactNumber(viewCount, currentLang)} ${t(
+                'food.viewsUnit',
+                currentLang
+              )}`;
+              const ratingLabel =
+                rating !== null ? formatDecimal(rating, currentLang, 1) : null;
 
               renderFoodPinTooltip(tooltipRef.current, {
                 displayName,

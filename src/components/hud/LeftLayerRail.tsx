@@ -11,24 +11,24 @@ import {
   Lock,
 } from 'lucide-react';
 import { useMapStore } from '@/store/useMapStore';
+import { latinCaps, t, type MapCopyKey } from '@/i18n/map';
 import type { MapLayerType } from '@/types';
 import { cn } from '@/lib/utils';
 
 interface LayerItem {
   id: MapLayerType;
-  labelEn: string;
-  labelBn: string;
+  labelKey: MapCopyKey;
   icon: React.ElementType;
   comingSoon: boolean;
 }
 
 const LAYERS: LayerItem[] = [
-  { id: 'priority', labelEn: 'Priority Issues', labelBn: 'জরুরি সমস্যা', icon: AlertTriangle, comingSoon: false },
-  { id: 'news', labelEn: 'News Density', labelBn: 'সংবাদ ঘনত্ব', icon: Newspaper, comingSoon: false },
-  { id: 'civic', labelEn: 'Civic Info', labelBn: 'নাগরিক তথ্য', icon: Building2, comingSoon: false },
-  { id: 'food', labelEn: 'Food & Spots', labelBn: 'খাবার ও স্পট', icon: Utensils, comingSoon: false },
-  { id: 'flood', labelEn: 'Flood / Weather', labelBn: 'বন্যা ও আবহাওয়া', icon: CloudRain, comingSoon: true },
-  { id: 'citizen', labelEn: 'Citizen Reports', labelBn: 'নাগরিক রিপোর্ট', icon: MessageSquare, comingSoon: true },
+  { id: 'priority', labelKey: 'overlay.alerts', icon: AlertTriangle, comingSoon: false },
+  { id: 'news', labelKey: 'lens.news', icon: Newspaper, comingSoon: false },
+  { id: 'civic', labelKey: 'overlay.labels', icon: Building2, comingSoon: false },
+  { id: 'food', labelKey: 'lens.food', icon: Utensils, comingSoon: false },
+  { id: 'flood', labelKey: 'overlay.flood', icon: CloudRain, comingSoon: true },
+  { id: 'citizen', labelKey: 'overlay.citizen', icon: MessageSquare, comingSoon: true },
 ];
 
 export default function LeftLayerRail() {
@@ -53,9 +53,9 @@ export default function LeftLayerRail() {
       {LAYERS.filter((layer) => !layer.comingSoon).map((layer) => {
         const Icon = layer.icon;
         const isActive = activeLayers.has(layer.id);
-        const label = language === 'bn' ? layer.labelBn : layer.labelEn;
+        const label = t(layer.labelKey, language);
         const tooltipLabel = layer.comingSoon
-          ? `${label} (${language === 'bn' ? 'শীঘ্রই আসছে' : 'Coming Soon'})`
+          ? `${label} (${t('hud.comingSoon', language)})`
           : label;
 
         return (
@@ -120,7 +120,8 @@ export default function LeftLayerRail() {
               <div
                 className={cn(
                   'absolute left-full top-1/2 -translate-y-1/2 ml-3.5',
-                  'flex items-center gap-2 whitespace-nowrap px-3 py-1.5 rounded-xl text-xs font-semibold tracking-wide z-50 pointer-events-none select-none shadow-xl border',
+                  'flex items-center gap-2 whitespace-nowrap px-3 py-1.5 rounded-xl text-xs font-semibold z-50 pointer-events-none select-none shadow-xl border',
+                  latinCaps(language, 'tracking-wide'),
                   isDark
                     ? 'bg-slate-900/95 text-slate-100 border-slate-700/80'
                     : 'bg-white/98 text-slate-900 border-slate-200'
@@ -130,24 +131,31 @@ export default function LeftLayerRail() {
                 {layer.comingSoon ? (
                   <span
                     className={cn(
-                      'text-[10px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider',
+                      'text-[10px] px-1.5 py-0.5 rounded-full font-bold',
+                      latinCaps(language),
                       isDark ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-500'
                     )}
                   >
-                    {language === 'bn' ? 'শীঘ্রই আসছে' : 'Coming Soon'}
+                    {t('hud.comingSoon', language)}
                   </span>
                 ) : isActive ? (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                    {language === 'bn' ? 'সক্রিয়' : 'Active'}
+                  <span
+                    className={cn(
+                      'text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30',
+                      latinCaps(language)
+                    )}
+                  >
+                    {t('hud.active', language)}
                   </span>
                 ) : (
                   <span
                     className={cn(
-                      'text-[10px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider',
+                      'text-[10px] px-1.5 py-0.5 rounded-full font-bold',
+                      latinCaps(language),
                       isDark ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-500'
                     )}
                   >
-                    {language === 'bn' ? 'বন্ধ' : 'Off'}
+                    {t('hud.off', language)}
                   </span>
                 )}
               </div>

@@ -3,6 +3,13 @@
 import { useState, useMemo } from 'react';
 import { ExternalLink, Clock, Newspaper, Filter } from 'lucide-react';
 import { useMapStore } from '@/store/useMapStore';
+import {
+  formatNumber,
+  formatRelativeTime,
+  latinCaps,
+  newsCategoryLabel,
+  t,
+} from '@/i18n/map';
 import { cn } from '@/lib/utils';
 import type { NewsCluster, Language, NewsCategory } from '@/types';
 
@@ -11,26 +18,15 @@ interface NewsAggregatorTabProps {
   language: Language;
 }
 
-const CATEGORIES: { value: NewsCategory; en: string; bn: string }[] = [
-  { value: 'All', en: 'All', bn: 'সব' },
-  { value: 'Disaster', en: 'Disaster', bn: 'দুর্যোগ' },
-  { value: 'Infrastructure', en: 'Infrastructure', bn: 'অবকাঠামো' },
-  { value: 'Politics', en: 'Politics', bn: 'রাজনীতি' },
-  { value: 'Economy', en: 'Economy', bn: 'অর্থনীতি' },
-  { value: 'Crime', en: 'Crime', bn: 'অপরাধ' },
-  { value: 'Local', en: 'Local', bn: 'স্থানীয়' },
+const CATEGORIES: readonly NewsCategory[] = [
+  'All',
+  'Disaster',
+  'Infrastructure',
+  'Politics',
+  'Economy',
+  'Crime',
+  'Local',
 ];
-
-function formatRelativeTime(timestamp: string, lang: 'en' | 'bn'): string {
-  const diff = Date.now() - new Date(timestamp).getTime();
-  const mins = Math.floor(diff / 60_000);
-  if (mins < 1) return lang === 'bn' ? 'এইমাত্র' : 'Just now';
-  if (mins < 60) return lang === 'bn' ? `${mins} মি. আগে` : `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return lang === 'bn' ? `${hours} ঘণ্টা আগে` : `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return lang === 'bn' ? `${days} দিন আগে` : `${days}d ago`;
-}
 
 export function NewsAggregatorTab({ news, language }: NewsAggregatorTabProps) {
   const activeCategory = useMapStore((s) => s.activeNewsCategory);
@@ -83,12 +79,12 @@ export function NewsAggregatorTab({ news, language }: NewsAggregatorTabProps) {
       {/* Category Filter Pills with Active Counts */}
       <div className="flex flex-wrap gap-1.5 pb-1">
         {CATEGORIES.map((cat) => {
-          const isSelected = activeCategory === cat.value;
-          const count = categoryCounts[cat.value] || 0;
+          const isSelected = activeCategory === cat;
+          const count = categoryCounts[cat] || 0;
           return (
             <button
-              key={cat.value}
-              onClick={() => setActiveCategory(cat.value)}
+              key={cat}
+              onClick={() => setActiveCategory(cat)}
               className={cn(
                 'rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer select-none flex items-center gap-1.5',
                 isSelected
@@ -100,10 +96,10 @@ export function NewsAggregatorTab({ news, language }: NewsAggregatorTabProps) {
                     : 'bg-white border border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-100'
               )}
             >
-              <span>{language === 'bn' ? cat.bn : cat.en}</span>
+              <span>{newsCategoryLabel(cat, language)}</span>
               <span
                 className={cn(
-                  'text-[10px] px-1.5 py-0.2 rounded-full font-bold',
+                  'text-[10px] px-1.5 py-0.2 rounded-full font-bold tabular-nums',
                   isSelected
                     ? 'bg-white/20 text-white'
                     : isDark
@@ -111,7 +107,7 @@ export function NewsAggregatorTab({ news, language }: NewsAggregatorTabProps) {
                       : 'bg-slate-100 text-slate-500'
                 )}
               >
-                {count}
+                {formatNumber(count, language)}
               </span>
             </button>
           );
@@ -123,8 +119,8 @@ export function NewsAggregatorTab({ news, language }: NewsAggregatorTabProps) {
         <div className="flex items-center gap-2 pt-0.5 pb-1">
           <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 shrink-0">
             <Filter size={12} />
-            <span className="font-medium text-[11px] uppercase tracking-wider">
-              {language === 'bn' ? 'গণমাধ্যম ফিল্টার:' : 'Filter Outlet:'}
+            <span className={cn('font-medium text-[11px]', latinCaps(language))}>
+              {t('news.filterOutlet', language)}
             </span>
           </div>
 
@@ -139,7 +135,7 @@ export function NewsAggregatorTab({ news, language }: NewsAggregatorTabProps) {
             )}
           >
             <option value="All">
-              {language === 'bn' ? 'সকল গণমাধ্যম (All Outlets)' : 'All Outlets'}
+              {t('news.allOutlets', language)}
             </option>
             {availableOutlets.map((outlet) => (
               <option key={outlet.name} value={outlet.name}>
@@ -158,12 +154,10 @@ export function NewsAggregatorTab({ news, language }: NewsAggregatorTabProps) {
           </div>
           <div>
             <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              {language === 'bn' ? 'কোনো সংবাদ পাওয়া যায়নি' : 'No News in this View'}
+              {t('news.emptyTitle', language)}
             </p>
             <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-[240px]">
-              {language === 'bn'
-                ? 'নির্বাচিত ক্যাটাগরি বা গণমাধ্যমের সাথে মিলিয়ে কোনো সক্রিয় প্রতিবেদন নেই।'
-                : 'There are no active clustered news reports matching your filters.'}
+              {t('news.emptyBody', language)}
             </p>
           </div>
         </div>
@@ -183,15 +177,16 @@ export function NewsAggregatorTab({ news, language }: NewsAggregatorTabProps) {
               <div className="flex items-center justify-between">
                 <span
                   className={cn(
-                    'text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded',
+                    'text-[10px] font-bold px-2 py-0.5 rounded',
+                    latinCaps(language),
                     isDark
                       ? 'bg-slate-800 text-slate-300'
                       : 'bg-slate-200/80 text-slate-700'
                   )}
                 >
-                  {cluster.category}
+                  {newsCategoryLabel(cluster.category, language)}
                 </span>
-                <span className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                   <Clock className="h-3 w-3" />
                   {formatRelativeTime(cluster.timestamp, language)}
                 </span>
@@ -211,16 +206,20 @@ export function NewsAggregatorTab({ news, language }: NewsAggregatorTabProps) {
               <div className="flex items-center justify-between pt-1">
                 <span
                   className={cn(
-                    'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border',
+                    'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border tabular-nums',
                     isDark
                       ? 'bg-sky-500/10 text-sky-400 border-sky-500/30'
                       : 'bg-sky-50 text-sky-700 border-sky-200'
                   )}
                 >
                   <Newspaper className="h-3 w-3" />
-                  {language === 'bn'
-                    ? `${cluster.outlets.length}টি গণমাধ্যমে বিস্তারিত`
-                    : `Covered by ${cluster.outlets.length} ${cluster.outlets.length === 1 ? 'outlet' : 'outlets'}`}
+                  {t(
+                    cluster.outlets.length === 1
+                      ? 'news.coveredByOne'
+                      : 'news.coveredByMany',
+                    language,
+                    { n: cluster.outlets.length }
+                  )}
                 </span>
               </div>
 
@@ -238,7 +237,9 @@ export function NewsAggregatorTab({ news, language }: NewsAggregatorTabProps) {
                         ? 'bg-slate-950/80 border-slate-800 text-slate-300 hover:border-slate-600 hover:text-white'
                         : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:text-slate-950 shadow-xs'
                     )}
-                    title={`${language === 'bn' ? outlet.nameBn : outlet.name} প্রতিবেদন দেখুন`}
+                    title={t('news.outletTitle', language, {
+                      outlet: language === 'bn' ? outlet.nameBn : outlet.name,
+                    })}
                   >
                     <span
                       className="h-2 w-2 rounded-full shrink-0"
@@ -259,9 +260,7 @@ export function NewsAggregatorTab({ news, language }: NewsAggregatorTabProps) {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline"
                   >
-                    <span>
-                      {language === 'bn' ? 'মূল উৎস সরাসরি পড়ুন' : 'Read Outlets'}
-                    </span>
+                    <span>{t('news.readOutlets', language)}</span>
                     <ExternalLink className="h-3 w-3" />
                   </a>
                 </div>

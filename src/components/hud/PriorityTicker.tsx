@@ -5,6 +5,7 @@ import { AlertTriangle, ChevronDown, Clock, ShieldAlert } from 'lucide-react';
 import { useMapStore } from '@/store/useMapStore';
 import { getNationalPriorityIssues } from '@/services/dataService';
 import { districts } from '@/data/mockData';
+import { formatRelativeTime, latinCaps, severityLabel, t } from '@/i18n/map';
 import type { PriorityIssue, SeverityLevel } from '@/types';
 import { cn } from '@/lib/utils';
 
@@ -21,16 +22,6 @@ const severityBadgeClasses: Record<SeverityLevel, string> = {
   High: 'severity-high',
   Advisory: 'severity-advisory',
 };
-
-function timeAgo(timestamp: string, lang: 'en' | 'bn'): string {
-  const diff = Date.now() - new Date(timestamp).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 60) return lang === 'bn' ? `${mins} মি. আগে` : `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return lang === 'bn' ? `${hrs} ঘণ্টা আগে` : `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  return lang === 'bn' ? `${days} দিন আগে` : `${days}d ago`;
-}
 
 export default function PriorityTicker() {
   const activeLayers = useMapStore((s) => s.activeLayers);
@@ -90,8 +81,13 @@ export default function PriorityTicker() {
         <span className="inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-red-500" />
 
         {/* Priority Badge / Count */}
-        <span className="text-xs font-bold text-red-500 dark:text-red-400 whitespace-nowrap tracking-tight">
-          {issues.length} {language === 'bn' ? 'সতর্কতা' : 'Alerts'}
+        <span
+          className={cn(
+            'text-xs font-bold text-red-500 dark:text-red-400 whitespace-nowrap tabular-nums',
+            latinCaps(language, 'tracking-tight')
+          )}
+        >
+          {t('alerts.countPill', language, { n: issues.length })}
         </span>
 
         {/* Divider */}
@@ -127,12 +123,17 @@ export default function PriorityTicker() {
           )}
         >
           <div className="flex items-center justify-between px-2.5 py-1 border-b pb-1.5 border-slate-200 dark:border-slate-800">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
+            <span
+              className={cn(
+                'text-[11px] font-semibold text-slate-600 dark:text-slate-400 flex items-center gap-1.5',
+                latinCaps(language)
+              )}
+            >
               <ShieldAlert size={13} className="text-red-500" />
-              {language === 'bn' ? 'জরুরি জাতীয় সম্প্রচার' : 'National Broadcasts'}
+              {t('alerts.listHeader', language)}
             </span>
-            <span className="text-[10px] text-slate-500 dark:text-slate-400">
-              {issues.length} {language === 'bn' ? 'টি সক্রিয়' : 'active'}
+            <span className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
+              {t('alerts.activeCount', language, { n: issues.length })}
             </span>
           </div>
 
@@ -148,11 +149,12 @@ export default function PriorityTicker() {
               >
                 <span
                   className={cn(
-                    'shrink-0 mt-0.5 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider',
+                    'shrink-0 mt-0.5 px-2 py-0.5 rounded text-[10px] font-bold',
+                    latinCaps(language),
                     severityBadgeClasses[issue.severity]
                   )}
                 >
-                  {issue.severity}
+                  {severityLabel(issue.severity, language)}
                 </span>
 
                 <div className="flex-1 min-w-0">
@@ -167,9 +169,9 @@ export default function PriorityTicker() {
                       {getDistrictDisplayName(issue.districtCode, language)}
                     </span>
                     <span>·</span>
-                    <span className="flex items-center gap-1">
+                    <span className="flex items-center gap-1 tabular-nums">
                       <Clock size={11} />
-                      {timeAgo(issue.timestamp, language)}
+                      {formatRelativeTime(issue.timestamp, language)}
                     </span>
                     <span>·</span>
                     <span className="truncate">{issue.source}</span>

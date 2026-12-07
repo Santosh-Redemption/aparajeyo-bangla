@@ -111,6 +111,12 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+
+  html[lang="bn"],
+  html[lang="bn"] body {
+    font-family: var(--font-bn-sans), var(--font-display), system-ui, -apple-system, sans-serif;
+    line-height: 1.55;
+  }
 }
 
 /* ─── Swiss Cartographic Editorial Utilities ───────────────── */

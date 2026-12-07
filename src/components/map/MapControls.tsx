@@ -2,6 +2,7 @@
 
 import { ZoomIn, ZoomOut, Maximize2, Sun, Moon } from 'lucide-react';
 import { useMapStore } from '@/store/useMapStore';
+import { t } from '@/i18n/map';
 import { useMapInstance } from './MapContext';
 import { cn } from '@/lib/utils';
 
@@ -11,6 +12,7 @@ const DEFAULT_ZOOM = 6.8;
 export default function MapControls() {
   const map = useMapInstance();
   const theme = useMapStore((s) => s.theme);
+  const language = useMapStore((s) => s.language);
   const toggleTheme = useMapStore((s) => s.toggleTheme);
   const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
@@ -41,7 +43,7 @@ export default function MapControls() {
     >
       <button
         onClick={handleZoomIn}
-        aria-label="Zoom in"
+        aria-label={t('controls.zoomIn', language)}
         className={cn(
           'flex h-9 w-9 items-center justify-center rounded-xl transition-all active:scale-95 cursor-pointer',
           isDark
@@ -54,7 +56,7 @@ export default function MapControls() {
 
       <button
         onClick={handleZoomOut}
-        aria-label="Zoom out"
+        aria-label={t('controls.zoomOut', language)}
         className={cn(
           'flex h-9 w-9 items-center justify-center rounded-xl transition-all active:scale-95 cursor-pointer',
           isDark
@@ -67,7 +69,7 @@ export default function MapControls() {
 
       <button
         onClick={handleReset}
-        aria-label="Reset country view"
+        aria-label={t('controls.resetView', language)}
         className={cn(
           'flex h-9 w-9 items-center justify-center rounded-xl transition-all active:scale-95 cursor-pointer',
           isDark
@@ -83,7 +85,11 @@ export default function MapControls() {
       <button
         data-testid="theme-toggle"
         onClick={toggleTheme}
-        aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+        aria-label={
+          isDark
+            ? t('controls.switchToLight', language)
+            : t('controls.switchToDark', language)
+        }
         className={cn(
           'flex h-9 w-9 items-center justify-center rounded-xl transition-all active:scale-95 cursor-pointer',
           isDark

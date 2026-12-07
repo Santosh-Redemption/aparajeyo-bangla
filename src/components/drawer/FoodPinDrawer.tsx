@@ -28,7 +28,7 @@ import {
 } from '@/features/food';
 import { getFoodService, isFoodApiError } from '@/services/foodClient';
 import { useMapStore } from '@/store/useMapStore';
-import { formatCompactCount } from '@/lib/foodFormat';
+import { formatCompactNumber, formatNumber, latinCaps, t } from '@/i18n/map';
 import { cn } from '@/lib/utils';
 import { FoodReviewsSection, RatingSummary } from './FoodReviewsSection';
 
@@ -73,6 +73,7 @@ function PhotoCard({
   const [imgFailed, setImgFailed] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
+  const lang = isBangla ? 'bn' : 'en';
   const licenseHref = safeHttpUrl(photo.credit.license_url);
   const sourcePageHref = safeHttpUrl(photo.credit.source_page_url);
 
@@ -83,7 +84,7 @@ function PhotoCard({
           type="button"
           onClick={() => setExpanded((e) => !e)}
           className="block w-full text-left cursor-pointer focus:outline-none"
-          title={isBangla ? 'বড় করে দেখুন' : 'Toggle full photo'}
+          title={t('place.photoExpand', lang)}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -98,7 +99,7 @@ function PhotoCard({
         <div className="w-full h-28 flex flex-col items-center justify-center gap-1.5 bg-slate-100 dark:bg-slate-900 text-slate-500 dark:text-slate-400 px-3 text-center">
           <ImageOff size={18} />
           <span className="text-[11px] font-medium">
-            {isBangla ? 'ছবিটি প্রদর্শন করা যাচ্ছে না' : 'Photo unavailable'}
+            {t('place.photoUnavailable', lang)}
           </span>
         </div>
       )}
@@ -174,7 +175,7 @@ function VideoCard({
           <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
             {video.start_seconds !== null && video.start_seconds > 0 && (
               <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">
-                {isBangla ? 'শুরু' : 'Starts'} {formatDuration(video.start_seconds)}
+                {t('place.videoStarts', isBangla ? 'bn' : 'en')} {formatDuration(video.start_seconds)}
               </span>
             )}
             <span>{formatDuration(video.duration_seconds)}</span>
@@ -195,6 +196,7 @@ export function FoodPinDrawer() {
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
   const closeFoodPin = useMapStore((s) => s.closeFoodPin);
   const setFoodFlyToCoordinates = useMapStore((s) => s.setFoodFlyToCoordinates);
+  const triggerFoodReload = useMapStore((s) => s.triggerFoodReload);
   const staleCode = useMapStore((s) => s.foodPinsStatus.staleCode);
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
@@ -387,7 +389,7 @@ export function FoodPinDrawer() {
       />
 
       <aside
-        aria-label={isBangla ? 'খাবারের স্থানের বিস্তারিত' : 'Food place details'}
+        aria-label={t('place.ariaLabel', language)}
         className={cn(
           'fixed z-50 flex flex-col transition-transform duration-300 ease-in-out',
           isDark
@@ -403,27 +405,23 @@ export function FoodPinDrawer() {
         <div className="flex items-start justify-between gap-3 border-b p-5 border-slate-200 dark:border-slate-800/80">
           <div className="min-w-0 flex-1">
             {loading && (
-              <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                {isBangla ? 'লোড হচ্ছে…' : 'Loading place…'}
+              <h2 className={cn('text-lg font-bold text-slate-900 dark:text-slate-100', latinCaps(language, 'tracking-tight'))}>
+                {t('place.loadingTitle', language)}
               </h2>
             )}
 
             {!loading && error && (
-              <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              <h2 className={cn('text-lg font-bold text-slate-900 dark:text-slate-100', latinCaps(language, 'tracking-tight'))}>
                 {error.kind === 'not_found'
-                  ? isBangla
-                    ? 'স্থানটি পাওয়া যায়নি'
-                    : 'Place not found'
-                  : isBangla
-                  ? 'ফুড সার্ভিস অনুপলব্ধ'
-                  : 'Food service unavailable'}
+                  ? t('place.notFoundTitle', language)
+                  : t('place.unavailableTitle', language)}
               </h2>
             )}
 
             {!loading && detail && (
               <>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-snug">
+                  <h2 className={cn('text-xl font-bold text-slate-900 dark:text-slate-100 leading-snug', latinCaps(language, 'tracking-tight'))}>
                     {primaryName}
                   </h2>
                   {catStyle && (
@@ -464,16 +462,12 @@ export function FoodPinDrawer() {
                   />
                   <span
                     className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300 tabular-nums"
-                    title={
-                      isBangla
-                        ? `${detail.view_count.toLocaleString()} ভিউ`
-                        : `${detail.view_count.toLocaleString()} views`
-                    }
+                    title={`${formatNumber(detail.view_count, language)} ${t('food.viewsUnit', language)}`}
                   >
                     <Eye size={13} className="shrink-0 text-slate-400" aria-hidden="true" />
                     <span>
-                      {formatCompactCount(detail.view_count)}{' '}
-                      {isBangla ? 'ভিউ' : 'views'}
+                      {formatCompactNumber(detail.view_count, language)}{' '}
+                      {t('food.viewsUnit', language)}
                     </span>
                   </span>
                 </div>
@@ -486,8 +480,8 @@ export function FoodPinDrawer() {
               <button
                 type="button"
                 onClick={handleCopyDeepLink}
-                title={isBangla ? 'লিংক কপি করুন' : 'Copy share link'}
-                aria-label={isBangla ? 'লিংক কপি করুন' : 'Copy share link'}
+                title={t('place.action.share', language)}
+                aria-label={t('place.action.share', language)}
                 className={cn(
                   'flex h-8 px-2.5 items-center gap-1 rounded-lg text-xs font-medium transition-colors cursor-pointer',
                   isDark
@@ -496,7 +490,7 @@ export function FoodPinDrawer() {
                 )}
               >
                 {copiedLink ? <Check size={14} className="text-emerald-500" /> : <Share2 size={14} />}
-                <span>{copiedLink ? (isBangla ? 'কপি হয়েছে' : 'Copied') : ''}</span>
+                <span>{copiedLink ? t('place.action.copied', language) : ''}</span>
               </button>
             )}
 
@@ -509,7 +503,7 @@ export function FoodPinDrawer() {
                   ? 'text-slate-400 hover:text-white hover:bg-slate-800'
                   : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
               )}
-              aria-label="Close food drawer"
+              aria-label={t('place.close', language)}
             >
               <X size={18} />
             </button>
@@ -518,10 +512,18 @@ export function FoodPinDrawer() {
 
         {/* Non-blocking Stale Data Hint */}
         {staleCode && (
-          <div className="px-5 py-2 bg-amber-500/10 border-b border-amber-500/20 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-            {isBangla
-              ? 'সংরক্ষিত তথ্য দেখানো হচ্ছে (সার্ভার সংযোগ সীমিত)'
-              : 'Showing saved data (reconnecting to food service)'}
+          <div className="px-5 py-2 bg-amber-500/10 border-b border-amber-500/20 text-[11px] font-medium text-amber-700 dark:text-amber-300 flex items-center justify-between gap-2">
+            <span>{t('food.stale', language)}</span>
+            <button
+              type="button"
+              onClick={() => {
+                triggerFoodReload();
+                setRetrySeq((n) => n + 1);
+              }}
+              className="underline font-semibold cursor-pointer"
+            >
+              {t('food.retry', language)}
+            </button>
           </div>
         )}
 
@@ -531,7 +533,7 @@ export function FoodPinDrawer() {
             <div className="flex flex-col items-center justify-center py-24 gap-3">
               <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-300 border-t-emerald-500 dark:border-slate-700 dark:border-t-emerald-400" />
               <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                {isBangla ? 'খাবারের স্থানের তথ্য লোড হচ্ছে…' : 'Loading place details…'}
+                {t('place.loadingBody', language)}
               </p>
             </div>
           )}
@@ -547,14 +549,10 @@ export function FoodPinDrawer() {
               />
               <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 {error.kind === 'not_found'
-                  ? isBangla
-                    ? 'এই স্থানটি আর পাওয়া যাচ্ছে না।'
-                    : 'This place is no longer available.'
+                  ? t('place.notFoundBody', language)
                   : error.kind === 'retryable'
-                  ? isBangla
-                    ? 'ফুড সার্ভিসে পৌঁছানো যাচ্ছে না।'
-                    : "Can't reach the food service."
-                  : error.message}
+                    ? t('place.unavailableBody', language)
+                    : error.message}
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {error.code}
@@ -567,7 +565,7 @@ export function FoodPinDrawer() {
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors cursor-pointer"
                 >
                   <RefreshCw size={13} />
-                  <span>{isBangla ? 'আবার চেষ্টা করুন' : 'Retry'}</span>
+                  <span>{t('food.retry', language)}</span>
                 </button>
               )}
             </div>
@@ -660,12 +658,15 @@ export function FoodPinDrawer() {
               {/* Videos (youtube-nocookie.com only) */}
               {detail.videos.length > 0 && (
                 <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <div
+                    className={cn(
+                      'flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400',
+                      latinCaps(language)
+                    )}
+                  >
                     <Video size={14} className="text-red-500" />
                     <span>
-                      {isBangla
-                        ? `সম্পর্কিত ভিডিও (${detail.videos.length})`
-                        : `Featured Videos (${detail.videos.length})`}
+                      {t('place.videosHeading', language, { n: detail.videos.length })}
                     </span>
                   </div>
                   <div className="space-y-3">
@@ -689,7 +690,7 @@ export function FoodPinDrawer() {
               {/* Mandatory ODbL / Source Attribution on every card (§6.2) */}
               <div className="pt-3 border-t border-slate-200 dark:border-slate-800/80 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2 flex-wrap">
                 <div>
-                  <span>{isBangla ? 'উৎস: ' : 'Source: '}</span>
+                  <span>{t('place.sourceLabel', language)}</span>
                   {osmUrl ? (
                     <a
                       href={osmUrl}

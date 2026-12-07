@@ -21,6 +21,11 @@ export default function HomePage() {
     document.documentElement.setAttribute('data-theme', homeTheme);
   }, [homeTheme]);
 
+  // Sync <html lang> with active language
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
   // Fix Browser Back & Hash Navigation
   useEffect(() => {
     const handleHashOrPop = () => {

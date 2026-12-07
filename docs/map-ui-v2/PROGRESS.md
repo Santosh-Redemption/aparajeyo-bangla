@@ -7,7 +7,7 @@
 - [x] **Chunk 2** — Map module refactor (no behaviour change)
 - [x] **Chunk 3** — State model v2 with a compatibility layer (no visible change)
 - [x] **Chunk 4** — Calm defaults (ships to production)
-- [ ] **Chunk 5** — Plain-language bilingual copy (ships to production)
+- [x] **Chunk 5** — Plain-language bilingual copy (ships to production)
 - [ ] **Chunk 6** — Design tokens and accessible HUD primitives
 - [ ] **Chunk 7** — Map UI v2 flag and layout zones
 - [ ] **Chunk 8** — Lens dock and Layers menu (v2 only)
@@ -95,6 +95,20 @@
 - **Verify result:** `bun run verify` **PASSED** (0 TS errors; 0 ESLint errors / 5 warnings; **203/203 unit tests pass**; production build passes; **7/7 Playwright smoke tests pass**).
 - **Manual check:** Visually verified calm light Carto Positron map at `1440×900` and `375×812` — crisp light HUD legibility, no fills/ticker/legend/stubs on first load; verified `/?overlay=food&district=BD3026` shows `Dhaka` (EN) and `ঢাকা` (BN) with no `BD3026`; verified alerts ON reveals collapsed legend + static ticker; verified dark theme persists across reload.
 
+### Chunk 5 — Plain-language bilingual copy (ships to production)
+- **Files added:**
+  - `src/i18n/map.ts` (typed `MAP_COPY` EN/BN dictionary covering every row of `SPEC.md §2.6` plus all remaining HUD/map/drawer strings; `t()`, `formatNumber()`, `formatDecimal()`, `formatCompactNumber()`, `formatRelativeTime()`, `severityLabel()`, `newsCategoryLabel()`, `latinCaps()`)
+  - `tests/unit/i18n.test.ts` (key-parity test asserting non-empty EN & BN for every key, Bengali numeral formatting, placeholder interpolation, severity mapping, and `latinCaps`)
+- **Files modified:**
+  - `src/components/hud/LeftLayerRail.tsx`, `src/components/hud/TopSearchBar.tsx`, `src/components/hud/PriorityTicker.tsx`
+  - `src/components/map/MapControls.tsx`, `src/components/map/MapLegend.tsx`, `src/components/map/FoodFilterBar.tsx`, `src/components/map/FoodRankedList.tsx`, `src/components/map/hooks/useDistrictInteractions.ts`, `src/components/map/hooks/useFoodPinsSync.ts`, `src/lib/mapTooltip.ts`
+  - `src/components/drawer/DistrictDrawer.tsx`, `src/components/drawer/PriorityTab.tsx`, `src/components/drawer/NewsAggregatorTab.tsx`, `src/components/drawer/CivicInfoTab.tsx`, `src/components/drawer/FoodPinDrawer.tsx`, `src/components/drawer/FoodReviewsSection.tsx`
+  - `src/components/MapShell.tsx`, `src/app/home/page.tsx` (keep `<html lang>` in sync with `language` state)
+  - `src/app/globals.css` (`html[lang="bn"]` sets Anek Bangla + `line-height: 1.55`)
+  - `e2e/map-smoke.spec.ts` (added `<html lang="bn">` assertion in test `f`)
+- **Verify result:** `bun run verify` **PASSED** (0 TS errors; 0 ESLint errors / 4 warnings — pre-existing unused `ExternalLink` in `PriorityTab.tsx` removed; **207/207 unit tests pass**; production build passes; **7/7 Playwright smoke tests pass**).
+- **Manual check:** Visually verified Bangla UI at `1440×900` and `375×812` — `<html lang="bn">` synced, Anek Bangla rendering cleanly with no uppercase/letter-spacing distortion, counts use Bengali digits (`৮টি সতর্কতা`, `১৮ দিন আগে`), legend shows `প্রতীক`, tabs show `সতর্কতা` / `খবর` / `একনজরে`, no truncation or overlap.
+
 ---
 
 ## Decisions
@@ -125,6 +139,8 @@
   6. Desktop panel side (left under search vs right)
   7. Bangla copy native-speaker review owner (by Chunk 5)
   8. `?ui=v1` rollback window before Chunk 16
+- **Follow-ups: BN copy review (native-speaker review before v2 launch):**
+  - Draft Bangla strings added outside `SPEC.md §2.6`: `controls.*` (`জুম ইন`, `জুম আউট`, `মানচিত্র রিসেট করুন`, `লাইট থিম চালু করুন`, `ডার্ক থিম চালু করুন`), `alerts.listHeader` (`চলমান সতর্কতা`), `alertsTab.*` (`কোনো চলমান সতর্কতা নেই`), `overview.*` (`জেলা পরিচিতি`, `জরুরি যোগাযোগ নম্বর`, `প্রশাসনিক নোটিশ`, `প্রশাসনিক তথ্য`), `news.*` (`গণমাধ্যম:`, `সব গণমাধ্যম`, `মূল প্রতিবেদন পড়ুন`), `food.listToggle` (`তালিকা`), `food.sortGroupLabel` (`সাজানোর ধরন`), `place.unavailableTitle` (`খাবার সেবা অনুপলব্ধ`), and `reviews.*`.
 - **Pre-existing warnings to clean up in later chunks:**
   - `DistrictDrawer.tsx:42` `react-hooks/set-state-in-effect` (remove temporary ESLint override once refactored/replaced in Chunk 11/16)
   - `PriorityTab.tsx:3` unused `ExternalLink` import

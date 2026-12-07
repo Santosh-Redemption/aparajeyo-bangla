@@ -19,6 +19,7 @@ import {
 } from '@/features/food';
 import { FOOD_SORT_CHIPS, FOOD_SORT_META } from '@/lib/foodFormat';
 import { getDistrictName } from '@/lib/geo/districtCodes';
+import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 
@@ -90,7 +91,7 @@ export function FoodFilterBar() {
           )}
         >
           <Utensils size={14} />
-          <span>{isBn ? 'খাবার' : 'Food'}</span>
+          <span>{t('lens.food', language)}</span>
           {foodPinsStatus.loading ? (
             <Loader2 size={12} className="animate-spin text-slate-400" />
           ) : (
@@ -100,7 +101,7 @@ export function FoodFilterBar() {
                 isDark ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-700'
               )}
             >
-              {foodPinsStatus.totalCount}
+              {formatNumber(foodPinsStatus.totalCount, language)}
             </span>
           )}
         </div>
@@ -122,7 +123,7 @@ export function FoodFilterBar() {
           )}
         >
           <Video size={13} />
-          <span>{isBn ? 'ভিডিওসহ' : 'Has Video'}</span>
+          <span>{t('food.videoFilter', language)}</span>
         </button>
 
         {/* Ranked List Toggle */}
@@ -142,13 +143,13 @@ export function FoodFilterBar() {
           )}
         >
           <ListOrdered size={13} />
-          <span>{isBn ? 'তালিকা' : 'List'}</span>
+          <span>{t('food.listToggle', language)}</span>
         </button>
 
         {/* v0.4 Sort Chips (built from FOOD_PIN_SORTS excluding "default") */}
         <div
           role="group"
-          aria-label={isBn ? 'সাজানোর ধরন' : 'Sort food places'}
+          aria-label={t('food.sortGroupLabel', language)}
           className={cn(
             'flex items-center gap-1 shrink-0 pl-1.5 ml-0.5 border-l',
             isDark ? 'border-slate-800' : 'border-slate-200'
@@ -201,7 +202,7 @@ export function FoodFilterBar() {
                 : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
           )}
         >
-          {isBn ? 'সব ধরন' : 'All'}
+          {t('food.group.all', language)}
         </button>
 
         {/* Multi-select Food Categories */}
@@ -249,7 +250,7 @@ export function FoodFilterBar() {
             <button
               type="button"
               onClick={clearSelectedDistrict}
-              aria-label={isBn ? 'জেলা ফিল্টার সরান' : 'Clear district filter'}
+              aria-label={t('food.clearDistrict', language)}
               className="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
             >
               <X size={12} />
@@ -270,22 +271,27 @@ export function FoodFilterBar() {
                   : 'bg-white/95 border-amber-200 text-amber-800'
               )}
             >
-              {isBn
-                ? 'সীমিত পিন দেখানো হচ্ছে — আরও দেখতে জুম ইন করুন'
-                : 'Zoom in for more places'}
+              {t('food.truncated', language, { shown: foodPinsStatus.totalCount })}
             </div>
           )}
 
           {foodPinsStatus.staleCode && !foodPinsStatus.error && (
             <div
               className={cn(
-                'px-2.5 py-1 rounded-xl text-[11px] font-medium border shadow-sm',
+                'flex items-center gap-2 px-2.5 py-1 rounded-xl text-[11px] font-medium border shadow-sm',
                 isDark
                   ? 'bg-slate-950/90 border-amber-500/30 text-amber-300'
                   : 'bg-amber-50/95 border-amber-200 text-amber-800'
               )}
             >
-              {isBn ? 'সংরক্ষিত তথ্য দেখানো হচ্ছে' : 'Showing saved data'}
+              <span>{t('food.stale', language)}</span>
+              <button
+                type="button"
+                onClick={triggerFoodReload}
+                className="underline font-semibold cursor-pointer"
+              >
+                {t('food.retry', language)}
+              </button>
             </div>
           )}
 
@@ -311,7 +317,7 @@ export function FoodFilterBar() {
                 )}
               >
                 <RotateCcw size={11} />
-                <span>{isBn ? 'আবার চেষ্টা' : 'Retry'}</span>
+                <span>{t('food.retry', language)}</span>
               </button>
             </div>
           )}

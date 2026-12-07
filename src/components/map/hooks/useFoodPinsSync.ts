@@ -5,6 +5,7 @@ import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import type { FoodClientErrorCode, FoodPinsFeatureCollection } from '@/features/food';
 import { getFoodService, isFoodApiError, subscribeFoodStale } from '@/services/foodClient';
 import { computeValidFoodBbox, isValidAdm2Pcode } from '@/lib/foodGeo';
+import { t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 
 export interface UseFoodPinsSyncParams {
@@ -201,7 +202,7 @@ export function useFoodPinsSync({
         unsubStale();
         if (cancelled || seq !== foodFetchSeqRef.current) return;
 
-        const isBn = languageRef.current === 'bn';
+        const lang = languageRef.current;
 
         if (isFoodApiError(err)) {
           if (err.code === 'INVALID_BBOX' && !forceNational) {
@@ -210,17 +211,13 @@ export function useFoodPinsSync({
           }
           if (err.code === 'INVALID_DISTRICT') {
             selectDistrictByPcode(null);
-            setFoodToastMessage(
-              isBn ? 'জেলা ফিল্টারটি সঠিক নয়, সরানো হয়েছে' : 'Invalid district filter cleared'
-            );
+            setFoodToastMessage(t('food.toast.invalidDistrict', lang));
             setFoodPinsStatus({ loading: false });
             return;
           }
           if (err.code === 'INVALID_CATEGORY') {
             clearFoodCategories();
-            setFoodToastMessage(
-              isBn ? 'ক্যাটাগরি ফিল্টার রিসেট করা হয়েছে' : 'Category filter reset'
-            );
+            setFoodToastMessage(t('food.toast.invalidCategory', lang));
             setFoodPinsStatus({ loading: false });
             return;
           }
@@ -230,9 +227,7 @@ export function useFoodPinsSync({
           loading: false,
           error: {
             code: isFoodApiError(err) ? err.code : 'UPSTREAM_UNAVAILABLE',
-            message: isBn
-              ? 'খাবারের তথ্য এই মুহূর্তে লোড করা যাচ্ছে না'
-              : 'Food spots temporarily unavailable',
+            message: t('food.error.unavailable', lang),
           },
         });
       }

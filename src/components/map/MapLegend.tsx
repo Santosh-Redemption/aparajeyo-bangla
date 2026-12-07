@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { FOOD_CATEGORIES, SUGGESTED_CATEGORY_STYLE } from '@/features/food';
 import { useMapStore } from '@/store/useMapStore';
+import { latinCaps, t, type MapCopyKey } from '@/i18n/map';
 import { cn } from '@/lib/utils';
 
 export default function MapLegend() {
@@ -20,25 +21,21 @@ export default function MapLegend() {
     return null;
   }
 
-  const legendItems = [
+  const legendItems: { labelKey: MapCopyKey; color: string }[] = [
     {
-      labelEn: 'Critical',
-      labelBn: 'জরুরি / সংকটাপন্ন',
+      labelKey: 'severity.critical',
       color: isDark ? 'bg-red-500/80 border-red-400' : 'bg-red-500 border-red-600',
     },
     {
-      labelEn: 'High',
-      labelBn: 'উচ্চ সতর্কতা',
+      labelKey: 'severity.high',
       color: isDark ? 'bg-amber-500/80 border-amber-400' : 'bg-amber-500 border-amber-600',
     },
     {
-      labelEn: 'Advisory',
-      labelBn: 'পরামর্শমূলক',
+      labelKey: 'severity.advisory',
       color: isDark ? 'bg-sky-400/80 border-sky-300' : 'bg-sky-500 border-sky-600',
     },
     {
-      labelEn: 'Normal',
-      labelBn: 'স্বাভাবিক',
+      labelKey: 'severity.normal',
       color: isDark ? 'bg-slate-700/50 border-slate-600' : 'bg-slate-200 border-slate-300',
     },
   ];
@@ -59,11 +56,12 @@ export default function MapLegend() {
         onClick={() => setCollapsed((c) => !c)}
         aria-expanded={!collapsed}
         className={cn(
-          'flex w-full items-center justify-between gap-3 px-3.5 py-2 text-xs font-semibold tracking-wide cursor-pointer',
+          'flex w-full items-center justify-between gap-3 px-3.5 py-2 text-xs font-semibold cursor-pointer',
+          latinCaps(language, 'tracking-wide'),
           isDark ? 'text-slate-200 hover:text-white' : 'text-slate-700 hover:text-slate-950'
         )}
       >
-        <span>{language === 'bn' ? 'সতর্কতার মাত্রা' : 'Severity Legend'}</span>
+        <span>{t('hud.legend', language)}</span>
         {collapsed ? <ChevronUp size={14} className="text-slate-400" /> : <ChevronDown size={14} className="text-slate-400" />}
       </button>
 
@@ -72,7 +70,7 @@ export default function MapLegend() {
         <div className="flex flex-col gap-2 px-3.5 pb-3 pt-1.5 border-t border-slate-100 dark:border-slate-800/60">
           {isPriorityActive &&
             legendItems.map((item) => (
-              <div key={item.labelEn} className="flex items-center gap-2.5">
+              <div key={item.labelKey} className="flex items-center gap-2.5">
                 <span
                   className={cn(
                     'inline-block h-3 w-3 rounded-full border shadow-sm shrink-0',
@@ -80,7 +78,7 @@ export default function MapLegend() {
                   )}
                 />
                 <span className={cn('text-[11px] font-medium leading-none', isDark ? 'text-slate-300' : 'text-slate-600')}>
-                  {language === 'bn' ? item.labelBn : item.labelEn}
+                  {t(item.labelKey, language)}
                 </span>
               </div>
             ))}
@@ -92,8 +90,14 @@ export default function MapLegend() {
                 isPriorityActive && 'pt-2 mt-1 border-t border-slate-200/70 dark:border-slate-800/70'
               )}
             >
-              <span className={cn('text-[10px] font-bold uppercase tracking-wider', isDark ? 'text-emerald-400' : 'text-emerald-700')}>
-                {language === 'bn' ? 'খাবার ও স্পট' : 'Food & Spots'}
+              <span
+                className={cn(
+                  'text-[10px] font-bold',
+                  latinCaps(language),
+                  isDark ? 'text-emerald-400' : 'text-emerald-700'
+                )}
+              >
+                {t('lens.food', language)}
               </span>
               <div className="grid grid-cols-2 gap-x-3 gap-y-1">
                 {FOOD_CATEGORIES.map((category) => {
@@ -114,7 +118,7 @@ export default function MapLegend() {
               <div className="flex items-center gap-1.5 pt-0.5">
                 <span className="inline-block h-2.5 w-2.5 rounded-full ring-2 ring-rose-500/80 bg-rose-500/20 shrink-0" />
                 <span className={cn('text-[10px] font-medium', isDark ? 'text-slate-300' : 'text-slate-600')}>
-                  {language === 'bn' ? 'রিভিউ ভিডিওসহ' : 'Has review video'}
+                  {t('food.videoFilter', language)}
                 </span>
               </div>
             </div>
@@ -132,7 +136,7 @@ export default function MapLegend() {
               : 'border-slate-200/80 text-slate-500 bg-slate-50/70 rounded-b-xl'
           )}
         >
-          {foodPinsStatus.attributionText || '© OpenStreetMap contributors, Overture Maps Foundation'}
+          {foodPinsStatus.attributionText || t('food.attributionFallback', language)}
         </div>
       )}
     </div>
