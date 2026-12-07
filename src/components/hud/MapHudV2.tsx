@@ -11,8 +11,10 @@ import { getNationalPriorityIssues } from '@/services/dataService';
 import { HudSurface, IconButton, Popover } from '@/components/hud/primitives';
 import AlertBell from '@/components/hud/AlertBell';
 import CriticalAlertBanner from '@/components/hud/CriticalAlertBanner';
+import FoodFilterStripV2 from '@/components/hud/FoodFilterStripV2';
 import LensDock from '@/components/hud/LensDock';
 import LayersMenu from '@/components/hud/LayersMenu';
+import MapKeyV2 from '@/components/hud/MapKeyV2';
 import { computeV2MapPadding, computeV2PanelInsets } from '@/lib/mapPadding';
 import { t } from '@/i18n/map';
 import type { PriorityIssue } from '@/types';
@@ -25,15 +27,6 @@ const TopSearchBar = dynamic(() => import('@/components/hud/TopSearchBar'), {
 const MapControls = dynamic(() => import('@/components/map/MapControls'), {
   ssr: false,
 });
-
-const MapLegend = dynamic(() => import('@/components/map/MapLegend'), {
-  ssr: false,
-});
-
-const FoodFilterBar = dynamic(
-  () => import('@/components/map/FoodFilterBar').then((m) => m.FoodFilterBar),
-  { ssr: false }
-);
 
 const FoodRankedList = dynamic(
   () => import('@/components/map/FoodRankedList').then((m) => m.FoodRankedList),
@@ -128,6 +121,7 @@ export default function MapHudV2({
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
+  const [foodMoreOpen, setFoodMoreOpen] = useState(false);
   const [alertIssues, setAlertIssues] = useState<PriorityIssue[]>([]);
 
   const alertsStatus = getDataStatus('alerts');
@@ -154,6 +148,7 @@ export default function MapHudV2({
     if (next) {
       setLayersOpen(false);
       setBellOpen(false);
+      setFoodMoreOpen(false);
     }
   };
 
@@ -162,6 +157,7 @@ export default function MapHudV2({
     if (next) {
       setOverflowOpen(false);
       setBellOpen(false);
+      setFoodMoreOpen(false);
     }
   };
 
@@ -170,6 +166,16 @@ export default function MapHudV2({
     if (next) {
       setOverflowOpen(false);
       setLayersOpen(false);
+      setFoodMoreOpen(false);
+    }
+  };
+
+  const handleFoodMoreChange = (next: boolean) => {
+    setFoodMoreOpen(next);
+    if (next) {
+      setOverflowOpen(false);
+      setLayersOpen(false);
+      setBellOpen(false);
     }
   };
 
@@ -177,6 +183,7 @@ export default function MapHudV2({
     setOverflowOpen(false);
     setLayersOpen(false);
     setBellOpen(false);
+    setFoodMoreOpen(false);
   };
 
   const isDark = theme === 'dark';
@@ -272,7 +279,10 @@ export default function MapHudV2({
               data-hud-zone="filters"
               className="pointer-events-auto min-w-0 flex-1"
             >
-              <FoodFilterBar layout="v2" />
+              <FoodFilterStripV2
+                moreOpen={foodMoreOpen}
+                onMoreOpenChange={handleFoodMoreChange}
+              />
             </div>
           )}
 
@@ -408,7 +418,10 @@ export default function MapHudV2({
             data-hud-zone="filters"
             className="pointer-events-auto w-full min-w-0"
           >
-            <FoodFilterBar layout="v2" />
+            <FoodFilterStripV2
+              moreOpen={foodMoreOpen}
+              onMoreOpenChange={handleFoodMoreChange}
+            />
           </div>
         )}
       </div>
@@ -461,7 +474,7 @@ export default function MapHudV2({
               : 'calc(16px + env(safe-area-inset-bottom, 0px))',
           }}
         >
-          <MapLegend layout="v2" />
+          <MapKeyV2 />
         </div>
       )}
 

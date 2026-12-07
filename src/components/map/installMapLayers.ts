@@ -8,12 +8,16 @@ import {
   type MapLayerContext,
 } from './layers';
 import { getAlertBadgeImageId, registerAlertBadgeIcons } from './alertBadgeIcons';
+import { getFoodVideoBadgeImageId, registerFoodMapIcons } from './icons';
 
 export const FOOD_LAYER_IDS = [
   'food-clusters',
   'food-cluster-count',
   'food-pois-video-ring',
+  'food-pois-selected-halo',
   'food-pois-circle',
+  'food-pois-glyph',
+  'food-pois-video-badge',
   'food-pois-label',
 ] as const;
 
@@ -90,9 +94,10 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     }
   }
 
-  // v2 alert outline & glyph badge syncing
+  // v2 alert outline, glyph badge & food icon syncing
   if (ctx.uiVersion === 'v2') {
     registerAlertBadgeIcons(map, ctx.theme);
+    registerFoodMapIcons(map, ctx.theme);
 
     if (map.getLayer('districts-alert-outline')) {
       const outlineState = resolveV2AlertOutlineState(ctx);
@@ -142,6 +147,14 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     if (map.getLayer(id)) {
       map.setLayoutProperty(id, 'visibility', foodVisibility);
     }
+  }
+
+  if (ctx.uiVersion === 'v2' && map.getLayer('food-pois-video-badge')) {
+    map.setLayoutProperty(
+      'food-pois-video-badge',
+      'icon-image',
+      getFoodVideoBadgeImageId(ctx.theme)
+    );
   }
 
   if (map.getLayer('food-pois-label')) {
@@ -203,7 +216,7 @@ export function installMapLayers(
   ctx: MapLayerContext,
   data: MapDataSnapshot
 ): void {
-  if (!map.isStyleLoaded()) return;
+  if (!map.getStyle()) return;
 
   const distData = data.districts || EMPTY_GEOJSON;
   const centData = data.centroids || EMPTY_GEOJSON;
@@ -237,6 +250,7 @@ export function installMapLayers(
 
   if (ctx.uiVersion === 'v2') {
     registerAlertBadgeIcons(map, ctx.theme);
+    registerFoodMapIcons(map, ctx.theme);
   }
 
   for (const layer of buildAllMapLayers(ctx)) {

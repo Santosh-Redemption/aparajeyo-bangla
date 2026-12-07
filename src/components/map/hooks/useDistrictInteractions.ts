@@ -198,11 +198,23 @@ export function useDistrictInteractions({
 
       // 1. Check active Food POI / cluster layers first
       if (activeLayersRef.current.has('food')) {
-        const foodLayers = ['food-pois-circle', 'food-clusters'].filter((id) =>
-          map.getLayer(id)
-        );
+        const foodLayers = [
+          'food-pois-video-badge',
+          'food-pois-glyph',
+          'food-pois-circle',
+          'food-clusters',
+        ].filter((id) => map.getLayer(id));
         if (foodLayers.length > 0) {
-          const foodHits = map.queryRenderedFeatures(e.point, { layers: foodLayers });
+          const queryGeometry =
+            uiVersionRef.current === 'v2'
+              ? ([
+                  [e.point.x - 10, e.point.y - 10],
+                  [e.point.x + 10, e.point.y + 10],
+                ] as [[number, number], [number, number]])
+              : e.point;
+          const foodHits = map.queryRenderedFeatures(queryGeometry, {
+            layers: foodLayers,
+          });
           if (foodHits.length > 0) {
             const hit = foodHits[0];
             clearDistrictHover();
@@ -331,13 +343,22 @@ export function useDistrictInteractions({
       // 1. Prioritize Food clusters & Food POIs when overlay is active
       if (activeLayersRef.current.has('food')) {
         const foodInteractiveLayers = [
+          'food-pois-video-badge',
+          'food-pois-glyph',
           'food-pois-circle',
           'food-pois-video-ring',
           'food-clusters',
         ].filter((id) => map.getLayer(id));
 
         if (foodInteractiveLayers.length > 0) {
-          const foodHits = map.queryRenderedFeatures(e.point, {
+          const queryGeometry =
+            uiVersionRef.current === 'v2'
+              ? ([
+                  [e.point.x - 10, e.point.y - 10],
+                  [e.point.x + 10, e.point.y + 10],
+                ] as [[number, number], [number, number]])
+              : e.point;
+          const foodHits = map.queryRenderedFeatures(queryGeometry, {
             layers: foodInteractiveLayers,
           });
           if (foodHits.length > 0) {

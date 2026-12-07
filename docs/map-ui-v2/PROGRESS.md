@@ -12,7 +12,7 @@
 - [x] **Chunk 7** — Map UI v2 flag and layout zones
 - [x] **Chunk 8** — Lens dock and Layers menu (v2 only)
 - [x] **Chunk 9** — Alerts: bell, escalation and outline styling (v2 only)
-- [ ] **Chunk 10** — Food lens: grouped filters, single-hue pins, contextual key (v2 only)
+- [x] **Chunk 10** — Food lens: grouped filters, single-hue pins, contextual key (v2 only)
 - [ ] **Chunk 11** — District and place panels: content (v2 only)
 - [ ] **Chunk 12** — Responsive panel, mobile sheet, focus and Escape (v2 only)
 - [ ] **Chunk 13** — Unified, accessible search (v2 only)
@@ -177,6 +177,24 @@
 - **Verify result:** Typecheck (0 errors), ESLint (0 errors / 4 pre-existing warnings), unit tests (**229/229 pass** across 12 files), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed), and Playwright e2e (**19/19 pass**: 7 v1 smoke + 7 v2 smoke + 5 v2 flag/padding/collision/Chunk 8/Chunk 9 tests) all **PASSED**.
 - **Manual check:** Visually inspected light theme (`AlertBell` popover + outlines/badges), dark theme (live critical banner + glowing outlines/badges), and DevTools greyscale (`Emulation.setEmulatedVisionDeficiency: 'achromatopsia'`) — outlines are crisp in both themes and Critical (circle `!`), High (diamond `▲`), and Advisory (square `i`) remain immediately distinguishable in greyscale.
 
+### Chunk 10 — Food lens: grouped filters, single-hue pins, contextual key (v2 only)
+- **Files added:**
+  - `src/lib/foodGroups.ts` (placed outside read-only `src/features/food/`; maps all 9 backend `FOOD_CATEGORIES` into 5 food groups, moves `<3%` `street_tea` [1.2% national / 2.8% Dhaka] and `other` [0%] under "More", provides OR group toggle/translation helpers, `resolveFoodStatusSlot` strict `error → stale → truncated → empty` priority, and `getTopFoodGroups`)
+  - `src/components/map/icons.ts` (inline 24×24 SVG paths for the 5 food group glyphs drawn synchronously as MapLibre SDF images + theme-aware video play badge, registered idempotently via `registerFoodMapIcons` inside `installMapLayers`)
+  - `src/components/hud/FoodFilterStripV2.tsx` (single-row v2 filter strip: `Food · {count}`, `All`, primary group chips, non-clipped `More ▾` popover with all 9 synced category checkboxes + v0.4 sort/list controls, `Video reviews`, localized `{district} ✕`, horizontal scroll + edge fade, and single status slot)
+  - `src/components/hud/MapKeyV2.tsx` (contextual Map key hidden on plain map, collapsed pill by default, expanded shows only active Food [pin, cluster, video badge, 5 SVG group glyphs + OSM/Overture/Wikimedia credits] and/or Alerts [3 shape+glyph severities])
+  - `tests/unit/foodGroups.test.ts` (5 unit tests for group→category translation, `<3%` rule, OR toggle + More sync, single-slot status priority, and v1/v2 food layer specs)
+- **Files modified:**
+  - `src/store/useMapStore.ts` (added `setFoodCategories` and `foodDistrictPcode` / `setFoodDistrictPcode` so v2 district clicks never silently filter Food)
+  - `src/components/map/layers/food.ts` (v2 uses single Food lens hue `#047857`/`#34d399`, 1.5px white stroke, z13+ SDF group glyphs, top-right video play badge, 1.3× selected pin + selection ring/halo, 3-step lens-hue clusters; v1 unchanged)
+  - `src/components/map/installMapLayers.ts` (registers Food SDF + video play icons on `style.load`/theme switch; switched `installMapLayers` guard from `isStyleLoaded()` to `getStyle()` so icons/layers install immediately on `style.load` rather than waiting for tile `idle`)
+  - `src/components/map/hooks/useDistrictInteractions.ts` & `src/components/map/hooks/useFoodPinsSync.ts` (10px hit tolerance query box for v2 food pins/clusters; v2 food API scopes to `foodDistrictPcode`)
+  - `src/components/hud/MapHudV2.tsx` (replaced legacy `FoodFilterBar` & `MapLegend` with `FoodFilterStripV2` & `MapKeyV2`)
+  - `src/i18n/map.ts` (added `food.group.other`, `food.moreCategoriesHeading`, `food.key.*`)
+  - `e2e/hud-v2.spec.ts` (added Chunk 10 e2e test verifying group/More checkbox sync, single status slot, contextual key, district chip, and food layers/icons surviving a theme switch)
+- **Verify result:** Typecheck (0 errors), ESLint (0 errors / 4 pre-existing warnings), unit tests (**234/234 pass** across 13 files), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed), and Playwright e2e (**20/20 pass**) all **PASSED**.
+- **Manual check:** Visually inspected `1440×900` (light EN + dark EN with `More ▾` open + expanded `Map key`) and `375×812` (light BN) — filter strip fits one row at `≥1024px`, `Street food & tea` + `Video reviews` + `Dhaka ✕` filter cleanly, contextual key shows Food only with all 5 SVG glyphs, zero overlaps.
+
 ---
 
 ## Decisions
@@ -196,6 +214,7 @@
 10. **Mobile attribution clearance & flex-centered dock (Chunk 8):** Wrapped `[data-hud-zone="dock"]` in a `pointer-events-none` flex-centered bottom row spanning `--panel-inset-left` to `right: 0` (eliminating `-translate-x-1/2` transition glitches across the 768px breakpoint) and positioned the mobile dock at `bottom: 32px` (with `map-controls` & `key` at `96px`) so MapLibre's bottom-right OSM/CARTO attribution never overlaps the dock on narrow screens.
 11. **Data source status defaults (Chunk 9):** Initialized `src/config/dataStatus.ts` with `food: 'live'` and `alerts`/`news`/`districtFacts: 'sample'` matching `BASELINE.md §5`. Sample sources display a "Sample data" badge and never escalate; live-critical escalation is tested via a dev/E2E-gated `?alertsStatus=live` fixture override (`NODE_ENV !== 'production' || NEXT_PUBLIC_E2E === '1'`).
 12. **Canvas 2D severity badges (Chunk 9):** Rendered v2 `districts-alert-badge` icons via HiDPI Canvas 2D (`alert-badge-{severity}-{theme}`: circle `!`, diamond `▲`, rounded square `i`) registered idempotently in `installMapLayers` so glyphs never depend on Carto PBF font coverage for `U+25B2`, survive theme switches, and provide both shape and glyph differentiation in greyscale.
+13. **Food group `< 3%` rule (Chunk 10):** Live production counts in `BASELINE.md §5` show `street_food + tea_stall` holds 1.2% national / 2.8% Dhaka (`< 3%`). Per Chunk 10's threshold rule, `street_tea` and `other` (0%) were moved under the `More ▾` Popover (with a one-click `Street food & tea` group toggle and individual checkboxes for all 9 backend categories), leaving `Restaurants`, `Sweets & desserts`, and `Cafés & fast food` as primary single-row chips.
 
 ---
 
@@ -203,6 +222,7 @@
 
 1. `docs/map-ui-v2/ORIGINAL_PROPOSAL.md` was not present in the workspace or sibling `Docs` repository, so Chunk 0 audited the findings referenced in Part 1 of the Map UI v2 review document directly against the live codebase.
 2. `bun run build` requires network access for `next/font/google` (5 fonts), and `bun run test:e2e` requires network access for Carto basemap styles (`basemaps.cartocdn.com`).
+3. **Chunk 10 read-only Food boundary:** Chunk 10's prompt suggested `src/features/food/groups.ts`; because `src/features/food/` is a strict read-only boundary, the food grouping helper was placed at `src/lib/foodGroups.ts` and imports only from `@/features/food`.
 
 ---
 

@@ -48,9 +48,11 @@ export function useFoodPinsSync({
   const foodHasVideoOnly = useMapStore((s) => s.foodHasVideoOnly);
   const foodSort = useMapStore((s) => s.foodSort);
   const selectedDistrictPcode = useMapStore((s) => s.selectedDistrictPcode);
+  const foodDistrictPcode = useMapStore((s) => s.foodDistrictPcode);
   const foodReloadNonce = useMapStore((s) => s.foodReloadNonce);
 
   const selectDistrictByPcode = useMapStore((s) => s.selectDistrictByPcode);
+  const setFoodDistrictPcode = useMapStore((s) => s.setFoodDistrictPcode);
   const clearFoodCategories = useMapStore((s) => s.clearFoodCategories);
   const setFoodPins = useMapStore((s) => s.setFoodPins);
   const setFoodPinsStatus = useMapStore((s) => s.setFoodPinsStatus);
@@ -133,9 +135,11 @@ export function useFoodPinsSync({
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     const foodService = getFoodService();
 
+    const activeDistrictPcode =
+      uiVersion === 'v2' ? foodDistrictPcode : selectedDistrictPcode;
     const validDistrictId =
-      selectedDistrictPcode && isValidAdm2Pcode(selectedDistrictPcode)
-        ? selectedDistrictPcode
+      activeDistrictPcode && isValidAdm2Pcode(activeDistrictPcode)
+        ? activeDistrictPcode
         : undefined;
 
     if (validDistrictId) {
@@ -237,7 +241,11 @@ export function useFoodPinsSync({
             return;
           }
           if (err.code === 'INVALID_DISTRICT') {
-            selectDistrictByPcode(null);
+            if (uiVersionRef.current === 'v2') {
+              setFoodDistrictPcode(null);
+            } else {
+              selectDistrictByPcode(null);
+            }
             setFoodToastMessage(t('food.toast.invalidDistrict', lang));
             setFoodPinsStatus({ loading: false });
             return;
@@ -286,10 +294,13 @@ export function useFoodPinsSync({
     foodHasVideoOnly,
     foodSort,
     selectedDistrictPcode,
+    foodDistrictPcode,
+    uiVersion,
     foodReloadNonce,
     setFoodPins,
     setFoodPinsStatus,
     selectDistrictByPcode,
+    setFoodDistrictPcode,
     clearFoodCategories,
     setFoodToastMessage,
   ]);

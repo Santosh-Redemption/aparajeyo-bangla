@@ -1,0 +1,191 @@
+'use client';
+
+import React, { useState } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
+import { FOOD_GROUPS } from '@/lib/foodGroups';
+import { FOOD_GROUP_SVG_PATHS } from '@/components/map/icons';
+import { SEVERITY_GLYPH } from '@/lib/alerts';
+import { useMapStore } from '@/store/useMapStore';
+import { HudSurface } from '@/components/hud/primitives';
+import { formatNumber, severityLabel, t } from '@/i18n/map';
+import type { SeverityLevel } from '@/types';
+
+const SEVERITIES: readonly SeverityLevel[] = ['Critical', 'High', 'Advisory'];
+
+/**
+ * Contextual Map UI v2 key (Chunk 10 / SPEC.md §2.5, §2.6):
+ * - Hidden on plain map when no overlays/lenses need a key.
+ * - Collapsed pill "Map key" by default.
+ * - Expanded shows ONLY what is active: Food (pin, cluster, video badge, group glyphs)
+ *   and/or Alerts (3 severities with shape + glyph + word) + data credits.
+ */
+export default function MapKeyV2() {
+  const [collapsed, setCollapsed] = useState(true);
+  const language = useMapStore((s) => s.language);
+  const lens = useMapStore((s) => s.lens);
+  const overlays = useMapStore((s) => s.overlays);
+  const foodPinsStatus = useMapStore((s) => s.foodPinsStatus);
+
+  const isFoodOn = lens === 'food';
+  const isAlertsOn = overlays.alerts;
+
+  if (!isFoodOn && !isAlertsOn) return null;
+
+  return (
+    <HudSurface
+      data-testid="map-legend"
+      className="max-w-[268px] overflow-hidden select-none"
+    >
+      <button
+        type="button"
+        data-testid="map-legend-toggle"
+        onClick={() => setCollapsed((c) => !c)}
+        aria-expanded={!collapsed}
+        className="flex min-h-[44px] w-full items-center justify-between gap-3 px-3.5 py-2 text-sm font-semibold text-[var(--hud-text)] cursor-pointer hover:bg-slate-900/5 dark:hover:bg-white/8 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--map-brand)]"
+      >
+        <span>{t('hud.legend', language)}</span>
+        {collapsed ? (
+          <ChevronUp size={16} className="text-[var(--hud-text-muted)]" aria-hidden="true" />
+        ) : (
+          <ChevronDown size={16} className="text-[var(--hud-text-muted)]" aria-hidden="true" />
+        )}
+      </button>
+
+      {!collapsed && (
+        <div
+          data-testid="map-key-content"
+          className="flex flex-col gap-3 border-t px-3.5 py-3 text-xs text-[var(--hud-text)]"
+          style={{ borderColor: 'var(--hud-border)' }}
+        >
+          {/* Alerts key (only when Alerts overlay is ON) */}
+          {isAlertsOn && (
+            <div data-testid="map-key-alerts" className="flex flex-col gap-1.5">
+              <span className="font-semibold text-[var(--hud-text-muted)]">
+                {t('overlay.alerts', language)}
+              </span>
+              {SEVERITIES.map((sev) => {
+                const colorVar =
+                  sev === 'Critical'
+                    ? 'var(--alert-critical)'
+                    : sev === 'High'
+                      ? 'var(--alert-high)'
+                      : 'var(--alert-advisory)';
+                const shapeClass =
+                  sev === 'Critical'
+                    ? 'rounded-full'
+                    : sev === 'High'
+                      ? 'rotate-45 rounded-[3px]'
+                      : 'rounded-[4px]';
+                return (
+                  <div key={sev} className="flex items-center gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[10px] font-extrabold text-white dark:text-slate-950 ${shapeClass}`}
+                      style={{ backgroundColor: colorVar }}
+                    >
+                      <span className={sev === 'High' ? '-rotate-45' : undefined}>
+                        {SEVERITY_GLYPH[sev]}
+                      </span>
+                    </span>
+                    <span className="font-medium">{severityLabel(sev, language)}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Food key (only when Food lens is active) */}
+          {isFoodOn && (
+            <div
+              data-testid="map-key-food"
+              className="flex flex-col gap-2"
+              style={
+                isAlertsOn
+                  ? {
+                      borderTop: '1px solid var(--hud-border)',
+                      paddingTop: '10px',
+                    }
+                  : undefined
+              }
+            >
+              <span className="font-semibold" style={{ color: 'var(--lens-food)' }}>
+                {t('lens.food', language)}
+              </span>
+
+              {/* Pin, Cluster, Video badge */}
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-4 w-4 shrink-0 rounded-full border-2 border-white shadow-sm"
+                    style={{ backgroundColor: 'var(--lens-food)' }}
+                  />
+                  <span>{t('food.key.pin', language)}</span>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-white text-[10px] font-bold text-white dark:text-slate-950 tabular-nums"
+                    style={{ backgroundColor: 'var(--lens-food)' }}
+                  >
+                    {formatNumber(12, language)}
+                  </span>
+                  <span>{t('food.key.cluster', language)}</span>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--hud-text)] text-[8px] text-[var(--bg-primary)]"
+                  >
+                    ▶
+                  </span>
+                  <span>{t('food.key.videoBadge', language)}</span>
+                </div>
+              </div>
+
+              {/* Group glyphs */}
+              <div className="grid grid-cols-1 gap-1 pt-1">
+                {FOOD_GROUPS.map((group) => (
+                  <div key={group.id} className="flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white dark:text-slate-950"
+                      style={{ backgroundColor: 'var(--lens-food)' }}
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="12"
+                        height="12"
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        {FOOD_GROUP_SVG_PATHS[group.id].map((d) => (
+                          <path key={d} d={d} />
+                        ))}
+                      </svg>
+                    </span>
+                    <span className="truncate font-medium">
+                      {t(group.labelKey, language)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Data credits footer */}
+          {isFoodOn && (
+            <div
+              className="border-t pt-2 text-[11px] leading-snug text-[var(--hud-text-muted)]"
+              style={{ borderColor: 'var(--hud-border)' }}
+            >
+              {foodPinsStatus.attributionText || t('food.key.credits', language)}
+            </div>
+          )}
+        </div>
+      )}
+    </HudSurface>
+  );
+}

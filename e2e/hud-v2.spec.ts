@@ -14,6 +14,7 @@ interface PaddingHandle {
   isStyleLoaded: () => boolean;
   getLayer: (id: string) => unknown;
   getSource: (id: string) => unknown;
+  hasImage: (id: string) => boolean;
   getLayoutProperty: (layerId: string, name: string) => unknown;
   getPadding: () => { left?: number; right?: number; top?: number; bottom?: number };
   project: (lngLat: [number, number]) => { x: number; y: number };
@@ -462,5 +463,96 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
     });
     expect(afterThemeSwitch.hasOutline).toBe(true);
     expect(afterThemeSwitch.hasBadge).toBe(true);
+  });
+
+  test('Chunk 10: grouped food filters, synced More popover, single status slot, contextual key, and food icons across theme switch', async ({
+    page,
+  }) => {
+    await page.goto('/?ui=v2');
+    await waitForMapReady(page);
+
+    // Switch to Food lens
+    await page.getByTestId('lens-option-food').click();
+    await expect(page.getByTestId('food-filter-bar')).toBeVisible();
+    await expect(page.getByTestId('food-group-all')).toHaveAttribute('aria-pressed', 'true');
+
+    // At most one status message rendered at any time
+    expect(await page.getByTestId('food-status-slot').count()).toBeLessThanOrEqual(1);
+
+    // Primary group chip syncs with More popover checkboxes
+    const restChip = page.getByTestId('food-group-restaurants');
+    await restChip.click();
+    await expect(restChip).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('food-group-all')).toHaveAttribute('aria-pressed', 'false');
+
+    await page.getByTestId('food-more-toggle').click();
+    await expect(page.getByTestId('food-more-popover')).toBeVisible();
+    await expect(page.getByTestId('food-cat-checkbox-restaurant')).toBeChecked();
+    await expect(page.getByTestId('food-cat-checkbox-food_court')).toBeChecked();
+
+    // Unchecking one sub-category updates group chip and More count
+    await page.getByTestId('food-cat-checkbox-food_court').click();
+    await expect(restChip).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('food-more-count')).toContainText('1');
+
+    // Selecting Street food & tea inside More + Video reviews
+    await page.getByTestId('food-more-group-street_tea').click();
+    await expect(page.getByTestId('food-cat-checkbox-street_food')).toBeChecked();
+    await expect(page.getByTestId('food-cat-checkbox-tea_stall')).toBeChecked();
+    await page.keyboard.press('Escape');
+
+    await page.getByTestId('food-video-filter').click();
+    await expect(page.getByTestId('food-video-filter')).toHaveAttribute('aria-pressed', 'true');
+
+    // Clear categories via All
+    await page.getByTestId('food-group-all').click();
+    await expect(page.getByTestId('food-group-all')).toHaveAttribute('aria-pressed', 'true');
+
+    // Contextual Map key shows Food section only (Alerts is off)
+    await page.getByTestId('map-legend-toggle').click();
+    await expect(page.getByTestId('map-key-food')).toBeVisible();
+    await expect(page.getByTestId('map-key-alerts')).toHaveCount(0);
+
+    // Theme switch preserves v2 food layers and SDF + video play icons
+    await page.getByTestId('theme-toggle').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.waitForFunction(
+      () => {
+        const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
+          .__aparajeyo_map;
+        return Boolean(map && map.hasImage('food-video-play-dark'));
+      },
+      undefined,
+      { timeout: 25_000 }
+    );
+    await waitForMapReady(page);
+    const foodMapState = await page.evaluate(() => {
+      const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
+        .__aparajeyo_map;
+      return {
+        hasGlyphLayer: Boolean(map?.getLayer('food-pois-glyph')),
+        hasVideoBadgeLayer: Boolean(map?.getLayer('food-pois-video-badge')),
+        hasVideoRing: Boolean(map?.getLayer('food-pois-video-ring')),
+        hasRestGlyph: Boolean(map?.hasImage('food-glyph-restaurants')),
+        hasStreetGlyph: Boolean(map?.hasImage('food-glyph-street_tea')),
+        hasPlayIcon: Boolean(map?.hasImage('food-video-play-dark')),
+      };
+    });
+    expect(foodMapState.hasGlyphLayer).toBe(true);
+    expect(foodMapState.hasVideoBadgeLayer).toBe(true);
+    expect(foodMapState.hasVideoRing).toBe(false);
+    expect(foodMapState.hasRestGlyph).toBe(true);
+    expect(foodMapState.hasStreetGlyph).toBe(true);
+    expect(foodMapState.hasPlayIcon).toBe(true);
+
+    // District filter deep link displays localized name (no raw BD3026) and clears cleanly
+    await page.goto('/?ui=v2&overlay=food&district=BD3026');
+    await waitForMapReady(page);
+    const districtChip = page.getByTestId('food-district-chip');
+    await expect(districtChip).toBeVisible();
+    await expect(districtChip).toContainText(/Dhaka|ঢাকা/);
+    await expect(districtChip).not.toContainText('BD3026');
+    await page.getByTestId('food-district-clear').click();
+    await expect(districtChip).toHaveCount(0);
   });
 });

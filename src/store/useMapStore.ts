@@ -171,6 +171,7 @@ export interface MapState {
   foodFlyToCoordinates: LngLat | null;
   foodCategories: FoodCategory[];
   foodHasVideoOnly: boolean;
+  foodDistrictPcode: string | null;
   foodSort: FoodPinSort;
   foodPins: FoodPinFeature[];
   isFoodListOpen: boolean;
@@ -214,7 +215,9 @@ export interface MapState {
   setHoveredFoodPinId: (pinId: string | null) => void;
   setFoodFlyToCoordinates: (coords: LngLat | null) => void;
   toggleFoodCategory: (category: FoodCategory) => void;
+  setFoodCategories: (categories: FoodCategory[]) => void;
   clearFoodCategories: () => void;
+  setFoodDistrictPcode: (pcode: string | null) => void;
   setFoodHasVideoOnly: (hasVideoOnly: boolean) => void;
   setFoodSort: (sort: FoodPinSort) => void;
   setFoodPins: (pins: FoodPinFeature[]) => void;
@@ -255,6 +258,7 @@ export const useMapStore = create<MapState>((set, get) => ({
   foodFlyToCoordinates: null,
   foodCategories: [],
   foodHasVideoOnly: false,
+  foodDistrictPcode: null,
   foodSort: 'default',
   foodPins: [],
   isFoodListOpen: false,
@@ -530,6 +534,7 @@ export const useMapStore = create<MapState>((set, get) => ({
           isDrawerOpen: false,
           selectedDistrictCode: null,
           selectedDistrictPcode: null,
+          foodDistrictPcode: null,
           selection: state.selection?.kind === 'district' ? null : state.selection,
           panel:
             state.selection?.kind === 'district'
@@ -543,6 +548,7 @@ export const useMapStore = create<MapState>((set, get) => ({
       return {
         selectedDistrictCode: slug,
         selectedDistrictPcode: pcode.toUpperCase(),
+        foodDistrictPcode: pcode.toUpperCase(),
         isDrawerOpen: openDrawer ? true : state.isDrawerOpen,
         selection: openDrawer ? { kind: 'district', slug } : state.selection,
         panel: openDrawer ? { ...state.panel, open: true } : state.panel,
@@ -576,7 +582,10 @@ export const useMapStore = create<MapState>((set, get) => ({
         : [...state.foodCategories, category];
       return { foodCategories: next };
     }),
+  setFoodCategories: (foodCategories) => set({ foodCategories: [...foodCategories] }),
   clearFoodCategories: () => set({ foodCategories: [] }),
+  setFoodDistrictPcode: (pcode) =>
+    set({ foodDistrictPcode: pcode ? pcode.toUpperCase() : null }),
   setFoodHasVideoOnly: (foodHasVideoOnly) => set({ foodHasVideoOnly }),
   setFoodSort: (foodSort) => set({ foodSort }),
   setFoodPins: (foodPins) => set({ foodPins }),
