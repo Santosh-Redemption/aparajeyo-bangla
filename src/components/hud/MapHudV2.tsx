@@ -6,11 +6,16 @@ import dynamic from 'next/dynamic';
 import { Globe, Moon, MoreHorizontal, Sun } from 'lucide-react';
 import { useMapStore } from '@/store/useMapStore';
 import { useMapInstance } from '@/components/map/MapContext';
+import { getDataStatus } from '@/config/dataStatus';
+import { getNationalPriorityIssues } from '@/services/dataService';
 import { HudSurface, IconButton, Popover } from '@/components/hud/primitives';
+import AlertBell from '@/components/hud/AlertBell';
+import CriticalAlertBanner from '@/components/hud/CriticalAlertBanner';
 import LensDock from '@/components/hud/LensDock';
 import LayersMenu from '@/components/hud/LayersMenu';
 import { computeV2MapPadding, computeV2PanelInsets } from '@/lib/mapPadding';
 import { t } from '@/i18n/map';
+import type { PriorityIssue } from '@/types';
 import { cn } from '@/lib/utils';
 
 const TopSearchBar = dynamic(() => import('@/components/hud/TopSearchBar'), {
@@ -122,20 +127,56 @@ export default function MapHudV2({
 
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
+  const [alertIssues, setAlertIssues] = useState<PriorityIssue[]>([]);
+
+  const alertsStatus = getDataStatus('alerts');
+
+  useEffect(() => {
+    if (alertsStatus === 'hidden') return;
+    let cancelled = false;
+    getNationalPriorityIssues()
+      .then((issues) => {
+        if (!cancelled) {
+          setAlertIssues(issues);
+        }
+      })
+      .catch(() => {
+        // Silent: bell shows 0 active alerts on error
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [alertsStatus]);
 
   const handleOverflowChange = (next: boolean) => {
     setOverflowOpen(next);
-    if (next) setLayersOpen(false);
+    if (next) {
+      setLayersOpen(false);
+      setBellOpen(false);
+    }
   };
 
   const handleLayersChange = (next: boolean) => {
     setLayersOpen(next);
-    if (next) setOverflowOpen(false);
+    if (next) {
+      setOverflowOpen(false);
+      setBellOpen(false);
+    }
+  };
+
+  const handleBellChange = (next: boolean) => {
+    setBellOpen(next);
+    if (next) {
+      setOverflowOpen(false);
+      setLayersOpen(false);
+    }
   };
 
   const handleLensSelect = () => {
     setOverflowOpen(false);
     setLayersOpen(false);
+    setBellOpen(false);
   };
 
   const isDark = theme === 'dark';
@@ -241,7 +282,14 @@ export default function MapHudV2({
             className="pointer-events-auto shrink-0 ml-auto"
           >
             <HudSurface className="flex items-center gap-1 p-1">
-              {bellSlot}
+              {bellSlot ?? (
+                <AlertBell
+                  open={bellOpen}
+                  onOpenChange={handleBellChange}
+                  issues={alertIssues}
+                  alertsStatus={alertsStatus}
+                />
+              )}
 
               {!isMobile ? (
                 <>
@@ -351,6 +399,9 @@ export default function MapHudV2({
           </div>
         </div>
 
+        {/* Static critical escalation banner (only for live critical alerts, SPEC.md §2.4) */}
+        <CriticalAlertBanner issues={alertIssues} alertsStatus={alertsStatus} />
+
         {/* Filters zone (<1024px: stacked directly below search; food lens only) */}
         {!isDesktopWide && hasFilters && (
           <div
@@ -384,7 +435,12 @@ export default function MapHudV2({
           layout="v2"
           layersSlot={
             layersSlot ?? (
-              <LayersMenu open={layersOpen} onOpenChange={handleLayersChange} />
+              <LayersMenu
+                open={layersOpen}
+                onOpenChange={handleLayersChange}
+                activeAlertCount={alertIssues.length}
+                alertsStatus={alertsStatus}
+              />
             )
           }
           hideZoom={isMobile && isPanelOpen && panelDetent !== 'peek'}

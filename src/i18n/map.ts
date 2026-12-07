@@ -55,6 +55,19 @@ export const MAP_COPY = {
     en: '{title} · {n} districts · View',
     bn: '{title} · {n}টি জেলা · দেখুন',
   },
+  'alerts.bannerDistricts': {
+    en: '{n} districts',
+    bn: '{n}টি জেলা',
+  },
+  'alerts.bannerDistrictSingular': {
+    en: '{n} district',
+    bn: '{n}টি জেলা',
+  },
+  'alerts.bannerView': { en: 'View', bn: 'দেখুন' },
+  'alerts.dismissBanner': {
+    en: 'Dismiss alert banner',
+    bn: 'সতর্কতা ব্যানার সরান',
+  },
   'severity.critical': { en: 'Critical', bn: 'জরুরি' },
   'severity.high': { en: 'High', bn: 'উচ্চ' },
   'severity.advisory': { en: 'Advisory', bn: 'পরামর্শ' },

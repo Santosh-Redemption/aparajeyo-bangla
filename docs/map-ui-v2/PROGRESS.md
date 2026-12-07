@@ -11,7 +11,7 @@
 - [x] **Chunk 6** — Design tokens and accessible HUD primitives
 - [x] **Chunk 7** — Map UI v2 flag and layout zones
 - [x] **Chunk 8** — Lens dock and Layers menu (v2 only)
-- [ ] **Chunk 9** — Alerts: bell, escalation and outline styling (v2 only)
+- [x] **Chunk 9** — Alerts: bell, escalation and outline styling (v2 only)
 - [ ] **Chunk 10** — Food lens: grouped filters, single-hue pins, contextual key (v2 only)
 - [ ] **Chunk 11** — District and place panels: content (v2 only)
 - [ ] **Chunk 12** — Responsive panel, mobile sheet, focus and Escape (v2 only)
@@ -159,6 +159,24 @@
 - **Verify result:** Typecheck (0 errors), ESLint (0 errors / 4 pre-existing warnings), unit tests (**223/223 pass**), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed), and Playwright e2e (**18/18 pass**: 7 v1 smoke + 7 v2 smoke + 4 v2 flag/padding/collision/Chunk 8 tests) all **PASSED**.
 - **Manual check:** Visually verified `375×812` in BN (`মানচিত্র` / `খাবার` / `খবর` fit cleanly on one row above OSM/CARTO attribution; `স্তর` opens with `সতর্কতা ৮` and `স্থানের নাম` `স্বয়ংক্রিয়` / `বন্ধ`; no tooltip ghosting; zero overlaps) and `1440×900` in EN.
 
+### Chunk 9 — Alerts: bell, escalation and outline styling (v2 only)
+- **Files added:**
+  - `src/config/dataStatus.ts` (`DATA_STATUS`, `getDataStatus`, `isSampleSource`, `isHiddenSource`, `canAlertsEscalate`; initialized from `BASELINE.md §5`: `food: 'live'`, `alerts/news/districtFacts: 'sample'`; dev/E2E-only `?alertsStatus=` fixture override)
+  - `src/lib/alerts.ts` (`SEVERITY_RANK`, `SEVERITY_GLYPH`, `sortAlertsBySeverityAndRecency`, `getHighestAlertSeverity`, `formatAlertBadgeLabel`, `getEscalatedCriticalAlert`, `readDismissedAlertIds`, `dismissAlertId`)
+  - `src/components/map/alertBadgeIcons.ts` (theme-aware HiDPI Canvas 2D severity badge icons: circle `!` Critical, diamond `▲` High, rounded square `i` Advisory; idempotently registered in `installMapLayers`)
+  - `src/components/hud/AlertBell.tsx` (top-right `app` zone bell button with static count + highest-severity dot, popover sorted by severity then recency with glyph + word chips, "Sample data" badge when sample, row click enables alerts + `selectDistrict(slug, 'alert')`)
+  - `src/components/hud/CriticalAlertBanner.tsx` (static dismissible single-line critical escalation banner under search, rendered only for `live` critical alerts, `sessionStorage` dismissal per alert ID, `aria-live="polite"`)
+  - `tests/unit/alerts.test.ts` (6 unit tests covering `dataStatus`, severity ordering, non-colour glyphs + Bengali digits, live-only escalation, session dismissal, and v1/v2 layer specs)
+- **Files modified:**
+  - `src/components/map/layers/types.ts`, `districts.ts`, `priority.ts`, `src/components/map/installMapLayers.ts`, `src/components/map/BangladeshMap.tsx` (v2 replaces `districts-fill` and `priority-beacons-*` with `districts-alert-outline` [2.5px < z8, 3px >= z8, WCAG severity tokens, live-critical auto-outline] and `districts-alert-badge` [shape+glyph icon + localized count]; v1 unchanged)
+  - `src/components/map/hooks/useDistrictInteractions.ts` (clicking `districts-alert-badge` turns alerts on and calls `selectDistrict(code, 'alert')`; removed `isStyleLoaded()` gate from `syncMapLayerState` effect so layer toggles never drop during concurrent `flyTo` tile loads)
+  - `src/components/hud/LayersMenu.tsx` (shows "Sample data" tag when `alertsStatus === 'sample'` and omits Alerts row when `'hidden'`)
+  - `src/components/hud/MapHudV2.tsx` (fetches alerts once, wires `AlertBell` into `app` zone and `CriticalAlertBanner` under search, cross-dismisses popovers)
+  - `src/i18n/map.ts` (added `alerts.bannerDistricts`, `alerts.bannerDistrictSingular`, `alerts.bannerView`, `alerts.dismissBanner`)
+  - `e2e/map-smoke.spec.ts` & `e2e/hud-v2.spec.ts` (updated v2 layer assertions and added Chunk 9 e2e test covering severity ordering, glyphs, sample tag, live-critical banner + session dismissal, and theme-switch resilience)
+- **Verify result:** Typecheck (0 errors), ESLint (0 errors / 4 pre-existing warnings), unit tests (**229/229 pass** across 12 files), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed), and Playwright e2e (**19/19 pass**: 7 v1 smoke + 7 v2 smoke + 5 v2 flag/padding/collision/Chunk 8/Chunk 9 tests) all **PASSED**.
+- **Manual check:** Visually inspected light theme (`AlertBell` popover + outlines/badges), dark theme (live critical banner + glowing outlines/badges), and DevTools greyscale (`Emulation.setEmulatedVisionDeficiency: 'achromatopsia'`) — outlines are crisp in both themes and Critical (circle `!`), High (diamond `▲`), and Advisory (square `i`) remain immediately distinguishable in greyscale.
+
 ---
 
 ## Decisions
@@ -176,6 +194,8 @@
 8. **Optional `layout="v2"` prop for temporary mounts (Chunk 7):** Added an optional `layout?: 'v1' | 'v2'` prop (default `'v1'`) to `TopSearchBar`, `FoodFilterBar`, `MapControls`, `MapLegend`, and `LeftLayerRail` so `MapHudV2` positions them inside `[data-hud-zone]` containers (and avoids duplicate language/theme `data-testid`s) without restyling them or changing v1 markup.
 9. **Map key stacking on `<1024px` (Chunk 7):** On `<1024px` (and `1024–1279px` when a panel is open), `[data-hud-zone="key"]` sits above the bottom dock row (`bottom: calc(var(--sheet-inset-bottom) + 76px)`) so the collapsed/expanded key and bottom-centre dock can never intersect at `768×1024` or `1024×768`.
 10. **Mobile attribution clearance & flex-centered dock (Chunk 8):** Wrapped `[data-hud-zone="dock"]` in a `pointer-events-none` flex-centered bottom row spanning `--panel-inset-left` to `right: 0` (eliminating `-translate-x-1/2` transition glitches across the 768px breakpoint) and positioned the mobile dock at `bottom: 32px` (with `map-controls` & `key` at `96px`) so MapLibre's bottom-right OSM/CARTO attribution never overlaps the dock on narrow screens.
+11. **Data source status defaults (Chunk 9):** Initialized `src/config/dataStatus.ts` with `food: 'live'` and `alerts`/`news`/`districtFacts: 'sample'` matching `BASELINE.md §5`. Sample sources display a "Sample data" badge and never escalate; live-critical escalation is tested via a dev/E2E-gated `?alertsStatus=live` fixture override (`NODE_ENV !== 'production' || NEXT_PUBLIC_E2E === '1'`).
+12. **Canvas 2D severity badges (Chunk 9):** Rendered v2 `districts-alert-badge` icons via HiDPI Canvas 2D (`alert-badge-{severity}-{theme}`: circle `!`, diamond `▲`, rounded square `i`) registered idempotently in `installMapLayers` so glyphs never depend on Carto PBF font coverage for `U+25B2`, survive theme switches, and provide both shape and glyph differentiation in greyscale.
 
 ---
 

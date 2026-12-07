@@ -12,9 +12,10 @@ import {
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { FoodPinsFeatureCollection } from '@/features/food';
 import { getAllDistrictSummaries } from '@/services/dataService';
+import { getDataStatus } from '@/config/dataStatus';
 import { useMapStore } from '@/store/useMapStore';
 import type { DistrictSummary, Theme } from '@/types';
-import { useSetMapInstance } from './MapContext';
+import { useMapUiVersionContext, useSetMapInstance } from './MapContext';
 import {
   BANGLADESH_BOUNDS,
   MAX_BOUNDS,
@@ -42,6 +43,7 @@ export default function BangladeshMap() {
   const mapRef = useRef<MapLibreMap | null>(null);
   const [mapInstance, setMapInstanceState] = useState<MapLibreMap | null>(null);
   const setContextMap = useSetMapInstance();
+  const uiVersion = useMapUiVersionContext();
 
   // Persistent GeoJSON & lookup refs preserved across theme swaps
   const enrichedGeoJsonRef = useRef<GeoJSON.FeatureCollection | null>(null);
@@ -62,19 +64,23 @@ export default function BangladeshMap() {
   const currentLanguageRef = useRef(language);
   const selectedDistrictRef = useRef(selectedDistrictCode);
   const activeLayersRef = useRef(activeLayers);
+  const uiVersionRef = useRef(uiVersion);
 
   useLayoutEffect(() => {
     currentThemeRef.current = theme;
     currentLanguageRef.current = language;
     selectedDistrictRef.current = selectedDistrictCode;
     activeLayersRef.current = activeLayers;
-  }, [theme, language, selectedDistrictCode, activeLayers]);
+    uiVersionRef.current = uiVersion;
+  }, [theme, language, selectedDistrictCode, activeLayers, uiVersion]);
 
   const getLayerContext = useCallback(
     (overrideTheme?: Theme): MapLayerContext => ({
       theme: overrideTheme ?? currentThemeRef.current,
       language: currentLanguageRef.current,
       activeLayers: activeLayersRef.current,
+      uiVersion: uiVersionRef.current,
+      alertsStatus: getDataStatus('alerts'),
       hoveredDistrictCode: hoveredDistrictRef.current,
       selectedDistrictCode: selectedDistrictRef.current,
       hoveredFoodPinId: hoveredFoodIdRef.current,

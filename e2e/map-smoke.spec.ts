@@ -278,7 +278,13 @@ for (const uiVersion of UI_VERSIONS) {
         });
 
       const initialLayers = await getCustomLayerIds();
-      expect(initialLayers.length).toBeGreaterThanOrEqual(15);
+      if (uiVersion === 'v1') {
+        expect(initialLayers.length).toBeGreaterThanOrEqual(15);
+      } else {
+        expect(initialLayers).toContain('districts-alert-outline');
+        expect(initialLayers).toContain('districts-alert-badge');
+        expect(initialLayers).not.toContain('districts-fill');
+      }
 
       const html = page.locator('html');
       const themeToggle = page.getByTestId('theme-toggle');
@@ -316,16 +322,30 @@ for (const uiVersion of UI_VERSIONS) {
       // Light theme by default
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 
-      // No alert fill and no news circles visible on first load
+      // No alert fill/outlines/badges and no news circles visible on first load
       const visibilities = await page.evaluate(() => {
         const map = (window as unknown as { __aparajeyo_map?: TestMapHandle })
           .__aparajeyo_map;
         return {
-          districtsFill: map?.getLayoutProperty('districts-fill', 'visibility'),
+          districtsFill: map?.getLayer('districts-fill')
+            ? map.getLayoutProperty('districts-fill', 'visibility')
+            : null,
+          alertOutline: map?.getLayer('districts-alert-outline')
+            ? map.getLayoutProperty('districts-alert-outline', 'visibility')
+            : null,
+          alertBadge: map?.getLayer('districts-alert-badge')
+            ? map.getLayoutProperty('districts-alert-badge', 'visibility')
+            : null,
           newsCircles: map?.getLayoutProperty('news-density-circles', 'visibility'),
         };
       });
-      expect(visibilities.districtsFill).toBe('none');
+      if (uiVersion === 'v1') {
+        expect(visibilities.districtsFill).toBe('none');
+      } else {
+        expect(visibilities.districtsFill).toBeNull();
+        expect(visibilities.alertOutline).toBe('none');
+        expect(visibilities.alertBadge).toBe('none');
+      }
       expect(visibilities.newsCircles).toBe('none');
 
       // Legend hidden (nothing needs a key), ticker hidden, no Coming Soon stubs

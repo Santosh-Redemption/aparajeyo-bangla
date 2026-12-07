@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Layers, MapPin } from 'lucide-react';
+import { getDataStatus, type DataSourceStatus } from '@/config/dataStatus';
 import { useMapStore } from '@/store/useMapStore';
 import { getNationalPriorityIssues } from '@/services/dataService';
 import {
@@ -17,25 +18,36 @@ import { cn } from '@/lib/utils';
 export interface LayersMenuProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  activeAlertCount?: number | null;
+  alertsStatus?: DataSourceStatus;
 }
 
 /**
  * Map UI v2 Layers popover anchored at the top of `map-controls` (SPEC.md §2.3, §2.6).
  * Contains only real overlays: Alerts (Switch with active count) and Place names (Auto / Off).
  */
-export default function LayersMenu({ open, onOpenChange }: LayersMenuProps) {
+export default function LayersMenu({
+  open,
+  onOpenChange,
+  activeAlertCount: providedAlertCount,
+  alertsStatus: providedAlertsStatus,
+}: LayersMenuProps) {
   const overlays = useMapStore((s) => s.overlays);
   const setOverlay = useMapStore((s) => s.setOverlay);
   const language = useMapStore((s) => s.language);
 
-  const [activeAlertCount, setActiveAlertCount] = useState<number | null>(null);
+  const alertsStatus = providedAlertsStatus ?? getDataStatus('alerts');
+  const [fetchedAlertCount, setFetchedAlertCount] = useState<number | null>(null);
+  const activeAlertCount =
+    providedAlertCount !== undefined ? providedAlertCount : fetchedAlertCount;
 
   useEffect(() => {
+    if (providedAlertCount !== undefined || alertsStatus === 'hidden') return;
     let cancelled = false;
     getNationalPriorityIssues()
       .then((issues) => {
         if (!cancelled) {
-          setActiveAlertCount(issues.length);
+          setFetchedAlertCount(issues.length);
         }
       })
       .catch(() => {
@@ -44,7 +56,7 @@ export default function LayersMenu({ open, onOpenChange }: LayersMenuProps) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [providedAlertCount, alertsStatus]);
 
   const labelOptions = useMemo<readonly SegmentedOption<'auto' | 'off'>[]>(
     () => [
@@ -97,42 +109,53 @@ export default function LayersMenu({ open, onOpenChange }: LayersMenuProps) {
           </h2>
         </div>
 
-        {/* Alerts overlay toggle with live active count */}
-        <Switch
-          data-testid="layers-alerts-switch"
-          checked={overlays.alerts}
-          onCheckedChange={(checked) => setOverlay('alerts', checked)}
-          className="w-full px-1 hover:bg-slate-900/5 dark:hover:bg-white/8"
-          label={
-            <>
-              <AlertTriangle
-                size={16}
-                className="shrink-0 text-[var(--alert-high)]"
-                aria-hidden="true"
+        {/* Alerts overlay toggle with live active count (omitted if alerts source is hidden) */}
+        {alertsStatus !== 'hidden' && (
+          <>
+            <div className="flex flex-col gap-0.5">
+              <Switch
+                data-testid="layers-alerts-switch"
+                checked={overlays.alerts}
+                onCheckedChange={(checked) => setOverlay('alerts', checked)}
+                className="w-full px-1 hover:bg-slate-900/5 dark:hover:bg-white/8"
+                label={
+                  <>
+                    <AlertTriangle
+                      size={16}
+                      className="shrink-0 text-[var(--alert-high)]"
+                      aria-hidden="true"
+                    />
+                    <span className="truncate font-medium text-[var(--hud-text)]">
+                      {t('overlay.alerts', language)}
+                    </span>
+                    {activeAlertCount !== null && (
+                      <span
+                        data-testid="layers-alerts-count"
+                        className={cn(
+                          'inline-flex items-center justify-center rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums',
+                          'bg-slate-900/8 text-[var(--hud-text-muted)] dark:bg-white/10'
+                        )}
+                      >
+                        {formatNumber(activeAlertCount, language)}
+                      </span>
+                    )}
+                  </>
+                }
               />
-              <span className="truncate font-medium text-[var(--hud-text)]">
-                {t('overlay.alerts', language)}
-              </span>
-              {activeAlertCount !== null && (
-                <span
-                  data-testid="layers-alerts-count"
-                  className={cn(
-                    'inline-flex items-center justify-center rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums',
-                    'bg-slate-900/8 text-[var(--hud-text-muted)] dark:bg-white/10'
-                  )}
-                >
-                  {formatNumber(activeAlertCount, language)}
+              {alertsStatus === 'sample' && (
+                <span className="px-7 text-[11px] font-medium text-[var(--hud-text-muted)]">
+                  {t('hud.sampleData', language)}
                 </span>
               )}
-            </>
-          }
-        />
+            </div>
 
-        <div
-          className="h-px"
-          style={{ backgroundColor: 'var(--hud-border)' }}
-          aria-hidden="true"
-        />
+            <div
+              className="h-px"
+              style={{ backgroundColor: 'var(--hud-border)' }}
+              aria-hidden="true"
+            />
+          </>
+        )}
 
         {/* Place names overlay (Auto / Off) */}
         <div className="flex flex-col gap-1.5 px-1">

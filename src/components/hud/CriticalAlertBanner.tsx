@@ -1,0 +1,129 @@
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import { X } from 'lucide-react';
+import type { DataSourceStatus } from '@/config/dataStatus';
+import {
+  SEVERITY_GLYPH,
+  dismissAlertId,
+  getEscalatedCriticalAlert,
+  readDismissedAlertIds,
+} from '@/lib/alerts';
+import { t } from '@/i18n/map';
+import { useMapStore } from '@/store/useMapStore';
+import { HudSurface } from '@/components/hud/primitives';
+import type { PriorityIssue } from '@/types';
+import { cn } from '@/lib/utils';
+
+export interface CriticalAlertBannerProps {
+  issues: readonly PriorityIssue[];
+  alertsStatus: DataSourceStatus;
+}
+
+/**
+ * One-line static critical escalation banner placed under search (SPEC.md §2.4, §2.6).
+ * Only renders when `alertsStatus === 'live'` and an active Critical alert exists.
+ * Dismissible per alert id for the tab session (`sessionStorage`) and announced once via `aria-live="polite"`.
+ */
+export default function CriticalAlertBanner({
+  issues,
+  alertsStatus,
+}: CriticalAlertBannerProps) {
+  const language = useMapStore((s) => s.language);
+  const setOverlay = useMapStore((s) => s.setOverlay);
+  const selectDistrict = useMapStore((s) => s.selectDistrict);
+
+  const [dismissedIds, setDismissedIds] = useState<Set<string>>(() =>
+    readDismissedAlertIds()
+  );
+
+  const escalated = useMemo(
+    () => getEscalatedCriticalAlert(issues, alertsStatus),
+    [issues, alertsStatus]
+  );
+
+  if (!escalated) return null;
+
+  const { leadAlert, districtCount } = escalated;
+  if (dismissedIds.has(leadAlert.id)) return null;
+
+  const title = language === 'bn' ? leadAlert.titleBn : leadAlert.title;
+  const districtText =
+    districtCount === 1
+      ? t('alerts.bannerDistrictSingular', language, { n: districtCount })
+      : t('alerts.bannerDistricts', language, { n: districtCount });
+
+  const handleView = () => {
+    setOverlay('alerts', true);
+    selectDistrict(leadAlert.districtCode, 'alert');
+  };
+
+  const handleDismiss = () => {
+    const next = dismissAlertId(leadAlert.id);
+    setDismissedIds(next);
+  };
+
+  return (
+    <div
+      key={leadAlert.id}
+      data-hud-zone="alert-banner"
+      data-testid="critical-alert-banner"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      className="pointer-events-auto max-w-full md:max-w-[540px]"
+    >
+      <HudSurface
+        className="flex min-h-[44px] items-center gap-2 border-l-4 pl-3 pr-1 py-1"
+        style={{ borderLeftColor: 'var(--alert-critical)' }}
+      >
+        <span
+          aria-hidden="true"
+          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-extrabold text-white dark:text-slate-950"
+          style={{ backgroundColor: 'var(--alert-critical)' }}
+        >
+          {SEVERITY_GLYPH.Critical}
+        </span>
+
+        <p className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--hud-text)]">
+          <span className="font-semibold">{title}</span>
+          <span className="mx-1.5 text-[var(--hud-text-muted)]" aria-hidden="true">
+            ·
+          </span>
+          <span className="text-[var(--hud-text-muted)] tabular-nums">
+            {districtText}
+          </span>
+        </p>
+
+        <button
+          type="button"
+          data-testid="critical-alert-view"
+          onClick={handleView}
+          className={cn(
+            'inline-flex h-9 shrink-0 items-center justify-center rounded-[var(--radius-hud-control)] px-3',
+            'text-sm font-semibold text-[var(--map-brand)] transition-colors duration-[var(--motion-fast)] cursor-pointer',
+            'hover:bg-slate-900/8 dark:hover:bg-white/10',
+            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
+          )}
+        >
+          {t('alerts.bannerView', language)}
+        </button>
+
+        <button
+          type="button"
+          data-testid="critical-alert-dismiss"
+          onClick={handleDismiss}
+          aria-label={t('alerts.dismissBanner', language)}
+          className={cn(
+            'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-hud-control)]',
+            'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)] hover:bg-slate-900/8 dark:hover:bg-white/10',
+            'transition-colors duration-[var(--motion-fast)] cursor-pointer',
+            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
+          )}
+        >
+          <X size={16} aria-hidden="true" />
+        </button>
+      </HudSurface>
+    </div>
+  );
+}

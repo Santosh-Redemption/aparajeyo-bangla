@@ -10,6 +10,7 @@ import {
   type FoodCategory,
 } from '@/features/food';
 import { formatCompactNumber, formatDecimal, t } from '@/i18n/map';
+import { getDataStatus } from '@/config/dataStatus';
 import { computeV2MapPadding } from '@/lib/mapPadding';
 import { useMapStore } from '@/store/useMapStore';
 import { useMapUiVersionContext } from '../MapContext';
@@ -54,6 +55,8 @@ export function useDistrictInteractions({
   const uiVersion = useMapUiVersionContext();
 
   const openDrawer = useMapStore((s) => s.openDrawer);
+  const selectDistrict = useMapStore((s) => s.selectDistrict);
+  const setOverlay = useMapStore((s) => s.setOverlay);
   const setHoveredDistrict = useMapStore((s) => s.setHoveredDistrict);
   const openFoodPin = useMapStore((s) => s.openFoodPin);
   const setHoveredFoodPinId = useMapStore((s) => s.setHoveredFoodPinId);
@@ -269,6 +272,7 @@ export function useDistrictInteractions({
       setFoodHoverState(null);
 
       const interactiveLayers = [
+        'districts-alert-badge',
         'priority-beacons-circle',
         'news-density-circles',
         'districts-hit',
@@ -378,6 +382,7 @@ export function useDistrictInteractions({
       }
 
       const interactiveLayers = [
+        'districts-alert-badge',
         'priority-beacons-circle',
         'priority-beacons-halo',
         'news-density-circles',
@@ -392,10 +397,15 @@ export function useDistrictInteractions({
         const code = feat.properties?.district_code as string;
         if (!code) return;
 
-        if (feat.layer.id.startsWith('priority-beacons')) {
+        if (feat.layer.id === 'districts-alert-badge') {
+          setOverlay('alerts', true);
+          selectDistrict(code, 'alert');
+        } else if (feat.layer.id.startsWith('priority-beacons')) {
           openDrawer(code, 'priority');
         } else if (feat.layer.id === 'news-density-circles') {
           openDrawer(code, 'news');
+        } else if (uiVersionRef.current === 'v2') {
+          selectDistrict(code, 'map');
         } else {
           openDrawer(code, 'priority');
         }
@@ -430,6 +440,8 @@ export function useDistrictInteractions({
     hoveredDistrictRef,
     hoveredFoodIdRef,
     openDrawer,
+    selectDistrict,
+    setOverlay,
     openFoodPin,
     setHoveredDistrict,
     setHoveredFoodPinId,
@@ -451,14 +463,17 @@ export function useDistrictInteractions({
     flyToDistrict(selectedDistrictCode);
   }, [map, selectedDistrictCode, isDrawerOpen, flyToDistrict]);
 
-  // Sync active layers & language visibility
+  // Sync active layers & language visibility (do not gate on isStyleLoaded, which
+  // temporarily flips false while zoomed-in tiles load during flyTo)
   useEffect(() => {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !map.getStyle()) return;
 
     syncMapLayerState(map, {
       theme,
       language,
       activeLayers,
+      uiVersion,
+      alertsStatus: getDataStatus('alerts'),
       hoveredDistrictCode: hoveredDistrictRef.current,
       selectedDistrictCode,
       hoveredFoodPinId: hoveredFoodIdRef.current,
@@ -475,6 +490,7 @@ export function useDistrictInteractions({
     theme,
     language,
     activeLayers,
+    uiVersion,
     selectedDistrictCode,
     hoveredDistrictRef,
     hoveredFoodIdRef,

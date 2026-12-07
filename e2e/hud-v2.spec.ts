@@ -298,12 +298,18 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
     await expect(alertsSwitch).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('map-legend')).toBeVisible();
 
-    const alertFillVis = await page.evaluate(() => {
+    const alertLayersState = await page.evaluate(() => {
       const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
         .__aparajeyo_map;
-      return map?.getLayoutProperty('districts-fill', 'visibility');
+      return {
+        hasFill: Boolean(map?.getLayer('districts-fill')),
+        outlineVis: map?.getLayoutProperty('districts-alert-outline', 'visibility'),
+        badgeVis: map?.getLayoutProperty('districts-alert-badge', 'visibility'),
+      };
     });
-    expect(alertFillVis).toBe('visible');
+    expect(alertLayersState.hasFill).toBe(false);
+    expect(alertLayersState.outlineVis).toBe('visible');
+    expect(alertLayersState.badgeVis).toBe('visible');
 
     // Place names Auto -> Off updates civic-labels layer
     await page.getByTestId('layers-labels-off').click();
@@ -354,5 +360,107 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
 
     await page.keyboard.press('Escape');
     await expect(dock).toBeVisible();
+  });
+
+  test('Chunk 9: AlertBell severity ordering & glyphs, sample tagging, live critical banner + dismissal, and theme switch', async ({
+    page,
+  }) => {
+    // 1. Default sample alerts: quiet on map, no critical banner, sample tag shown in bell
+    await page.goto('/?ui=v2');
+    await waitForMapReady(page);
+
+    await expect(page.getByTestId('critical-alert-banner')).toHaveCount(0);
+    await expect(page.getByTestId('priority-ticker')).toHaveCount(0);
+    await expect(page.locator('.animate-ping')).toHaveCount(0);
+
+    const quietMap = await page.evaluate(() => {
+      const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
+        .__aparajeyo_map;
+      return {
+        outlineVis: map?.getLayoutProperty('districts-alert-outline', 'visibility'),
+        badgeVis: map?.getLayoutProperty('districts-alert-badge', 'visibility'),
+      };
+    });
+    expect(quietMap.outlineVis).toBe('none');
+    expect(quietMap.badgeVis).toBe('none');
+
+    // Open AlertBell popover
+    const bellBtn = page.getByTestId('alert-bell-toggle');
+    await expect(bellBtn).toBeVisible();
+    await expect(bellBtn).toHaveAttribute('aria-label', /Alerts, \d+ active/);
+    await bellBtn.click();
+
+    const bellPopover = page.getByTestId('alert-bell-popover');
+    await expect(bellPopover).toBeVisible();
+    await expect(page.getByTestId('alerts-sample-tag')).toBeVisible();
+
+    // Verify severity ordering (Critical -> High -> Advisory) & non-colour glyphs
+    const severities = await bellPopover
+      .locator('[data-severity]')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('data-severity')));
+    expect(severities.length).toBeGreaterThan(0);
+    const rank: Record<string, number> = { Critical: 3, High: 2, Advisory: 1 };
+    for (let i = 1; i < severities.length; i++) {
+      const prev = rank[severities[i - 1] ?? ''] ?? 0;
+      const curr = rank[severities[i] ?? ''] ?? 0;
+      expect(prev).toBeGreaterThanOrEqual(curr);
+    }
+    await expect(bellPopover).toContainText('!');
+    await expect(bellPopover).toContainText('▲');
+
+    // Clicking first alert row turns alerts ON, closes popover, and opens district drawer on Alerts
+    await bellPopover.locator('[data-severity]').first().click();
+    await expect(bellPopover).toHaveCount(0);
+    await expect(page.getByTestId('district-drawer')).toBeVisible();
+    const afterSelectVis = await page.evaluate(() => {
+      const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
+        .__aparajeyo_map;
+      return {
+        outlineVis: map?.getLayoutProperty('districts-alert-outline', 'visibility'),
+        badgeVis: map?.getLayoutProperty('districts-alert-badge', 'visibility'),
+      };
+    });
+    expect(afterSelectVis.outlineVis).toBe('visible');
+    expect(afterSelectVis.badgeVis).toBe('visible');
+
+    // 2. Live critical fixture: banner & critical outlines appear even with alerts overlay OFF
+    await page.goto('/?ui=v2&alertsStatus=live');
+    await waitForMapReady(page);
+
+    const banner = page.getByTestId('critical-alert-banner');
+    await expect(banner).toBeVisible();
+    await expect(banner).toHaveAttribute('aria-live', 'polite');
+
+    const liveOffState = await page.evaluate(() => {
+      const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
+        .__aparajeyo_map;
+      return {
+        outlineVis: map?.getLayoutProperty('districts-alert-outline', 'visibility'),
+        badgeVis: map?.getLayoutProperty('districts-alert-badge', 'visibility'),
+      };
+    });
+    expect(liveOffState.outlineVis).toBe('visible');
+    expect(liveOffState.badgeVis).toBe('none');
+
+    // Dismissing banner persists across reloads for the session
+    await page.getByTestId('critical-alert-dismiss').click();
+    await expect(banner).toHaveCount(0);
+    await page.reload();
+    await waitForMapReady(page);
+    await expect(page.getByTestId('critical-alert-banner')).toHaveCount(0);
+
+    // Alert layers survive theme switch
+    await page.getByTestId('theme-toggle').click();
+    await waitForMapReady(page);
+    const afterThemeSwitch = await page.evaluate(() => {
+      const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
+        .__aparajeyo_map;
+      return {
+        hasOutline: Boolean(map?.getLayer('districts-alert-outline')),
+        hasBadge: Boolean(map?.getLayer('districts-alert-badge')),
+      };
+    });
+    expect(afterThemeSwitch.hasOutline).toBe(true);
+    expect(afterThemeSwitch.hasBadge).toBe(true);
   });
 });

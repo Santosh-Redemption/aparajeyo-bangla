@@ -1,4 +1,6 @@
 import { FOOD_OVERLAY_SPEC, type FoodPinsFeatureCollection } from '@/features/food';
+import type { DataSourceStatus } from '@/config/dataStatus';
+import type { MapUiVersion } from '@/hooks/useMapUiVersion';
 import type { Language, MapLayerType, Theme } from '@/types';
 
 export const STYLE_URLS = {
@@ -35,6 +37,8 @@ export interface MapLayerContext {
   theme: Theme;
   language: Language;
   activeLayers: Set<MapLayerType>;
+  uiVersion?: MapUiVersion;
+  alertsStatus?: DataSourceStatus;
   hoveredDistrictCode: string | null;
   selectedDistrictCode: string | null;
   hoveredFoodPinId?: string | null;

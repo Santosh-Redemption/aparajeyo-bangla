@@ -1,4 +1,6 @@
 import { LngLatBounds, type LayerSpecification } from 'maplibre-gl';
+import { formatAlertBadgeLabel } from '@/lib/alerts';
+import { formatNumber } from '@/i18n/map';
 import type { DistrictSummary, Theme } from '@/types';
 import type { MapLayerContext } from './types';
 
@@ -109,6 +111,7 @@ export function colorizeDistrictFeatures(
       ...f.properties,
       fillColorDark: getFillColor('dark', sev),
       fillColorLight: getFillColor('light', sev),
+      highestSeverity: sev,
       alertCount: summary?.activePriorityCount ?? 0,
       newsCount: summary?.newsCount ?? 0,
       nameEn: summary?.nameEn ?? f.properties?.district_name ?? '',
@@ -156,6 +159,10 @@ export function buildCentroidsCollection(
         district_name_bn: f.properties?.district_name_bn ?? '',
         division: f.properties?.division ?? '',
         alertCount,
+        alertCountEn: alertCount > 0 ? formatNumber(alertCount, 'en') : '',
+        alertCountBn: alertCount > 0 ? formatNumber(alertCount, 'bn') : '',
+        alertBadgeEn: formatAlertBadgeLabel(sev, alertCount, 'en'),
+        alertBadgeBn: formatAlertBadgeLabel(sev, alertCount, 'bn'),
         newsCount,
         highestSeverity: sev,
         beaconColor,
@@ -188,12 +195,13 @@ export function computeFeatureBounds(feature: GeoJSON.Feature): LngLatBounds {
   return bounds;
 }
 
-/** Pure MapLibre layer specs for district hit-testing, severity fill, and outlines. */
+/** Pure MapLibre layer specs for district hit-testing, severity fill (v1), and outlines. */
 export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecification[] {
   const isDark = ctx.theme === 'dark';
   const showPriority = ctx.activeLayers.has('priority');
+  const isV2 = ctx.uiVersion === 'v2';
 
-  return [
+  const layers: LayerSpecification[] = [
     // 0. Invisible District Hit Layer (always visible, below all visual & pin layers)
     {
       id: 'districts-hit',
@@ -207,9 +215,11 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
         'fill-opacity': 0,
       },
     } as LayerSpecification,
+  ];
 
-    // 1. Districts Fill Layer (Severity Choropleth — purely visual)
-    {
+  // 1. Districts Fill Layer (v1 Severity Choropleth — replaced by alert outlines in v2)
+  if (!isV2) {
+    layers.push({
       id: 'districts-fill',
       type: 'fill',
       source: 'bangladesh-districts',
@@ -232,8 +242,10 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
             ],
         'fill-opacity': isDark ? 0.9 : 0.95,
       },
-    } as LayerSpecification,
+    } as LayerSpecification);
+  }
 
+  layers.push(
     // 2. Districts Outline Layer (Crisp, clearly visible in both themes)
     {
       id: 'districts-outline',
@@ -267,6 +279,8 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
         'line-color': isDark ? '#38bdf8' : '#0f172a',
         'line-width': 2.5,
       },
-    } as LayerSpecification,
-  ];
+    } as LayerSpecification
+  );
+
+  return layers;
 }

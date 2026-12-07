@@ -3,9 +3,11 @@ import {
   EMPTY_GEOJSON,
   FOOD_CLUSTER_SOURCE_OPTIONS,
   buildAllMapLayers,
+  resolveV2AlertOutlineState,
   type MapDataSnapshot,
   type MapLayerContext,
 } from './layers';
+import { getAlertBadgeImageId, registerAlertBadgeIcons } from './alertBadgeIcons';
 
 export const FOOD_LAYER_IDS = [
   'food-clusters',
@@ -85,6 +87,41 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
   ]) {
     if (map.getLayer(id)) {
       map.setLayoutProperty(id, 'visibility', priorityVisibility);
+    }
+  }
+
+  // v2 alert outline & glyph badge syncing
+  if (ctx.uiVersion === 'v2') {
+    registerAlertBadgeIcons(map, ctx.theme);
+
+    if (map.getLayer('districts-alert-outline')) {
+      const outlineState = resolveV2AlertOutlineState(ctx);
+      map.setLayoutProperty('districts-alert-outline', 'visibility', outlineState.visibility);
+      map.setFilter('districts-alert-outline', outlineState.filter);
+    }
+
+    if (map.getLayer('districts-alert-badge')) {
+      const alertsHidden = ctx.alertsStatus === 'hidden';
+      map.setLayoutProperty(
+        'districts-alert-badge',
+        'visibility',
+        !alertsHidden && showPriority ? 'visible' : 'none'
+      );
+      map.setLayoutProperty('districts-alert-badge', 'text-field', [
+        'get',
+        ctx.language === 'bn' ? 'alertCountBn' : 'alertCountEn',
+      ]);
+      map.setLayoutProperty('districts-alert-badge', 'icon-image', [
+        'match',
+        ['get', 'highestSeverity'],
+        'Critical',
+        getAlertBadgeImageId('Critical', ctx.theme),
+        'High',
+        getAlertBadgeImageId('High', ctx.theme),
+        'Advisory',
+        getAlertBadgeImageId('Advisory', ctx.theme),
+        getAlertBadgeImageId('Advisory', ctx.theme),
+      ]);
     }
   }
 
@@ -196,6 +233,10 @@ export function installMapLayers(
       ...FOOD_CLUSTER_SOURCE_OPTIONS,
       data: foodData,
     });
+  }
+
+  if (ctx.uiVersion === 'v2') {
+    registerAlertBadgeIcons(map, ctx.theme);
   }
 
   for (const layer of buildAllMapLayers(ctx)) {
