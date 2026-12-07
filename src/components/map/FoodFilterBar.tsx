@@ -9,8 +9,15 @@ import {
   AlertCircle,
   Loader2,
   MapPin,
+  ArrowUpDown,
+  ListOrdered,
 } from 'lucide-react';
-import { FOOD_CATEGORIES, SUGGESTED_CATEGORY_STYLE } from '@/features/food';
+import {
+  FOOD_CATEGORIES,
+  SUGGESTED_CATEGORY_STYLE,
+  type FoodPinSort,
+} from '@/features/food';
+import { FOOD_SORT_CHIPS, FOOD_SORT_META } from '@/lib/foodFormat';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 
@@ -28,12 +35,16 @@ export function FoodFilterBar() {
 
   const foodCategories = useMapStore((s) => s.foodCategories);
   const foodHasVideoOnly = useMapStore((s) => s.foodHasVideoOnly);
+  const foodSort = useMapStore((s) => s.foodSort);
+  const isFoodListOpen = useMapStore((s) => s.isFoodListOpen);
   const selectedDistrictPcode = useMapStore((s) => s.selectedDistrictPcode);
   const foodPinsStatus = useMapStore((s) => s.foodPinsStatus);
 
   const toggleFoodCategory = useMapStore((s) => s.toggleFoodCategory);
   const clearFoodCategories = useMapStore((s) => s.clearFoodCategories);
   const setFoodHasVideoOnly = useMapStore((s) => s.setFoodHasVideoOnly);
+  const setFoodSort = useMapStore((s) => s.setFoodSort);
+  const setIsFoodListOpen = useMapStore((s) => s.setIsFoodListOpen);
   const clearSelectedDistrict = useMapStore((s) => s.closeDrawer);
   const triggerFoodReload = useMapStore((s) => s.triggerFoodReload);
 
@@ -43,6 +54,15 @@ export function FoodFilterBar() {
   const isBn = language === 'bn';
   const anyRightDrawerOpen = isDrawerOpen || selectedFoodPinId !== null;
   const hasActiveCategories = foodCategories.length > 0;
+
+  const handleSortClick = (sort: FoodPinSort) => {
+    if (foodSort === sort) {
+      setFoodSort('default');
+    } else {
+      setFoodSort(sort);
+      setIsFoodListOpen(true);
+    }
+  };
 
   return (
     <div
@@ -102,6 +122,66 @@ export function FoodFilterBar() {
           <Video size={13} />
           <span>{isBn ? 'ভিডিওসহ' : 'Has Video'}</span>
         </button>
+
+        {/* Ranked List Toggle */}
+        <button
+          type="button"
+          onClick={() => setIsFoodListOpen(!isFoodListOpen)}
+          aria-pressed={isFoodListOpen}
+          className={cn(
+            'flex items-center gap-1.5 shrink-0 px-2.5 py-1 rounded-xl text-xs font-semibold transition-all cursor-pointer border',
+            isFoodListOpen
+              ? isDark
+                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/45'
+                : 'bg-emerald-50 text-emerald-700 border-emerald-300'
+              : isDark
+                ? 'bg-slate-900/70 text-slate-300 border-slate-800 hover:bg-slate-800'
+                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+          )}
+        >
+          <ListOrdered size={13} />
+          <span>{isBn ? 'তালিকা' : 'List'}</span>
+        </button>
+
+        {/* v0.4 Sort Chips (built from FOOD_PIN_SORTS excluding "default") */}
+        <div
+          role="group"
+          aria-label={isBn ? 'সাজানোর ধরন' : 'Sort food places'}
+          className={cn(
+            'flex items-center gap-1 shrink-0 pl-1.5 ml-0.5 border-l',
+            isDark ? 'border-slate-800' : 'border-slate-200'
+          )}
+        >
+          <ArrowUpDown
+            size={12}
+            className={cn('shrink-0 mr-0.5', isDark ? 'text-slate-500' : 'text-slate-400')}
+            aria-hidden="true"
+          />
+          {FOOD_SORT_CHIPS.map((sort) => {
+            const meta = FOOD_SORT_META[sort];
+            const active = foodSort === sort;
+            return (
+              <button
+                key={sort}
+                type="button"
+                onClick={() => handleSortClick(sort)}
+                aria-pressed={active}
+                className={cn(
+                  'shrink-0 px-2.5 py-1 rounded-xl text-xs font-semibold transition-colors cursor-pointer border',
+                  active
+                    ? isDark
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/45'
+                      : 'bg-amber-50 text-amber-800 border-amber-300'
+                    : isDark
+                      ? 'bg-slate-900/60 text-slate-300 border-slate-800 hover:bg-slate-800'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                )}
+              >
+                {isBn ? meta.label_bn : meta.label_en}
+              </button>
+            );
+          })}
+        </div>
 
         {/* All Categories Reset */}
         <button

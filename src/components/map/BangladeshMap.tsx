@@ -30,6 +30,7 @@ import {
   subscribeFoodStale,
 } from '@/services/foodClient';
 import { computeValidFoodBbox, isValidAdm2Pcode } from '@/lib/foodGeo';
+import { formatCompactCount, formatRatingScore } from '@/lib/foodFormat';
 import type { DistrictSummary, Theme, Language, MapLayerType } from '@/types';
 
 // ── Explicit Worker URL for Next.js 16 Turbopack ────────────────────────────
@@ -197,17 +198,17 @@ function buildDistrictLayers(
       paint: {
         'fill-color': isDark
           ? [
-              'case',
-              ['has', 'fillColorDark'],
-              ['get', 'fillColorDark'],
-              'rgba(100, 116, 139, 0.08)',
-            ]
+            'case',
+            ['has', 'fillColorDark'],
+            ['get', 'fillColorDark'],
+            'rgba(100, 116, 139, 0.08)',
+          ]
           : [
-              'case',
-              ['has', 'fillColorLight'],
-              ['get', 'fillColorLight'],
-              'rgba(148, 163, 184, 0.12)',
-            ],
+            'case',
+            ['has', 'fillColorLight'],
+            ['get', 'fillColorLight'],
+            'rgba(148, 163, 184, 0.12)',
+          ],
         'fill-opacity': isDark ? 0.9 : 0.95,
       },
     } as LayerSpecification,
@@ -383,16 +384,16 @@ function buildFoodLayers(
     z12: [number, number, number],
     z16: [number, number, number]
   ) => [
-    'interpolate',
-    ['linear'],
-    ['zoom'],
-    6,
-    zoomStop(...z6),
-    12,
-    zoomStop(...z12),
-    16,
-    zoomStop(...z16),
-  ];
+      'interpolate',
+      ['linear'],
+      ['zoom'],
+      6,
+      zoomStop(...z6),
+      12,
+      zoomStop(...z12),
+      16,
+      zoomStop(...z16),
+    ];
 
   return [
     {
@@ -549,6 +550,7 @@ export default function BangladeshMap() {
   const foodFlyToCoordinates = useMapStore((s) => s.foodFlyToCoordinates);
   const foodCategories = useMapStore((s) => s.foodCategories);
   const foodHasVideoOnly = useMapStore((s) => s.foodHasVideoOnly);
+  const foodSort = useMapStore((s) => s.foodSort);
   const selectedDistrictPcode = useMapStore((s) => s.selectedDistrictPcode);
   const foodReloadNonce = useMapStore((s) => s.foodReloadNonce);
 
@@ -558,6 +560,7 @@ export default function BangladeshMap() {
   const setHoveredFoodPinId = useMapStore((s) => s.setHoveredFoodPinId);
   const selectDistrictByPcode = useMapStore((s) => s.selectDistrictByPcode);
   const clearFoodCategories = useMapStore((s) => s.clearFoodCategories);
+  const setFoodPins = useMapStore((s) => s.setFoodPins);
   const setFoodPinsStatus = useMapStore((s) => s.setFoodPinsStatus);
   const setFoodToastMessage = useMapStore((s) => s.setFoodToastMessage);
 
@@ -957,15 +960,36 @@ export default function BangladeshMap() {
                 currentLang === 'bn' ? style.label_bn : style.label_en
               );
               const hasVideo = Boolean(hit.properties?.has_video);
+              const rawViewCount = hit.properties?.view_count;
+              const viewCount =
+                typeof rawViewCount === 'number' && Number.isFinite(rawViewCount)
+                  ? rawViewCount
+                  : Number(rawViewCount ?? 0);
+              const rawRating = hit.properties?.rating;
+              const rating =
+                typeof rawRating === 'number' && Number.isFinite(rawRating)
+                  ? rawRating
+                  : null;
+              const viewsLabel = `${escapeHtml(formatCompactCount(viewCount))} ${
+                currentLang === 'bn' ? 'ভিউ' : 'views'
+              }`;
+              const ratingBadge =
+                rating !== null
+                  ? `<span class="text-amber-400 font-semibold tabular-nums">★ ${escapeHtml(formatRatingScore(rating))}</span>`
+                  : '';
 
               tooltipRef.current.innerHTML = `
                 <div class="flex items-center gap-2">
                   <span class="inline-block w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${style.color};"></span>
                   <span class="font-bold text-sm tracking-wide text-slate-100 truncate">${displayName}</span>
                 </div>
-                <div class="text-[11px] text-slate-300 mt-1 flex items-center gap-2">
+                <div class="text-[11px] text-slate-300 mt-1 flex items-center gap-2 flex-wrap">
                   <span>${categoryLabel}</span>
                   ${hasVideo ? `<span class="text-rose-400 font-semibold">· ${currentLang === 'bn' ? 'ভিডিও আছে' : 'Video'}</span>` : ''}
+                </div>
+                <div class="text-[11px] text-slate-400 mt-1 flex items-center gap-2 tabular-nums">
+                  <span>${viewsLabel}</span>
+                  ${ratingBadge ? `<span class="text-slate-600">·</span>${ratingBadge}` : ''}
                 </div>
               `;
               tooltipRef.current.style.left = `${e.point.x + 16}px`;
@@ -1085,7 +1109,7 @@ export default function BangladeshMap() {
                   .then((zoom) => {
                     map.easeTo({ center: geomCoords, zoom: Math.min(zoom + 0.5, 16.5) });
                   })
-                  .catch(() => {});
+                  .catch(() => { });
               }
               return;
             }
@@ -1302,6 +1326,7 @@ export default function BangladeshMap() {
           features: [],
         } as FoodPinsFeatureCollection;
         foodGeoJsonRef.current = emptyFc;
+        setFoodPins([]);
         (map.getSource('food-pois') as GeoJSONSource | undefined)?.setData(emptyFc);
       }
     }
@@ -1321,6 +1346,8 @@ export default function BangladeshMap() {
           ? undefined
           : computeValidFoodBbox(map.getBounds()) ?? undefined;
 
+      const activeSort = foodSort !== 'default' ? foodSort : undefined;
+
       try {
         const fc = await foodService.getFoodPins(
           validDistrictId
@@ -1328,11 +1355,13 @@ export default function BangladeshMap() {
                 districtId: validDistrictId,
                 categories: foodCategories.length > 0 ? foodCategories : undefined,
                 hasVideo: foodHasVideoOnly ? true : undefined,
+                sort: activeSort,
               }
             : {
                 bbox,
                 categories: foodCategories.length > 0 ? foodCategories : undefined,
                 hasVideo: foodHasVideoOnly ? true : undefined,
+                sort: activeSort,
               }
         );
 
@@ -1342,16 +1371,17 @@ export default function BangladeshMap() {
         // Defensive: render only pins belonging to the selected district
         const scopedFc: FoodPinsFeatureCollection = validDistrictId
           ? {
-              ...fc,
-              features: fc.features.filter(
-                (f) =>
-                  f.properties.district_id == null ||
-                  f.properties.district_id === validDistrictId
-              ),
-            }
+            ...fc,
+            features: fc.features.filter(
+              (f) =>
+                f.properties.district_id == null ||
+                f.properties.district_id === validDistrictId
+            ),
+          }
           : fc;
 
         foodGeoJsonRef.current = scopedFc;
+        setFoodPins(scopedFc.features);
         const src = map.getSource('food-pois') as GeoJSONSource | undefined;
         if (src) {
           src.setData(scopedFc);
@@ -1439,8 +1469,10 @@ export default function BangladeshMap() {
     isFoodOverlayActive,
     foodCategories,
     foodHasVideoOnly,
+    foodSort,
     selectedDistrictPcode,
     foodReloadNonce,
+    setFoodPins,
     setFoodPinsStatus,
     selectDistrictByPcode,
     clearFoodCategories,

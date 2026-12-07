@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { useMapStore } from '@/store/useMapStore';
 import { isValidAdm2Pcode } from '@/lib/foodGeo';
+import { isFoodPinSort } from '@/lib/foodFormat';
 import { districtPcodeToSlug, districtSlugToPcode } from '@/lib/districtPcodes';
 import { findContainingFeature } from '@/lib/pointInPolygon';
 import { cn } from '@/lib/utils';
@@ -54,6 +55,11 @@ const FoodFilterBar = dynamic(
   { ssr: false }
 );
 
+const FoodRankedList = dynamic(
+  () => import('@/components/map/FoodRankedList').then((m) => m.FoodRankedList),
+  { ssr: false }
+);
+
 export default function MapShell() {
   const theme = useMapStore((s) => s.theme);
   const closeDrawer = useMapStore((s) => s.closeDrawer);
@@ -61,6 +67,8 @@ export default function MapShell() {
   const enableLayer = useMapStore((s) => s.enableLayer);
   const openFoodPin = useMapStore((s) => s.openFoodPin);
   const closeFoodPin = useMapStore((s) => s.closeFoodPin);
+  const setFoodSort = useMapStore((s) => s.setFoodSort);
+  const setIsFoodListOpen = useMapStore((s) => s.setIsFoodListOpen);
   const selectDistrictByPcode = useMapStore((s) => s.selectDistrictByPcode);
   const foodToastMessage = useMapStore((s) => s.foodToastMessage);
   const setFoodToastMessage = useMapStore((s) => s.setFoodToastMessage);
@@ -82,6 +90,7 @@ export default function MapShell() {
     const viewParam = params.get('view');
     const pinParam = params.get('pin');
     const districtParam = params.get('district');
+    const sortParam = params.get('sort');
     const districtPcode = districtParam
       ? isValidAdm2Pcode(districtParam.toUpperCase())
         ? districtParam.toUpperCase()
@@ -98,6 +107,12 @@ export default function MapShell() {
         // Select the district (highlight + Food scope) without opening the district drawer
         selectDistrictByPcode(districtPcode);
       }
+      if (sortParam && isFoodPinSort(sortParam)) {
+        setFoodSort(sortParam);
+        if (sortParam !== 'default' && !pinParam) {
+          setIsFoodListOpen(true);
+        }
+      }
       if (pinParam) {
         openFoodPin(pinParam);
       }
@@ -108,7 +123,7 @@ export default function MapShell() {
       const slug = districtPcode ? districtPcodeToSlug(districtPcode) : null;
       openDrawer(slug ?? districtParam.toLowerCase(), 'priority');
     }
-  }, [enableLayer, openDrawer, openFoodPin, selectDistrictByPcode]);
+  }, [enableLayer, openDrawer, openFoodPin, selectDistrictByPcode, setFoodSort, setIsFoodListOpen]);
 
   // URL sync: keep ?district={ADM2_PCODE} and ?overlay=food in step with map state.
   // Subscribes to store *changes* only, so the initial deep link is never clobbered.
@@ -120,7 +135,8 @@ export default function MapShell() {
         state.selectedDistrictPcode !== prev.selectedDistrictPcode;
       const foodNow = state.activeLayers.has('food');
       const foodChanged = foodNow !== prev.activeLayers.has('food');
-      if (!districtChanged && !foodChanged) return;
+      const sortChanged = state.foodSort !== prev.foodSort;
+      if (!districtChanged && !foodChanged && !sortChanged) return;
 
       const url = new URL(window.location.href);
 
@@ -139,6 +155,15 @@ export default function MapShell() {
         } else {
           if (url.searchParams.get('overlay') === 'food') url.searchParams.delete('overlay');
           url.searchParams.delete('pin');
+          url.searchParams.delete('sort');
+        }
+      }
+
+      if (sortChanged || foodChanged) {
+        if (foodNow && state.foodSort !== 'default') {
+          url.searchParams.set('sort', state.foodSort);
+        } else {
+          url.searchParams.delete('sort');
         }
       }
 
@@ -240,6 +265,7 @@ export default function MapShell() {
       <TopSearchBar />
       <PriorityTicker />
       <FoodFilterBar />
+      <FoodRankedList />
 
       {/* Transient Food Toast Notice */}
       {foodToastMessage && (

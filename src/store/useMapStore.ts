@@ -1,5 +1,11 @@
 import { create } from 'zustand';
-import type { FoodCategory, FoodClientErrorCode, LngLat } from '@/features/food';
+import type {
+  FoodCategory,
+  FoodClientErrorCode,
+  FoodPinFeature,
+  FoodPinSort,
+  LngLat,
+} from '@/features/food';
 import type { MapLayerType, Theme, Language, NewsCategory } from '@/types';
 import { districtPcodeToSlug, districtSlugToPcode } from '@/lib/districtPcodes';
 
@@ -42,6 +48,9 @@ interface MapState {
   foodFlyToCoordinates: LngLat | null;
   foodCategories: FoodCategory[];
   foodHasVideoOnly: boolean;
+  foodSort: FoodPinSort;
+  foodPins: FoodPinFeature[];
+  isFoodListOpen: boolean;
   foodPinsStatus: FoodPinsStatus;
   foodReloadNonce: number;
   foodToastMessage: string | null;
@@ -74,6 +83,9 @@ interface MapState {
   toggleFoodCategory: (category: FoodCategory) => void;
   clearFoodCategories: () => void;
   setFoodHasVideoOnly: (hasVideoOnly: boolean) => void;
+  setFoodSort: (sort: FoodPinSort) => void;
+  setFoodPins: (pins: FoodPinFeature[]) => void;
+  setIsFoodListOpen: (open: boolean) => void;
   setFoodPinsStatus: (patch: Partial<FoodPinsStatus>) => void;
   triggerFoodReload: () => void;
   setFoodToastMessage: (msg: string | null) => void;
@@ -99,6 +111,9 @@ export const useMapStore = create<MapState>((set) => ({
   foodFlyToCoordinates: null,
   foodCategories: [],
   foodHasVideoOnly: false,
+  foodSort: 'default',
+  foodPins: [],
+  isFoodListOpen: false,
   foodPinsStatus: {
     loading: false,
     totalCount: 0,
@@ -123,7 +138,12 @@ export const useMapStore = create<MapState>((set) => ({
       if (next.has(layer)) {
         next.delete(layer);
         if (layer === 'food') {
-          return { activeLayers: next, selectedFoodPinId: null, hoveredFoodPinId: null };
+          return {
+            activeLayers: next,
+            selectedFoodPinId: null,
+            hoveredFoodPinId: null,
+            isFoodListOpen: false,
+          };
         }
       } else {
         next.add(layer);
@@ -208,6 +228,9 @@ export const useMapStore = create<MapState>((set) => ({
     }),
   clearFoodCategories: () => set({ foodCategories: [] }),
   setFoodHasVideoOnly: (foodHasVideoOnly) => set({ foodHasVideoOnly }),
+  setFoodSort: (foodSort) => set({ foodSort }),
+  setFoodPins: (foodPins) => set({ foodPins }),
+  setIsFoodListOpen: (isFoodListOpen) => set({ isFoodListOpen }),
   setFoodPinsStatus: (patch) =>
     set((state) => ({
       foodPinsStatus: { ...state.foodPinsStatus, ...patch },

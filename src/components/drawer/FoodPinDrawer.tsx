@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
   Clock,
   ExternalLink,
+  Eye,
   ImageOff,
   MapPin,
   Phone,
@@ -27,6 +28,7 @@ import {
 } from '@/features/food';
 import { getFoodService, isFoodApiError } from '@/services/foodClient';
 import { useMapStore } from '@/store/useMapStore';
+import { formatCompactCount } from '@/lib/foodFormat';
 import { cn } from '@/lib/utils';
 import { FoodReviewsSection, RatingSummary } from './FoodReviewsSection';
 
@@ -209,6 +211,8 @@ export function FoodPinDrawer() {
   } | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [retrySeq, setRetrySeq] = useState(0);
+  // Guard so recordFoodPinView fires once per card open (safe across React re-renders / StrictMode)
+  const lastRecordedViewPinIdRef = useRef<string | null>(null);
   // Aggregates from the latest review submission (fresher than the cached detail)
   const [submittedAggregates, setSubmittedAggregates] = useState<{
     pinId: string;
@@ -312,6 +316,18 @@ export function FoodPinDrawer() {
       cancelled = true;
     };
   }, [selectedFoodPinId, retrySeq, setFoodFlyToCoordinates]);
+
+  // Fire-and-forget view beacon once per Rich Pin Card open (never awaited, never retried, no error UI)
+  useEffect(() => {
+    if (!selectedFoodPinId) {
+      lastRecordedViewPinIdRef.current = null;
+      return;
+    }
+    if (!detail || detail.id !== selectedFoodPinId) return;
+    if (lastRecordedViewPinIdRef.current === detail.id) return;
+    lastRecordedViewPinIdRef.current = detail.id;
+    void getFoodService().recordFoodPinView(detail.id);
+  }, [selectedFoodPinId, detail]);
 
   const handleCopyDeepLink = async () => {
     if (!detail || typeof window === 'undefined') return;
@@ -440,12 +456,26 @@ export function FoodPinDrawer() {
                   </span>
                 </p>
 
-                <div className="mt-1.5">
+                <div className="mt-1.5 flex items-center flex-wrap gap-x-3 gap-y-1">
                   <RatingSummary
                     rating={cardRating}
                     reviewCount={cardReviewCount}
                     isBangla={isBangla}
                   />
+                  <span
+                    className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300 tabular-nums"
+                    title={
+                      isBangla
+                        ? `${detail.view_count.toLocaleString()} ভিউ`
+                        : `${detail.view_count.toLocaleString()} views`
+                    }
+                  >
+                    <Eye size={13} className="shrink-0 text-slate-400" aria-hidden="true" />
+                    <span>
+                      {formatCompactCount(detail.view_count)}{' '}
+                      {isBangla ? 'ভিউ' : 'views'}
+                    </span>
+                  </span>
                 </div>
               </>
             )}
