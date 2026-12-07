@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import {
   Map as MapLibreMap,
+  AttributionControl,
   LngLatBounds,
   setWorkerUrl,
   type MapLayerMouseEvent,
@@ -31,6 +32,12 @@ import {
 } from '@/services/foodClient';
 import { computeValidFoodBbox, isValidAdm2Pcode } from '@/lib/foodGeo';
 import { formatCompactCount, formatRatingScore } from '@/lib/foodFormat';
+import {
+  renderDistrictTooltip,
+  renderFoodClusterTooltip,
+  renderFoodPinTooltip,
+  showClampedTooltip,
+} from '@/lib/mapTooltip';
 import type { DistrictSummary, Theme, Language, MapLayerType } from '@/types';
 
 // ── Explicit Worker URL for Next.js 16 Turbopack ────────────────────────────
@@ -67,15 +74,6 @@ const FOOD_CLUSTER_SOURCE_OPTIONS = {
   clusterMaxZoom: 12,
   clusterRadius: 38,
 };
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 function getFillColor(theme: Theme, severity: string | null): string {
   if (theme === 'dark') {
@@ -187,7 +185,21 @@ function buildDistrictLayers(
   const showCivic = activeLayers.has('civic');
 
   return [
-    // 1. Districts Fill Layer (Severity Choropleth)
+    // 0. Invisible District Hit Layer (always visible, below all visual & pin layers)
+    {
+      id: 'districts-hit',
+      type: 'fill',
+      source: 'bangladesh-districts',
+      layout: {
+        visibility: 'visible',
+      },
+      paint: {
+        'fill-color': '#000000',
+        'fill-opacity': 0,
+      },
+    } as LayerSpecification,
+
+    // 1. Districts Fill Layer (Severity Choropleth — purely visual)
     {
       id: 'districts-fill',
       type: 'fill',
@@ -798,6 +810,14 @@ export default function BangladeshMap() {
     mapRef.current = map;
     (window as unknown as Record<string, unknown>).__aparajeyo_map = map;
 
+    // Single basemap/OSM attribution control (always visible regardless of active layers)
+    const compactAttribution =
+      typeof window !== 'undefined' && window.innerWidth < 768;
+    map.addControl(
+      new AttributionControl({ compact: compactAttribution }),
+      'bottom-right'
+    );
+
     // ResizeObserver prevents canvas clipping
     const resizeObserver = new ResizeObserver(() => {
       map.resize();
@@ -910,8 +930,49 @@ export default function BangladeshMap() {
       }
     };
 
+    const hideTooltip = () => {
+      if (tooltipRef.current) {
+        tooltipRef.current.style.display = 'none';
+      }
+    };
+
+    const canvas = map.getCanvas();
+    let lastPointerType: string = 'mouse';
+
+    const handlePointerDown = (ev: PointerEvent) => {
+      lastPointerType = ev.pointerType || 'mouse';
+      if (lastPointerType === 'touch') {
+        hideTooltip();
+      }
+    };
+    const handlePointerMove = (ev: PointerEvent) => {
+      lastPointerType = ev.pointerType || 'mouse';
+      if (lastPointerType === 'touch') {
+        hideTooltip();
+      }
+    };
+    const handleTouchStart = () => {
+      lastPointerType = 'touch';
+      hideTooltip();
+    };
+
+    canvas.addEventListener('pointerdown', handlePointerDown, { passive: true });
+    canvas.addEventListener('pointermove', handlePointerMove, { passive: true });
+    canvas.addEventListener('touchstart', handleTouchStart, { passive: true });
+
+    map.on('movestart', hideTooltip);
+    map.on('dragstart', hideTooltip);
+    map.on('zoomstart', hideTooltip);
+
     // ── Resilient Map-Level Pointer & Click Handlers ────────────────────────
     map.on('mousemove', (e: MapLayerMouseEvent) => {
+      // Never show hover tooltips for touch pointers
+      const origEvent = e.originalEvent as (MouseEvent & { pointerType?: string }) | undefined;
+      if (lastPointerType === 'touch' || origEvent?.pointerType === 'touch') {
+        hideTooltip();
+        return;
+      }
+
       // 1. Check active Food POI / cluster layers first
       if (activeLayersRef.current.has('food')) {
         const foodLayers = ['food-pois-circle', 'food-clusters'].filter((id) =>
@@ -928,18 +989,11 @@ export default function BangladeshMap() {
               setFoodHoverState(null);
               const count = Number(hit.properties?.point_count ?? 0);
               if (tooltipRef.current) {
-                const isBn = currentLanguageRef.current === 'bn';
-                tooltipRef.current.innerHTML = `
-                  <div class="text-xs font-bold text-emerald-300">
-                    ${count} ${isBn ? 'টি খাবার স্পট' : 'food spots'}
-                  </div>
-                  <div class="text-[11px] text-slate-400 mt-0.5">
-                    ${isBn ? 'বিস্তারিত দেখতে ক্লিক করুন' : 'Click to expand cluster'}
-                  </div>
-                `;
-                tooltipRef.current.style.left = `${e.point.x + 16}px`;
-                tooltipRef.current.style.top = `${e.point.y + 16}px`;
-                tooltipRef.current.style.display = 'block';
+                renderFoodClusterTooltip(tooltipRef.current, {
+                  count,
+                  language: currentLanguageRef.current,
+                });
+                showClampedTooltip(tooltipRef.current, e.point);
               }
               return;
             }
@@ -951,14 +1005,14 @@ export default function BangladeshMap() {
               const currentLang = currentLanguageRef.current;
               const nameEn = (hit.properties?.name_en as string | undefined) ?? null;
               const nameBn = (hit.properties?.name_bn as string | undefined) ?? null;
-              const displayName = escapeHtml(
-                getFoodDisplayName({ name_en: nameEn, name_bn: nameBn }, currentLang)
+              const displayName = getFoodDisplayName(
+                { name_en: nameEn, name_bn: nameBn },
+                currentLang
               );
               const category = (hit.properties?.category as FoodCategory | undefined) ?? 'other';
               const style = SUGGESTED_CATEGORY_STYLE[category] ?? SUGGESTED_CATEGORY_STYLE.other;
-              const categoryLabel = escapeHtml(
-                currentLang === 'bn' ? style.label_bn : style.label_en
-              );
+              const categoryLabel =
+                currentLang === 'bn' ? style.label_bn : style.label_en;
               const hasVideo = Boolean(hit.properties?.has_video);
               const rawViewCount = hit.properties?.view_count;
               const viewCount =
@@ -970,31 +1024,21 @@ export default function BangladeshMap() {
                 typeof rawRating === 'number' && Number.isFinite(rawRating)
                   ? rawRating
                   : null;
-              const viewsLabel = `${escapeHtml(formatCompactCount(viewCount))} ${
+              const viewCountLabel = `${formatCompactCount(viewCount)} ${
                 currentLang === 'bn' ? 'ভিউ' : 'views'
               }`;
-              const ratingBadge =
-                rating !== null
-                  ? `<span class="text-amber-400 font-semibold tabular-nums">★ ${escapeHtml(formatRatingScore(rating))}</span>`
-                  : '';
+              const ratingLabel = rating !== null ? formatRatingScore(rating) : null;
 
-              tooltipRef.current.innerHTML = `
-                <div class="flex items-center gap-2">
-                  <span class="inline-block w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${style.color};"></span>
-                  <span class="font-bold text-sm tracking-wide text-slate-100 truncate">${displayName}</span>
-                </div>
-                <div class="text-[11px] text-slate-300 mt-1 flex items-center gap-2 flex-wrap">
-                  <span>${categoryLabel}</span>
-                  ${hasVideo ? `<span class="text-rose-400 font-semibold">· ${currentLang === 'bn' ? 'ভিডিও আছে' : 'Video'}</span>` : ''}
-                </div>
-                <div class="text-[11px] text-slate-400 mt-1 flex items-center gap-2 tabular-nums">
-                  <span>${viewsLabel}</span>
-                  ${ratingBadge ? `<span class="text-slate-600">·</span>${ratingBadge}` : ''}
-                </div>
-              `;
-              tooltipRef.current.style.left = `${e.point.x + 16}px`;
-              tooltipRef.current.style.top = `${e.point.y + 16}px`;
-              tooltipRef.current.style.display = 'block';
+              renderFoodPinTooltip(tooltipRef.current, {
+                displayName,
+                categoryLabel,
+                categoryColor: style.color,
+                hasVideo,
+                viewCountLabel,
+                ratingLabel,
+                language: currentLang,
+              });
+              showClampedTooltip(tooltipRef.current, e.point);
             }
             return;
           }
@@ -1006,12 +1050,12 @@ export default function BangladeshMap() {
       const interactiveLayers = [
         'priority-beacons-circle',
         'news-density-circles',
-        'districts-fill',
+        'districts-hit',
       ].filter((id) => map.getLayer(id));
 
       if (interactiveLayers.length === 0) {
         map.getCanvas().style.cursor = '';
-        if (tooltipRef.current) tooltipRef.current.style.display = 'none';
+        hideTooltip();
         return;
       }
 
@@ -1038,46 +1082,28 @@ export default function BangladeshMap() {
           const alerts = Number(feat.properties?.alertCount ?? 0);
           const news = Number(feat.properties?.newsCount ?? 0);
 
-          tooltipRef.current.innerHTML = `
-            <div class="flex items-center justify-between gap-3">
-              <div>
-                <span class="font-bold text-sm tracking-wide text-slate-100">${currentLang === 'bn' ? nameBn : nameEn}</span>
-                ${nameBn && currentLang !== 'bn' ? `<span class="text-xs text-slate-400 font-bangla ml-1.5 font-normal">(${nameBn})</span>` : ''}
-                ${nameEn && currentLang === 'bn' ? `<span class="text-xs text-slate-400 ml-1.5 font-normal">(${nameEn})</span>` : ''}
-              </div>
-              <span class="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">${division}</span>
-            </div>
-            <div class="text-xs text-slate-300 mt-1.5 flex items-center gap-2">
-              <span class="${alerts > 0 ? 'text-red-400 font-bold' : 'text-slate-400'}">
-                ${alerts} ${currentLang === 'bn' ? 'জরুরি সতর্কতা' : alerts === 1 ? 'alert' : 'alerts'}
-              </span>
-              <span class="text-slate-600">·</span>
-              <span class="${news > 0 ? 'text-sky-300 font-medium' : 'text-slate-400'}">
-                ${news} ${currentLang === 'bn' ? 'সংবাদ' : 'news'}
-              </span>
-            </div>
-          `;
-          tooltipRef.current.style.left = `${e.point.x + 16}px`;
-          tooltipRef.current.style.top = `${e.point.y + 16}px`;
-          tooltipRef.current.style.display = 'block';
+          renderDistrictTooltip(tooltipRef.current, {
+            nameEn,
+            nameBn,
+            division,
+            alerts,
+            news,
+            language: currentLang,
+          });
+          showClampedTooltip(tooltipRef.current, e.point);
         }
       } else {
         map.getCanvas().style.cursor = '';
         clearDistrictHover();
-        if (tooltipRef.current) {
-          tooltipRef.current.style.display = 'none';
-        }
+        hideTooltip();
       }
     });
 
-    const canvas = map.getCanvas();
     const handleMouseLeave = () => {
       canvas.style.cursor = '';
       setFoodHoverState(null);
       clearDistrictHover();
-      if (tooltipRef.current) {
-        tooltipRef.current.style.display = 'none';
-      }
+      hideTooltip();
     };
     canvas.addEventListener('mouseleave', handleMouseLeave);
 
@@ -1129,8 +1155,8 @@ export default function BangladeshMap() {
               if (typeof window !== 'undefined') {
                 window.history.replaceState(null, '', getFoodDeepLink(pinId, districtId));
               }
-              return;
             }
+            return;
           }
         }
       }
@@ -1139,7 +1165,7 @@ export default function BangladeshMap() {
         'priority-beacons-circle',
         'priority-beacons-halo',
         'news-density-circles',
-        'districts-fill',
+        'districts-hit',
       ].filter((id) => map.getLayer(id));
 
       if (interactiveLayers.length === 0) return;
@@ -1162,6 +1188,9 @@ export default function BangladeshMap() {
     });
 
     return () => {
+      canvas.removeEventListener('pointerdown', handlePointerDown);
+      canvas.removeEventListener('pointermove', handlePointerMove);
+      canvas.removeEventListener('touchstart', handleTouchStart);
       canvas.removeEventListener('mouseleave', handleMouseLeave);
       resizeObserver.disconnect();
       map.remove();
@@ -1352,17 +1381,17 @@ export default function BangladeshMap() {
         const fc = await foodService.getFoodPins(
           validDistrictId
             ? {
-                districtId: validDistrictId,
-                categories: foodCategories.length > 0 ? foodCategories : undefined,
-                hasVideo: foodHasVideoOnly ? true : undefined,
-                sort: activeSort,
-              }
+              districtId: validDistrictId,
+              categories: foodCategories.length > 0 ? foodCategories : undefined,
+              hasVideo: foodHasVideoOnly ? true : undefined,
+              sort: activeSort,
+            }
             : {
-                bbox,
-                categories: foodCategories.length > 0 ? foodCategories : undefined,
-                hasVideo: foodHasVideoOnly ? true : undefined,
-                sort: activeSort,
-              }
+              bbox,
+              categories: foodCategories.length > 0 ? foodCategories : undefined,
+              hasVideo: foodHasVideoOnly ? true : undefined,
+              sort: activeSort,
+            }
         );
 
         unsubStale();
@@ -1611,6 +1640,7 @@ export default function BangladeshMap() {
       {/* Floating Tactical Tooltip */}
       <div
         ref={tooltipRef}
+        data-testid="map-tooltip"
         className="pointer-events-none fixed z-[9999] hidden rounded-xl border border-slate-700/80 bg-slate-950/90 px-3.5 py-2.5 shadow-2xl backdrop-blur-xl"
         style={{ minWidth: 160, maxWidth: 280 }}
       />

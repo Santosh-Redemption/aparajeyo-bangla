@@ -20,7 +20,7 @@ async function waitForMapReady(page: Page) {
       const map = (window as unknown as { __aparajeyo_map?: TestMapHandle })
         .__aparajeyo_map;
       if (!map) return false;
-      const distLayer = map.getLayer('districts-fill');
+      const distLayer = map.getLayer('districts-hit');
       const distSrc = map.getSource('bangladesh-districts');
       return Boolean(map.isStyleLoaded() && distLayer && distSrc);
     },
@@ -35,7 +35,7 @@ async function waitForMapReady(page: Page) {
       if (!map) return false;
       const pt = map.project([90.41, 23.81]);
       const hits = map.queryRenderedFeatures([pt.x, pt.y], {
-        layers: ['districts-fill'],
+        layers: ['districts-hit'],
       });
       return hits.length > 0;
     },
@@ -110,6 +110,9 @@ test.describe('Map smoke suite', () => {
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
+
+    // Basemap/OSM attribution control is visible regardless of active layers
+    await expect(page.locator('.maplibregl-ctrl-attrib')).toBeVisible();
   });
 
   test('c: Priority layer ON — clicking inside Dhaka opens the district drawer', async ({
@@ -128,23 +131,31 @@ test.describe('Map smoke suite', () => {
     await expect(drawer).toContainText(/Dhaka|ঢাকা/);
   });
 
-  test.fixme(
-    'd: Priority layer OFF — clicking inside Dhaka still opens the district drawer (fixed in Chunk 1)',
-    async ({ page }) => {
-      await page.goto('/');
-      await waitForMapReady(page);
+  test('d: All layers OFF — hovering shows tooltip and clicking inside Dhaka still opens the district drawer', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await waitForMapReady(page);
 
-      const priorityToggle = page.getByTestId('layer-toggle-priority');
-      await priorityToggle.click();
-      await expect(priorityToggle).toHaveAttribute('aria-pressed', 'false');
-
-      const pt = await getDhakaClickPoint(page);
-      await page.mouse.click(pt.x, pt.y);
-
-      const drawer = page.getByTestId('district-drawer');
-      await expect(drawer).toContainText(/Dhaka|ঢাকা/);
+    for (const id of ['priority', 'news', 'civic'] as const) {
+      const toggle = page.getByTestId(`layer-toggle-${id}`);
+      if ((await toggle.getAttribute('aria-pressed')) === 'true') {
+        await toggle.click();
+      }
+      await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     }
-  );
+
+    const pt = await getDhakaClickPoint(page);
+    await page.mouse.move(pt.x, pt.y);
+    const tooltip = page.getByTestId('map-tooltip');
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toContainText(/Dhaka|ঢাকা/);
+
+    await page.mouse.click(pt.x, pt.y);
+
+    const drawer = page.getByTestId('district-drawer');
+    await expect(drawer).toContainText(/Dhaka|ঢাকা/);
+  });
 
   test('e: Turning food on shows the food filter bar', async ({ page }) => {
     await page.goto('/');

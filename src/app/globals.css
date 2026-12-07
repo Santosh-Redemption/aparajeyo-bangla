@@ -155,7 +155,16 @@
 
 .maplibregl-ctrl-attrib {
   font-size: 10px !important;
-  opacity: 0.6;
+  opacity: 0.78;
+}
+
+/* ─── Scrollbar Utilities ──────────────────────────────────── */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* ─── Custom Scrollbar ─────────────────────────────────────── */

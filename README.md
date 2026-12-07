@@ -47,7 +47,7 @@ Aparajeyo Bangla is designed as two decoupled products backed by a unified **Pos
 
 | Module / Overlay | Status | Summary |
 |---|---|---|
-| **Food Map Overlay (`overlay=food`)** | **Live End-to-End** | Full vertical stack: Next.js UI (`FoodFilterBar`, `FoodPinDrawer`, `FoodReviewsSection`) → Hono/Bun RPC SDK (`foodService.ts`) → Hono API (`:8002`/`:8003`) → PostgreSQL 17/PostGIS 3.5 + Valkey 8.1 + Garage S3 + HMAC `imgproxy v4` + Directus 11.17.4 CMS + Python 3.12 Hatchet data workers. Includes guest star ratings & moderated reviews. |
+| **Food Map Overlay (`overlay=food`)** | **Live End-to-End (v0.4)** | Full vertical stack: Next.js UI (`FoodFilterBar`, `FoodRankedList`, `FoodPinDrawer`, `FoodReviewsSection`) → Hono/Bun RPC SDK (`foodService.ts`) → Hono API (`:8002`/`:8003`) → PostgreSQL 17/PostGIS 3.5 + Valkey 8.1 + Garage S3 + HMAC `imgproxy v4` + Directus 11.17.4 CMS + Python 3.12 Hatchet data workers. Includes district sorting (`most_popular`, `most_viewed`, `top_rated`), view/rating badges, fire-and-forget view tracking, and guest star ratings & moderated reviews. |
 | **64-District Interactive Map (`/`)** | **Live UI / Static GeoJSON** | Full-screen MapLibre GL v6 canvas (`BangladeshMap.tsx`) with authentic 64-district GeoJSON boundaries (`0.77 MB`), bilingual EN/BN switching, dark/light Carto themes via `transformStyle`, clustering, and URL deep links (`/?district=`, `/?view=priority`, `/?overlay=food&pin=`). |
 | **Editorial Portal (`/home`)** | **Live UI / Mocked Signals** | "Bengal Editorial" showcase featuring a 64-district 3D beveled Three.js WebGL map (`HeroCivicCanvas`), `CivicCalibrationSection`, `SignalContinuitySection`, `CivicPipelineAccordion`, and 8-division `DivisionExplorer`. |
 | **Tactical HUD & District Drawer** | **Live UI / Mocked Data** | `TopSearchBar`, `PriorityTicker`, `LeftLayerRail`, and `DistrictDrawer` (`PriorityTab`, `NewsAggregatorTab`, `CivicInfoTab`) wired through `src/services/dataService.ts` against `src/data/mockData.ts` for clean backend swap. |
@@ -143,13 +143,13 @@ Aparajeyo_Bangla/
     ├── app/                     # Next.js 16 App Router: / (map), /home (3D editorial portal), globals.css
     ├── components/
     │   ├── MapShell.tsx         # Map layout, theme/language orchestration, deep-linking
-    │   ├── map/                 # BangladeshMap, FoodFilterBar, MapControls, MapLegend
+    │   ├── map/                 # BangladeshMap, FoodFilterBar, FoodRankedList, MapControls, MapLegend
     │   ├── hud/                 # TopSearchBar, PriorityTicker, LeftLayerRail
     │   ├── drawer/              # DistrictDrawer, FoodPinDrawer, FoodReviewsSection, Priority/News/Civic tabs
     │   ├── home/                # HeroCivicCanvas (Three.js), CivicCalibrationSection, SignalContinuitySection, DivisionExplorer
     │   └── shared/              # AparajeyoWordmark
     ├── data/                    # mockData.ts (64-district civic, priority & news mocks)
-    ├── lib/                     # districtPcodes.ts, foodGeo.ts, pointInPolygon.ts, reviewerToken.ts
+    ├── lib/                     # districtPcodes.ts, foodFormat.ts, foodGeo.ts, mapTooltip.ts, pointInPolygon.ts, reviewerToken.ts
     ├── services/                # foodClient.ts (live FoodService singleton), dataService.ts (civic/news abstraction)
     ├── store/                   # useMapStore.ts (Zustand global UI & overlay state)
     ├── types/                   # Shared frontend TypeScript definitions
@@ -184,11 +184,15 @@ bun install
 bun run dev        # Starts http://localhost:3000 (auto-copies MapLibre worker assets)
 ```
 
-Production build & lint:
+Production build, lint, and full verification:
 
 ```bash
-bun run build
-bun run lint
+bun run typecheck  # TypeScript check (tsc --noEmit)
+bun run lint       # ESLint
+bun run test:unit  # Unit tests (bun test tests/unit)
+bun run build      # Production Next.js build
+bun run test:e2e   # Playwright Chromium map smoke suite
+bun run verify     # Full pipeline: typecheck → lint → test:unit → build → test:e2e
 ```
 
 To point the frontend at a running Food API instance, set:
@@ -216,8 +220,9 @@ See [`src/features/food/.env.example`](src/features/food/.env.example) for all e
 
 | Method & Path | Description |
 |---|---|
-| `GET /api/v1/pins?overlay=food` | Fetch food pins nationally (featured), by `district_id` (`^BD\d{4}$`), or by `bbox` (max `2.0°`, snapped to z12 tiles). Supports `category`, `has_video`, weak `ETag`, and `Cache-Control`. |
-| `GET /api/v1/pins/food/:id` | Full bilingual `FoodPinDetail` (cuisines, signed `320px`/`1280px` `imgproxy` photos with Wikimedia attribution, curated `youtube-nocookie.com` video embeds, OSM/Overture attribution, and aggregate rating). |
+| `GET /api/v1/pins?overlay=food` | Fetch food pins nationally (featured), by `district_id` (`^BD\d{4}$`), or by `bbox` (max `2.0°`, snapped to z12 tiles). Supports `category`, `has_video`, `sort` (`default` \| `most_popular` \| `most_viewed` \| `top_rated`), `limit`, weak `ETag`, and `Cache-Control`. |
+| `GET /api/v1/pins/food/:id` | Full bilingual `FoodPinDetail` (cuisines, signed `320px`/`1280px` `imgproxy` photos with Wikimedia attribution, curated `youtube-nocookie.com` video embeds, OSM/Overture attribution, `view_count`, and aggregate rating). |
+| `POST /api/v1/pins/food/:id/view` | Fire-and-forget view beacon (`204 No Content`) feeding place `view_count` badges and popularity sorting. |
 | `GET /api/v1/pins/food/:id/reviews` | Paginated approved guest reviews (`limit`, `offset`), newest first. |
 | `POST /api/v1/pins/food/:id/reviews` | Create or update a guest review (`1–5` rating, optional author name & comment) with per-device `reviewer_token`, rate limiting, and content moderation. |
 | `GET /api/v1/food/health` | Health check (`200` with `cache: ok\|degraded`, or `503` if PostgreSQL is unreachable). |

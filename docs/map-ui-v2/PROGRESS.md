@@ -3,7 +3,7 @@
 ## Chunk Checklist
 
 - [x] **Chunk 0** — Recon and safety net (no product changes)
-- [ ] **Chunk 1** — Critical fixes (no redesign)
+- [x] **Chunk 1** — Critical fixes (no redesign)
 - [ ] **Chunk 2** — Map module refactor (no behaviour change)
 - [ ] **Chunk 3** — State model v2 with a compatibility layer (no visible change)
 - [ ] **Chunk 4** — Calm defaults (ships to production)
@@ -40,6 +40,18 @@
   - `data-testid` attributes only under `src/`: `src/components/hud/LeftLayerRail.tsx`, `src/components/hud/TopSearchBar.tsx`, `src/components/map/FoodFilterBar.tsx`, `src/components/map/MapControls.tsx`, `src/components/drawer/DistrictDrawer.tsx`
 - **Verify result:** `bun run verify` **PASSED** (0 TS errors; 0 ESLint errors / 6 warnings; 188 unit tests pass; production build passes; 4 Playwright smoke tests pass + 1 `test.fixme` skipped).
 - **Manual check:** Visually inspected `/` at `1440×900` and `375×812` via Playwright screenshots; layout, colours, copy, and behaviour are completely unchanged from `bc6c15d`.
+
+### Chunk 1 — Critical fixes (no redesign)
+- **Files added:**
+  - `src/lib/mapTooltip.ts` (`escapeHtml`, `computeClampedTooltipPosition`, DOM-only `textContent` tooltip renderers `renderDistrictTooltip`, `renderFoodClusterTooltip`, `renderFoodPinTooltip`, and `showClampedTooltip`)
+  - `tests/unit/tooltip.test.ts` (unit tests for `<img src=x onerror=alert(1)>` literal rendering and viewport-edge clamping)
+- **Files modified:**
+  - `src/components/map/BangladeshMap.tsx` (added always-visible `districts-hit` fill layer with `fill-opacity: 0` below all visual/pin layers; moved district hover/click from `districts-fill` to `districts-hit`; replaced all tooltip `innerHTML` with `textContent` DOM builders + clamped positioning; hid tooltips on `movestart`/`dragstart`/`zoomstart` and touch pointers; enabled single MapLibre `AttributionControl` with `compact` on `<768px`; added `data-testid="map-tooltip"`)
+  - `src/app/globals.css` (defined `.no-scrollbar` utility)
+  - `e2e/map-smoke.spec.ts` (enabled Chunk 0 `fixme` test `d` verifying hover tooltip + district click with all layers OFF; verified `.maplibregl-ctrl-attrib` visibility)
+  - `README.md` (updated Food Map v0.4 endpoints/components and frontend `verify` scripts per user request)
+- **Verify result:** `bun run verify` **PASSED** (0 TS errors; 0 ESLint errors / 6 warnings; 194/194 unit tests pass including 6 new tooltip tests; production build passes; 5/5 Playwright smoke tests pass with 0 skipped).
+- **Manual check:** Verified at `1440×900` with Priority OFF: clicking Dhaka (centre), Bandarban (SE edge), and Sylhet (NE edge) opens their drawers; hovering Cox's Bazar near the bottom edge clamps the tooltip `>= 16px` inside the viewport (`y: 791, h: 68` on `900px` height); basemap/OSM `AttributionControl` is visible at both `1440×900` and `375×812`; touch emulation (`hasTouch: true`) suppresses tooltips (`isVisible === false`).
 
 ---
 

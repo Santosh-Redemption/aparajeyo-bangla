@@ -1,0 +1,122 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  computeClampedTooltipPosition,
+  escapeHtml,
+  renderDistrictTooltip,
+  type TooltipDocumentLike,
+  type TooltipElementLike,
+} from '../../src/lib/mapTooltip';
+
+class FakeElement implements TooltipElementLike<FakeElement> {
+  tagName: string;
+  className = '';
+  textContent: string | null = null;
+  style: { backgroundColor?: string } = {};
+  children: FakeElement[] = [];
+
+  constructor(tagName: string) {
+    this.tagName = tagName.toLowerCase();
+  }
+
+  appendChild(child: FakeElement): FakeElement {
+    this.children.push(child);
+    return child;
+  }
+
+  replaceChildren(...nodes: FakeElement[]): void {
+    this.children = nodes;
+  }
+}
+
+function collectNodes(root: FakeElement): FakeElement[] {
+  const all: FakeElement[] = [];
+  const walk = (node: FakeElement) => {
+    all.push(node);
+    for (const c of node.children) walk(c);
+  };
+  walk(root);
+  return all;
+}
+
+const fakeDoc: TooltipDocumentLike<FakeElement> = {
+  createElement: (tagName: string) => new FakeElement(tagName),
+};
+
+describe('mapTooltip escaping & safe DOM rendering', () => {
+  it('escapes HTML injection payloads in escapeHtml', () => {
+    const payload = '<img src=x onerror=alert(1)>';
+    assert.equal(escapeHtml(payload), '&lt;img src=x onerror=alert(1)&gt;');
+  });
+
+  it('renders a district name containing <img src=x onerror=alert(1)> as literal text with no img element', () => {
+    const payload = '<img src=x onerror=alert(1)>';
+    const root = new FakeElement('div');
+
+    renderDistrictTooltip(
+      root,
+      {
+        nameEn: payload,
+        nameBn: 'ঢাকা',
+        division: 'Dhaka',
+        alerts: 2,
+        news: 5,
+        language: 'en',
+      },
+      fakeDoc
+    );
+
+    const nodes = collectNodes(root);
+    assert.equal(
+      nodes.some((n) => n.tagName === 'img'),
+      false,
+      'must never create an <img> element from untrusted text'
+    );
+    const titleNode = nodes.find((n) => n.textContent === payload);
+    assert.ok(titleNode, 'payload must appear verbatim in textContent');
+    assert.equal(titleNode.tagName, 'span');
+  });
+});
+
+describe('computeClampedTooltipPosition', () => {
+  it('places tooltip bottom-right of pointer when plenty of room', () => {
+    const pos = computeClampedTooltipPosition(
+      { x: 200, y: 200 },
+      { width: 220, height: 70 },
+      { width: 1440, height: 900 }
+    );
+    assert.deepEqual(pos, { left: 216, top: 216 });
+  });
+
+  it('flips left and keeps >= 16px margin near right edge', () => {
+    const pos = computeClampedTooltipPosition(
+      { x: 1410, y: 200 },
+      { width: 220, height: 70 },
+      { width: 1440, height: 900 }
+    );
+    assert.ok(pos.left >= 16);
+    assert.ok(pos.left + 220 <= 1440 - 16);
+    assert.equal(pos.left, 1410 - 16 - 220);
+  });
+
+  it('flips upward and keeps >= 16px margin near bottom edge', () => {
+    const pos = computeClampedTooltipPosition(
+      { x: 400, y: 880 },
+      { width: 220, height: 80 },
+      { width: 1440, height: 900 }
+    );
+    assert.ok(pos.top >= 16);
+    assert.ok(pos.top + 80 <= 900 - 16);
+    assert.equal(pos.top, 880 - 16 - 80);
+  });
+
+  it('clamps to >= 16px margin near top-left corner even if flipped', () => {
+    const pos = computeClampedTooltipPosition(
+      { x: 2, y: 2 },
+      { width: 220, height: 80 },
+      { width: 260, height: 120 }
+    );
+    assert.ok(pos.left >= 16);
+    assert.ok(pos.top >= 16);
+  });
+});
