@@ -86,6 +86,7 @@ export default function AlertBell({
       onOpenChange={onOpenChange}
       side="bottom"
       align="end"
+      disableEscapeKey
       aria-label={t('alerts.listHeader', language)}
       className="w-[340px] max-w-[calc(100vw-24px)] p-0 overflow-hidden"
       trigger={(triggerProps) => (

@@ -389,7 +389,7 @@ export const useMapStore = create<MapState>((set, get) => ({
   closePanel: () =>
     set((state) => ({
       selection: null,
-      panel: { ...state.panel, open: false },
+      panel: { ...state.panel, open: false, detent: 'peek' },
       isDrawerOpen: false,
       selectedDistrictCode: null,
       selectedDistrictPcode: null,
@@ -568,7 +568,7 @@ export const useMapStore = create<MapState>((set, get) => ({
       selection: state.selection?.kind === 'place' ? null : state.selection,
       panel:
         state.selection?.kind === 'place'
-          ? { ...state.panel, open: false }
+          ? { ...state.panel, open: false, detent: 'peek' }
           : state.panel,
     })),
 

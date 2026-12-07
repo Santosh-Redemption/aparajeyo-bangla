@@ -225,13 +225,17 @@ interface PlaceFetchResult {
   staleCode: FoodClientErrorCode | null;
 }
 
+export interface PlacePanelV2Props {
+  headingId?: string;
+}
+
 /**
- * Map UI v2 Place panel content (Chunk 11 / SPEC.md §2.7).
- * Preserves v0.3 guest reviews, v0.4 view count & view beacon, youtube-nocookie embeds,
- * safeHttpUrl, and Wikimedia/OSM attribution while adding hero/placeholder, action row,
- * details accordion, and skeleton loading.
+ * Map UI v2 Place panel content (Chunk 11 / SPEC.md §2.7),
+ * rendered inside the responsive `MapPanel` container (Chunk 12).
  */
-export function PlacePanelV2() {
+export function PlacePanelV2({
+  headingId = 'map-panel-heading',
+}: PlacePanelV2Props) {
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
   const closeFoodPin = useMapStore((s) => s.closeFoodPin);
   const setLens = useMapStore((s) => s.setLens);
@@ -432,56 +436,45 @@ export function PlacePanelV2() {
   };
 
   return (
-    <>
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Header */}
       <div
-        className={cn(
-          'fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-[2px] transition-opacity duration-300 md:hidden',
-          isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-        )}
-        onClick={handleClose}
-        aria-hidden="true"
-      />
-
-      <aside
-        data-testid="place-panel"
-        aria-label={t('place.ariaLabel', language)}
-        className={cn(
-          'fixed z-50 flex flex-col transition-transform duration-300 ease-in-out pointer-events-auto',
-          isDark
-            ? 'bg-slate-950/95 backdrop-blur-xl border-slate-800 text-slate-100 shadow-2xl'
-            : 'bg-white/98 backdrop-blur-xl border-slate-200 text-slate-900 shadow-2xl',
-          'md:top-0 md:right-0 md:h-full md:w-[420px] md:border-l',
-          isOpen ? 'md:translate-x-0' : 'md:translate-x-full',
-          'max-md:bottom-0 max-md:left-0 max-md:right-0 max-md:h-[78vh] max-md:w-full max-md:rounded-t-3xl max-md:border-t',
-          isOpen ? 'max-md:translate-y-0' : 'max-md:translate-y-full'
-        )}
+        className="flex items-start justify-between gap-3 border-b p-5 shrink-0"
+        style={{ borderColor: 'var(--hud-border)' }}
       >
-        {/* Header */}
-        <div
-          className="flex items-start justify-between gap-3 border-b p-5"
-          style={{ borderColor: 'var(--hud-border)' }}
-        >
-          <div className="min-w-0 flex-1">
-            {loading && (
-              <h2 className="text-lg font-bold text-[var(--hud-text)]">
-                {t('place.loadingTitle', language)}
-              </h2>
-            )}
+        <div className="min-w-0 flex-1">
+          {loading && (
+            <h2
+              id={headingId}
+              tabIndex={-1}
+              className="text-lg font-bold text-[var(--hud-text)] focus:outline-none"
+            >
+              {t('place.loadingTitle', language)}
+            </h2>
+          )}
 
-            {!loading && error && (
-              <h2 className="text-lg font-bold text-[var(--hud-text)]">
-                {error.kind === 'not_found'
-                  ? t('place.notFoundTitle', language)
-                  : t('place.unavailableTitle', language)}
-              </h2>
-            )}
+          {!loading && error && (
+            <h2
+              id={headingId}
+              tabIndex={-1}
+              className="text-lg font-bold text-[var(--hud-text)] focus:outline-none"
+            >
+              {error.kind === 'not_found'
+                ? t('place.notFoundTitle', language)
+                : t('place.unavailableTitle', language)}
+            </h2>
+          )}
 
-            {!loading && detail && (
-              <>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-xl font-bold leading-snug text-[var(--hud-text)]">
-                    {primaryName}
-                  </h2>
+          {!loading && detail && (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2
+                  id={headingId}
+                  tabIndex={-1}
+                  className="text-xl font-bold leading-snug text-[var(--hud-text)] focus:outline-none"
+                >
+                  {primaryName}
+                </h2>
                   {groupDef && (
                     <span
                       className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold text-white dark:text-slate-950"
@@ -554,7 +547,7 @@ export function PlacePanelV2() {
         )}
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar px-5 py-4 space-y-4">
+        <div className="flex-1 overflow-y-auto custom-scrollbar scroll-py-4 px-5 py-4 space-y-4">
           {loading && (
             <div role="status" className="space-y-4">
               <span className="sr-only">{t('place.loadingBody', language)}</span>
@@ -894,7 +887,6 @@ export function PlacePanelV2() {
             </>
           )}
         </div>
-      </aside>
-    </>
+      </div>
   );
 }

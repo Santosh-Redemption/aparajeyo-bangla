@@ -80,6 +80,7 @@ export default function LayersMenu({
       onOpenChange={onOpenChange}
       side="left"
       align="start"
+      disableEscapeKey
       aria-label={t('hud.layers', language)}
       className="w-[248px] max-w-[calc(100vw-88px)] p-3"
       trigger={(triggerProps) => (

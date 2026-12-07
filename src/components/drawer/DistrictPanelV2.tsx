@@ -74,11 +74,17 @@ interface DistrictFoodSummary {
   failed: boolean;
 }
 
+export interface DistrictPanelV2Props {
+  headingId?: string;
+}
+
 /**
- * Map UI v2 District panel content (Chunk 11 / SPEC.md §2.7).
- * Rendered inside the existing slide-over container until Chunk 12 introduces `MapPanel`.
+ * Map UI v2 District panel content (Chunk 11 / SPEC.md §2.7),
+ * rendered inside the responsive `MapPanel` container (Chunk 12).
  */
-export function DistrictPanelV2() {
+export function DistrictPanelV2({
+  headingId = 'map-panel-heading',
+}: DistrictPanelV2Props) {
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
   const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
   const panelSection = useMapStore((s) => s.panel.section);
@@ -256,43 +262,21 @@ export function DistrictPanelV2() {
   };
 
   return (
-    <>
-      {/* Mobile Backdrop (temporary until Chunk 12 MapPanel) */}
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Header */}
       <div
-        className={cn(
-          'fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-[2px] transition-opacity duration-300 md:hidden',
-          isDrawerOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-        )}
-        onClick={closePanel}
-        aria-hidden="true"
-      />
-
-      <aside
-        data-testid="district-drawer"
-        aria-label={primaryName || t('panel.section.overview', language)}
-        className={cn(
-          'fixed z-50 flex flex-col transition-transform duration-300 ease-in-out pointer-events-auto',
-          isDark
-            ? 'bg-slate-950/95 backdrop-blur-xl border-slate-800 text-slate-100 shadow-2xl'
-            : 'bg-white/98 backdrop-blur-xl border-slate-200 text-slate-900 shadow-2xl',
-          'md:top-0 md:right-0 md:h-full md:w-[420px] md:border-l',
-          isDrawerOpen ? 'md:translate-x-0' : 'md:translate-x-full',
-          'max-md:bottom-0 max-md:left-0 max-md:right-0 max-md:h-[75vh] max-md:w-full max-md:rounded-t-3xl max-md:border-t',
-          isDrawerOpen ? 'max-md:translate-y-0' : 'max-md:translate-y-full'
-        )}
+        className="flex items-start justify-between gap-3 border-b p-5 shrink-0"
+        style={{ borderColor: 'var(--hud-border)' }}
       >
-        {/* Header */}
-        <div
-          className="flex items-start justify-between gap-3 border-b p-5"
-          style={{ borderColor: 'var(--hud-border)' }}
-        >
-          <div className="min-w-0 flex-1">
-            <h2
-              data-testid="district-panel-title"
-              className="text-xl font-bold leading-snug text-[var(--hud-text)] truncate"
-            >
-              {primaryName}
-            </h2>
+        <div className="min-w-0 flex-1">
+          <h2
+            id={headingId}
+            tabIndex={-1}
+            data-testid="district-panel-title"
+            className="text-xl font-bold leading-snug text-[var(--hud-text)] truncate focus:outline-none"
+          >
+            {primaryName}
+          </h2>
             {secondaryName && (
               <p className="mt-0.5 text-sm font-medium text-[var(--hud-text-muted)] truncate">
                 {secondaryName}
@@ -434,7 +418,7 @@ export function DistrictPanelV2() {
         </div>
 
         {/* Scrollable Section Body */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar px-5 py-4">
+        <div className="flex-1 overflow-y-auto custom-scrollbar scroll-py-4 px-5 py-4">
           {/* Skeleton Loading State (no spinners) */}
           {loading && (
             <div
@@ -761,7 +745,6 @@ export function DistrictPanelV2() {
             </div>
           )}
         </div>
-      </aside>
-    </>
+      </div>
   );
 }

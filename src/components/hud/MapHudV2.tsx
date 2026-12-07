@@ -1,13 +1,15 @@
 'use client';
 
 import type { CSSProperties, ReactNode } from 'react';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
 import { Globe, Moon, MoreHorizontal, Sun } from 'lucide-react';
 import { useMapStore } from '@/store/useMapStore';
 import { useMapInstance } from '@/components/map/MapContext';
 import { getDataStatus } from '@/config/dataStatus';
 import { getNationalPriorityIssues } from '@/services/dataService';
+import { useMapKeyboard } from '@/hooks/useMapKeyboard';
+import { effectiveSheetDetent } from '@/lib/mapSheet';
 import { HudSurface, IconButton, Popover } from '@/components/hud/primitives';
 import AlertBell from '@/components/hud/AlertBell';
 import CriticalAlertBanner from '@/components/hud/CriticalAlertBanner';
@@ -16,6 +18,9 @@ import FoodFilterStripV2 from '@/components/hud/FoodFilterStripV2';
 import LensDock from '@/components/hud/LensDock';
 import LayersMenu from '@/components/hud/LayersMenu';
 import MapKeyV2 from '@/components/hud/MapKeyV2';
+import MapPanel from '@/components/hud/MapPanel';
+import { DistrictPanelV2 } from '@/components/drawer/DistrictPanelV2';
+import { PlacePanelV2 } from '@/components/drawer/PlacePanelV2';
 import { computeV2MapPadding, computeV2PanelInsets } from '@/lib/mapPadding';
 import { t } from '@/i18n/map';
 import type { PriorityIssue } from '@/types';
@@ -31,16 +36,6 @@ const MapControls = dynamic(() => import('@/components/map/MapControls'), {
 
 const FoodRankedList = dynamic(
   () => import('@/components/map/FoodRankedList').then((m) => m.FoodRankedList),
-  { ssr: false }
-);
-
-const DistrictPanelV2 = dynamic(
-  () => import('@/components/drawer/DistrictPanelV2').then((m) => m.DistrictPanelV2),
-  { ssr: false }
-);
-
-const PlacePanelV2 = dynamic(
-  () => import('@/components/drawer/PlacePanelV2').then((m) => m.PlacePanelV2),
   { ssr: false }
 );
 
@@ -115,17 +110,62 @@ export default function MapHudV2({
   const toggleLanguage = useMapStore((s) => s.toggleLanguage);
   const lens = useMapStore((s) => s.lens);
   const activeLayers = useMapStore((s) => s.activeLayers);
+  const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
   const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
   const panelDetent = useMapStore((s) => s.panel.detent);
+  const setPanelDetent = useMapStore((s) => s.setPanelDetent);
+  const closePanel = useMapStore((s) => s.closePanel);
 
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [foodMoreOpen, setFoodMoreOpen] = useState(false);
+  const [searchDropdownOpen, setSearchDropdownOpen] = useState(false);
+  const [isSheetFullModal, setIsSheetFullModal] = useState(false);
+  const [topBarBottomPx, setTopBarBottomPx] = useState(68);
   const [alertIssues, setAlertIssues] = useState<PriorityIssue[]>([]);
 
+  const closeSearchRef = useRef<(() => void) | null>(null);
+  const topBarRef = useRef<HTMLDivElement>(null);
+  const backgroundHudRef = useRef<HTMLDivElement>(null);
+
+  const registerCloseSearch = useCallback((fn: (() => void) | null) => {
+    closeSearchRef.current = fn;
+  }, []);
+
   const alertsStatus = getDataStatus('alerts');
+
+  // Keep desktop panel top offset synchronized with the rendered top bar height
+  useEffect(() => {
+    const el = topBarRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      const next = Math.max(68, Math.ceil(rect.bottom) + 8);
+      setTopBarBottomPx((prev) => (prev === next ? prev : next));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Mark background HUD & map canvas inert while mobile full-height sheet is modal
+  useEffect(() => {
+    const bgEl = backgroundHudRef.current as (HTMLDivElement & { inert?: boolean }) | null;
+    if (bgEl) {
+      bgEl.inert = isSheetFullModal;
+    }
+    const canvasHost = map?.getContainer() as (HTMLElement & { inert?: boolean }) | undefined;
+    if (canvasHost) {
+      canvasHost.inert = isSheetFullModal;
+    }
+    return () => {
+      if (bgEl) bgEl.inert = false;
+      if (canvasHost) canvasHost.inert = false;
+    };
+  }, [isSheetFullModal, map]);
 
   useEffect(() => {
     if (alertsStatus === 'hidden') return;
@@ -191,10 +231,48 @@ export default function MapHudV2({
   const isMobile = viewport.width < 768;
   const isDesktopWide = viewport.width >= 1024;
   const isShortViewport = viewport.height < 500;
-  const isPanelOpen = isDrawerOpen || selectedFoodPinId !== null;
+  const isPlaceOpen = selectedFoodPinId !== null;
+  const isPanelOpen = isDrawerOpen || isPlaceOpen;
+  const effectiveDetent = effectiveSheetDetent(panelDetent, isShortViewport);
   const hasFilters = lens === 'food';
   const isLegendVisible = activeLayers.has('priority') || activeLayers.has('food');
   const gutterPx = isMobile ? 12 : 16;
+
+  const handleClosePanel = useCallback(() => {
+    closePanel();
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('pin')) {
+        url.searchParams.delete('pin');
+        const nextSearch = url.searchParams.toString();
+        window.history.replaceState(
+          null,
+          '',
+          nextSearch ? `${url.pathname}?${nextSearch}` : url.pathname
+        );
+      }
+    }
+  }, [closePanel]);
+
+  const hasOpenPopover = overflowOpen || layersOpen || bellOpen || foodMoreOpen;
+
+  // Single page-level Escape handler for v2: popover → search results → panel (never changes lens)
+  useMapKeyboard({
+    enabled: true,
+    hasOpenPopover,
+    hasOpenSearch: searchDropdownOpen,
+    hasOpenPanel: isPanelOpen,
+    onClosePopover: () => {
+      setOverflowOpen(false);
+      setLayersOpen(false);
+      setBellOpen(false);
+      setFoodMoreOpen(false);
+    },
+    onCloseSearch: () => {
+      closeSearchRef.current?.();
+    },
+    onClosePanel: handleClosePanel,
+  });
 
   const insets = computeV2PanelInsets({
     panelOpen: isPanelOpen,
@@ -249,30 +327,44 @@ export default function MapHudV2({
   // On <1024px (or small desktop 1024–1279px when panel is open), stack Map key
   // above the bottom dock row so key and dock can never overlap.
   const keyAboveDock = !isDesktopWide || (isPanelOpen && viewport.width < 1280);
+  const showMobileControls = !(isMobile && isPanelOpen && effectiveDetent !== 'peek');
+  const showKey = isLegendVisible && !(isMobile && isPanelOpen);
+  const selectionKey = isPlaceOpen
+    ? `place:${selectedFoodPinId}`
+    : isDrawerOpen && selectedDistrictCode
+      ? `district:${selectedDistrictCode}`
+      : null;
 
   return (
     <div
       data-testid="map-hud-v2"
       style={rootStyle}
-      className="pointer-events-none fixed inset-0 h-[100dvh] w-full overflow-hidden"
+      className="pointer-events-none fixed inset-0 z-20 h-[100dvh] w-full overflow-hidden"
     >
-      {/* Top Bar: Search + inline Filters (>=1024px) + App controls; stacked Filters (<1024px) */}
-      <div
-        className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col gap-2"
-        style={{
-          paddingTop: `max(${gutterPx}px, env(safe-area-inset-top, 0px))`,
-          paddingLeft: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
-          paddingRight: `max(${gutterPx}px, env(safe-area-inset-right, 0px))`,
-        }}
-      >
-        <div className="flex w-full items-start gap-2 lg:gap-3">
-          {/* Search zone (top-left) */}
-          <div
-            data-hud-zone="search"
-            className="pointer-events-auto min-w-0 flex-1 md:flex-none"
-          >
-            <TopSearchBar layout="v2" />
-          </div>
+      {/* Background HUD layer (marked inert while mobile full-height sheet is modal) */}
+      <div ref={backgroundHudRef} className="pointer-events-none fixed inset-0">
+        {/* Top Bar: Search + inline Filters (>=1024px) + App controls; stacked Filters (<1024px) */}
+        <div
+          ref={topBarRef}
+          className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col gap-2"
+          style={{
+            paddingTop: `max(${gutterPx}px, env(safe-area-inset-top, 0px))`,
+            paddingLeft: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
+            paddingRight: `max(${gutterPx}px, env(safe-area-inset-right, 0px))`,
+          }}
+        >
+          <div className="flex w-full items-start gap-2 lg:gap-3">
+            {/* Search zone (top-left) */}
+            <div
+              data-hud-zone="search"
+              className="pointer-events-auto min-w-0 flex-1 md:flex-none"
+            >
+              <TopSearchBar
+                layout="v2"
+                onDropdownOpenChange={setSearchDropdownOpen}
+                registerCloseSearch={registerCloseSearch}
+              />
+            </div>
 
           {/* Filters zone (>=1024px: same row, between search and app; food lens only) */}
           {isDesktopWide && hasFilters && (
@@ -341,6 +433,7 @@ export default function MapHudV2({
                   onOpenChange={handleOverflowChange}
                   align="end"
                   side="bottom"
+                  disableEscapeKey
                   aria-label={t('hud.moreOptions', language)}
                   trigger={(triggerProps) => (
                     <IconButton
@@ -427,42 +520,45 @@ export default function MapHudV2({
         )}
       </div>
 
-      {/* Map controls zone (right edge: LayersMenu, +, −, reset) */}
-      <div
-        data-hud-zone="map-controls"
-        className={cn(
-          'pointer-events-auto fixed',
-          layersOpen ? 'z-30' : 'z-20',
-          !isMobile && 'top-1/2 -translate-y-1/2'
-        )}
-        style={{
-          right: `max(${gutterPx}px, env(safe-area-inset-right, 0px))`,
-          ...(isMobile
-            ? {
-                bottom:
-                  'calc(var(--sheet-inset-bottom, 0px) + 96px + env(safe-area-inset-bottom, 0px))',
-              }
-            : {}),
-        }}
-      >
-        <MapControls
-          layout="v2"
-          layersSlot={
-            layersSlot ?? (
-              <LayersMenu
-                open={layersOpen}
-                onOpenChange={handleLayersChange}
-                activeAlertCount={alertIssues.length}
-                alertsStatus={alertsStatus}
-              />
-            )
-          }
-          hideZoom={isMobile && isPanelOpen && panelDetent !== 'peek'}
-        />
-      </div>
+      {/* Map controls zone (right edge: LayersMenu, +, −, reset; hides on mobile half/full) */}
+      {showMobileControls && (
+        <div
+          data-hud-zone="map-controls"
+          className={cn(
+            'pointer-events-auto fixed',
+            layersOpen ? 'z-30' : 'z-20',
+            !isMobile && 'top-1/2 -translate-y-1/2'
+          )}
+          style={{
+            right: `max(${gutterPx}px, env(safe-area-inset-right, 0px))`,
+            ...(isMobile
+              ? {
+                  bottom: isPanelOpen
+                    ? 'calc(var(--sheet-inset-bottom, 0px) + 12px + env(safe-area-inset-bottom, 0px))'
+                    : 'calc(96px + env(safe-area-inset-bottom, 0px))',
+                }
+              : {}),
+          }}
+        >
+          <MapControls
+            layout="v2"
+            layersSlot={
+              layersSlot ?? (
+                <LayersMenu
+                  open={layersOpen}
+                  onOpenChange={handleLayersChange}
+                  activeAlertCount={alertIssues.length}
+                  alertsStatus={alertsStatus}
+                />
+              )
+            }
+            hideZoom={isMobile && isPanelOpen && effectiveDetent !== 'peek'}
+          />
+        </div>
+      )}
 
-      {/* Map key zone (bottom-left of visible canvas) */}
-      {isLegendVisible && (
+      {/* Map key zone (bottom-left of visible canvas; hidden on mobile while sheet is open) */}
+      {showKey && (
         <div
           data-hud-zone="key"
           className="pointer-events-auto fixed z-20 transition-[left,bottom] duration-[var(--motion-base)] ease-out"
@@ -537,12 +633,29 @@ export default function MapHudV2({
 
       {/* Ranked food list (v0.4; hidden unless user opens List) */}
       <FoodRankedList />
-
-      {/* Panel zone (container comes in Chunk 12; v2 panel content mounted inside existing drawers) */}
-      <div data-hud-zone="panel" className="pointer-events-none fixed left-0 top-0 h-0 w-0">
-        <DistrictPanelV2 />
-        <PlacePanelV2 />
       </div>
+
+      {/* Responsive Panel / Mobile Sheet Container (Chunk 12) */}
+      <MapPanel
+        open={isPanelOpen}
+        selectionKey={selectionKey}
+        headingId="map-panel-heading"
+        onClose={handleClosePanel}
+        isMobile={isMobile}
+        isDesktopWide={isDesktopWide}
+        isShortViewport={isShortViewport}
+        detent={panelDetent}
+        onDetentChange={setPanelDetent}
+        topOffsetPx={topBarBottomPx}
+        onModalChange={setIsSheetFullModal}
+        data-testid={isPlaceOpen ? 'place-panel' : 'district-drawer'}
+      >
+        {isPlaceOpen ? (
+          <PlacePanelV2 headingId="map-panel-heading" />
+        ) : (
+          <DistrictPanelV2 headingId="map-panel-heading" />
+        )}
+      </MapPanel>
     </div>
   );
 }

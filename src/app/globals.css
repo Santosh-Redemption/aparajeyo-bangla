@@ -158,6 +158,8 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    scroll-padding-top: 84px;
+    scroll-padding-bottom: 96px;
     font-family: var(--font-display), var(--font-bn-sans), system-ui, -apple-system, sans-serif;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;

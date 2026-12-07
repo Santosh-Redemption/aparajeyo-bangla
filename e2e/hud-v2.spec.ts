@@ -642,4 +642,122 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
     await waitForMapReady(page);
     await expect(page.getByTestId('first-run-hint')).toHaveCount(0);
   });
+
+  test('Chunk 12: MapPanel left column & mobile sheet detents, focus in/return, Escape priority, and panel-open collisions', async ({
+    page,
+  }) => {
+    await page.goto('/?ui=v2');
+    await waitForMapReady(page);
+
+    const clickDhaka = async () => {
+      const pt = await page.evaluate(() => {
+        const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
+          .__aparajeyo_map;
+        if (!map) throw new Error('Map missing');
+        const rect = map.getCanvas().getBoundingClientRect();
+        const p = map.project([90.41, 23.81]);
+        return { x: rect.left + p.x, y: rect.top + p.y };
+      });
+      await page.mouse.click(pt.x, pt.y);
+    };
+
+    // 1. Desktop (1440x900): non-modal left column under search, 400px wide, focus moves to heading
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByTestId('lens-option-food').click();
+    await clickDhaka();
+
+    const panel = page.getByTestId('district-drawer');
+    await expect(panel).toBeVisible();
+    await expect(panel).toHaveAttribute('role', 'complementary');
+    await expect(panel).toHaveAttribute('aria-labelledby', 'map-panel-heading');
+    const panelBox = await panel.boundingBox();
+    expect(panelBox).not.toBeNull();
+    expect(panelBox!.x).toBeLessThan(30);
+    expect(Math.round(panelBox!.width)).toBe(400);
+
+    // Focus moved to panel heading
+    await expect(page.locator('#map-panel-heading')).toBeFocused();
+
+    // 2. Escape order: popover -> search -> panel (never changes lens)
+    await page.getByTestId('layers-menu-toggle').click();
+    await expect(page.getByTestId('layers-menu-popover')).toBeVisible();
+
+    // Escape #1: closes popover only
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('layers-menu-popover')).toHaveCount(0);
+    await expect(panel).toBeVisible();
+    await expect(page.getByTestId('lens-option-food')).toHaveAttribute('aria-checked', 'true');
+
+    // Open search results dropdown, then Escape #2 closes search dropdown only
+    const searchInput = page.getByTestId('search-input');
+    await searchInput.click();
+    await searchInput.fill('Dhaka');
+    await expect(page.getByTestId('search-results-dropdown')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('search-results-dropdown')).toHaveCount(0);
+    await expect(panel).toBeVisible();
+    await expect(page.getByTestId('lens-option-food')).toHaveAttribute('aria-checked', 'true');
+
+    // Escape #3: closes panel, keeps Food lens active, and returns focus to search input
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(page.getByTestId('lens-option-food')).toHaveAttribute('aria-checked', 'true');
+    await expect(searchInput).toBeFocused();
+
+    // 3. Collision test with panel open at ALL 4 viewport sizes (EN)
+    await page.getByTestId('lens-option-map').click();
+    await clickDhaka();
+    await expect(panel).toBeVisible();
+
+    for (const vp of VIEWPORTS) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.waitForTimeout(150);
+      const boxes = await getVisibleZoneBoxes(page);
+      expect(boxes.map((b) => b.zone), `panel missing at ${vp.name}`).toContain('panel');
+      expect(
+        findCollisions(boxes),
+        `Panel-open collisions at ${vp.name}`
+      ).toEqual([]);
+    }
+
+    // 4. Mobile (375x812): bottom sheet detents by button & keyboard, dock hidden, full modal + inert
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.waitForTimeout(150);
+    await expect(page.getByTestId('lens-dock')).toHaveCount(0);
+    await expect(panel).toHaveAttribute('data-detent', 'peek');
+    await expect(panel).toHaveAttribute('role', 'complementary');
+    await expect(page.getByTestId('map-controls')).toBeVisible();
+
+    const handle = page.getByTestId('sheet-detent-handle');
+    await expect(handle).toHaveAttribute('aria-label', 'Expand');
+
+    // Click -> half (non-modal, map-controls hidden)
+    await handle.click();
+    await expect(panel).toHaveAttribute('data-detent', 'half');
+    await expect(panel).toHaveAttribute('role', 'complementary');
+    await expect(page.getByTestId('map-controls')).toHaveCount(0);
+
+    // Keyboard Enter -> full (modal dialog + backdrop + label flips to Collapse)
+    await handle.focus();
+    await page.keyboard.press('Enter');
+    await expect(panel).toHaveAttribute('data-detent', 'full');
+    await expect(panel).toHaveAttribute('role', 'dialog');
+    await expect(panel).toHaveAttribute('aria-modal', 'true');
+    await expect(page.getByTestId('sheet-modal-backdrop')).toBeVisible();
+    await expect(handle).toHaveAttribute('aria-label', 'Collapse');
+
+    // Keyboard Space -> peek (map-controls returns)
+    await page.keyboard.press('Space');
+    await expect(panel).toHaveAttribute('data-detent', 'peek');
+    await expect(page.getByTestId('map-controls')).toBeVisible();
+
+    // 5. Short landscape viewport (667x375): sheet caps at half and cycles peek <-> half
+    await page.setViewportSize({ width: 667, height: 375 });
+    await page.waitForTimeout(150);
+    await handle.click();
+    await expect(panel).toHaveAttribute('data-detent', 'half');
+    await expect(handle).toHaveAttribute('aria-label', 'Collapse');
+    await handle.click();
+    await expect(panel).toHaveAttribute('data-detent', 'peek');
+  });
 });

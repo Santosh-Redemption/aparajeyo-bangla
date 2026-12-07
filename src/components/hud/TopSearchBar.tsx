@@ -11,9 +11,17 @@ import { cn } from '@/lib/utils';
 
 export interface TopSearchBarProps {
   layout?: 'v1' | 'v2';
+  /** v2 callback notifying MapHudV2 whether the autocomplete dropdown is currently open. */
+  onDropdownOpenChange?: (open: boolean) => void;
+  /** v2 hook allowing useMapKeyboard to close the search dropdown on Escape. */
+  registerCloseSearch?: (fn: (() => void) | null) => void;
 }
 
-export default function TopSearchBar({ layout = 'v1' }: TopSearchBarProps) {
+export default function TopSearchBar({
+  layout = 'v1',
+  onDropdownOpenChange,
+  registerCloseSearch,
+}: TopSearchBarProps) {
   const isV2 = layout === 'v2';
   const searchQuery = useMapStore((s) => s.searchQuery);
   const setSearchQuery = useMapStore((s) => s.setSearchQuery);
@@ -71,6 +79,16 @@ export default function TopSearchBar({ layout = 'v1' }: TopSearchBarProps) {
   const hasResults = results.districts.length > 0 || results.news.length > 0;
   const showDropdown = isFocused && searchQuery.trim().length > 0 && hasResults;
 
+  useEffect(() => {
+    onDropdownOpenChange?.(showDropdown);
+  }, [showDropdown, onDropdownOpenChange]);
+
+  useEffect(() => {
+    if (!registerCloseSearch) return;
+    registerCloseSearch(() => setIsFocused(false));
+    return () => registerCloseSearch(null);
+  }, [registerCloseSearch]);
+
   return (
     <div
       ref={containerRef}
@@ -114,7 +132,7 @@ export default function TopSearchBar({ layout = 'v1' }: TopSearchBarProps) {
             onFocus={() => setIsFocused(true)}
             onChange={(e) => handleInputChange(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') {
+              if (!isV2 && e.key === 'Escape') {
                 setIsFocused(false);
               }
             }}
@@ -148,6 +166,7 @@ export default function TopSearchBar({ layout = 'v1' }: TopSearchBarProps) {
         {/* Autocomplete Dropdown */}
         {showDropdown && (
           <div
+            data-testid="search-results-dropdown"
             className={cn(
               'absolute top-full left-0 right-0 mt-2 rounded-xl border shadow-2xl max-h-80 overflow-y-auto custom-scrollbar z-50 divide-y',
               isDark

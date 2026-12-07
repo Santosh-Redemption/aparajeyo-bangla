@@ -14,7 +14,7 @@
 - [x] **Chunk 9** — Alerts: bell, escalation and outline styling (v2 only)
 - [x] **Chunk 10** — Food lens: grouped filters, single-hue pins, contextual key (v2 only)
 - [x] **Chunk 11** — District and place panels: content (v2 only)
-- [ ] **Chunk 12** — Responsive panel, mobile sheet, focus and Escape (v2 only)
+- [x] **Chunk 12** — Responsive panel, mobile sheet, focus and Escape (v2 only)
 - [ ] **Chunk 13** — Unified, accessible search (v2 only)
 - [ ] **Chunk 14** — URL state, back button and sharing (v2 only)
 - [ ] **Chunk 15** — QA and cutover to v2
@@ -210,6 +210,26 @@
 - **Verify result:** Typecheck (0 errors), ESLint (0 errors / 4 pre-existing warnings), unit tests (**238/238 pass** across 14 files), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed), and Playwright e2e (**21/21 pass**) all **PASSED**.
 - **Manual check:** Audited 5 districts of varying data completeness (`dhaka`, `sylhet`, `khulna`, `bandarban`, `panchagarh`) in both EN and BN — zero `N/A`, zero `undefined`, zero raw `BDxxxx` codes, zero empty section headings; visually inspected Dhaka EN (Overview & Food tabs) and Bandarban BN (Overview).
 
+### Chunk 12 — Responsive panel, mobile sheet, focus and Escape (v2 only)
+- **Files added:**
+  - `src/lib/mapSheet.ts` (`effectiveSheetDetent`, `sheetHeightDvh`, `nextSheetDetent`, `isSheetExpandAction`, `snapDetentFromDrag`, `resolveEscapeAction`)
+  - `src/hooks/useMapKeyboard.ts` (single page-level `keydown` Escape listener for v2 enforcing `popover → search → panel` order; never changes lens)
+  - `src/components/hud/MapPanel.tsx` (desktop `>=1024px` 400px / `768–1023px` 360px non-modal left column docked below search; mobile `<768px` bottom sheet with `peek 30dvh` / `half 60dvh` / `full 92dvh` capped at `half` when height `<500px`; WCAG 2.5.7 clickable/keyboardable handle button "Expand"/"Collapse" + pointer drag snap; modal `role="dialog" aria-modal="true"` + focus trap + backdrop only at `full`; focuses `#map-panel-heading` (`tabIndex=-1`) on open and restores focus to opener or search input on close)
+  - `tests/unit/mapSheet.test.ts` (4 unit tests covering detent cycling, short-viewport half cap, drag snap thresholds, and unified Escape priority)
+- **Files modified:**
+  - `src/app/globals.css` (added WCAG 2.4.11 `scroll-padding-top: 84px; scroll-padding-bottom: 96px;` on `html`)
+  - `src/i18n/map.ts` (added bilingual `panel.sheet.expand` and `panel.sheet.collapse`)
+  - `src/store/useMapStore.ts` (`closePanel` and `closeFoodPin` reset `panel.detent` to `'peek'`)
+  - `src/components/MapShell.tsx` (gated legacy `window` Escape listener with `if (isV2) return;` so v1 keeps its own while v2 uses `useMapKeyboard`)
+  - `src/components/hud/primitives/Popover.tsx` (added optional `disableEscapeKey?: boolean` so v2 popovers delegate Escape strictly to `useMapKeyboard`)
+  - `src/components/hud/AlertBell.tsx`, `src/components/hud/LayersMenu.tsx`, `src/components/hud/FoodFilterStripV2.tsx` (pass `disableEscapeKey` to `<Popover>`)
+  - `src/components/hud/TopSearchBar.tsx` (in v2: reports dropdown state via `onDropdownOpenChange`, registers `registerCloseSearch`, skips local Escape handler, and exposes `data-testid="search-results-dropdown"`)
+  - `src/components/drawer/DistrictPanelV2.tsx` & `src/components/drawer/PlacePanelV2.tsx` (removed temporary right-side `<aside>` wrappers to render inside `MapPanel`; added `id={headingId} tabIndex={-1}` on `<h2>` headings and `scroll-py-4` on scroll bodies)
+  - `src/components/hud/MapHudV2.tsx` (mounted `DistrictPanelV2` & `PlacePanelV2` synchronously inside `MapPanel`; added `z-20` on `map-hud-v2` root so mobile sheets stack cleanly above MapLibre's attribution control; measures `topBarRef` bottom via `ResizeObserver`; wires `useMapKeyboard`; sets `inert = isSheetFullModal` on background HUD & map canvas host; hides `map-controls` at mobile `half`/`full` and hides `MapKeyV2` on mobile while sheet is open)
+  - `e2e/hud-v2.spec.ts` (added Chunk 12 e2e test verifying desktop 400px left column, `#map-panel-heading` focus, Escape priority `popover → search → panel`, focus return to search input, panel-open collision matrix across all 4 viewports, mobile detent cycling by button & Enter/Space, modal dialog at full, and landscape `667×375` half cap)
+- **Verify result:** Typecheck (0 errors), ESLint (0 errors / 4 pre-existing warnings), unit tests (**242/242 pass** across 15 files), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed), and Playwright e2e (**22/22 pass**: 7 v1 smoke + 7 v2 smoke + 8 v2 HUD tests) all **PASSED**.
+- **Manual check:** Visually inspected `1440×900` (400px left column under search, Dhaka centered in visible right canvas, `role="complementary"`, `aria-labelledby="map-panel-heading"`, `headingText="Dhaka"`, `activeElementId="map-panel-heading"`), `390×844` mobile portrait (`peek` with map & controls cleanly above sheet and `half` with controls hidden, zero attribution bleed), and `667×375` mobile landscape (sheet capped at `half`, top bar & Dhaka visible above).
+
 ---
 
 ## Decisions
@@ -230,6 +250,7 @@
 11. **Data source status defaults (Chunk 9):** Initialized `src/config/dataStatus.ts` with `food: 'live'` and `alerts`/`news`/`districtFacts: 'sample'` matching `BASELINE.md §5`. Sample sources display a "Sample data" badge and never escalate; live-critical escalation is tested via a dev/E2E-gated `?alertsStatus=live` fixture override (`NODE_ENV !== 'production' || NEXT_PUBLIC_E2E === '1'`).
 12. **Canvas 2D severity badges (Chunk 9):** Rendered v2 `districts-alert-badge` icons via HiDPI Canvas 2D (`alert-badge-{severity}-{theme}`: circle `!`, diamond `▲`, rounded square `i`) registered idempotently in `installMapLayers` so glyphs never depend on Carto PBF font coverage for `U+25B2`, survive theme switches, and provide both shape and glyph differentiation in greyscale.
 13. **Food group `< 3%` rule (Chunk 10):** Live production counts in `BASELINE.md §5` show `street_food + tea_stall` holds 1.2% national / 2.8% Dhaka (`< 3%`). Per Chunk 10's threshold rule, `street_tea` and `other` (0%) were moved under the `More ▾` Popover (with a one-click `Street food & tea` group toggle and individual checkboxes for all 9 backend categories), leaving `Restaurants`, `Sweets & desserts`, and `Cafés & fast food` as primary single-row chips.
+14. **Zero-dependency mobile sheet (Chunk 12):** Implemented `MapPanel.tsx` directly using pointer events (`onPointerDown`/`Move`/`Up`) plus a WCAG 2.5.7 accessible detent toggle button ("Expand"/"Collapse") and native `inert` background handling rather than adding `vaul`, keeping the dependency footprint unchanged and ensuring full keyboard/non-drag parity.
 
 ---
 

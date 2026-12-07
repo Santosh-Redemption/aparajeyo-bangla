@@ -22,6 +22,8 @@ export interface PopoverProps {
   align?: 'start' | 'end';
   side?: 'bottom' | 'top' | 'left' | 'right';
   className?: string;
+  /** When true, delegates Escape dismissal to a parent keyboard manager (e.g. useMapKeyboard). */
+  disableEscapeKey?: boolean;
 }
 
 /** Pure keyboard helper: returns true when Escape should dismiss an open popover. */
@@ -73,6 +75,7 @@ export function Popover({
   align = 'end',
   side = 'bottom',
   className,
+  disableEscapeKey = false,
 }: PopoverProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const isControlled = controlledOpen !== undefined;
@@ -121,10 +124,14 @@ export function Popover({
       }
     };
 
-    document.addEventListener('keydown', onKeyDown, true);
+    if (!disableEscapeKey) {
+      document.addEventListener('keydown', onKeyDown, true);
+    }
     document.addEventListener('pointerdown', onPointerDown);
     return () => {
-      document.removeEventListener('keydown', onKeyDown, true);
+      if (!disableEscapeKey) {
+        document.removeEventListener('keydown', onKeyDown, true);
+      }
       document.removeEventListener('pointerdown', onPointerDown);
     };
   });

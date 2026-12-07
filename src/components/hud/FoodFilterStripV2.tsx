@@ -202,6 +202,7 @@ export default function FoodFilterStripV2({
             onOpenChange={onMoreOpenChange}
             side="bottom"
             align="end"
+            disableEscapeKey
             aria-label={t('food.moreCategoriesHeading', language)}
             className="w-[300px] max-w-[calc(100vw-24px)] p-3"
             trigger={(triggerProps) => (

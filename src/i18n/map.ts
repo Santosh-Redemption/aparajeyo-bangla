@@ -177,6 +177,8 @@ export const MAP_COPY = {
   'panel.loadingDistrict': { en: 'Loading {district}…', bn: '{district} লোড হচ্ছে…' },
   'panel.divisionLine': { en: '{division} Division · Bangladesh', bn: '{division} বিভাগ · বাংলাদেশ' },
   'panel.close': { en: 'Close panel', bn: 'প্যানেল বন্ধ করুন' },
+  'panel.sheet.expand': { en: 'Expand', bn: 'বড় করুন' },
+  'panel.sheet.collapse': { en: 'Collapse', bn: 'ছোট করুন' },
   'panel.showFoodInDistrict': {
     en: 'Show food in {district}',
     bn: '{district} — খাবার দেখুন',

@@ -250,8 +250,9 @@ export default function MapShell() {
     return () => clearTimeout(timer);
   }, [foodToastMessage, setFoodToastMessage]);
 
-  // Global Escape key handler
+  // Global Escape key handler (v1 only; v2 uses single-listener useMapKeyboard in MapHudV2)
   useEffect(() => {
+    if (isV2) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         closeDrawer();
@@ -268,7 +269,7 @@ export default function MapShell() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [closeDrawer, closeFoodPin, setSearchQuery]);
+  }, [isV2, closeDrawer, closeFoodPin, setSearchQuery]);
 
   return (
     <MapProvider uiVersion={uiVersion}>
