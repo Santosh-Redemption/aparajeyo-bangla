@@ -5,7 +5,7 @@
 - [x] **Chunk 0** — Recon and safety net (no product changes)
 - [x] **Chunk 1** — Critical fixes (no redesign)
 - [x] **Chunk 2** — Map module refactor (no behaviour change)
-- [ ] **Chunk 3** — State model v2 with a compatibility layer (no visible change)
+- [x] **Chunk 3** — State model v2 with a compatibility layer (no visible change)
 - [ ] **Chunk 4** — Calm defaults (ships to production)
 - [ ] **Chunk 5** — Plain-language bilingual copy (ships to production)
 - [ ] **Chunk 6** — Design tokens and accessible HUD primitives
@@ -71,6 +71,15 @@
 - **Verify result:** `bun run verify` **PASSED** (0 TS errors; 0 ESLint errors / 5 warnings — pre-existing `BangladeshMap.tsx` `exhaustive-deps` warning resolved; 194/194 unit tests pass; production build passes; **6/6 Playwright smoke tests pass**).
 - **Manual check:** Verified toggling every active layer (`priority`, `news`, `civic`, `food`), switching theme twice (`dark → light → dark`), switching language (`EN ↔ BN`), and clicking districts — identical to `main`. Zero production reads of `window.__aparajeyo_map`.
 
+### Chunk 3 — State model v2 with a compatibility layer (no visible change)
+- **Files added:**
+  - `tests/unit/mapStore.test.ts` (7 unit tests covering exclusive lens no-op, `setLens` place/story clearing & district section syncing, `selectDistrict` source-first routing, `toggleLayer` compatibility, and SSR-safe `localStorage` persistence)
+- **Files modified:**
+  - `src/store/useMapStore.ts` (added `lens`, `overlays`, `selection`, `panel` + v2 actions `setLens`, `setOverlay`, `selectDistrict`, `selectPlace`, `selectStory`, `setPanelSection`, `setPanelDetent`, `closePanel`, `hydratePreferences`; derived `activeLayers` via `deriveActiveLayers(lens, overlays)`; mapped `toggleLayer`/`enableLayer` onto v2 actions; added SSR-guarded `localStorage` persistence for `ab.theme` and `ab.lang`; removed unused `isPriorityModalOpen`, `setIsPriorityModalOpen`, `SignalCalibrationValues`, `signalCalibration`, `applyCalibrationToMap` which had 0 external usages per `BASELINE.md §4.4`)
+  - `src/components/MapShell.tsx` (added `useLayoutEffect` calling `hydratePreferences()` before first paint)
+- **Verify result:** `bun run verify` **PASSED** (0 TS errors; 0 ESLint errors / 5 warnings; **201/201 unit tests pass**; production build passes; **6/6 Playwright smoke tests pass**).
+- **Manual check:** Verified on live `/` rail toggles: initial `{"priority":true,"news":true,"civic":true,"food":false}`; turning Food ON switches News OFF (`{"priority":true,"news":false,"civic":true,"food":true}`); turning News ON switches Food OFF; Priority and Civic toggle independently; switching to Light + Bangla and reloading preserves `data-theme="light"` and Bangla placeholder (`জেলা বা সংবাদ খুঁজুন…`).
+
 ---
 
 ## Decisions
@@ -78,6 +87,8 @@
 1. **ESLint green baseline (Chunk 0):** Ignored generated MapLibre worker bundles (`public/maplibre/**`) in `eslint.config.mjs` (removing 1,191 vendor warnings) and temporarily downgraded the single pre-existing `react-hooks/set-state-in-effect` error on `src/components/drawer/DistrictDrawer.tsx:42` to `warn` so `bun run verify` starts green without modifying `DistrictDrawer.tsx` logic in Chunk 0.
 2. **Unit test syntax (Chunk 0):** Root `tests/unit/*.test.ts` uses `node:test` + `node:assert/strict` (typed by existing `@types/node` and executed by `bun test tests/unit`) so `tsc --noEmit` stays green without adding `@types/bun`.
 3. **Playwright webServer (Chunk 0):** Runs `node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3100` directly (rather than `bunx`) so Windows process teardown is clean and never collides with a dev server on port 3000.
+4. **Legacy rail mutual exclusivity (Chunk 3):** `toggleLayer('food')` and `toggleLayer('news')` now map onto the exclusive `lens` (`'food'` vs `'news'`), so turning Food on while News is active intentionally switches News off (and vice versa).
+5. **Preference hydration (Chunk 3):** `theme` initializes from `ab.theme` (SSR-safe; `/home` uses `homeTheme` so there is no hydration mismatch) and `MapShell` invokes `hydratePreferences()` in `useLayoutEffect` so both `ab.theme` and `ab.lang` hydrate cleanly before first paint without breaking `/home` SSR.
 
 ---
 

@@ -9,10 +9,31 @@ import type {
 import type { MapLayerType, Theme, Language, NewsCategory } from '@/types';
 import { districtPcodeToSlug, districtSlugToPcode } from '@/lib/districtPcodes';
 
-export interface SignalCalibrationValues {
-  noise: number;
-  priority: number;
-  news: number;
+export const STORAGE_KEY_THEME = 'ab.theme';
+export const STORAGE_KEY_LANG = 'ab.lang';
+
+export type MapLens = 'map' | 'food' | 'news';
+
+export interface MapOverlays {
+  alerts: boolean;
+  labels: 'auto' | 'off';
+}
+
+export type MapSelection =
+  | null
+  | { kind: 'district'; slug: string }
+  | { kind: 'place'; id: string }
+  | { kind: 'story'; id: string };
+
+export type PanelSection = 'overview' | 'alerts' | 'news' | 'food';
+export type PanelDetent = 'peek' | 'half' | 'full';
+export type SelectionSource = 'map' | 'alert' | 'news' | 'search' | 'url';
+
+export interface MapPanelState {
+  open: boolean;
+  section: PanelSection;
+  detent: PanelDetent;
+  source?: SelectionSource;
 }
 
 export interface FoodPinsStatus {
@@ -25,24 +46,126 @@ export interface FoodPinsStatus {
   error: { code: FoodClientErrorCode; message: string } | null;
 }
 
-interface MapState {
+/** Derives the legacy `activeLayers` Set from the v2 `(lens, overlays)` state. */
+export function deriveActiveLayers(
+  lens: MapLens,
+  overlays: MapOverlays
+): Set<MapLayerType> {
+  const next = new Set<MapLayerType>();
+  if (overlays.alerts) next.add('priority');
+  if (lens === 'news') next.add('news');
+  if (lens === 'food') next.add('food');
+  if (overlays.labels === 'auto') next.add('civic');
+  return next;
+}
+
+/** Default panel section corresponding to a lens. */
+export function sectionForLens(lens: MapLens): PanelSection {
+  switch (lens) {
+    case 'food':
+      return 'food';
+    case 'news':
+      return 'news';
+    case 'map':
+    default:
+      return 'overview';
+  }
+}
+
+/** Panel section when opening a district, based on interaction source and active lens. */
+export function sectionForDistrict(
+  lens: MapLens,
+  source?: SelectionSource
+): PanelSection {
+  if (source === 'alert') return 'alerts';
+  if (source === 'news') return 'news';
+  return sectionForLens(lens);
+}
+
+function drawerTabForSection(
+  section: PanelSection,
+  fallback: 'priority' | 'news' | 'info' = 'priority'
+): 'priority' | 'news' | 'info' {
+  switch (section) {
+    case 'alerts':
+      return 'priority';
+    case 'news':
+      return 'news';
+    case 'overview':
+      return 'info';
+    case 'food':
+    default:
+      return fallback;
+  }
+}
+
+function sectionForDrawerTab(tab: 'priority' | 'news' | 'info'): PanelSection {
+  switch (tab) {
+    case 'priority':
+      return 'alerts';
+    case 'news':
+      return 'news';
+    case 'info':
+      return 'overview';
+  }
+}
+
+function readStorage(key: string): string | null {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+    return null;
+  }
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string): void {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+    return;
+  }
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota or private-mode security errors
+  }
+}
+
+export function readStoredTheme(): Theme | null {
+  const raw = readStorage(STORAGE_KEY_THEME);
+  return raw === 'dark' || raw === 'light' ? raw : null;
+}
+
+export function readStoredLanguage(): Language | null {
+  const raw = readStorage(STORAGE_KEY_LANG);
+  return raw === 'en' || raw === 'bn' ? raw : null;
+}
+
+export interface MapState {
+  // v2 canonical model (SPEC.md §2.2)
+  lens: MapLens;
+  overlays: MapOverlays;
+  selection: MapSelection;
+  panel: MapPanelState;
+
+  // Legacy / compatibility state (kept in sync with v2 model)
   /** District slug (GeoJSON `district_code`, e.g. `tangail`). */
   selectedDistrictCode: string | null;
   /** ADM2_PCODE of the selected district (e.g. `BD3093`); always in sync with `selectedDistrictCode`. */
   selectedDistrictPcode: string | null;
   hoveredDistrictCode: string | null;
+  /** Derived from `(lens, overlays)` for v1 compatibility. */
   activeLayers: Set<MapLayerType>;
   theme: Theme;
   homeTheme: Theme;
   language: Language;
   activeNewsCategory: NewsCategory;
   searchQuery: string;
-  isPriorityModalOpen: boolean;
   isDrawerOpen: boolean;
   drawerActiveTab: 'priority' | 'news' | 'info';
-  signalCalibration: SignalCalibrationValues;
 
-  // Food overlay state
+  // Food overlay state (unchanged)
   selectedFoodPinId: string | null;
   hoveredFoodPinId: string | null;
   foodFlyToCoordinates: LngLat | null;
@@ -55,6 +178,18 @@ interface MapState {
   foodReloadNonce: number;
   foodToastMessage: string | null;
 
+  // v2 actions
+  setLens: (lens: MapLens) => void;
+  setOverlay: <K extends keyof MapOverlays>(key: K, value: MapOverlays[K]) => void;
+  selectDistrict: (slug: string, source?: SelectionSource) => void;
+  selectPlace: (id: string, source?: SelectionSource, coords?: LngLat | null) => void;
+  selectStory: (id: string, source?: SelectionSource) => void;
+  setPanelSection: (section: PanelSection) => void;
+  setPanelDetent: (detent: PanelDetent) => void;
+  closePanel: () => void;
+  hydratePreferences: () => void;
+
+  // Legacy / compatibility actions
   setSelectedDistrict: (code: string | null) => void;
   setHoveredDistrict: (code: string | null) => void;
   toggleLayer: (layer: MapLayerType) => void;
@@ -67,13 +202,11 @@ interface MapState {
   toggleLanguage: () => void;
   setActiveNewsCategory: (cat: NewsCategory) => void;
   setSearchQuery: (q: string) => void;
-  setIsPriorityModalOpen: (open: boolean) => void;
   setDrawerActiveTab: (tab: 'priority' | 'news' | 'info') => void;
   openDrawer: (districtCode: string, tab?: 'priority' | 'news' | 'info') => void;
   closeDrawer: () => void;
   /** Select (or clear with `null`) a district by ADM2_PCODE, keeping slug + pcode in sync. */
   selectDistrictByPcode: (pcode: string | null, options?: { openDrawer?: boolean }) => void;
-  applyCalibrationToMap: (values: SignalCalibrationValues) => void;
 
   // Food overlay actions
   openFoodPin: (pinId: string, coords?: LngLat | null) => void;
@@ -91,20 +224,31 @@ interface MapState {
   setFoodToastMessage: (msg: string | null) => void;
 }
 
-export const useMapStore = create<MapState>((set) => ({
+// Initial v1-compatible defaults (changed to calm defaults in Chunk 4)
+const INITIAL_LENS: MapLens = 'news';
+const INITIAL_OVERLAYS: MapOverlays = { alerts: true, labels: 'auto' };
+
+export const useMapStore = create<MapState>((set, get) => ({
+  lens: INITIAL_LENS,
+  overlays: INITIAL_OVERLAYS,
+  selection: null,
+  panel: {
+    open: false,
+    section: sectionForLens(INITIAL_LENS),
+    detent: 'peek',
+  },
+
   selectedDistrictCode: null,
   selectedDistrictPcode: null,
   hoveredDistrictCode: null,
-  activeLayers: new Set<MapLayerType>(['priority', 'news', 'civic']),
-  theme: 'dark',
+  activeLayers: deriveActiveLayers(INITIAL_LENS, INITIAL_OVERLAYS),
+  theme: readStoredTheme() ?? 'dark',
   homeTheme: 'light',
   language: 'en',
   activeNewsCategory: 'All',
   searchQuery: '',
-  isPriorityModalOpen: false,
   isDrawerOpen: false,
   drawerActiveTab: 'priority',
-  signalCalibration: { noise: 0.5, priority: 2.0, news: 1.4 },
 
   selectedFoodPinId: null,
   hoveredFoodPinId: null,
@@ -126,96 +270,302 @@ export const useMapStore = create<MapState>((set) => ({
   foodReloadNonce: 0,
   foodToastMessage: null,
 
-  setSelectedDistrict: (code) =>
-    set({
-      selectedDistrictCode: code,
-      selectedDistrictPcode: districtSlugToPcode(code),
-    }),
-  setHoveredDistrict: (code) => set({ hoveredDistrictCode: code }),
-  toggleLayer: (layer) =>
+  // ── v2 Actions ──────────────────────────────────────────────────────────
+
+  setLens: (nextLens) =>
     set((state) => {
-      const next = new Set(state.activeLayers);
-      if (next.has(layer)) {
-        next.delete(layer);
-        if (layer === 'food') {
-          return {
-            activeLayers: next,
-            selectedFoodPinId: null,
-            hoveredFoodPinId: null,
-            isFoodListOpen: false,
-          };
-        }
-      } else {
-        next.add(layer);
+      if (state.lens === nextLens) return state;
+
+      const activeLayers = deriveActiveLayers(nextLens, state.overlays);
+      const nextSection = sectionForLens(nextLens);
+      const leavingFood = state.lens === 'food' && nextLens !== 'food';
+
+      // Clear place/story selections belonging to the previous lens
+      if (state.selection && state.selection.kind !== 'district') {
+        return {
+          lens: nextLens,
+          activeLayers,
+          selection: null,
+          panel: { ...state.panel, open: false, section: nextSection },
+          selectedFoodPinId: null,
+          foodFlyToCoordinates: null,
+          hoveredFoodPinId: leavingFood ? null : state.hoveredFoodPinId,
+          isFoodListOpen: leavingFood ? false : state.isFoodListOpen,
+        };
       }
-      return { activeLayers: next };
-    }),
-  enableLayer: (layer) =>
-    set((state) => {
-      if (state.activeLayers.has(layer)) return state;
-      const next = new Set(state.activeLayers);
-      next.add(layer);
-      return { activeLayers: next };
-    }),
-  setTheme: (theme) => set({ theme }),
-  toggleTheme: () =>
-    set((state) => ({ theme: state.theme === 'dark' ? 'light' : 'dark' })),
-  setHomeTheme: (homeTheme) => set({ homeTheme }),
-  toggleHomeTheme: () =>
-    set((state) => ({ homeTheme: state.homeTheme === 'dark' ? 'light' : 'dark' })),
-  setLanguage: (language) => set({ language }),
-  toggleLanguage: () =>
-    set((state) => ({ language: state.language === 'en' ? 'bn' : 'en' })),
-  setActiveNewsCategory: (cat) => set({ activeNewsCategory: cat }),
-  setSearchQuery: (q) => set({ searchQuery: q }),
-  setIsPriorityModalOpen: (open) => set({ isPriorityModalOpen: open }),
-  setDrawerActiveTab: (tab) => set({ drawerActiveTab: tab }),
-  openDrawer: (districtCode, tab = 'priority') =>
-    set({
-      selectedDistrictCode: districtCode,
-      selectedDistrictPcode: districtSlugToPcode(districtCode),
-      isDrawerOpen: true,
-      drawerActiveTab: tab,
-      selectedFoodPinId: null,
-    }),
-  closeDrawer: () =>
-    set({ isDrawerOpen: false, selectedDistrictCode: null, selectedDistrictPcode: null }),
-  selectDistrictByPcode: (pcode, options) =>
-    set((state) => {
-      if (!pcode) {
-        return { isDrawerOpen: false, selectedDistrictCode: null, selectedDistrictPcode: null };
+
+      // Keep an open district selected, updating its section to follow the new lens
+      if (state.selection?.kind === 'district') {
+        return {
+          lens: nextLens,
+          activeLayers,
+          panel: { ...state.panel, section: nextSection },
+          drawerActiveTab: drawerTabForSection(nextSection, state.drawerActiveTab),
+          hoveredFoodPinId: leavingFood ? null : state.hoveredFoodPinId,
+          isFoodListOpen: leavingFood ? false : state.isFoodListOpen,
+        };
       }
-      const slug = districtPcodeToSlug(pcode);
-      if (!slug) return state;
+
       return {
-        selectedDistrictCode: slug,
-        selectedDistrictPcode: pcode.toUpperCase(),
-        isDrawerOpen: options?.openDrawer ? true : state.isDrawerOpen,
-      };
-    }),
-  applyCalibrationToMap: (values) =>
-    set(() => {
-      const nextLayers = new Set<MapLayerType>(['civic']);
-      if (values.priority >= 0.9) nextLayers.add('priority');
-      if (values.news >= 0.85) nextLayers.add('news');
-      return {
-        signalCalibration: values,
-        activeLayers: nextLayers,
+        lens: nextLens,
+        activeLayers,
+        panel: { ...state.panel, section: nextSection },
+        selectedFoodPinId: leavingFood ? null : state.selectedFoodPinId,
+        foodFlyToCoordinates: leavingFood ? null : state.foodFlyToCoordinates,
+        hoveredFoodPinId: leavingFood ? null : state.hoveredFoodPinId,
+        isFoodListOpen: leavingFood ? false : state.isFoodListOpen,
       };
     }),
 
-  openFoodPin: (pinId, coords = null) =>
+  setOverlay: (key, value) =>
     set((state) => {
-      const next = new Set(state.activeLayers);
-      next.add('food');
+      if (state.overlays[key] === value) return state;
+      const overlays: MapOverlays = { ...state.overlays, [key]: value };
       return {
-        activeLayers: next,
-        selectedFoodPinId: pinId,
+        overlays,
+        activeLayers: deriveActiveLayers(state.lens, overlays),
+      };
+    }),
+
+  selectDistrict: (slug, source) =>
+    set((state) => {
+      const section = sectionForDistrict(state.lens, source);
+      return {
+        selection: { kind: 'district', slug },
+        panel: { ...state.panel, open: true, section, source },
+        selectedDistrictCode: slug,
+        selectedDistrictPcode: districtSlugToPcode(slug),
+        isDrawerOpen: true,
+        drawerActiveTab: drawerTabForSection(section),
+        selectedFoodPinId: null,
+        foodFlyToCoordinates: null,
+      };
+    }),
+
+  selectPlace: (id, source, coords = null) =>
+    set((state) => {
+      const lens: MapLens = 'food';
+      return {
+        lens,
+        activeLayers: deriveActiveLayers(lens, state.overlays),
+        selection: { kind: 'place', id },
+        panel: { ...state.panel, open: true, section: 'food', source },
+        selectedFoodPinId: id,
         foodFlyToCoordinates: coords,
         isDrawerOpen: false,
       };
     }),
-  closeFoodPin: () => set({ selectedFoodPinId: null, foodFlyToCoordinates: null }),
+
+  selectStory: (id, source) =>
+    set((state) => {
+      const lens: MapLens = 'news';
+      return {
+        lens,
+        activeLayers: deriveActiveLayers(lens, state.overlays),
+        selection: { kind: 'story', id },
+        panel: { ...state.panel, open: true, section: 'news', source },
+        selectedFoodPinId: null,
+        foodFlyToCoordinates: null,
+        hoveredFoodPinId: null,
+        isFoodListOpen: false,
+      };
+    }),
+
+  setPanelSection: (section) =>
+    set((state) => ({
+      panel: { ...state.panel, section },
+      drawerActiveTab: drawerTabForSection(section, state.drawerActiveTab),
+    })),
+
+  setPanelDetent: (detent) =>
+    set((state) => ({
+      panel: { ...state.panel, detent },
+    })),
+
+  closePanel: () =>
+    set((state) => ({
+      selection: null,
+      panel: { ...state.panel, open: false },
+      isDrawerOpen: false,
+      selectedDistrictCode: null,
+      selectedDistrictPcode: null,
+      selectedFoodPinId: null,
+      foodFlyToCoordinates: null,
+    })),
+
+  hydratePreferences: () =>
+    set((state) => {
+      const storedTheme = readStoredTheme();
+      const storedLang = readStoredLanguage();
+      const nextTheme = storedTheme ?? state.theme;
+      const nextLang = storedLang ?? state.language;
+      if (nextTheme === state.theme && nextLang === state.language) return state;
+      return { theme: nextTheme, language: nextLang };
+    }),
+
+  // ── Legacy / Compatibility Actions ──────────────────────────────────────
+
+  setSelectedDistrict: (code) =>
+    set((state) => ({
+      selectedDistrictCode: code,
+      selectedDistrictPcode: districtSlugToPcode(code),
+      selection: code
+        ? { kind: 'district', slug: code }
+        : state.selection?.kind === 'district'
+          ? null
+          : state.selection,
+    })),
+
+  setHoveredDistrict: (code) => set({ hoveredDistrictCode: code }),
+
+  toggleLayer: (layer) => {
+    const state = get();
+    switch (layer) {
+      case 'priority':
+        state.setOverlay('alerts', !state.overlays.alerts);
+        return;
+      case 'civic':
+        state.setOverlay('labels', state.overlays.labels === 'auto' ? 'off' : 'auto');
+        return;
+      case 'news':
+        state.setLens(state.lens === 'news' ? 'map' : 'news');
+        return;
+      case 'food':
+        state.setLens(state.lens === 'food' ? 'map' : 'food');
+        return;
+      default:
+        return;
+    }
+  },
+
+  enableLayer: (layer) => {
+    const state = get();
+    switch (layer) {
+      case 'priority':
+        state.setOverlay('alerts', true);
+        return;
+      case 'civic':
+        state.setOverlay('labels', 'auto');
+        return;
+      case 'news':
+        state.setLens('news');
+        return;
+      case 'food':
+        state.setLens('food');
+        return;
+      default:
+        return;
+    }
+  },
+
+  setTheme: (theme) => {
+    writeStorage(STORAGE_KEY_THEME, theme);
+    set({ theme });
+  },
+
+  toggleTheme: () =>
+    set((state) => {
+      const next: Theme = state.theme === 'dark' ? 'light' : 'dark';
+      writeStorage(STORAGE_KEY_THEME, next);
+      return { theme: next };
+    }),
+
+  setHomeTheme: (homeTheme) => set({ homeTheme }),
+
+  toggleHomeTheme: () =>
+    set((state) => ({ homeTheme: state.homeTheme === 'dark' ? 'light' : 'dark' })),
+
+  setLanguage: (language) => {
+    writeStorage(STORAGE_KEY_LANG, language);
+    set({ language });
+  },
+
+  toggleLanguage: () =>
+    set((state) => {
+      const next: Language = state.language === 'en' ? 'bn' : 'en';
+      writeStorage(STORAGE_KEY_LANG, next);
+      return { language: next };
+    }),
+
+  setActiveNewsCategory: (cat) => set({ activeNewsCategory: cat }),
+  setSearchQuery: (q) => set({ searchQuery: q }),
+
+  setDrawerActiveTab: (tab) =>
+    set((state) => ({
+      drawerActiveTab: tab,
+      panel: { ...state.panel, section: sectionForDrawerTab(tab) },
+    })),
+
+  openDrawer: (districtCode, tab = 'priority') =>
+    set((state) => {
+      const section = sectionForDrawerTab(tab);
+      return {
+        selection: { kind: 'district', slug: districtCode },
+        panel: { ...state.panel, open: true, section },
+        selectedDistrictCode: districtCode,
+        selectedDistrictPcode: districtSlugToPcode(districtCode),
+        isDrawerOpen: true,
+        drawerActiveTab: tab,
+        selectedFoodPinId: null,
+        foodFlyToCoordinates: null,
+      };
+    }),
+
+  closeDrawer: () =>
+    set((state) => ({
+      isDrawerOpen: false,
+      selectedDistrictCode: null,
+      selectedDistrictPcode: null,
+      selection: state.selection?.kind === 'district' ? null : state.selection,
+      panel:
+        state.selection?.kind === 'district'
+          ? { ...state.panel, open: false }
+          : state.panel,
+    })),
+
+  selectDistrictByPcode: (pcode, options) =>
+    set((state) => {
+      if (!pcode) {
+        return {
+          isDrawerOpen: false,
+          selectedDistrictCode: null,
+          selectedDistrictPcode: null,
+          selection: state.selection?.kind === 'district' ? null : state.selection,
+          panel:
+            state.selection?.kind === 'district'
+              ? { ...state.panel, open: false }
+              : state.panel,
+        };
+      }
+      const slug = districtPcodeToSlug(pcode);
+      if (!slug) return state;
+      const openDrawer = Boolean(options?.openDrawer);
+      return {
+        selectedDistrictCode: slug,
+        selectedDistrictPcode: pcode.toUpperCase(),
+        isDrawerOpen: openDrawer ? true : state.isDrawerOpen,
+        selection: openDrawer ? { kind: 'district', slug } : state.selection,
+        panel: openDrawer ? { ...state.panel, open: true } : state.panel,
+      };
+    }),
+
+  // ── Food Overlay Actions ────────────────────────────────────────────────
+
+  openFoodPin: (pinId, coords = null) => {
+    get().selectPlace(pinId, 'map', coords);
+  },
+
+  closeFoodPin: () =>
+    set((state) => ({
+      selectedFoodPinId: null,
+      foodFlyToCoordinates: null,
+      selection: state.selection?.kind === 'place' ? null : state.selection,
+      panel:
+        state.selection?.kind === 'place'
+          ? { ...state.panel, open: false }
+          : state.panel,
+    })),
+
   setHoveredFoodPinId: (pinId) => set({ hoveredFoodPinId: pinId }),
   setFoodFlyToCoordinates: (coords) => set({ foodFlyToCoordinates: coords }),
   toggleFoodCategory: (category) =>

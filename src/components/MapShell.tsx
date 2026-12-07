@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { useMapStore } from '@/store/useMapStore';
 import { isValidAdm2Pcode } from '@/lib/foodGeo';
@@ -63,6 +63,7 @@ const FoodRankedList = dynamic(
 
 export default function MapShell() {
   const theme = useMapStore((s) => s.theme);
+  const hydratePreferences = useMapStore((s) => s.hydratePreferences);
   const closeDrawer = useMapStore((s) => s.closeDrawer);
   const openDrawer = useMapStore((s) => s.openDrawer);
   const enableLayer = useMapStore((s) => s.enableLayer);
@@ -76,6 +77,11 @@ export default function MapShell() {
   const setSearchQuery = useMapStore((s) => s.setSearchQuery);
   const isDark = theme === 'dark';
   const geolocationAttemptedRef = useRef(false);
+
+  // Hydrate stored theme/language preferences before first paint
+  useLayoutEffect(() => {
+    hydratePreferences();
+  }, [hydratePreferences]);
 
   // Synchronize document root with active theme
   useEffect(() => {
