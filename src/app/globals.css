@@ -30,6 +30,34 @@
   --surface-paper: #f6f8f6;
   --ink-primary: #0f1f1b;
   --surface-dark: #07110e;
+  /* ─── Map UI v2 Design Tokens (Light, SPEC.md §2.5) ─── */
+  --hud-bg: rgba(255, 255, 255, 0.92);
+  --hud-border: rgba(226, 232, 240, 0.95);
+  --hud-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+  --hud-blur: 12px;
+  --hud-text: #0f172a;
+  --hud-text-muted: #475569;
+  --map-brand: #005a43;
+  --lens-food: #047857;
+  --lens-news: #4338ca;
+  --lens-travel: #7c3aed;
+  --alert-critical: #d93829;
+  --alert-high: #b45309;
+  --alert-advisory: #475569;
+  --map-selection-ring: #0f172a;
+  --map-selection-halo: #ffffff;
+  --map-district-border: rgba(71, 85, 105, 0.8);
+  --radius-hud-container: 16px;
+  --radius-hud-control: 12px;
+  --radius-hud-chip: 9999px;
+  --z-map: 0;
+  --z-hud: 20;
+  --z-popover: 30;
+  --z-panel: 40;
+  --z-toast: 50;
+  --motion-fast: 150ms;
+  --motion-base: 200ms;
+  --motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .dark {
@@ -57,6 +85,29 @@
   --surface-paper: #07110e;
   --ink-primary: #f1f5f9;
   --surface-dark: #040907;
+  /* ─── Map UI v2 Design Tokens (Dark, SPEC.md §2.5) ─── */
+  --hud-bg: rgba(15, 23, 42, 0.88);
+  --hud-border: rgba(51, 65, 85, 0.78);
+  --hud-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --hud-text: #f8fafc;
+  --hud-text-muted: #94a3b8;
+  --map-brand: #10b981;
+  --lens-food: #34d399;
+  --lens-news: #818cf8;
+  --lens-travel: #a78bfa;
+  --alert-critical: #f87171;
+  --alert-high: #fbbf24;
+  --alert-advisory: #94a3b8;
+  --map-selection-ring: #ffffff;
+  --map-selection-halo: #0f172a;
+  --map-district-border: rgba(148, 163, 184, 0.75);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-base: 0ms;
+  }
 }
 
 @theme inline {
@@ -83,6 +134,19 @@
   --color-surface-paper: var(--surface-paper);
   --color-ink-primary: var(--ink-primary);
   --color-surface-dark: var(--surface-dark);
+  --color-hud-bg: var(--hud-bg);
+  --color-hud-border: var(--hud-border);
+  --color-hud-text: var(--hud-text);
+  --color-hud-text-muted: var(--hud-text-muted);
+  --color-map-brand: var(--map-brand);
+  --color-lens-food: var(--lens-food);
+  --color-lens-news: var(--lens-news);
+  --color-lens-travel: var(--lens-travel);
+  --color-alert-critical: var(--alert-critical);
+  --color-alert-high: var(--alert-high);
+  --color-alert-advisory: var(--alert-advisory);
+  --color-map-selection-ring: var(--map-selection-ring);
+  --color-map-selection-halo: var(--map-selection-halo);
   --font-sans: var(--font-display), var(--font-bn-sans), system-ui, sans-serif;
   --font-editorial: var(--font-serif-latin), var(--font-bn-serif), Georgia, serif;
   --font-mono: var(--font-mono-raw), ui-monospace, monospace;
@@ -171,6 +235,17 @@
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* ─── Fine-Pointer-Only HUD Tooltips (Chunk 6) ────────────── */
+.hud-tooltip-fine {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .group:hover > .hud-tooltip-fine,
+  .group:focus-within > .hud-tooltip-fine {
+    display: block;
+  }
 }
 
 /* ─── Custom Scrollbar ─────────────────────────────────────── */

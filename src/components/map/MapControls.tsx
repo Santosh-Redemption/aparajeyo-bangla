@@ -3,6 +3,7 @@
 import { ZoomIn, ZoomOut, Maximize2, Sun, Moon } from 'lucide-react';
 import { useMapStore } from '@/store/useMapStore';
 import { t } from '@/i18n/map';
+import { HudSurface, IconButton } from '@/components/hud/primitives';
 import { useMapInstance } from './MapContext';
 import { cn } from '@/lib/utils';
 
@@ -32,57 +33,44 @@ export default function MapControls() {
   };
 
   return (
-    <div
+    <HudSurface
+      data-testid="map-controls"
       className={cn(
-        'fixed bottom-5 z-40 flex flex-col gap-1.5 p-1.5 rounded-2xl transition-all duration-300',
-        anyRightDrawerOpen ? 'right-4 md:right-[436px]' : 'right-4',
-        isDark
-          ? 'bg-slate-950/85 backdrop-blur-md border border-slate-800 text-slate-100 shadow-2xl'
-          : 'bg-white/92 backdrop-blur-md border border-slate-200 text-slate-900 shadow-lg'
+        'fixed bottom-5 z-40 flex flex-col gap-1 p-1.5 transition-all duration-300',
+        anyRightDrawerOpen ? 'right-4 md:right-[436px]' : 'right-4'
       )}
     >
-      <button
+      <IconButton
         onClick={handleZoomIn}
         aria-label={t('controls.zoomIn', language)}
-        className={cn(
-          'flex h-9 w-9 items-center justify-center rounded-xl transition-all active:scale-95 cursor-pointer',
-          isDark
-            ? 'text-slate-300 hover:text-white hover:bg-slate-800/80'
-            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-        )}
+        tooltipSide="left"
       >
         <ZoomIn size={18} />
-      </button>
+      </IconButton>
 
-      <button
+      <IconButton
         onClick={handleZoomOut}
         aria-label={t('controls.zoomOut', language)}
-        className={cn(
-          'flex h-9 w-9 items-center justify-center rounded-xl transition-all active:scale-95 cursor-pointer',
-          isDark
-            ? 'text-slate-300 hover:text-white hover:bg-slate-800/80'
-            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-        )}
+        tooltipSide="left"
       >
         <ZoomOut size={18} />
-      </button>
+      </IconButton>
 
-      <button
+      <IconButton
         onClick={handleReset}
         aria-label={t('controls.resetView', language)}
-        className={cn(
-          'flex h-9 w-9 items-center justify-center rounded-xl transition-all active:scale-95 cursor-pointer',
-          isDark
-            ? 'text-slate-300 hover:text-white hover:bg-slate-800/80'
-            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-        )}
+        tooltipSide="left"
       >
         <Maximize2 size={17} />
-      </button>
+      </IconButton>
 
-      <div className={cn('my-0.5 h-px', isDark ? 'bg-slate-800' : 'bg-slate-200')} />
+      <div
+        className="my-0.5 h-px"
+        style={{ backgroundColor: 'var(--hud-border)' }}
+        aria-hidden="true"
+      />
 
-      <button
+      <IconButton
         data-testid="theme-toggle"
         onClick={toggleTheme}
         aria-label={
@@ -90,15 +78,11 @@ export default function MapControls() {
             ? t('controls.switchToLight', language)
             : t('controls.switchToDark', language)
         }
-        className={cn(
-          'flex h-9 w-9 items-center justify-center rounded-xl transition-all active:scale-95 cursor-pointer',
-          isDark
-            ? 'text-amber-400 hover:bg-slate-800/80'
-            : 'text-slate-700 hover:bg-slate-100'
-        )}
+        tooltipSide="left"
+        className={isDark ? 'text-amber-400' : undefined}
       >
         {isDark ? <Sun size={18} /> : <Moon size={18} />}
-      </button>
-    </div>
+      </IconButton>
+    </HudSurface>
   );
 }

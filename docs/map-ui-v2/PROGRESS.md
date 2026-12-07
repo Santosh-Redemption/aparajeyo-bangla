@@ -8,7 +8,7 @@
 - [x] **Chunk 3** — State model v2 with a compatibility layer (no visible change)
 - [x] **Chunk 4** — Calm defaults (ships to production)
 - [x] **Chunk 5** — Plain-language bilingual copy (ships to production)
-- [ ] **Chunk 6** — Design tokens and accessible HUD primitives
+- [x] **Chunk 6** — Design tokens and accessible HUD primitives
 - [ ] **Chunk 7** — Map UI v2 flag and layout zones
 - [ ] **Chunk 8** — Lens dock and Layers menu (v2 only)
 - [ ] **Chunk 9** — Alerts: bell, escalation and outline styling (v2 only)
@@ -109,6 +109,24 @@
 - **Verify result:** `bun run verify` **PASSED** (0 TS errors; 0 ESLint errors / 4 warnings — pre-existing unused `ExternalLink` in `PriorityTab.tsx` removed; **207/207 unit tests pass**; production build passes; **7/7 Playwright smoke tests pass**).
 - **Manual check:** Visually verified Bangla UI at `1440×900` and `375×812` — `<html lang="bn">` synced, Anek Bangla rendering cleanly with no uppercase/letter-spacing distortion, counts use Bengali digits (`৮টি সতর্কতা`, `১৮ দিন আগে`), legend shows `প্রতীক`, tabs show `সতর্কতা` / `খবর` / `একনজরে`, no truncation or overlap.
 
+### Chunk 6 — Design tokens and accessible HUD primitives
+- **Files added:**
+  - `src/styles/mapTokens.ts` (canonical light/dark HUD & map tokens matching `globals.css`)
+  - `src/components/hud/primitives/HudSurface.tsx` (translucent surface with backdrop blur, hairline border, and token elevation)
+  - `src/components/hud/primitives/IconButton.tsx` (44×44px target, required `aria-label`, brand focus ring, fine-pointer-only tooltip via `.hud-tooltip-fine`)
+  - `src/components/hud/primitives/Chip.tsx` (`aria-pressed`, visually 36px with 44px vertical touch target via `before:-inset-y-1`)
+  - `src/components/hud/primitives/SegmentedControl.tsx` (`role="radiogroup"`, arrow/Home/End wrap, roving `tabIndex`)
+  - `src/components/hud/primitives/Popover.tsx` (anchored dialog, focuses inside on open, Escape/outside-click dismiss, returns focus to trigger on close)
+  - `src/components/hud/primitives/Switch.tsx` (`role="switch"`, `aria-checked`, 44px height, Space/Enter toggle)
+  - `src/components/hud/primitives/index.ts` (barrel exports)
+  - `tests/unit/tokens.test.ts` (WCAG 2.2 AA contrast verification for all light & dark tokens)
+  - `tests/unit/primitives.test.ts` (keyboard behaviour tests for `SegmentedControl`, `Popover`, and `Switch`)
+- **Files modified:**
+  - `src/app/globals.css` (added Map UI v2 light/dark CSS custom properties, `@media (prefers-reduced-motion: reduce)` zeroing `--motion-fast`/`--motion-base`, `@theme inline` mappings, and `.hud-tooltip-fine`)
+  - `src/components/map/MapControls.tsx` (rebuilt using `HudSurface` and `IconButton`, preserving position and functionality)
+- **Verify result:** `bun run verify` **PASSED** (0 TS errors; 0 ESLint errors / 4 warnings; **217/217 unit tests pass** across 10 files; production build passes; **7/7 Playwright smoke tests pass**).
+- **Manual check:** Verified on live `/` via Playwright in both light and dark themes: all 4 `MapControls` buttons measure `44×44px`, keyboard Tab traverses every control with a crisp visible brand focus ring (`#005a43` light / `#10b981` dark), and fine-pointer tooltips appear on hover/focus without clipping.
+
 ---
 
 ## Decisions
@@ -118,6 +136,11 @@
 3. **Playwright webServer (Chunk 0):** Runs `node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3100` directly (rather than `bunx`) so Windows process teardown is clean and never collides with a dev server on port 3000.
 4. **Legacy rail mutual exclusivity (Chunk 3):** `toggleLayer('food')` and `toggleLayer('news')` now map onto the exclusive `lens` (`'food'` vs `'news'`), so turning Food on while News is active intentionally switches News off (and vice versa).
 5. **Preference hydration (Chunk 3):** `theme` initializes from `ab.theme` (SSR-safe; `/home` uses `homeTheme` so there is no hydration mismatch) and `MapShell` invokes `hydratePreferences()` in `useLayoutEffect` so both `ab.theme` and `ab.lang` hydrate cleanly before first paint without breaking `/home` SSR.
+6. **WCAG 2.2 AA token contrast adjustments (Chunk 6):** Three non-text tokens were darkened/strengthened to clear the `>= 3:1` WCAG 2.2 AA threshold on Carto Positron (`#f2f2f2`) and Dark Matter (`#262626`):
+   - Light `alertHigh`: `#d97706` (2.85:1 on `#f2f2f2`) → `#b45309` (4.45:1 on `#f2f2f2`, 5.02:1 on white).
+   - Light `districtBorder`: `slate-400@70%` (1.71:1 on `#f2f2f2`) → `rgba(71, 85, 105, 0.8)` (`#475569` @ 80%).
+   - Dark `districtBorder`: `slate-500@70%` (2.6:1 on `#262626`) → `rgba(148, 163, 184, 0.75)` (`#94a3b8` @ 75%).
+7. **Zero-dependency WAI-ARIA primitives (Chunk 6):** Implemented `HudSurface`, `IconButton`, `Chip`, `SegmentedControl`, `Popover`, and `Switch` directly with WAI-ARIA patterns and keyboard helpers rather than adding a new component library dependency.
 
 ---
 
