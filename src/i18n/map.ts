@@ -19,6 +19,8 @@ export const MAP_COPY = {
   'overlay.flood': { en: 'Flood / Weather', bn: 'বন্যা ও আবহাওয়া' },
   'overlay.citizen': { en: 'Citizen Reports', bn: 'নাগরিক রিপোর্ট' },
   'hud.layers': { en: 'Layers', bn: 'স্তর' },
+  'hud.lensSwitcher': { en: 'Map view', bn: 'মানচিত্রের ধরন' },
+  'hud.auto': { en: 'Auto', bn: 'স্বয়ংক্রিয়' },
   'hud.legend': { en: 'Map key', bn: 'প্রতীক' },
   'hud.active': { en: 'Active', bn: 'সক্রিয়' },
   'hud.off': { en: 'Off', bn: 'বন্ধ' },

@@ -39,7 +39,8 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
   },
   ref
 ) {
-  const tipText = tooltip ?? ariaLabel;
+  const isExpanded = rest['aria-expanded'] === true || rest['aria-expanded'] === 'true';
+  const tipText = isExpanded ? undefined : (tooltip ?? ariaLabel);
 
   return (
     <span className="relative inline-flex group">

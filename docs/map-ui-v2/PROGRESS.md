@@ -10,7 +10,7 @@
 - [x] **Chunk 5** — Plain-language bilingual copy (ships to production)
 - [x] **Chunk 6** — Design tokens and accessible HUD primitives
 - [x] **Chunk 7** — Map UI v2 flag and layout zones
-- [ ] **Chunk 8** — Lens dock and Layers menu (v2 only)
+- [x] **Chunk 8** — Lens dock and Layers menu (v2 only)
 - [ ] **Chunk 9** — Alerts: bell, escalation and outline styling (v2 only)
 - [ ] **Chunk 10** — Food lens: grouped filters, single-hue pins, contextual key (v2 only)
 - [ ] **Chunk 11** — District and place panels: content (v2 only)
@@ -144,6 +144,21 @@
 - **Verify result:** Typecheck (`tsc --noEmit`: 0 errors), ESLint (0 errors / 4 pre-existing warnings), unit tests (**223/223 pass** across 11 files), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed), and Playwright e2e (**17/17 pass**: 7 v1 smoke + 7 v2 smoke + 3 v2 flag/padding/collision tests) all **PASSED**.
 - **Manual check:** Captured and visually inspected `?ui=v1` and `?ui=v2` screenshots at `375×812`, `768×1024`, `1024×768`, and `1440×900` — `?ui=v1` is pixel-identical to before; `?ui=v2` places `filters` inline between `search` and `app` at `≥1024px` and stacked below `search` at `<1024px`, moves language/theme into `"⋯"` `Popover` at `<768px`, and renders every zone with zero collisions.
 
+### Chunk 8 — Lens dock and Layers menu (v2 only)
+- **Files added:**
+  - `src/components/hud/LensDock.tsx` (labelled Map / Food / News lens switcher built on `SegmentedControl` with lens hues, neutral ink for Map, `fullWidth` on `<768px`, icons-only `compact` mode on height `<500px`, wired to `setLens` + popover dismiss)
+  - `src/components/hud/LayersMenu.tsx` (`IconButton` "Layers" anchored at the top of `map-controls` opening a `Popover` with Alerts `Switch` + `formatNumber` active count and Place names `Auto` / `Off`; zero disabled or "Coming soon" rows)
+- **Files modified:**
+  - `src/components/hud/MapHudV2.tsx` (removed `LeftLayerRail` and temporary `rail-legacy` from v2; wired `LensDock` into `dock` and `LayersMenu` into `map-controls`; cross-dismisses popovers on lens switch; replaced `-translate-x-1/2` dock centering with a flex-centered bottom container spanning `--panel-inset-left` to `right: 0`; cleared mobile OSM/CARTO attribution below dock; aligned app-zone CSS custom property names with `globals.css`)
+  - `src/components/hud/primitives/SegmentedControl.tsx` (added `fullWidth`, per-option `testId`, and `data-testid` forwarding)
+  - `src/components/hud/primitives/Switch.tsx` (allowed `React.ReactNode` labels for icon + text + count pill inside a single 44px `role="switch"` target)
+  - `src/components/hud/primitives/IconButton.tsx` (suppressed `.hud-tooltip-fine` while `aria-expanded="true"` so tooltips never bleed behind open popovers)
+  - `src/i18n/map.ts` (added `hud.lensSwitcher` and `hud.auto`)
+  - `e2e/map-smoke.spec.ts` (updated v2 smoke helpers to use `LensDock` and `LayersMenu`; v1 unchanged)
+  - `e2e/hud-v2.spec.ts` (updated 4-viewport EN/BN collision matrix to verify `dock` presence and lens switching; added Chunk 8 test covering radiogroup arrow keys, Layers toggles, popover dismiss on lens switch, short-viewport icons-only mode, and mobile panel dock hiding)
+- **Verify result:** Typecheck (0 errors), ESLint (0 errors / 4 pre-existing warnings), unit tests (**223/223 pass**), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed), and Playwright e2e (**18/18 pass**: 7 v1 smoke + 7 v2 smoke + 4 v2 flag/padding/collision/Chunk 8 tests) all **PASSED**.
+- **Manual check:** Visually verified `375×812` in BN (`মানচিত্র` / `খাবার` / `খবর` fit cleanly on one row above OSM/CARTO attribution; `স্তর` opens with `সতর্কতা ৮` and `স্থানের নাম` `স্বয়ংক্রিয়` / `বন্ধ`; no tooltip ghosting; zero overlaps) and `1440×900` in EN.
+
 ---
 
 ## Decisions
@@ -160,6 +175,7 @@
 7. **Zero-dependency WAI-ARIA primitives (Chunk 6):** Implemented `HudSurface`, `IconButton`, `Chip`, `SegmentedControl`, `Popover`, and `Switch` directly with WAI-ARIA patterns and keyboard helpers rather than adding a new component library dependency.
 8. **Optional `layout="v2"` prop for temporary mounts (Chunk 7):** Added an optional `layout?: 'v1' | 'v2'` prop (default `'v1'`) to `TopSearchBar`, `FoodFilterBar`, `MapControls`, `MapLegend`, and `LeftLayerRail` so `MapHudV2` positions them inside `[data-hud-zone]` containers (and avoids duplicate language/theme `data-testid`s) without restyling them or changing v1 markup.
 9. **Map key stacking on `<1024px` (Chunk 7):** On `<1024px` (and `1024–1279px` when a panel is open), `[data-hud-zone="key"]` sits above the bottom dock row (`bottom: calc(var(--sheet-inset-bottom) + 76px)`) so the collapsed/expanded key and bottom-centre dock can never intersect at `768×1024` or `1024×768`.
+10. **Mobile attribution clearance & flex-centered dock (Chunk 8):** Wrapped `[data-hud-zone="dock"]` in a `pointer-events-none` flex-centered bottom row spanning `--panel-inset-left` to `right: 0` (eliminating `-translate-x-1/2` transition glitches across the 768px breakpoint) and positioned the mobile dock at `bottom: 32px` (with `map-controls` & `key` at `96px`) so MapLibre's bottom-right OSM/CARTO attribution never overlaps the dock on narrow screens.
 
 ---
 

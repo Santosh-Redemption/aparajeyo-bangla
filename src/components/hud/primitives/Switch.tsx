@@ -7,7 +7,7 @@ export interface SwitchProps
   extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onChange' | 'role'> {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
-  label?: string;
+  label?: React.ReactNode;
 }
 
 /** Pure keyboard helper: Space and Enter toggle a WAI-ARIA switch. */
@@ -46,7 +46,7 @@ export const Switch = forwardRef<HTMLButtonElement, SwitchProps>(function Switch
       )}
       {...rest}
     >
-      {label && <span>{label}</span>}
+      {label && <span className="flex items-center gap-2 min-w-0">{label}</span>}
       <span
         aria-hidden="true"
         className={cn(

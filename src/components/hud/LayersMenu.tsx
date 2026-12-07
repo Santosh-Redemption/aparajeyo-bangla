@@ -1,0 +1,161 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, Layers, MapPin } from 'lucide-react';
+import { useMapStore } from '@/store/useMapStore';
+import { getNationalPriorityIssues } from '@/services/dataService';
+import {
+  IconButton,
+  Popover,
+  SegmentedControl,
+  Switch,
+  type SegmentedOption,
+} from '@/components/hud/primitives';
+import { formatNumber, t } from '@/i18n/map';
+import { cn } from '@/lib/utils';
+
+export interface LayersMenuProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+/**
+ * Map UI v2 Layers popover anchored at the top of `map-controls` (SPEC.md §2.3, §2.6).
+ * Contains only real overlays: Alerts (Switch with active count) and Place names (Auto / Off).
+ */
+export default function LayersMenu({ open, onOpenChange }: LayersMenuProps) {
+  const overlays = useMapStore((s) => s.overlays);
+  const setOverlay = useMapStore((s) => s.setOverlay);
+  const language = useMapStore((s) => s.language);
+
+  const [activeAlertCount, setActiveAlertCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getNationalPriorityIssues()
+      .then((issues) => {
+        if (!cancelled) {
+          setActiveAlertCount(issues.length);
+        }
+      })
+      .catch(() => {
+        // Leave count omitted on failure
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const labelOptions = useMemo<readonly SegmentedOption<'auto' | 'off'>[]>(
+    () => [
+      {
+        value: 'auto',
+        label: t('hud.auto', language),
+        testId: 'layers-labels-auto',
+      },
+      {
+        value: 'off',
+        label: t('hud.off', language),
+        testId: 'layers-labels-off',
+      },
+    ],
+    [language]
+  );
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={onOpenChange}
+      side="left"
+      align="start"
+      aria-label={t('hud.layers', language)}
+      className="w-[248px] max-w-[calc(100vw-88px)] p-3"
+      trigger={(triggerProps) => (
+        <IconButton
+          {...triggerProps}
+          data-testid="layers-menu-toggle"
+          aria-label={t('hud.layers', language)}
+          tooltipSide="left"
+          active={open || overlays.alerts}
+          className="relative"
+        >
+          <Layers size={18} aria-hidden="true" />
+          {overlays.alerts && (
+            <span
+              aria-hidden="true"
+              className="absolute top-2 right-2 h-2 w-2 rounded-full"
+              style={{ backgroundColor: 'var(--alert-critical)' }}
+            />
+          )}
+        </IconButton>
+      )}
+    >
+      <div data-testid="layers-menu-popover" className="flex flex-col gap-3">
+        <div className="flex items-center justify-between px-1">
+          <h2 className="text-sm font-semibold text-[var(--hud-text)]">
+            {t('hud.layers', language)}
+          </h2>
+        </div>
+
+        {/* Alerts overlay toggle with live active count */}
+        <Switch
+          data-testid="layers-alerts-switch"
+          checked={overlays.alerts}
+          onCheckedChange={(checked) => setOverlay('alerts', checked)}
+          className="w-full px-1 hover:bg-slate-900/5 dark:hover:bg-white/8"
+          label={
+            <>
+              <AlertTriangle
+                size={16}
+                className="shrink-0 text-[var(--alert-high)]"
+                aria-hidden="true"
+              />
+              <span className="truncate font-medium text-[var(--hud-text)]">
+                {t('overlay.alerts', language)}
+              </span>
+              {activeAlertCount !== null && (
+                <span
+                  data-testid="layers-alerts-count"
+                  className={cn(
+                    'inline-flex items-center justify-center rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums',
+                    'bg-slate-900/8 text-[var(--hud-text-muted)] dark:bg-white/10'
+                  )}
+                >
+                  {formatNumber(activeAlertCount, language)}
+                </span>
+              )}
+            </>
+          }
+        />
+
+        <div
+          className="h-px"
+          style={{ backgroundColor: 'var(--hud-border)' }}
+          aria-hidden="true"
+        />
+
+        {/* Place names overlay (Auto / Off) */}
+        <div className="flex flex-col gap-1.5 px-1">
+          <div className="flex items-center gap-2 text-sm font-medium text-[var(--hud-text)]">
+            <MapPin
+              size={16}
+              className="shrink-0 text-[var(--hud-text-muted)]"
+              aria-hidden="true"
+            />
+            <span>{t('overlay.labels', language)}</span>
+          </div>
+
+          <SegmentedControl<'auto' | 'off'>
+            data-testid="layers-labels-control"
+            aria-label={t('overlay.labels', language)}
+            options={labelOptions}
+            value={overlays.labels}
+            onChange={(next) => setOverlay('labels', next)}
+            fullWidth
+            className="shadow-none"
+          />
+        </div>
+      </div>
+    </Popover>
+  );
+}

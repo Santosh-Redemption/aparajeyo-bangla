@@ -7,15 +7,13 @@ import { Globe, Moon, MoreHorizontal, Sun } from 'lucide-react';
 import { useMapStore } from '@/store/useMapStore';
 import { useMapInstance } from '@/components/map/MapContext';
 import { HudSurface, IconButton, Popover } from '@/components/hud/primitives';
+import LensDock from '@/components/hud/LensDock';
+import LayersMenu from '@/components/hud/LayersMenu';
 import { computeV2MapPadding, computeV2PanelInsets } from '@/lib/mapPadding';
 import { t } from '@/i18n/map';
 import { cn } from '@/lib/utils';
 
 const TopSearchBar = dynamic(() => import('@/components/hud/TopSearchBar'), {
-  ssr: false,
-});
-
-const LeftLayerRail = dynamic(() => import('@/components/hud/LeftLayerRail'), {
   ssr: false,
 });
 
@@ -123,10 +121,27 @@ export default function MapHudV2({
   const panelDetent = useMapStore((s) => s.panel.detent);
 
   const [overflowOpen, setOverflowOpen] = useState(false);
+  const [layersOpen, setLayersOpen] = useState(false);
+
+  const handleOverflowChange = (next: boolean) => {
+    setOverflowOpen(next);
+    if (next) setLayersOpen(false);
+  };
+
+  const handleLayersChange = (next: boolean) => {
+    setLayersOpen(next);
+    if (next) setOverflowOpen(false);
+  };
+
+  const handleLensSelect = () => {
+    setOverflowOpen(false);
+    setLayersOpen(false);
+  };
 
   const isDark = theme === 'dark';
   const isMobile = viewport.width < 768;
   const isDesktopWide = viewport.width >= 1024;
+  const isShortViewport = viewport.height < 500;
   const isPanelOpen = isDrawerOpen || selectedFoodPinId !== null;
   const hasFilters = lens === 'food';
   const isLegendVisible = activeLayers.has('priority') || activeLayers.has('food');
@@ -237,13 +252,13 @@ export default function MapHudV2({
                     aria-label={t('hud.switchLanguageTitle', language)}
                     title={t('hud.switchLanguageTitle', language)}
                     className={cn(
-                      'inline-flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] px-2.5',
-                      'text-sm font-semibold text-[var(--ink)] transition-colors duration-[var(--motion-fast)] ease-out cursor-pointer select-none',
+                      'inline-flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-hud-control)] px-2.5',
+                      'text-sm font-semibold text-[var(--hud-text)] transition-colors duration-[var(--motion-fast)] ease-out cursor-pointer select-none',
                       'hover:bg-slate-500/12 active:bg-slate-500/18',
-                      'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]'
+                      'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
                     )}
                   >
-                    <Globe size={16} className="shrink-0 text-[var(--ink-muted)]" />
+                    <Globe size={16} className="shrink-0 text-[var(--hud-text-muted)]" />
                     <span>{t('hud.languageButton', language)}</span>
                   </button>
 
@@ -264,7 +279,7 @@ export default function MapHudV2({
               ) : (
                 <Popover
                   open={overflowOpen}
-                  onOpenChange={setOverflowOpen}
+                  onOpenChange={handleOverflowChange}
                   align="end"
                   side="bottom"
                   aria-label={t('hud.moreOptions', language)}
@@ -288,16 +303,16 @@ export default function MapHudV2({
                         setOverflowOpen(false);
                       }}
                       className={cn(
-                        'flex h-11 w-full items-center justify-between gap-3 rounded-[var(--radius-control)] px-3',
-                        'text-sm font-medium text-[var(--ink)] transition-colors duration-[var(--motion-fast)] ease-out cursor-pointer',
-                        'hover:bg-slate-500/12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]'
+                        'flex h-11 w-full items-center justify-between gap-3 rounded-[var(--radius-hud-control)] px-3',
+                        'text-sm font-medium text-[var(--hud-text)] transition-colors duration-[var(--motion-fast)] ease-out cursor-pointer',
+                        'hover:bg-slate-500/12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
                       )}
                     >
                       <span className="flex items-center gap-2">
-                        <Globe size={16} className="text-[var(--ink-muted)]" />
+                        <Globe size={16} className="text-[var(--hud-text-muted)]" />
                         <span>{t('hud.languageLabel', language)}</span>
                       </span>
-                      <span className="font-semibold text-[var(--brand)]">
+                      <span className="font-semibold text-[var(--map-brand)]">
                         {t('hud.languageButton', language)}
                       </span>
                     </button>
@@ -310,20 +325,20 @@ export default function MapHudV2({
                         setOverflowOpen(false);
                       }}
                       className={cn(
-                        'flex h-11 w-full items-center justify-between gap-3 rounded-[var(--radius-control)] px-3',
-                        'text-sm font-medium text-[var(--ink)] transition-colors duration-[var(--motion-fast)] ease-out cursor-pointer',
-                        'hover:bg-slate-500/12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]'
+                        'flex h-11 w-full items-center justify-between gap-3 rounded-[var(--radius-hud-control)] px-3',
+                        'text-sm font-medium text-[var(--hud-text)] transition-colors duration-[var(--motion-fast)] ease-out cursor-pointer',
+                        'hover:bg-slate-500/12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
                       )}
                     >
                       <span className="flex items-center gap-2">
                         {isDark ? (
                           <Sun size={16} className="text-amber-400" />
                         ) : (
-                          <Moon size={16} className="text-[var(--ink-muted)]" />
+                          <Moon size={16} className="text-[var(--hud-text-muted)]" />
                         )}
                         <span>{t('hud.themeLabel', language)}</span>
                       </span>
-                      <span className="text-xs font-semibold text-[var(--ink-muted)]">
+                      <span className="text-xs font-semibold text-[var(--hud-text-muted)]">
                         {isDark
                           ? t('hud.themeLight', language)
                           : t('hud.themeDark', language)}
@@ -347,24 +362,12 @@ export default function MapHudV2({
         )}
       </div>
 
-      {/* Temporary LeftLayerRail (replaced by LensDock + LayersMenu in Chunk 8) */}
-      {!(isMobile && isPanelOpen) && (
-        <div
-          data-hud-zone="rail-legacy"
-          className="pointer-events-auto fixed top-1/2 -translate-y-1/2 z-20 transition-[left] duration-[var(--motion-base)] ease-out"
-          style={{
-            left: `calc(var(--panel-inset-left, 0px) + max(${gutterPx}px, env(safe-area-inset-left, 0px)))`,
-          }}
-        >
-          <LeftLayerRail layout="v2" />
-        </div>
-      )}
-
-      {/* Map controls zone (right edge: layers slot, +, −, reset) */}
+      {/* Map controls zone (right edge: LayersMenu, +, −, reset) */}
       <div
         data-hud-zone="map-controls"
         className={cn(
-          'pointer-events-auto fixed z-20',
+          'pointer-events-auto fixed',
+          layersOpen ? 'z-30' : 'z-20',
           !isMobile && 'top-1/2 -translate-y-1/2'
         )}
         style={{
@@ -372,14 +375,18 @@ export default function MapHudV2({
           ...(isMobile
             ? {
                 bottom:
-                  'calc(var(--sheet-inset-bottom, 0px) + 76px + env(safe-area-inset-bottom, 0px))',
+                  'calc(var(--sheet-inset-bottom, 0px) + 96px + env(safe-area-inset-bottom, 0px))',
               }
             : {}),
         }}
       >
         <MapControls
           layout="v2"
-          layersSlot={layersSlot}
+          layersSlot={
+            layersSlot ?? (
+              <LayersMenu open={layersOpen} onOpenChange={handleLayersChange} />
+            )
+          }
           hideZoom={isMobile && isPanelOpen && panelDetent !== 'peek'}
         />
       </div>
@@ -392,7 +399,9 @@ export default function MapHudV2({
           style={{
             left: `calc(var(--panel-inset-left, 0px) + max(${gutterPx}px, env(safe-area-inset-left, 0px)))`,
             bottom: keyAboveDock
-              ? 'calc(var(--sheet-inset-bottom, 0px) + 76px + env(safe-area-inset-bottom, 0px))'
+              ? isMobile
+                ? 'calc(var(--sheet-inset-bottom, 0px) + 96px + env(safe-area-inset-bottom, 0px))'
+                : 'calc(var(--sheet-inset-bottom, 0px) + 76px + env(safe-area-inset-bottom, 0px))'
               : 'calc(16px + env(safe-area-inset-bottom, 0px))',
           }}
         >
@@ -400,28 +409,31 @@ export default function MapHudV2({
         </div>
       )}
 
-      {/* Dock zone (bottom-centre of visible canvas; populated by LensDock in Chunk 8) */}
+      {/* Dock zone (bottom-centre of visible canvas; hidden on <768px while a panel is open) */}
       {!(isMobile && isPanelOpen) && (
         <div
-          data-hud-zone="dock"
-          className={cn(
-            'pointer-events-auto fixed z-20 transition-[left] duration-[var(--motion-base)] ease-out',
-            !isMobile && '-translate-x-1/2'
-          )}
-          style={
-            isMobile
-              ? {
-                  left: 'calc(16px + env(safe-area-inset-left, 0px))',
-                  right: 'calc(16px + env(safe-area-inset-right, 0px))',
-                  bottom: 'calc(12px + env(safe-area-inset-bottom, 0px))',
-                }
-              : {
-                  left: 'calc(var(--panel-inset-left, 0px) + (100% - var(--panel-inset-left, 0px)) / 2)',
-                  bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))',
-                }
-          }
+          className="pointer-events-none fixed right-0 z-20 flex justify-center transition-[left] duration-[var(--motion-base)] ease-out"
+          style={{
+            left: 'var(--panel-inset-left, 0px)',
+            bottom: isMobile
+              ? 'calc(32px + env(safe-area-inset-bottom, 0px))'
+              : 'calc(16px + env(safe-area-inset-bottom, 0px))',
+            paddingLeft: 'max(16px, env(safe-area-inset-left, 0px))',
+            paddingRight: 'max(16px, env(safe-area-inset-right, 0px))',
+          }}
         >
-          {dockSlot}
+          <div
+            data-hud-zone="dock"
+            className={cn('pointer-events-auto', isMobile && 'w-full')}
+          >
+            {dockSlot ?? (
+              <LensDock
+                fullWidth={isMobile}
+                compact={isShortViewport}
+                onLensSelect={handleLensSelect}
+              />
+            )}
+          </div>
         </div>
       )}
 

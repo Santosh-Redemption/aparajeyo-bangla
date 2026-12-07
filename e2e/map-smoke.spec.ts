@@ -90,6 +90,56 @@ async function getDhakaClickPoint(page: Page): Promise<{ x: number; y: number }>
 
 const UI_VERSIONS = ['v1', 'v2'] as const;
 
+async function setAlertsOverlay(
+  page: Page,
+  uiVersion: 'v1' | 'v2',
+  enabled: boolean
+) {
+  if (uiVersion === 'v1') {
+    const priorityToggle = page.getByTestId('layer-toggle-priority');
+    if ((await priorityToggle.getAttribute('aria-pressed')) !== String(enabled)) {
+      await priorityToggle.click();
+    }
+    await expect(priorityToggle).toHaveAttribute('aria-pressed', String(enabled));
+    return;
+  }
+
+  const layersBtn = page.getByTestId('layers-menu-toggle');
+  await layersBtn.click();
+  const alertsSwitch = page.getByTestId('layers-alerts-switch');
+  await expect(alertsSwitch).toBeVisible();
+  if ((await alertsSwitch.getAttribute('aria-checked')) !== String(enabled)) {
+    await alertsSwitch.click();
+  }
+  await expect(alertsSwitch).toHaveAttribute('aria-checked', String(enabled));
+  await page.keyboard.press('Escape');
+}
+
+async function turnAllLayersOff(page: Page, uiVersion: 'v1' | 'v2') {
+  if (uiVersion === 'v1') {
+    for (const id of ['priority', 'news', 'civic'] as const) {
+      const toggle = page.getByTestId(`layer-toggle-${id}`);
+      if ((await toggle.getAttribute('aria-pressed')) === 'true') {
+        await toggle.click();
+      }
+      await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    }
+    return;
+  }
+
+  await page.getByTestId('lens-option-map').click();
+  await expect(page.getByTestId('lens-option-map')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('layers-menu-toggle').click();
+  const alertsSwitch = page.getByTestId('layers-alerts-switch');
+  if ((await alertsSwitch.getAttribute('aria-checked')) === 'true') {
+    await alertsSwitch.click();
+  }
+  await expect(alertsSwitch).toHaveAttribute('aria-checked', 'false');
+  await page.getByTestId('layers-labels-off').click();
+  await expect(page.getByTestId('layers-labels-off')).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
+}
+
 for (const uiVersion of UI_VERSIONS) {
   const startUrl = `/?ui=${uiVersion}`;
 
@@ -132,11 +182,7 @@ for (const uiVersion of UI_VERSIONS) {
       await page.goto(startUrl);
       await waitForMapReady(page);
 
-      const priorityToggle = page.getByTestId('layer-toggle-priority');
-      if ((await priorityToggle.getAttribute('aria-pressed')) !== 'true') {
-        await priorityToggle.click();
-      }
-      await expect(priorityToggle).toHaveAttribute('aria-pressed', 'true');
+      await setAlertsOverlay(page, uiVersion, true);
 
       const pt = await getDhakaClickPoint(page);
       await page.mouse.click(pt.x, pt.y);
@@ -151,13 +197,7 @@ for (const uiVersion of UI_VERSIONS) {
       await page.goto(startUrl);
       await waitForMapReady(page);
 
-      for (const id of ['priority', 'news', 'civic'] as const) {
-        const toggle = page.getByTestId(`layer-toggle-${id}`);
-        if ((await toggle.getAttribute('aria-pressed')) === 'true') {
-          await toggle.click();
-        }
-        await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-      }
+      await turnAllLayersOff(page, uiVersion);
 
       const pt = await getDhakaClickPoint(page);
       await page.mouse.move(pt.x, pt.y);
@@ -177,9 +217,15 @@ for (const uiVersion of UI_VERSIONS) {
 
       await expect(page.getByTestId('food-filter-bar')).toHaveCount(0);
 
-      const foodToggle = page.getByTestId('layer-toggle-food');
-      await foodToggle.click();
-      await expect(foodToggle).toHaveAttribute('aria-pressed', 'true');
+      if (uiVersion === 'v1') {
+        const foodToggle = page.getByTestId('layer-toggle-food');
+        await foodToggle.click();
+        await expect(foodToggle).toHaveAttribute('aria-pressed', 'true');
+      } else {
+        const foodRadio = page.getByTestId('lens-option-food');
+        await foodRadio.click();
+        await expect(foodRadio).toHaveAttribute('aria-checked', 'true');
+      }
 
       await expect(page.getByTestId('food-filter-bar')).toBeVisible();
     });
@@ -295,7 +341,7 @@ for (const uiVersion of UI_VERSIONS) {
 
       // Turning priority ON reveals collapsed legend (and static ticker in v1 only)
       await page.keyboard.press('Escape');
-      await page.getByTestId('layer-toggle-priority').click();
+      await setAlertsOverlay(page, uiVersion, true);
       await expect(page.getByTestId('map-legend-toggle')).toHaveAttribute(
         'aria-expanded',
         'false'

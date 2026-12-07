@@ -8,6 +8,7 @@ export interface SegmentedOption<T extends string> {
   label: string;
   icon?: React.ReactNode;
   activeClassName?: string;
+  testId?: string;
 }
 
 export interface SegmentedControlProps<T extends string> {
@@ -17,6 +18,8 @@ export interface SegmentedControlProps<T extends string> {
   'aria-label': string;
   className?: string;
   compact?: boolean;
+  fullWidth?: boolean;
+  'data-testid'?: string;
 }
 
 /**
@@ -61,6 +64,8 @@ export function SegmentedControl<T extends string>({
   'aria-label': ariaLabel,
   className,
   compact = false,
+  fullWidth = false,
+  'data-testid': testId,
 }: SegmentedControlProps<T>) {
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -78,8 +83,10 @@ export function SegmentedControl<T extends string>({
     <div
       role="radiogroup"
       aria-label={ariaLabel}
+      data-testid={testId}
       className={cn(
-        'inline-flex items-center gap-1 p-1 border',
+        'items-center gap-1 p-1 border',
+        fullWidth ? 'flex w-full' : 'inline-flex',
         className
       )}
       style={{
@@ -103,12 +110,14 @@ export function SegmentedControl<T extends string>({
             role="radio"
             aria-checked={selected}
             aria-label={compact ? opt.label : undefined}
+            data-testid={opt.testId}
             tabIndex={getSegmentedTabIndex(selected)}
             onClick={() => onChange(opt.value)}
             onKeyDown={(e) => handleKeyDown(idx, e)}
             className={cn(
-              'inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-[var(--radius-hud-control)]',
-              'text-sm font-semibold transition-colors duration-[var(--motion-fast)] cursor-pointer select-none',
+              'inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-[var(--radius-hud-control)]',
+              fullWidth ? 'flex-1 min-w-0 px-2.5' : 'px-3.5',
+              'text-sm font-semibold whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer select-none',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
               selected
                 ? opt.activeClassName ?? 'bg-[var(--hud-text)] text-[var(--bg-primary)]'

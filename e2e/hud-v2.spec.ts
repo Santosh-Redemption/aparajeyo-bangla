@@ -14,6 +14,7 @@ interface PaddingHandle {
   isStyleLoaded: () => boolean;
   getLayer: (id: string) => unknown;
   getSource: (id: string) => unknown;
+  getLayoutProperty: (layerId: string, name: string) => unknown;
   getPadding: () => { left?: number; right?: number; top?: number; bottom?: number };
   project: (lngLat: [number, number]) => { x: number; y: number };
   queryRenderedFeatures: (
@@ -195,6 +196,7 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
         expect(plainNames, `${vp.name}/${lang}/plain missing map-controls`).toContain(
           'map-controls'
         );
+        expect(plainNames, `${vp.name}/${lang}/plain missing dock`).toContain('dock');
         expect(
           findCollisions(plainBoxes),
           `Collisions at ${vp.name}/${lang}/plain`
@@ -212,11 +214,8 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
           ).toBeLessThanOrEqual(vp.height + 1);
         }
 
-        // 2. Food lens active (filters + key zones visible too)
-        const foodToggle = page.getByTestId('layer-toggle-food');
-        if ((await foodToggle.getAttribute('aria-pressed')) !== 'true') {
-          await foodToggle.click();
-        }
+        // 2. Food lens active (filters + key + dock zones visible too)
+        await page.getByTestId('lens-option-food').click();
         await expect(page.getByTestId('food-filter-bar')).toBeVisible();
         await expect(page.getByTestId('map-legend')).toBeVisible();
 
@@ -224,6 +223,7 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
         const foodNames = foodBoxes.map((b) => b.zone);
         expect(foodNames, `${vp.name}/${lang}/food missing filters`).toContain('filters');
         expect(foodNames, `${vp.name}/${lang}/food missing key`).toContain('key');
+        expect(foodNames, `${vp.name}/${lang}/food missing dock`).toContain('dock');
         expect(
           findCollisions(foodBoxes),
           `Collisions at ${vp.name}/${lang}/food`
@@ -241,9 +241,118 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
           ).toBeLessThanOrEqual(vp.height + 1);
         }
 
-        // Turn food back off before next viewport
-        await foodToggle.click();
+        // Return to plain map in 1 action before next viewport
+        await page.getByTestId('lens-option-map').click();
       }
     }
+  });
+
+  test('Chunk 8: LensDock radiogroup keyboard nav, LayersMenu overlays, no rail, and responsive dock rules', async ({
+    page,
+  }) => {
+    await page.goto('/?ui=v2');
+    await waitForMapReady(page);
+
+    // LeftLayerRail is removed from v2
+    await expect(page.getByTestId('layer-toggle-priority')).toHaveCount(0);
+    await expect(page.getByTestId('layer-toggle-food')).toHaveCount(0);
+
+    // Dock is a WAI-ARIA radiogroup with exactly one active lens
+    const dock = page.getByTestId('lens-dock');
+    await expect(dock).toHaveAttribute('role', 'radiogroup');
+    const radios = dock.locator('[role="radio"]');
+    await expect(radios).toHaveCount(3);
+    await expect(dock.locator('[role="radio"][aria-checked="true"]')).toHaveCount(1);
+
+    const mapOpt = page.getByTestId('lens-option-map');
+    const foodOpt = page.getByTestId('lens-option-food');
+    const newsOpt = page.getByTestId('lens-option-news');
+
+    // Arrow key cycling: Map -> Food -> News -> Map
+    await mapOpt.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(foodOpt).toHaveAttribute('aria-checked', 'true');
+    await expect(dock.locator('[role="radio"][aria-checked="true"]')).toHaveCount(1);
+    await expect(page.getByTestId('food-filter-bar')).toBeVisible();
+
+    await page.keyboard.press('ArrowRight');
+    await expect(newsOpt).toHaveAttribute('aria-checked', 'true');
+    await expect(dock.locator('[role="radio"][aria-checked="true"]')).toHaveCount(1);
+    await expect(page.getByTestId('food-filter-bar')).toHaveCount(0);
+
+    await page.keyboard.press('ArrowRight');
+    await expect(mapOpt).toHaveAttribute('aria-checked', 'true');
+
+    // LayersMenu toggles Alerts & Place names, shows formatted count, and has no stubs
+    await page.getByTestId('layers-menu-toggle').click();
+    const layersPopover = page.getByTestId('layers-menu-popover');
+    await expect(layersPopover).toBeVisible();
+    await expect(layersPopover.locator('button:disabled')).toHaveCount(0);
+    await expect(layersPopover).not.toContainText(/Coming soon|শীঘ্রই আসছে/i);
+    await expect(page.getByTestId('layers-alerts-count')).toBeVisible();
+
+    const alertsSwitch = page.getByTestId('layers-alerts-switch');
+    await expect(alertsSwitch).toHaveAttribute('role', 'switch');
+    await expect(alertsSwitch).toHaveAttribute('aria-checked', 'false');
+    await alertsSwitch.click();
+    await expect(alertsSwitch).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('map-legend')).toBeVisible();
+
+    const alertFillVis = await page.evaluate(() => {
+      const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
+        .__aparajeyo_map;
+      return map?.getLayoutProperty('districts-fill', 'visibility');
+    });
+    expect(alertFillVis).toBe('visible');
+
+    // Place names Auto -> Off updates civic-labels layer
+    await page.getByTestId('layers-labels-off').click();
+    await expect(page.getByTestId('layers-labels-off')).toHaveAttribute('aria-checked', 'true');
+    const labelsOffVis = await page.evaluate(() => {
+      const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
+        .__aparajeyo_map;
+      return map?.getLayoutProperty('civic-labels', 'visibility');
+    });
+    expect(labelsOffVis).toBe('none');
+
+    await page.getByTestId('layers-labels-auto').click();
+    const labelsOnVis = await page.evaluate(() => {
+      const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
+        .__aparajeyo_map;
+      return map?.getLayoutProperty('civic-labels', 'visibility');
+    });
+    expect(labelsOnVis).toBe('visible');
+
+    // Switching lens closes open popovers
+    await foodOpt.click();
+    await expect(layersPopover).toHaveCount(0);
+    // Plain map is 1 action away from any lens
+    await mapOpt.click();
+    await expect(mapOpt).toHaveAttribute('aria-checked', 'true');
+
+    // Short viewport (<500px height): dock shows icons only with aria-labels
+    await page.setViewportSize({ width: 800, height: 460 });
+    await page.waitForTimeout(100);
+    await expect(mapOpt).toHaveAttribute('aria-label', 'Map');
+    await expect(mapOpt).toHaveText('');
+
+    // Mobile (<768px): dock hides when a panel is open and reappears on close
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.waitForTimeout(100);
+    await expect(dock).toBeVisible();
+    const pt = await page.evaluate(() => {
+      const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
+        .__aparajeyo_map;
+      if (!map) throw new Error('Map missing');
+      const rect = map.getCanvas().getBoundingClientRect();
+      const p = map.project([90.41, 23.81]);
+      return { x: rect.left + p.x, y: rect.top + p.y };
+    });
+    await page.mouse.click(pt.x, pt.y);
+    await expect(page.getByTestId('district-drawer')).toContainText(/Dhaka|ঢাকা/);
+    await expect(dock).toHaveCount(0);
+
+    await page.keyboard.press('Escape');
+    await expect(dock).toBeVisible();
   });
 });
