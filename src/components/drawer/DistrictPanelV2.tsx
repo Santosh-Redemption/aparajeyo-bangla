@@ -98,6 +98,15 @@ export function DistrictPanelV2({
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
 
+  // Ensure heading receives focus when DistrictPanelV2 finishes lazy-mounting
+  useEffect(() => {
+    if (!isDrawerOpen || !selectedDistrictCode) return;
+    const raf = window.requestAnimationFrame(() => {
+      document.getElementById(headingId)?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [headingId, isDrawerOpen, selectedDistrictCode]);
+
   const fitDistrictBounds = useFitDistrictBounds();
 
   const isDark = theme === 'dark';

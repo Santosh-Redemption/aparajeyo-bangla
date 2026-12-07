@@ -10,7 +10,7 @@ export interface IconButtonProps
   /** Optional tooltip text shown only for fine pointers (hover/focus); defaults to aria-label. */
   tooltip?: string;
   /** Placement of the fine-pointer tooltip relative to the button. */
-  tooltipSide?: 'left' | 'right' | 'top' | 'bottom';
+  tooltipSide?: 'left' | 'right' | 'top' | 'bottom' | 'bottom-end';
   /** Highlight active toggle state. */
   active?: boolean;
 }
@@ -20,6 +20,7 @@ const TOOLTIP_POSITION: Record<NonNullable<IconButtonProps['tooltipSide']>, stri
   right: 'left-full top-1/2 -translate-y-1/2 ml-2.5',
   top: 'bottom-full left-1/2 -translate-x-1/2 mb-2',
   bottom: 'top-full left-1/2 -translate-x-1/2 mt-2',
+  'bottom-end': 'top-full right-0 mt-2',
 };
 
 /**

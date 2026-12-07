@@ -16,14 +16,11 @@ import { HudSurface, IconButton, Popover } from '@/components/hud/primitives';
 import AlertBell from '@/components/hud/AlertBell';
 import CriticalAlertBanner from '@/components/hud/CriticalAlertBanner';
 import FirstRunHint from '@/components/hud/FirstRunHint';
-import FoodFilterStripV2 from '@/components/hud/FoodFilterStripV2';
 import LensDock from '@/components/hud/LensDock';
 import LayersMenu from '@/components/hud/LayersMenu';
 import MapKeyV2 from '@/components/hud/MapKeyV2';
 import MapPanel from '@/components/hud/MapPanel';
 import SearchComboboxV2 from '@/components/hud/SearchComboboxV2';
-import { DistrictPanelV2 } from '@/components/drawer/DistrictPanelV2';
-import { PlacePanelV2 } from '@/components/drawer/PlacePanelV2';
 import { computeV2MapPadding, computeV2PanelInsets } from '@/lib/mapPadding';
 import { t } from '@/i18n/map';
 import type { PriorityIssue } from '@/types';
@@ -33,8 +30,23 @@ const MapControls = dynamic(() => import('@/components/map/MapControls'), {
   ssr: false,
 });
 
+const FoodFilterStripV2 = dynamic(
+  () => import('@/components/hud/FoodFilterStripV2'),
+  { ssr: false }
+);
+
 const FoodRankedList = dynamic(
   () => import('@/components/map/FoodRankedList').then((m) => m.FoodRankedList),
+  { ssr: false }
+);
+
+const DistrictPanelV2 = dynamic(
+  () => import('@/components/drawer/DistrictPanelV2').then((m) => m.DistrictPanelV2),
+  { ssr: false }
+);
+
+const PlacePanelV2 = dynamic(
+  () => import('@/components/drawer/PlacePanelV2').then((m) => m.PlacePanelV2),
   { ssr: false }
 );
 
@@ -112,6 +124,7 @@ export default function MapHudV2({
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
   const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
+  const isFoodListOpen = useMapStore((s) => s.isFoodListOpen);
   const panelDetent = useMapStore((s) => s.panel.detent);
   const setPanelDetent = useMapStore((s) => s.setPanelDetent);
 
@@ -387,7 +400,7 @@ export default function MapHudV2({
                     type="button"
                     data-testid="language-toggle"
                     onClick={toggleLanguage}
-                    aria-label={t('hud.switchLanguageTitle', language)}
+                    aria-label={`${t('hud.languageButton', language)} — ${t('hud.switchLanguageTitle', language)}`}
                     title={t('hud.switchLanguageTitle', language)}
                     className={cn(
                       'inline-flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-hud-control)] px-2.5',
@@ -408,7 +421,7 @@ export default function MapHudV2({
                         ? t('controls.switchToLight', language)
                         : t('controls.switchToDark', language)
                     }
-                    tooltipSide="bottom"
+                    tooltipSide="bottom-end"
                     className={isDark ? 'text-amber-400' : undefined}
                   >
                     {isDark ? <Sun size={18} /> : <Moon size={18} />}
@@ -427,7 +440,7 @@ export default function MapHudV2({
                       {...triggerProps}
                       data-testid="app-overflow-toggle"
                       aria-label={t('hud.moreOptions', language)}
-                      tooltipSide="bottom"
+                      tooltipSide="bottom-end"
                     >
                       <MoreHorizontal size={18} />
                     </IconButton>
@@ -605,11 +618,10 @@ export default function MapHudV2({
         >
           <div
             data-hud-zone="dock"
-            className={cn('pointer-events-auto', isMobile && 'w-full')}
+            className="pointer-events-auto max-w-full"
           >
             {dockSlot ?? (
               <LensDock
-                fullWidth={isMobile}
                 compact={isShortViewport}
                 onLensSelect={handleLensSelect}
               />
@@ -618,8 +630,8 @@ export default function MapHudV2({
         </div>
       )}
 
-      {/* Ranked food list (v0.4; hidden unless user opens List) */}
-      <FoodRankedList />
+      {/* Ranked food list (v0.4; lazy-loaded and mounted only when opened) */}
+      {isFoodListOpen && <FoodRankedList />}
       </div>
 
       {/* Responsive Panel / Mobile Sheet Container (Chunk 12) */}

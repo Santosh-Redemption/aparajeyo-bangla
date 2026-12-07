@@ -116,7 +116,7 @@ export function SegmentedControl<T extends string>({
             onKeyDown={(e) => handleKeyDown(idx, e)}
             className={cn(
               'inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-[var(--radius-hud-control)]',
-              fullWidth ? 'flex-1 min-w-0 px-2.5' : 'px-3.5',
+              fullWidth ? 'flex-1 min-w-0 px-2.5' : 'px-2.5 sm:px-3.5',
               'text-sm font-semibold whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer select-none',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
               selected

@@ -248,6 +248,15 @@ export function PlacePanelV2({
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
 
+  // Ensure heading receives focus when PlacePanelV2 finishes lazy-mounting
+  useEffect(() => {
+    if (!selectedFoodPinId) return;
+    const raf = window.requestAnimationFrame(() => {
+      document.getElementById(headingId)?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [headingId, selectedFoodPinId]);
+
   const isDark = theme === 'dark';
   const isBangla = language === 'bn';
   const isOpen = selectedFoodPinId !== null;

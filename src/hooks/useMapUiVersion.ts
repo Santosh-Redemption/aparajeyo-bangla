@@ -15,14 +15,14 @@ export function parseMapUiVersion(raw: string | null | undefined): MapUiVersion 
   return null;
 }
 
-/** Parses `NEXT_PUBLIC_MAP_UI_V2` env value into `'v1' | 'v2'`. */
+/** Parses `NEXT_PUBLIC_MAP_UI_V2` env value into `'v1' | 'v2'` (defaults to `'v2'` after cutover). */
 export function parseEnvUiVersion(raw: string | null | undefined): MapUiVersion {
-  if (!raw) return 'v1';
+  if (!raw) return 'v2';
   const normalized = raw.trim().toLowerCase();
-  if (normalized === '1' || normalized === 'true' || normalized === 'v2' || normalized === 'yes') {
-    return 'v2';
+  if (normalized === '0' || normalized === 'false' || normalized === 'v1' || normalized === 'no') {
+    return 'v1';
   }
-  return 'v1';
+  return 'v2';
 }
 
 export interface ResolveMapUiVersionInput {
@@ -35,8 +35,8 @@ export interface ResolveMapUiVersionInput {
  * Resolves active Map UI version with strict precedence:
  * 1. URL query `?ui=v1|v2`
  * 2. Tab `sessionStorage` (`ab.ui`)
- * 3. Build-time env var `NEXT_PUBLIC_MAP_UI_V2`
- * 4. Default `'v1'`
+ * 3. Build-time env var `NEXT_PUBLIC_MAP_UI_V2` (`0`/`false`/`v1` rolls back to v1)
+ * 4. Default `'v2'`
  */
 export function resolveMapUiVersion({
   search,

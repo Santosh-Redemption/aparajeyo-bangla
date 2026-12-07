@@ -97,31 +97,31 @@ const VIEWPORTS = [
 ] as const;
 
 test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
-  test('flag defaults to v1, ?ui=v2 persists in sessionStorage, and ?ui=v1 switches back', async ({
+  test('flag defaults to v2, ?ui=v1 persists in sessionStorage, and ?ui=v2 switches back', async ({
     page,
   }) => {
     await page.goto('/');
     await waitForMapReady(page);
-    await expect(page.locator('[data-ui-version]')).toHaveAttribute('data-ui-version', 'v1');
-    await expect(page.getByTestId('map-hud-v2')).toHaveCount(0);
-
-    await page.goto('/?ui=v2');
-    await waitForMapReady(page);
     await expect(page.locator('[data-ui-version]')).toHaveAttribute('data-ui-version', 'v2');
     await expect(page.getByTestId('map-hud-v2')).toBeVisible();
-    const storedV2 = await page.evaluate(() => sessionStorage.getItem('ab.ui'));
-    expect(storedV2).toBe('v2');
 
-    // Navigating without ?ui= keeps v2 for this tab via sessionStorage
-    await page.goto('/');
-    await waitForMapReady(page);
-    await expect(page.locator('[data-ui-version]')).toHaveAttribute('data-ui-version', 'v2');
-
-    // Explicit ?ui=v1 overrides sessionStorage and switches back to v1
     await page.goto('/?ui=v1');
     await waitForMapReady(page);
     await expect(page.locator('[data-ui-version]')).toHaveAttribute('data-ui-version', 'v1');
     await expect(page.getByTestId('map-hud-v2')).toHaveCount(0);
+    const storedV1 = await page.evaluate(() => sessionStorage.getItem('ab.ui'));
+    expect(storedV1).toBe('v1');
+
+    // Navigating without ?ui= keeps v1 rollback for this tab via sessionStorage
+    await page.goto('/');
+    await waitForMapReady(page);
+    await expect(page.locator('[data-ui-version]')).toHaveAttribute('data-ui-version', 'v1');
+
+    // Explicit ?ui=v2 overrides sessionStorage and switches back to v2
+    await page.goto('/?ui=v2');
+    await waitForMapReady(page);
+    await expect(page.locator('[data-ui-version]')).toHaveAttribute('data-ui-version', 'v2');
+    await expect(page.getByTestId('map-hud-v2')).toBeVisible();
   });
 
   test('mobile <768px moves language and theme into the overflow popover; desktop panel updates map padding', async ({

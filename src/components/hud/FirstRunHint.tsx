@@ -42,7 +42,7 @@ export default function FirstRunHint() {
   return (
     <HudSurface
       data-testid="first-run-hint"
-      className="inline-flex min-h-[36px] max-w-full items-center gap-2 rounded-full pl-3.5 pr-1.5 py-1 text-xs font-medium text-[var(--hud-text)]"
+      className="inline-flex min-h-[32px] md:min-h-[36px] max-w-full items-center gap-1.5 rounded-full pl-3 pr-1 py-0.5 text-xs font-medium text-[var(--hud-text)]"
     >
       <span className="truncate">{t('hud.firstRunHint', language)}</span>
       <button
@@ -50,7 +50,7 @@ export default function FirstRunHint() {
         data-testid="first-run-hint-dismiss"
         onClick={handleDismiss}
         aria-label={t('hud.dismissHint', language)}
-        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--hud-text-muted)] hover:bg-slate-900/8 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--hud-text-muted)] hover:bg-slate-900/8 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
       >
         <X size={14} aria-hidden="true" />
       </button>

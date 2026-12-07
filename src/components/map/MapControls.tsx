@@ -52,7 +52,7 @@ export default function MapControls({
     <HudSurface
       data-testid="map-controls"
       className={cn(
-        'flex flex-col gap-1 p-1.5',
+        'flex flex-col gap-0.5 p-1',
         isV2
           ? 'relative'
           : cn(

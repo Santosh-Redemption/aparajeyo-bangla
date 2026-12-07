@@ -245,7 +245,7 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .group:hover > .hud-tooltip-fine,
-  .group:focus-within > .hud-tooltip-fine {
+  .group:has(> :focus-visible) > .hud-tooltip-fine {
     display: block;
   }
 }

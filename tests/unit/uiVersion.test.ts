@@ -10,10 +10,10 @@ import {
   computeV2PanelInsets,
 } from '../../src/lib/mapPadding';
 
-describe('Map UI version flag resolution (Chunk 7)', () => {
-  it('defaults to v1 when URL, sessionStorage, and env are unset', () => {
-    assert.equal(resolveMapUiVersion({}), 'v1');
-    assert.equal(parseEnvUiVersion(undefined), 'v1');
+describe('Map UI version flag resolution (Chunk 7 / Chunk 15 cutover)', () => {
+  it('defaults to v2 when URL, sessionStorage, and env are unset, while supporting v1 rollback', () => {
+    assert.equal(resolveMapUiVersion({}), 'v2');
+    assert.equal(parseEnvUiVersion(undefined), 'v2');
     assert.equal(parseEnvUiVersion('0'), 'v1');
     assert.equal(parseEnvUiVersion('false'), 'v1');
     assert.equal(parseEnvUiVersion('1'), 'v2');
@@ -21,9 +21,9 @@ describe('Map UI version flag resolution (Chunk 7)', () => {
     assert.equal(parseEnvUiVersion('v2'), 'v2');
   });
 
-  it('follows strict precedence: URL ?ui= > sessionStorage > env > v1', () => {
-    // Env enables v2
-    assert.equal(resolveMapUiVersion({ envValue: '1' }), 'v2');
+  it('follows strict precedence: URL ?ui= > sessionStorage > env > v2', () => {
+    // Env enables rollback to v1
+    assert.equal(resolveMapUiVersion({ envValue: '0' }), 'v1');
 
     // sessionStorage overrides env
     assert.equal(
@@ -59,6 +59,10 @@ describe('Map UI version flag resolution (Chunk 7)', () => {
     assert.equal(
       resolveMapUiVersion({ search: '?ui=beta', stored: 'invalid', envValue: '1' }),
       'v2'
+    );
+    assert.equal(
+      resolveMapUiVersion({ search: '?ui=beta', stored: 'invalid', envValue: '0' }),
+      'v1'
     );
   });
 });

@@ -17,7 +17,7 @@
 - [x] **Chunk 12** — Responsive panel, mobile sheet, focus and Escape (v2 only)
 - [x] **Chunk 13** — Unified, accessible search (v2 only)
 - [x] **Chunk 14** — URL state, back button and sharing (v2 only)
-- [ ] **Chunk 15** — QA and cutover to v2
+- [x] **Chunk 15** — QA and cutover to v2
 - [ ] **Chunk 16** — Remove v1 (after one release with no rollback)
 - [ ] **Chunk 17** — Overlay registry and analytics (future-ready)
 
@@ -259,6 +259,20 @@
 - **Verify result:** Typecheck (0 errors), ESLint (0 errors / 3 pre-existing warnings), unit tests (**254/254 pass** across 17 files), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed), and Playwright e2e (**24/24 pass**: 7 v1 smoke + 7 v2 smoke + 10 v2 HUD/panel/search/URL tests) all **PASSED**.
 - **Manual check:** Verified `/home → /?ui=v2 → open district → Back` closes the panel while staying on `/` and second `Back` navigates back to `/home` inside Chromium E2E trace without remounting the map canvas.
 
+### Chunk 15 — QA and cutover to v2
+- **Files added:**
+  - `e2e/qa-v2.spec.ts` (SPEC §2.11 QA suite: unobstructed canvas coverage `>= 90%` at `1440×900` and `>= 85%` at `390×844`; `@axe-core/playwright` 0 serious/critical violations across 4 core states; 5-viewport × EN/BN × light/dark × closed/panel 40-cell collision matrix capturing screenshots in `docs/map-ui-v2/qa/`; SPEC §2.11 task flow tests)
+  - `docs/map-ui-v2/RELEASE.md` (user-facing changelog, §2.11 QA & JS payload results, known issues/PO decisions, `?ui=v1` and `NEXT_PUBLIC_MAP_UI_V2=0` rollback plan)
+  - `docs/map-ui-v2/qa/*.png` (40 rendered QA matrix screenshots across `375×812`, `390×844`, `768×1024`, `1024×768`, `1440×900` × EN/BN × light/dark × closed/panel)
+- **Files modified:**
+  - `package.json`, `bun.lock` (added `@axe-core/playwright` devDependency)
+  - `src/hooks/useMapUiVersion.ts` & `tests/unit/uiVersion.test.ts` (flipped default UI version from `'v1'` to `'v2'` while retaining `?ui=v1` session rollback and `NEXT_PUBLIC_MAP_UI_V2=0` env rollback)
+  - `src/components/hud/MapHudV2.tsx`, `src/components/drawer/DistrictPanelV2.tsx`, `src/components/drawer/PlacePanelV2.tsx` (lazy-loaded `FoodFilterStripV2`, `FoodRankedList`, `DistrictPanelV2`, `PlacePanelV2` keeping `/` client JS `-0.91%` smaller than `/?ui=v1`; fixed WCAG 2.5.3 `label-content-name-mismatch` on `language-toggle`; tightened mobile dock & tooltip alignment)
+  - `src/components/map/MapControls.tsx`, `src/components/hud/FirstRunHint.tsx`, `src/components/hud/primitives/IconButton.tsx`, `src/components/hud/primitives/SegmentedControl.tsx`, `src/app/globals.css` (mobile `390×844` canvas clearance `>= 85%`; `bottom-end` tooltip side & `:focus-visible` tooltip trigger)
+  - `e2e/hud-v2.spec.ts` (updated flag-default test for v2 default + v1 rollback)
+- **Verify result:** Typecheck (0 errors), ESLint (0 errors / 3 pre-existing warnings), unit tests (**254/254 pass** across 17 files), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed; `/` initial JS `2,466.8 KB` vs `2,489.5 KB` on `/?ui=v1`), and Playwright e2e (**28/28 pass**: 10 `hud-v2` + 7 v1 `map-smoke` + 7 v2 `map-smoke` + 4 `qa-v2` with 0 axe violations and 0 collisions) all **PASSED**.
+- **Manual check:** Completed full keyboard-only pass (`Tab` traversal across all HUD controls, combobox Search -> `Dhaka` -> `#map-panel-heading` focus -> `Escape` returns to `search-input` -> `ArrowRight` dock switch) and full mobile `390×844` BN dark pass (`মানচিত্র | খাবার | খবর` dock, overflow popover, 0 overlaps).
+
 ---
 
 ## Decisions
@@ -282,6 +296,7 @@
 14. **Zero-dependency mobile sheet (Chunk 12):** Implemented `MapPanel.tsx` directly using pointer events (`onPointerDown`/`Move`/`Up`) plus a WCAG 2.5.7 accessible detent toggle button ("Expand"/"Collapse") and native `inert` background handling rather than adding `vaul`, keeping the dependency footprint unchanged and ensuring full keyboard/non-drag parity.
 15. **Standalone v2 combobox component (Chunk 13):** Implemented the v2 WAI-ARIA combobox in [SearchComboboxV2.tsx](file:///e:/blockchain/blockchain2/aparajeyo-bangla/src/components/hud/SearchComboboxV2.tsx) backed by pure indexing helpers in [searchIndex.ts](file:///e:/blockchain/blockchain2/aparajeyo-bangla/src/lib/searchIndex.ts) and wired it into `MapHudV2`, leaving legacy `TopSearchBar.tsx` completely untouched for v1 (`?ui=v1`). Note: `foodService` exposes viewport/district `GET /api/v1/pins` without a dedicated server-side search endpoint, so Food place search queries loaded `foodPins` synchronously without extra network requests.
 16. **Native History API over Next.js Router for URL sync (Chunk 14):** Chose `window.history.pushState` / `replaceState` / `back` + `popstate` in `useMapUrlSync.ts` and `mapHistory.ts` instead of `router.replace`, keeping MapLibre's WebGL canvas mounted across panel opens, closes, lens switches, filter changes, and viewport pans with zero frame drops.
+17. **Client code-splitting for v2 JS budget (Chunk 15):** Lazy-loaded `FoodFilterStripV2`, `FoodRankedList`, `DistrictPanelV2`, and `PlacePanelV2` via `next/dynamic` inside `MapHudV2` (with mount heading-focus handoff in the panels), reducing `/` decoded initial client JS from `2,709.5 KB` (+10.6% vs v1) down to `2,466.8 KB` (`-22.7 KB` / `-0.91%` vs `/?ui=v1`).
 
 ---
 
