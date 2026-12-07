@@ -76,6 +76,7 @@ interface DistrictFoodSummary {
 
 export interface DistrictPanelV2Props {
   headingId?: string;
+  onRequestClose?: () => void;
 }
 
 /**
@@ -84,6 +85,7 @@ export interface DistrictPanelV2Props {
  */
 export function DistrictPanelV2({
   headingId = 'map-panel-heading',
+  onRequestClose,
 }: DistrictPanelV2Props) {
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
   const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
@@ -291,7 +293,7 @@ export function DistrictPanelV2({
 
           <button
             type="button"
-            onClick={closePanel}
+            onClick={onRequestClose ?? closePanel}
             aria-label={t('panel.close', language)}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-hud-control)] text-[var(--hud-text-muted)] hover:bg-slate-900/8 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
           >

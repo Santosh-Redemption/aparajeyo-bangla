@@ -18,6 +18,7 @@ import {
 import { getAllDistrictSummaries } from '@/services/dataService';
 import { getNewsService } from '@/services/newsClient';
 import { getDataStatus } from '@/config/dataStatus';
+import { parseV2UrlState } from '@/lib/mapUrlState';
 import { useMapStore } from '@/store/useMapStore';
 import type { DistrictSummary, Theme } from '@/types';
 import { useMapUiVersionContext, useSetMapInstance } from './MapContext';
@@ -158,13 +159,25 @@ export default function BangladeshMap() {
     if (!containerRef.current || mapRef.current) return;
 
     const initialTheme = currentThemeRef.current;
+    const urlCamera =
+      uiVersionRef.current === 'v2' && typeof window !== 'undefined'
+        ? parseV2UrlState(window.location.search).camera
+        : null;
+
     const map = new MapLibreMap({
       container: containerRef.current,
       style: STYLE_URLS[initialTheme],
-      bounds: BANGLADESH_BOUNDS,
-      fitBoundsOptions: {
-        padding: { top: 80, bottom: 40, left: 80, right: 40 },
-      },
+      ...(urlCamera
+        ? {
+            center: urlCamera.center,
+            zoom: urlCamera.zoom ?? 12,
+          }
+        : {
+            bounds: BANGLADESH_BOUNDS,
+            fitBoundsOptions: {
+              padding: { top: 80, bottom: 40, left: 80, right: 40 },
+            },
+          }),
       minZoom: 5.5,
       maxZoom: 17,
       maxBounds: MAX_BOUNDS,
@@ -251,7 +264,8 @@ export default function BangladeshMap() {
         if (
           selectedDistrictRef.current &&
           !selectedFoodIdRef.current &&
-          !selectedNewsIdRef.current
+          !selectedNewsIdRef.current &&
+          !urlCamera
         ) {
           flyToDistrictRef.current(selectedDistrictRef.current);
         }

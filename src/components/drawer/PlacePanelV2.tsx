@@ -21,7 +21,6 @@ import {
 } from 'lucide-react';
 import {
   FOOD_CUISINE_META,
-  getFoodDeepLink,
   getFoodDisplayName,
   getYouTubeEmbedUrl,
   type FoodClientErrorCode,
@@ -32,6 +31,7 @@ import {
 import { getFoodService, isFoodApiError, subscribeFoodStale } from '@/services/foodClient';
 import { FOOD_GROUP_BY_ID, categoryToFoodGroup } from '@/lib/foodGroups';
 import { FOOD_GROUP_SVG_PATHS } from '@/components/map/icons';
+import { buildV2PlaceShareUrl } from '@/lib/mapUrlState';
 import {
   buildGeoDirectionsUri,
   formatCoordinates,
@@ -227,6 +227,7 @@ interface PlaceFetchResult {
 
 export interface PlacePanelV2Props {
   headingId?: string;
+  onRequestClose?: () => void;
 }
 
 /**
@@ -235,6 +236,7 @@ export interface PlacePanelV2Props {
  */
 export function PlacePanelV2({
   headingId = 'map-panel-heading',
+  onRequestClose,
 }: PlacePanelV2Props) {
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
   const closeFoodPin = useMapStore((s) => s.closeFoodPin);
@@ -264,9 +266,13 @@ export function PlacePanelV2({
   const lastRecordedViewPinIdRef = useRef<string | null>(null);
 
   const handleClose = useCallback(() => {
+    if (onRequestClose) {
+      onRequestClose();
+      return;
+    }
     closeFoodPin();
     stripPinQueryParam();
-  }, [closeFoodPin]);
+  }, [onRequestClose, closeFoodPin]);
 
   useEffect(() => {
     if (!selectedFoodPinId || !requestKey) return;
@@ -393,8 +399,11 @@ export function PlacePanelV2({
 
   const handleShare = async () => {
     if (!detail || typeof window === 'undefined') return;
-    const relative = getFoodDeepLink(detail.id, detail.district_id);
-    const absolute = `${window.location.origin}${relative}`;
+    const absolute = buildV2PlaceShareUrl({
+      placeId: detail.id,
+      origin: window.location.origin,
+      currentSearch: window.location.search,
+    });
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({ title: primaryName, url: absolute });
@@ -409,7 +418,8 @@ export function PlacePanelV2({
       setFoodToastMessage(t('place.linkCopied', language));
       setTimeout(() => setCopiedAction(null), 1800);
     } catch {
-      window.history.replaceState(null, '', relative);
+      const url = new URL(absolute);
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
     }
   };
 
@@ -432,7 +442,7 @@ export function PlacePanelV2({
     if (detail.district_id) {
       setFoodDistrictPcode(detail.district_id);
     }
-    handleClose();
+    closeFoodPin();
   };
 
   return (

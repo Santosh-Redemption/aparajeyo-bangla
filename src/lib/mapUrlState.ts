@@ -1,0 +1,382 @@
+import {
+  FOOD_CATEGORIES,
+  type FoodCategory,
+  type FoodPinSort,
+} from '@/features/food';
+import {
+  FOOD_GROUPS,
+  FOOD_GROUP_BY_ID,
+  groupsToCategories,
+  isGroupSelected,
+  type FoodGroupId,
+} from '@/lib/foodGroups';
+import { districtPcodeToSlug, districtSlugToPcode } from '@/lib/districtPcodes';
+import { isFoodPinSort } from '@/lib/foodFormat';
+import { isValidAdm2Pcode } from '@/lib/foodGeo';
+import {
+  sectionForLens,
+  type MapLens,
+  type MapPanelState,
+  type MapSelection,
+} from '@/store/useMapStore';
+
+export interface UrlCameraState {
+  /** Center as `[lng, lat]` (MapLibre convention). */
+  center: [number, number];
+  zoom: number | null;
+}
+
+export interface ParsedV2UrlState {
+  lens: MapLens;
+  alertsOn: boolean | null;
+  selection: MapSelection;
+  panelOpen: boolean;
+  panelSection: MapPanelState['section'];
+  selectedDistrictCode: string | null;
+  selectedDistrictPcode: string | null;
+  selectedFoodPinId: string | null;
+  foodCategories: FoodCategory[];
+  foodHasVideoOnly: boolean;
+  foodDistrictPcode: string | null;
+  foodSort: FoodPinSort;
+  camera: UrlCameraState | null;
+}
+
+export interface SerializableV2UrlState {
+  lens: MapLens;
+  selection: MapSelection;
+  panel: Pick<MapPanelState, 'open' | 'section'>;
+  selectedDistrictCode: string | null;
+  foodCategories: FoodCategory[];
+  foodHasVideoOnly: boolean;
+  foodDistrictPcode: string | null;
+}
+
+const VALID_LENSES = new Set<MapLens>(['map', 'food', 'news']);
+const VALID_SECTIONS = new Set<MapPanelState['section']>([
+  'overview',
+  'alerts',
+  'news',
+  'food',
+]);
+const VALID_CATEGORIES = new Set<string>(FOOD_CATEGORIES);
+
+const MANAGED_URL_KEYS = [
+  'lens',
+  'd',
+  'place',
+  'story',
+  's',
+  'g',
+  'c',
+  'v',
+  'fd',
+  'll',
+  'z',
+  // Legacy keys stripped on v2 serialization
+  'overlay',
+  'pin',
+  'district',
+  'view',
+  'sort',
+] as const;
+
+function parseDistrictSlugOrPcode(raw: string | null): {
+  slug: string | null;
+  pcode: string | null;
+} {
+  if (!raw) return { slug: null, pcode: null };
+  const trimmed = raw.trim();
+  if (!trimmed) return { slug: null, pcode: null };
+
+  const upper = trimmed.toUpperCase();
+  if (isValidAdm2Pcode(upper)) {
+    const slug = districtPcodeToSlug(upper);
+    return slug ? { slug, pcode: upper } : { slug: null, pcode: null };
+  }
+
+  const lower = trimmed.toLowerCase();
+  const pcode = districtSlugToPcode(lower);
+  return pcode ? { slug: lower, pcode } : { slug: null, pcode: null };
+}
+
+function parseCameraParams(
+  llParam: string | null,
+  zParam: string | null
+): UrlCameraState | null {
+  if (!llParam) return null;
+  const parts = llParam.split(',');
+  if (parts.length !== 2) return null;
+  const lat = Number(parts[0].trim());
+  const lng = Number(parts[1].trim());
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+
+  let zoom: number | null = null;
+  if (zParam !== null && zParam.trim() !== '') {
+    const parsedZoom = Number(zParam.trim());
+    if (Number.isFinite(parsedZoom) && parsedZoom >= 1 && parsedZoom <= 22) {
+      zoom = parsedZoom;
+    }
+  }
+  return { center: [lng, lat], zoom };
+}
+
+/**
+ * Encodes selected backend food categories into minimal canonical `g` (whole groups)
+ * and `c` (partial extra categories) parameters.
+ */
+export function encodeFoodFiltersForUrl(selectedCategories: readonly FoodCategory[]): {
+  g: FoodGroupId[];
+  c: FoodCategory[];
+} {
+  if (selectedCategories.length === 0) {
+    return { g: [], c: [] };
+  }
+
+  const selectedSet = new Set<FoodCategory>(selectedCategories);
+  const wholeGroups: FoodGroupId[] = [];
+  const coveredByGroups = new Set<FoodCategory>();
+
+  for (const group of FOOD_GROUPS) {
+    if (isGroupSelected(group.id, selectedCategories)) {
+      wholeGroups.push(group.id);
+      for (const cat of group.categories) {
+        coveredByGroups.add(cat);
+      }
+    }
+  }
+
+  const extraCategories = FOOD_CATEGORIES.filter(
+    (cat) => selectedSet.has(cat) && !coveredByGroups.has(cat)
+  );
+
+  return { g: wholeGroups, c: extraCategories };
+}
+
+/**
+ * Parses Map UI v2 query parameters (plus legacy deep-link fallbacks when canonical
+ * params are absent). Invalid values are ignored silently; `theme`/`lang` are never read.
+ */
+export function parseV2UrlState(search: string): ParsedV2UrlState {
+  const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+
+  const rawLens = params.get('lens')?.trim().toLowerCase() ?? null;
+  const legacyOverlay = params.get('overlay')?.trim().toLowerCase() ?? null;
+  const legacyView = params.get('view')?.trim().toLowerCase() ?? null;
+
+  let lens: MapLens = 'map';
+  if (rawLens && VALID_LENSES.has(rawLens as MapLens)) {
+    lens = rawLens as MapLens;
+  } else if (!rawLens && legacyOverlay && VALID_LENSES.has(legacyOverlay as MapLens)) {
+    lens = legacyOverlay as MapLens;
+  }
+
+  const alertsOn = legacyView === 'priority' ? true : null;
+
+  // Selection parsing
+  const rawPlace = params.get('place')?.trim() || null;
+  const rawStory = params.get('story')?.trim() || null;
+  const rawPin = params.get('pin')?.trim() || null;
+  const dInfo = parseDistrictSlugOrPcode(params.get('d'));
+  const legacyDistrictInfo = parseDistrictSlugOrPcode(params.get('district'));
+
+  const rawSection = params.get('s')?.trim().toLowerCase() ?? null;
+  const explicitSection =
+    rawSection && VALID_SECTIONS.has(rawSection as MapPanelState['section'])
+      ? (rawSection as MapPanelState['section'])
+      : null;
+
+  const placeId = rawPlace || (legacyOverlay !== 'news' ? rawPin : null);
+  const storyId = rawStory || (legacyOverlay === 'news' ? rawPin : null);
+  if (placeId) lens = 'food';
+  else if (storyId) lens = 'news';
+
+  // Food filters parsing
+  const parsedGroups: FoodGroupId[] = [];
+  const rawG = params.get('g');
+  if (rawG) {
+    for (const token of rawG.split(',')) {
+      const id = token.trim() as FoodGroupId;
+      if (id in FOOD_GROUP_BY_ID && !parsedGroups.includes(id)) {
+        parsedGroups.push(id);
+      }
+    }
+  }
+  const categorySet = new Set<FoodCategory>(groupsToCategories(parsedGroups));
+  const rawC = params.get('c');
+  if (rawC) {
+    for (const token of rawC.split(',')) {
+      const cat = token.trim() as FoodCategory;
+      if (VALID_CATEGORIES.has(cat)) {
+        categorySet.add(cat);
+      }
+    }
+  }
+  const foodCategories = FOOD_CATEGORIES.filter((cat) => categorySet.has(cat));
+  const rawVideo = params.get('v')?.trim().toLowerCase();
+  const foodHasVideoOnly = rawVideo === '1' || rawVideo === 'true';
+
+  const fdInfo = parseDistrictSlugOrPcode(params.get('fd'));
+  let foodDistrictPcode = fdInfo.pcode;
+  if (!foodDistrictPcode && legacyOverlay === 'food' && legacyDistrictInfo.pcode) {
+    foodDistrictPcode = legacyDistrictInfo.pcode;
+  }
+
+  const rawSort = params.get('sort')?.trim() ?? null;
+  const foodSort: FoodPinSort = rawSort && isFoodPinSort(rawSort) ? rawSort : 'default';
+
+  // Resolve active selection + panel state
+  let selection: MapSelection = null;
+  let panelOpen = false;
+  let panelSection: MapPanelState['section'] = sectionForLens(lens);
+  let selectedDistrictCode: string | null = null;
+  let selectedDistrictPcode: string | null = null;
+  let selectedFoodPinId: string | null = null;
+
+  if (placeId) {
+    selection = { kind: 'place', id: placeId };
+    panelOpen = true;
+    panelSection = 'food';
+    selectedFoodPinId = placeId;
+  } else if (storyId) {
+    selection = { kind: 'story', id: storyId };
+    panelOpen = true;
+    panelSection = 'news';
+    if (dInfo.slug) {
+      selectedDistrictCode = dInfo.slug;
+      selectedDistrictPcode = dInfo.pcode;
+    }
+  } else if (dInfo.slug) {
+    selection = { kind: 'district', slug: dInfo.slug };
+    panelOpen = true;
+    panelSection =
+      explicitSection ?? (legacyView === 'priority' ? 'alerts' : sectionForLens(lens));
+    selectedDistrictCode = dInfo.slug;
+    selectedDistrictPcode = dInfo.pcode;
+  } else if (
+    legacyDistrictInfo.slug &&
+    legacyOverlay !== 'food' &&
+    legacyOverlay !== 'news'
+  ) {
+    selection = { kind: 'district', slug: legacyDistrictInfo.slug };
+    panelOpen = true;
+    panelSection = explicitSection ?? (legacyView === 'priority' ? 'alerts' : 'alerts');
+    selectedDistrictCode = legacyDistrictInfo.slug;
+    selectedDistrictPcode = legacyDistrictInfo.pcode;
+  } else if (foodDistrictPcode && !fdInfo.pcode && legacyOverlay === 'food') {
+    const slug = districtPcodeToSlug(foodDistrictPcode);
+    if (slug) {
+      selectedDistrictCode = slug;
+      selectedDistrictPcode = foodDistrictPcode;
+    }
+  }
+
+  const camera = parseCameraParams(params.get('ll'), params.get('z'));
+
+  return {
+    lens,
+    alertsOn,
+    selection,
+    panelOpen,
+    panelSection,
+    selectedDistrictCode,
+    selectedDistrictPcode,
+    selectedFoodPinId,
+    foodCategories,
+    foodHasVideoOnly,
+    foodDistrictPcode,
+    foodSort,
+    camera,
+  };
+}
+
+/**
+ * Serializes Map UI v2 state into query parameters while preserving unrelated params
+ * (`ui`, `alertsStatus`, etc.) and never writing `theme` or `language`.
+ */
+export function serializeV2UrlSearch(
+  state: SerializableV2UrlState,
+  existingSearch: string,
+  camera?: { lng: number; lat: number; zoom: number } | null
+): string {
+  const params = new URLSearchParams(
+    existingSearch.startsWith('?') ? existingSearch.slice(1) : existingSearch
+  );
+
+  for (const key of MANAGED_URL_KEYS) {
+    params.delete(key);
+  }
+
+  if (state.lens !== 'map') {
+    params.set('lens', state.lens);
+  }
+
+  if (state.panel.open && state.selection) {
+    if (state.selection.kind === 'district') {
+      params.set('d', state.selection.slug);
+      if (state.panel.section !== sectionForLens(state.lens)) {
+        params.set('s', state.panel.section);
+      }
+    } else if (state.selection.kind === 'place') {
+      params.set('lens', 'food');
+      params.set('place', state.selection.id);
+    } else if (state.selection.kind === 'story') {
+      params.set('lens', 'news');
+      params.set('story', state.selection.id);
+      if (state.selectedDistrictCode) {
+        params.set('d', state.selectedDistrictCode);
+      }
+    }
+  }
+
+  const hasFoodFilters =
+    state.foodCategories.length > 0 ||
+    state.foodHasVideoOnly ||
+    state.foodDistrictPcode !== null;
+
+  if (state.lens === 'food' || hasFoodFilters) {
+    const { g, c } = encodeFoodFiltersForUrl(state.foodCategories);
+    if (g.length > 0) params.set('g', g.join(','));
+    if (c.length > 0) params.set('c', c.join(','));
+    if (state.foodHasVideoOnly) params.set('v', '1');
+    if (state.foodDistrictPcode) {
+      const fdSlug = districtPcodeToSlug(state.foodDistrictPcode);
+      if (fdSlug) params.set('fd', fdSlug);
+    }
+  }
+
+  if (
+    camera &&
+    Number.isFinite(camera.lat) &&
+    Number.isFinite(camera.lng) &&
+    Number.isFinite(camera.zoom)
+  ) {
+    params.set('ll', `${camera.lat.toFixed(4)},${camera.lng.toFixed(4)}`);
+    params.set('z', camera.zoom.toFixed(2));
+  }
+
+  const str = params.toString();
+  return str ? `?${str}` : '';
+}
+
+/** Canonical shareable URL for a Food place (`/?lens=food&place=...`), keeping any active `ui` param. */
+export function buildV2PlaceShareUrl(options: {
+  placeId: string;
+  origin: string;
+  currentSearch?: string;
+}): string {
+  const existing = new URLSearchParams(
+    options.currentSearch?.startsWith('?')
+      ? options.currentSearch.slice(1)
+      : (options.currentSearch ?? '')
+  );
+  const out = new URLSearchParams();
+  const ui = existing.get('ui');
+  if (ui === 'v1' || ui === 'v2') {
+    out.set('ui', ui);
+  }
+  out.set('lens', 'food');
+  out.set('place', options.placeId);
+  return `${options.origin}/?${out.toString()}`;
+}

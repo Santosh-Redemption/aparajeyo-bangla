@@ -555,7 +555,7 @@ export function useDistrictInteractions({
                   ? hit.properties.district_id
                   : null;
               openFoodPin(pinId, coords);
-              if (typeof window !== 'undefined') {
+              if (uiVersionRef.current !== 'v2' && typeof window !== 'undefined') {
                 window.history.replaceState(null, '', getFoodDeepLink(pinId, districtId));
               }
             }

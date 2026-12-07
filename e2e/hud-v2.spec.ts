@@ -26,20 +26,23 @@ interface PaddingHandle {
   getCanvas: () => HTMLCanvasElement;
 }
 
-async function waitForMapReady(page: Page) {
+async function waitForMapReady(
+  page: Page,
+  probeLngLat: [number, number] = [90.41, 23.81]
+) {
   await page.waitForSelector('.maplibregl-canvas', { state: 'visible' });
   await page.waitForFunction(
-    () => {
+    ([lng, lat]) => {
       const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
         .__aparajeyo_map;
       if (!map) return false;
       if (!map.isStyleLoaded() || !map.getLayer('districts-hit') || !map.getSource('bangladesh-districts')) {
         return false;
       }
-      const pt = map.project([90.41, 23.81]);
+      const pt = map.project([lng, lat]);
       return map.queryRenderedFeatures([pt.x, pt.y], { layers: ['districts-hit'] }).length > 0;
     },
-    undefined,
+    probeLngLat,
     { timeout: 25_000 }
   );
 }
@@ -980,5 +983,179 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
     await input.click();
     await input.fill('xyznonexistent');
     await expect(page.getByTestId('search-food-error')).toBeVisible();
+  });
+
+  test('Chunk 14: canonical URL sync, deep links, Share link, invalid params, and Back navigation', async ({
+    page,
+  }) => {
+    const mockPlaceId = '22222222-2222-4222-8222-222222222222';
+    const corsHeaders = { 'access-control-allow-origin': '*' };
+    await page.route(/\/api\/v1\/pins\/food\/[^/]+\/view(?:\?|$)/, (route) =>
+      route.fulfill({ status: 204, headers: corsHeaders, body: '' })
+    );
+    await page.route(/\/api\/v1\/pins\/food\/[^/]+\/reviews(?:\?|$)/, (route) =>
+      route.fulfill({
+        status: 200,
+        headers: corsHeaders,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          place_id: mockPlaceId,
+          rating: 4.7,
+          review_count: 5,
+          total_count: 0,
+          reviews: [],
+        }),
+      })
+    );
+    await page.route(new RegExp(`/api/v1/pins/food/${mockPlaceId}(?:\\?|$)`), (route) =>
+      route.fulfill({
+        status: 200,
+        headers: corsHeaders,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: mockPlaceId,
+          pin_type: 'food_poi',
+          district_id: 'BD6091',
+          district_name_en: 'Sylhet',
+          district_name_bn: 'সিলেট',
+          upazila_id: null,
+          upazila_name_en: 'Sylhet Sadar',
+          upazila_name_bn: 'সিলেট সদর',
+          coordinates: [91.871, 24.8949],
+          name_en: 'Pach Bhai Restaurant',
+          name_bn: 'পাঁচ ভাই রেস্টুরেন্ট',
+          category: 'restaurant',
+          cuisines: ['bangladeshi'],
+          description_en: null,
+          description_bn: null,
+          address_en: 'Zindabazar, Sylhet',
+          address_bn: null,
+          opening_hours: null,
+          phone: null,
+          website: null,
+          photos: [],
+          youtube_video_ids: [],
+          videos: [],
+          source: 'osm',
+          source_id: 'node/998877',
+          osm_attribution: {
+            text: '© OpenStreetMap contributors',
+            url: 'https://www.openstreetmap.org/copyright',
+            license: 'ODbL',
+          },
+          rating: 4.7,
+          review_count: 5,
+          view_count: 88,
+          updated_at: '2026-12-01T12:00:00+06:00',
+        }),
+      })
+    );
+    await page.route(/\/api\/v1\/pins(?:\?|$)/, (route) =>
+      route.fulfill({
+        status: 200,
+        headers: corsHeaders,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          type: 'FeatureCollection',
+          features: [
+            {
+              type: 'Feature',
+              id: mockPlaceId,
+              geometry: { type: 'Point', coordinates: [91.871, 24.8949] },
+              properties: {
+                id: mockPlaceId,
+                pin_type: 'food_poi',
+                district_id: 'BD6091',
+                upazila_id: null,
+                name_en: 'Pach Bhai Restaurant',
+                name_bn: 'পাঁচ ভাই রেস্টুরেন্ট',
+                category: 'restaurant',
+                has_video: false,
+                thumbnail_url: null,
+                source: 'osm',
+                view_count: 88,
+                rating: 4.7,
+              },
+            },
+          ],
+          metadata: {
+            overlay: 'food',
+            district_id: null,
+            total_count: 1,
+            truncated: false,
+            dataset_version: '2026-12-01',
+            attribution_text: '© OpenStreetMap contributors',
+          },
+        }),
+      })
+    );
+
+    // 1. Deep link opens PlacePanel directly in Food lens with filters & viewport
+    await page.goto(
+      `/?ui=v2&lens=food&g=sweets&v=1&fd=sylhet&place=${mockPlaceId}&ll=24.8949,91.8710&z=13`
+    );
+    await waitForMapReady(page, [91.871, 24.8949]);
+    await expect(page.getByTestId('lens-option-food')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('place-panel')).toBeVisible();
+    await expect(page.locator('#map-panel-heading')).toHaveText('Pach Bhai Restaurant');
+    await expect(page.getByTestId('food-group-sweets')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('food-video-filter')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('food-district-chip')).toContainText('Sylhet');
+
+    // Share copies canonical URL (?lens=food&place=...) and never injects theme/lang
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.getByTestId('place-action-share').click();
+    const shared = await page.evaluate(() => navigator.clipboard.readText());
+    const sharedUrl = new URL(shared);
+    expect(sharedUrl.searchParams.get('lens')).toBe('food');
+    expect(sharedUrl.searchParams.get('place')).toBe(mockPlaceId);
+    expect(sharedUrl.searchParams.has('theme')).toBe(false);
+    expect(sharedUrl.searchParams.has('lang')).toBe(false);
+
+    // 2. Navigate from /home -> /?ui=v2, open Dhaka, Back closes panel on '/', second Back leaves to /home
+    await page.goto('/home');
+    await page.goto('/?ui=v2');
+    await waitForMapReady(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const dhakaPt = await page.evaluate(() => {
+      const m = (window as unknown as { __aparajeyo_map: PaddingHandle }).__aparajeyo_map;
+      const pt = m.project([90.41, 23.81]);
+      return { x: pt.x, y: pt.y };
+    });
+    await page.mouse.click(dhakaPt.x, dhakaPt.y);
+    await expect(page.getByTestId('district-drawer')).toBeVisible();
+    await expect.poll(() => new URL(page.url()).searchParams.get('d')).toBe('dhaka');
+
+    // Back #1 closes panel and stays on '/'
+    await page.goBack();
+    await expect(page.getByTestId('district-drawer')).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toBe('/');
+    expect(new URL(page.url()).searchParams.get('d')).toBeNull();
+
+    // Back #2 leaves '/' back to '/home'
+    await page.goBack();
+    expect(new URL(page.url()).pathname).toBe('/home');
+
+    // 3. Reload keeps lens & filters
+    await page.goto('/?ui=v2');
+    await waitForMapReady(page);
+    await page.getByTestId('lens-option-food').click();
+    await page.getByTestId('food-group-restaurants').click();
+    await page.getByTestId('food-video-filter').click();
+    await expect.poll(() => new URL(page.url()).searchParams.get('g')).toBe('restaurants');
+
+    await page.reload();
+    await waitForMapReady(page);
+    await expect(page.getByTestId('lens-option-food')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('food-group-restaurants')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('food-video-filter')).toHaveAttribute('aria-pressed', 'true');
+
+    // 4. Invalid params yield default calm Map view with no panel
+    await page.goto('/?ui=v2&lens=bogus&d=not_real&g=nope&ll=nan,200&z=99');
+    await waitForMapReady(page);
+    await expect(page.getByTestId('lens-option-map')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('district-drawer')).toHaveCount(0);
+    await expect(page.getByTestId('place-panel')).toHaveCount(0);
   });
 });

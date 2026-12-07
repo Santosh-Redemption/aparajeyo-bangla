@@ -1,0 +1,169 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
+import { useMapInstance } from '@/components/map/MapContext';
+import {
+  buildCurrentV2RelativeUrl,
+  getSelectionKey,
+  getV2TrackedCamera,
+  applyParsedV2UrlToStore,
+  isApplyingV2Popstate,
+  runWithPopstateLock,
+  setV2TrackedCamera,
+  AB_PANEL_HISTORY_KEY,
+  AB_PANEL_HISTORY_VALUE,
+} from '@/lib/mapHistory';
+import { parseV2UrlState } from '@/lib/mapUrlState';
+import { useMapStore } from '@/store/useMapStore';
+
+const VIEWPORT_SYNC_DEBOUNCE_MS = 500;
+
+function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+/**
+ * Two-way Map UI v2 URL & browser-history synchronization on `/`:
+ * - Pushes a history entry when opening/switching a selection/panel
+ * - Replaces current entry on lens, filter, section, or close-without-pushed-entry changes
+ * - Debounces viewport (`ll`, `z`) updates by 500ms on map `moveend`
+ * - Listens to `popstate` to restore panel/lens/filter/camera state without remounting MapLibre
+ */
+export function useMapUrlSync(enabled: boolean): void {
+  const map = useMapInstance();
+  const moveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const readyForMoveSyncRef = useRef(false);
+
+  // Store -> URL subscription (push on selection open/switch, replace on lens/filter/section/close)
+  useEffect(() => {
+    if (!enabled || typeof window === 'undefined') return;
+
+    return useMapStore.subscribe((state, prev) => {
+      if (isApplyingV2Popstate()) return;
+
+      const prevSelKey = getSelectionKey(prev.panel.open, prev.selection);
+      const nextSelKey = getSelectionKey(state.panel.open, state.selection);
+      const selectionChanged = prevSelKey !== nextSelKey;
+      const openingOrSwitchingSelection = selectionChanged && nextSelKey !== null;
+
+      const lensChanged = state.lens !== prev.lens;
+      const sectionChanged =
+        state.panel.open && prev.panel.open && state.panel.section !== prev.panel.section;
+      const filtersChanged =
+        !sameStringArray(state.foodCategories, prev.foodCategories) ||
+        state.foodHasVideoOnly !== prev.foodHasVideoOnly ||
+        state.foodDistrictPcode !== prev.foodDistrictPcode;
+      const districtChangedInPanel =
+        state.panel.open && state.selectedDistrictCode !== prev.selectedDistrictCode;
+
+      if (
+        !selectionChanged &&
+        !lensChanged &&
+        !sectionChanged &&
+        !filtersChanged &&
+        !districtChangedInPanel
+      ) {
+        return;
+      }
+
+      const nextUrl = buildCurrentV2RelativeUrl();
+      const currentUrl = `${window.location.pathname}${window.location.search}`;
+      if (nextUrl === currentUrl && !openingOrSwitchingSelection) return;
+
+      if (openingOrSwitchingSelection) {
+        const existingState =
+          window.history.state && typeof window.history.state === 'object'
+            ? (window.history.state as Record<string, unknown>)
+            : {};
+        window.history.pushState(
+          { ...existingState, [AB_PANEL_HISTORY_KEY]: AB_PANEL_HISTORY_VALUE },
+          '',
+          nextUrl
+        );
+      } else {
+        window.history.replaceState(window.history.state, '', nextUrl);
+      }
+    });
+  }, [enabled]);
+
+  // Browser Back / Forward (`popstate`) -> store + camera
+  useEffect(() => {
+    if (!enabled || typeof window === 'undefined') return;
+
+    const handlePopstate = () => {
+      const parsed = parseV2UrlState(window.location.search);
+      runWithPopstateLock(() => {
+        applyParsedV2UrlToStore(parsed);
+      });
+
+      if (map && parsed.camera) {
+        try {
+          map.jumpTo({
+            center: parsed.camera.center,
+            zoom: parsed.camera.zoom ?? map.getZoom(),
+          });
+        } catch {
+          // Ignore if map is tearing down
+        }
+      }
+    };
+
+    window.addEventListener('popstate', handlePopstate);
+    return () => window.removeEventListener('popstate', handlePopstate);
+  }, [enabled, map]);
+
+  // Viewport (`ll`, `z`) debounced 500ms on map `moveend` -> replaceState
+  useEffect(() => {
+    if (!enabled || !map || typeof window === 'undefined') return;
+
+    readyForMoveSyncRef.current = false;
+    const armTimer = setTimeout(() => {
+      readyForMoveSyncRef.current = true;
+    }, 600);
+
+    const scheduleViewportSync = () => {
+      if (!readyForMoveSyncRef.current || isApplyingV2Popstate()) return;
+      if (moveTimerRef.current) clearTimeout(moveTimerRef.current);
+
+      moveTimerRef.current = setTimeout(() => {
+        if (isApplyingV2Popstate()) return;
+        const center = map.getCenter();
+        const zoom = map.getZoom();
+        const nextCam = { lng: center.lng, lat: center.lat, zoom };
+        const prevCam = getV2TrackedCamera();
+        if (
+          prevCam &&
+          prevCam.lat.toFixed(4) === nextCam.lat.toFixed(4) &&
+          prevCam.lng.toFixed(4) === nextCam.lng.toFixed(4) &&
+          prevCam.zoom.toFixed(2) === nextCam.zoom.toFixed(2)
+        ) {
+          return;
+        }
+        setV2TrackedCamera(nextCam);
+        const nextUrl = buildCurrentV2RelativeUrl(nextCam);
+        const currentUrl = `${window.location.pathname}${window.location.search}`;
+        if (nextUrl !== currentUrl) {
+          window.history.replaceState(window.history.state, '', nextUrl);
+        }
+      }, VIEWPORT_SYNC_DEBOUNCE_MS);
+    };
+
+    const handleLoad = () => {
+      readyForMoveSyncRef.current = true;
+    };
+
+    map.on('load', handleLoad);
+    map.on('moveend', scheduleViewportSync);
+
+    return () => {
+      clearTimeout(armTimer);
+      if (moveTimerRef.current) clearTimeout(moveTimerRef.current);
+      map.off('load', handleLoad);
+      map.off('moveend', scheduleViewportSync);
+    };
+  }, [enabled, map]);
+}

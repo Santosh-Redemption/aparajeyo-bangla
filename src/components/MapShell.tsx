@@ -8,6 +8,7 @@ import { isValidAdm2Pcode } from '@/lib/foodGeo';
 import { isFoodPinSort } from '@/lib/foodFormat';
 import { districtPcodeToSlug, districtSlugToPcode } from '@/lib/districtPcodes';
 import { findContainingFeature } from '@/lib/pointInPolygon';
+import { hydrateV2FromLocation } from '@/lib/mapHistory';
 import { MapProvider } from '@/components/map/MapContext';
 import { useMapUiVersion } from '@/hooks/useMapUiVersion';
 import { cn } from '@/lib/utils';
@@ -107,10 +108,13 @@ export default function MapShell() {
   const isDark = theme === 'dark';
   const geolocationAttemptedRef = useRef(false);
 
-  // Hydrate stored theme/language preferences before first paint
+  // Hydrate stored theme/language preferences and v2 URL state before first paint
   useLayoutEffect(() => {
     hydratePreferences();
-  }, [hydratePreferences]);
+    if (isV2) {
+      hydrateV2FromLocation();
+    }
+  }, [hydratePreferences, isV2]);
 
   // Synchronize document root with active theme
   useEffect(() => {
@@ -123,9 +127,9 @@ export default function MapShell() {
     document.documentElement.lang = language;
   }, [language]);
 
-  // Deep-linking: support /?overlay=news&..., /?overlay=food&..., /?district=<code>, and /?view=priority
+  // Deep-linking (v1 only; v2 hydrates from URL synchronously before first paint via useMapUrlSync)
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (isV2 || typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const overlayParam = params.get('overlay');
     const viewParam = params.get('view');
@@ -186,6 +190,7 @@ export default function MapShell() {
       openDrawer(slug ?? districtParam.toLowerCase(), 'priority');
     }
   }, [
+    isV2,
     enableLayer,
     openDrawer,
     openFoodPin,
@@ -197,10 +202,9 @@ export default function MapShell() {
     setNewsScrubberMinute,
   ]);
 
-  // URL sync: keep ?district, ?overlay, ?date, ?time, and ?pin in step with map state.
-  // Subscribes to store *changes* only, so the initial deep link is never clobbered.
+  // URL sync (v1 only; v2 syncs via useMapUrlSync in MapHudV2)
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (isV2 || typeof window === 'undefined') return;
     return useMapStore.subscribe((state, prev) => {
       const districtChanged =
         state.selectedDistrictCode !== prev.selectedDistrictCode ||
@@ -298,17 +302,26 @@ export default function MapShell() {
         window.history.replaceState(null, '', nextUrl);
       }
     });
-  }, []);
+  }, [isV2]);
 
   // Optional one-shot geolocation on initial load. Skipped for shared deep links
-  // (?district / ?pin). Never watches position; failures are silent.
+  // (?district / ?pin / ?d / ?place / ?story / ?ll). Never watches position; failures are silent.
   useEffect(() => {
     if (geolocationAttemptedRef.current) return;
     geolocationAttemptedRef.current = true;
     if (typeof window === 'undefined') return;
 
     const params = new URLSearchParams(window.location.search);
-    if (params.has('district') || params.has('pin')) return;
+    if (
+      params.has('district') ||
+      params.has('pin') ||
+      params.has('d') ||
+      params.has('place') ||
+      params.has('story') ||
+      params.has('ll')
+    ) {
+      return;
+    }
     if (!('geolocation' in navigator) || !navigator.geolocation) return;
 
     const handleSuccess = async (pos: GeolocationPosition) => {

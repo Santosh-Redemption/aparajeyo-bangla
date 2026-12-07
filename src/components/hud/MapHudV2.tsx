@@ -9,6 +9,8 @@ import { useMapInstance } from '@/components/map/MapContext';
 import { getDataStatus } from '@/config/dataStatus';
 import { getNationalPriorityIssues } from '@/services/dataService';
 import { useMapKeyboard } from '@/hooks/useMapKeyboard';
+import { useMapUrlSync } from '@/hooks/useMapUrlSync';
+import { requestCloseV2Panel } from '@/lib/mapHistory';
 import { effectiveSheetDetent } from '@/lib/mapSheet';
 import { HudSurface, IconButton, Popover } from '@/components/hud/primitives';
 import AlertBell from '@/components/hud/AlertBell';
@@ -112,7 +114,8 @@ export default function MapHudV2({
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
   const panelDetent = useMapStore((s) => s.panel.detent);
   const setPanelDetent = useMapStore((s) => s.setPanelDetent);
-  const closePanel = useMapStore((s) => s.closePanel);
+
+  useMapUrlSync(true);
 
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false);
@@ -236,20 +239,8 @@ export default function MapHudV2({
   const gutterPx = isMobile ? 12 : 16;
 
   const handleClosePanel = useCallback(() => {
-    closePanel();
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      if (url.searchParams.has('pin')) {
-        url.searchParams.delete('pin');
-        const nextSearch = url.searchParams.toString();
-        window.history.replaceState(
-          null,
-          '',
-          nextSearch ? `${url.pathname}?${nextSearch}` : url.pathname
-        );
-      }
-    }
-  }, [closePanel]);
+    requestCloseV2Panel();
+  }, []);
 
   const hasOpenPopover = overflowOpen || layersOpen || bellOpen || foodMoreOpen;
 
@@ -647,9 +638,9 @@ export default function MapHudV2({
         data-testid={isPlaceOpen ? 'place-panel' : 'district-drawer'}
       >
         {isPlaceOpen ? (
-          <PlacePanelV2 headingId="map-panel-heading" />
+          <PlacePanelV2 headingId="map-panel-heading" onRequestClose={handleClosePanel} />
         ) : (
-          <DistrictPanelV2 headingId="map-panel-heading" />
+          <DistrictPanelV2 headingId="map-panel-heading" onRequestClose={handleClosePanel} />
         )}
       </MapPanel>
     </div>

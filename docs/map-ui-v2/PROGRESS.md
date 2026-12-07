@@ -16,7 +16,7 @@
 - [x] **Chunk 11** — District and place panels: content (v2 only)
 - [x] **Chunk 12** — Responsive panel, mobile sheet, focus and Escape (v2 only)
 - [x] **Chunk 13** — Unified, accessible search (v2 only)
-- [ ] **Chunk 14** — URL state, back button and sharing (v2 only)
+- [x] **Chunk 14** — URL state, back button and sharing (v2 only)
 - [ ] **Chunk 15** — QA and cutover to v2
 - [ ] **Chunk 16** — Remove v1 (after one release with no rollback)
 - [ ] **Chunk 17** — Overlay registry and analytics (future-ready)
@@ -244,6 +244,21 @@
 - **Verify result:** Typecheck (0 errors), ESLint (0 errors / 4 pre-existing warnings), unit tests (**250/250 pass** across 16 files), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed), and Playwright e2e (**23/23 pass**: 7 v1 smoke + 7 v2 smoke + 9 v2 HUD/panel/search tests) all **PASSED**.
 - **Manual check:** Inspected combobox accessibility metadata and screenshots on `1440×900` (`?ui=v2`) in both EN (`sylhet` showing grouped `Districts`, `Food spots`, `News · Sample data`, `aria-activedescendant`, and polite live-region `"3 results"`) and BN (`ঢাকা` showing `জেলা -> ঢাকা / Dhaka` and `"১টি ফলাফল"`).
 
+### Chunk 14 — URL state, back button and sharing (v2 only)
+- **Files added:**
+  - `src/lib/mapUrlState.ts` (`parseV2UrlState`, `encodeFoodFiltersForUrl`, `serializeV2UrlSearch`, `buildV2PlaceShareUrl` for `lens`, `d`, `place`, `story`, `s`, `g`, `c`, `v=1`, `fd`, `ll` to 4 decimals, `z` to 2 decimals; ignores invalid values; preserves unrelated params like `ui`; never reads/writes theme or language)
+  - `src/lib/mapHistory.ts` (`hydrateV2FromLocation`, `applyParsedV2UrlToStore`, `requestCloseV2Panel`, `buildCurrentV2RelativeUrl`, `runWithPopstateLock`)
+  - `src/hooks/useMapUrlSync.ts` (two-way URL & history synchronization: `pushState` when opening/switching a selection, `replaceState` on lens/filter/section changes and 500ms-debounced `moveend` viewport updates, `popstate` listener restoring panel/lens/filters/camera without remounting MapLibre)
+  - `tests/unit/mapUrlState.test.ts` (4 unit tests covering SPEC §2.9 deep links, invalid param suppression, `theme`/`lang` exclusion, group/category round-trips, and canonical Share URLs)
+- **Files modified:**
+  - `src/components/MapShell.tsx` (hydrates v2 URL state via `hydrateV2FromLocation()` in `useLayoutEffect` before first paint; gates v1 deep-link/URL sync to `!isV2`; skips one-shot geolocation for v2 deep links)
+  - `src/components/map/BangladeshMap.tsx` (initializes MapLibre `center`/`zoom` directly from v2 `ll`/`z` URL params when present without calling `flyToDistrict` over an explicit deep link)
+  - `src/components/map/hooks/useDistrictInteractions.ts` (skips legacy v1 `getFoodDeepLink` `replaceState` when `uiVersion === 'v2'`)
+  - `src/components/hud/MapHudV2.tsx`, `src/components/drawer/DistrictPanelV2.tsx`, `src/components/drawer/PlacePanelV2.tsx` (wires `useMapUrlSync`, routes all v2 panel close actions through `requestCloseV2Panel()`, and updates `PlacePanelV2` Share to use canonical `buildV2PlaceShareUrl`)
+  - `e2e/hud-v2.spec.ts` (parameterized `waitForMapReady` probe coordinate and added Chunk 14 e2e test verifying place deep links, canonical Share URL without theme/lang, `/home → / → open district → Back → / → Back → /home`, reload filter persistence, and invalid param fallback)
+- **Verify result:** Typecheck (0 errors), ESLint (0 errors / 3 pre-existing warnings), unit tests (**254/254 pass** across 17 files), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed), and Playwright e2e (**24/24 pass**: 7 v1 smoke + 7 v2 smoke + 10 v2 HUD/panel/search/URL tests) all **PASSED**.
+- **Manual check:** Verified `/home → /?ui=v2 → open district → Back` closes the panel while staying on `/` and second `Back` navigates back to `/home` inside Chromium E2E trace without remounting the map canvas.
+
 ---
 
 ## Decisions
@@ -266,6 +281,7 @@
 13. **Food group `< 3%` rule (Chunk 10):** Live production counts in `BASELINE.md §5` show `street_food + tea_stall` holds 1.2% national / 2.8% Dhaka (`< 3%`). Per Chunk 10's threshold rule, `street_tea` and `other` (0%) were moved under the `More ▾` Popover (with a one-click `Street food & tea` group toggle and individual checkboxes for all 9 backend categories), leaving `Restaurants`, `Sweets & desserts`, and `Cafés & fast food` as primary single-row chips.
 14. **Zero-dependency mobile sheet (Chunk 12):** Implemented `MapPanel.tsx` directly using pointer events (`onPointerDown`/`Move`/`Up`) plus a WCAG 2.5.7 accessible detent toggle button ("Expand"/"Collapse") and native `inert` background handling rather than adding `vaul`, keeping the dependency footprint unchanged and ensuring full keyboard/non-drag parity.
 15. **Standalone v2 combobox component (Chunk 13):** Implemented the v2 WAI-ARIA combobox in [SearchComboboxV2.tsx](file:///e:/blockchain/blockchain2/aparajeyo-bangla/src/components/hud/SearchComboboxV2.tsx) backed by pure indexing helpers in [searchIndex.ts](file:///e:/blockchain/blockchain2/aparajeyo-bangla/src/lib/searchIndex.ts) and wired it into `MapHudV2`, leaving legacy `TopSearchBar.tsx` completely untouched for v1 (`?ui=v1`). Note: `foodService` exposes viewport/district `GET /api/v1/pins` without a dedicated server-side search endpoint, so Food place search queries loaded `foodPins` synchronously without extra network requests.
+16. **Native History API over Next.js Router for URL sync (Chunk 14):** Chose `window.history.pushState` / `replaceState` / `back` + `popstate` in `useMapUrlSync.ts` and `mapHistory.ts` instead of `router.replace`, keeping MapLibre's WebGL canvas mounted across panel opens, closes, lens switches, filter changes, and viewport pans with zero frame drops.
 
 ---
 
