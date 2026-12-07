@@ -39,6 +39,7 @@ export function FoodFilterBar({ layout = 'v1' }: FoodFilterBarProps) {
   const theme = useMapStore((s) => s.theme);
   const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
+  const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
 
   const foodCategories = useMapStore((s) => s.foodCategories);
   const foodHasVideoOnly = useMapStore((s) => s.foodHasVideoOnly);
@@ -59,7 +60,8 @@ export function FoodFilterBar({ layout = 'v1' }: FoodFilterBarProps) {
 
   const isDark = theme === 'dark';
   const isBn = language === 'bn';
-  const anyRightDrawerOpen = isDrawerOpen || selectedFoodPinId !== null;
+  const anyRightDrawerOpen =
+    isDrawerOpen || selectedFoodPinId !== null || selectedNewsPinId !== null;
   const hasActiveCategories = foodCategories.length > 0;
 
   const handleSortClick = (sort: FoodPinSort) => {

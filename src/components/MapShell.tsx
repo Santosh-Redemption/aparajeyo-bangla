@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { useMapStore } from '@/store/useMapStore';
+import { formatBstMinute, isValidBstDate, parseBstTimeParam } from '@/features/news';
 import { isValidAdm2Pcode } from '@/lib/foodGeo';
 import { isFoodPinSort } from '@/lib/foodFormat';
 import { districtPcodeToSlug, districtSlugToPcode } from '@/lib/districtPcodes';
@@ -42,6 +43,16 @@ const PriorityTicker = dynamic(
   { ssr: false }
 );
 
+const NationalNewsBanner = dynamic(
+  () => import('@/components/hud/NationalNewsBanner').then((m) => m.NationalNewsBanner),
+  { ssr: false }
+);
+
+const NewsTimeBar = dynamic(
+  () => import('@/components/map/NewsTimeBar').then((m) => m.NewsTimeBar),
+  { ssr: false }
+);
+
 const DistrictDrawer = dynamic(
   () => import('@/components/drawer/DistrictDrawer').then((m) => m.DistrictDrawer),
   { ssr: false }
@@ -49,6 +60,11 @@ const DistrictDrawer = dynamic(
 
 const FoodPinDrawer = dynamic(
   () => import('@/components/drawer/FoodPinDrawer').then((m) => m.FoodPinDrawer),
+  { ssr: false }
+);
+
+const NewsPinDrawer = dynamic(
+  () => import('@/components/drawer/NewsPinDrawer').then((m) => m.NewsPinDrawer),
   { ssr: false }
 );
 
@@ -78,6 +94,10 @@ export default function MapShell() {
   const enableLayer = useMapStore((s) => s.enableLayer);
   const openFoodPin = useMapStore((s) => s.openFoodPin);
   const closeFoodPin = useMapStore((s) => s.closeFoodPin);
+  const openNewsPin = useMapStore((s) => s.openNewsPin);
+  const closeNewsPin = useMapStore((s) => s.closeNewsPin);
+  const setNewsDate = useMapStore((s) => s.setNewsDate);
+  const setNewsScrubberMinute = useMapStore((s) => s.setNewsScrubberMinute);
   const setFoodSort = useMapStore((s) => s.setFoodSort);
   const setIsFoodListOpen = useMapStore((s) => s.setIsFoodListOpen);
   const selectDistrictByPcode = useMapStore((s) => s.selectDistrictByPcode);
@@ -103,7 +123,7 @@ export default function MapShell() {
     document.documentElement.lang = language;
   }, [language]);
 
-  // Deep-linking: support /?district=<code>, /?view=priority, and /?overlay=food&pin=...&district=BDxxxx
+  // Deep-linking: support /?overlay=news&..., /?overlay=food&..., /?district=<code>, and /?view=priority
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
@@ -111,6 +131,8 @@ export default function MapShell() {
     const viewParam = params.get('view');
     const pinParam = params.get('pin');
     const districtParam = params.get('district');
+    const dateParam = params.get('date');
+    const timeParam = params.get('time');
     const sortParam = params.get('sort');
     const districtPcode = districtParam
       ? isValidAdm2Pcode(districtParam.toUpperCase())
@@ -122,7 +144,26 @@ export default function MapShell() {
       enableLayer('priority');
     }
 
-    if (overlayParam === 'food' || pinParam) {
+    // Check News overlay FIRST so ?overlay=news&pin=<uuid> never collides with Food
+    if (overlayParam === 'news') {
+      enableLayer('news');
+      if (dateParam && isValidBstDate(dateParam)) {
+        setNewsDate(dateParam);
+      }
+      const parsedMinute = parseBstTimeParam(timeParam);
+      if (parsedMinute !== null) {
+        setNewsScrubberMinute(parsedMinute);
+      }
+      if (districtPcode) {
+        selectDistrictByPcode(districtPcode);
+      }
+      if (pinParam) {
+        openNewsPin(pinParam);
+      }
+      return;
+    }
+
+    if (overlayParam === 'food' || (!overlayParam && pinParam)) {
       enableLayer('food');
       if (districtPcode) {
         // Select the district (highlight + Food scope) without opening the district drawer
@@ -144,9 +185,19 @@ export default function MapShell() {
       const slug = districtPcode ? districtPcodeToSlug(districtPcode) : null;
       openDrawer(slug ?? districtParam.toLowerCase(), 'priority');
     }
-  }, [enableLayer, openDrawer, openFoodPin, selectDistrictByPcode, setFoodSort, setIsFoodListOpen]);
+  }, [
+    enableLayer,
+    openDrawer,
+    openFoodPin,
+    openNewsPin,
+    selectDistrictByPcode,
+    setFoodSort,
+    setIsFoodListOpen,
+    setNewsDate,
+    setNewsScrubberMinute,
+  ]);
 
-  // URL sync: keep ?district={ADM2_PCODE} and ?overlay=food in step with map state.
+  // URL sync: keep ?district, ?overlay, ?date, ?time, and ?pin in step with map state.
   // Subscribes to store *changes* only, so the initial deep link is never clobbered.
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -157,7 +208,24 @@ export default function MapShell() {
       const foodNow = state.activeLayers.has('food');
       const foodChanged = foodNow !== prev.activeLayers.has('food');
       const sortChanged = state.foodSort !== prev.foodSort;
-      if (!districtChanged && !foodChanged && !sortChanged) return;
+
+      const newsNow = state.activeLayers.has('news');
+      const newsChanged = newsNow !== prev.activeLayers.has('news');
+      const newsPinChanged = state.selectedNewsPinId !== prev.selectedNewsPinId;
+      const newsDateChanged = state.newsDate !== prev.newsDate;
+      const newsTimeChanged = state.newsScrubberMinute !== prev.newsScrubberMinute;
+
+      if (
+        !districtChanged &&
+        !foodChanged &&
+        !sortChanged &&
+        !newsChanged &&
+        !newsPinChanged &&
+        !newsDateChanged &&
+        !newsTimeChanged
+      ) {
+        return;
+      }
 
       const url = new URL(window.location.href);
 
@@ -173,6 +241,8 @@ export default function MapShell() {
       if (foodChanged) {
         if (foodNow) {
           url.searchParams.set('overlay', 'food');
+          url.searchParams.delete('date');
+          url.searchParams.delete('time');
         } else {
           if (url.searchParams.get('overlay') === 'food') url.searchParams.delete('overlay');
           url.searchParams.delete('pin');
@@ -185,6 +255,40 @@ export default function MapShell() {
           url.searchParams.set('sort', state.foodSort);
         } else {
           url.searchParams.delete('sort');
+        }
+      }
+
+      if (newsChanged && !newsNow) {
+        if (url.searchParams.get('overlay') === 'news') {
+          url.searchParams.delete('overlay');
+          url.searchParams.delete('pin');
+          url.searchParams.delete('date');
+          url.searchParams.delete('time');
+        }
+      }
+
+      if (newsPinChanged) {
+        if (state.selectedNewsPinId) {
+          url.searchParams.set('overlay', 'news');
+          url.searchParams.set('pin', state.selectedNewsPinId);
+          url.searchParams.set('date', state.newsDate);
+          if (state.newsScrubberMinute !== null) {
+            url.searchParams.set('time', formatBstMinute(state.newsScrubberMinute));
+          } else {
+            url.searchParams.delete('time');
+          }
+        } else if (url.searchParams.get('overlay') === 'news') {
+          url.searchParams.delete('pin');
+        }
+      }
+
+      if ((newsDateChanged || newsTimeChanged) && newsNow) {
+        url.searchParams.set('overlay', 'news');
+        url.searchParams.set('date', state.newsDate);
+        if (state.newsScrubberMinute !== null) {
+          url.searchParams.set('time', formatBstMinute(state.newsScrubberMinute));
+        } else {
+          url.searchParams.delete('time');
         }
       }
 
@@ -217,9 +321,11 @@ export default function MapShell() {
         const slug = feature?.properties?.district_code;
         if (typeof slug !== 'string' || !slug) return; // Outside Bangladesh: stay national
 
-        // Never fight the user: skip if they already picked a district or food pin
+        // Never fight the user: skip if they already picked a district or pin
         const state = useMapStore.getState();
-        if (state.selectedDistrictCode || state.selectedFoodPinId) return;
+        if (state.selectedDistrictCode || state.selectedFoodPinId || state.selectedNewsPinId) {
+          return;
+        }
 
         // Same handler as clicking the district on the map
         state.openDrawer(slug, 'priority');
@@ -257,19 +363,25 @@ export default function MapShell() {
       if (e.key === 'Escape') {
         closeDrawer();
         closeFoodPin();
+        closeNewsPin();
         setSearchQuery('');
         if (typeof window !== 'undefined') {
           const url = new URL(window.location.href);
           if (url.searchParams.has('pin')) {
             url.searchParams.delete('pin');
-            window.history.replaceState(null, '', url.pathname + url.search);
+            const nextSearch = url.searchParams.toString();
+            window.history.replaceState(
+              null,
+              '',
+              nextSearch ? `${url.pathname}?${nextSearch}` : url.pathname
+            );
           }
         }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isV2, closeDrawer, closeFoodPin, setSearchQuery]);
+  }, [isV2, closeDrawer, closeFoodPin, closeNewsPin, setSearchQuery]);
 
   return (
     <MapProvider uiVersion={uiVersion}>
@@ -293,8 +405,10 @@ export default function MapShell() {
             <LeftLayerRail />
             <TopSearchBar />
             <PriorityTicker />
+            <NationalNewsBanner />
             <FoodFilterBar />
             <FoodRankedList />
+            <NewsTimeBar />
 
             {/* Map Interactive Controls (v1) */}
             <MapControls />
@@ -305,6 +419,9 @@ export default function MapShell() {
 
             {/* Food Rich Pin Card Slide-over Drawer (v1) */}
             <FoodPinDrawer />
+
+            {/* News Rich Pin Card Slide-over Drawer (v1) */}
+            <NewsPinDrawer />
           </>
         )}
 

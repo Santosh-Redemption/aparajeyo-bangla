@@ -2,7 +2,11 @@ import type { GeoJSONSource, Map as MapLibreMap, StyleSpecification } from 'mapl
 import {
   EMPTY_GEOJSON,
   FOOD_CLUSTER_SOURCE_OPTIONS,
+  NEWS_CLUSTER_SOURCE_OPTIONS,
+  NEWS_PIN_LAYER_IDS,
   buildAllMapLayers,
+  getNewsLayerFilters,
+  getNewsPinOpacity,
   resolveV2AlertOutlineState,
   type MapDataSnapshot,
   type MapLayerContext,
@@ -28,6 +32,7 @@ export const CUSTOM_MAP_LAYER_IDS = [
   'districts-hover-outline',
   'districts-selected-outline',
   'news-density-circles',
+  ...NEWS_PIN_LAYER_IDS,
   'priority-beacons-halo',
   'priority-beacons-circle',
   'priority-beacons-count',
@@ -62,6 +67,10 @@ export function buildTransformedStyle(
         'food-pois': {
           ...FOOD_CLUSTER_SOURCE_OPTIONS,
           data: data.foodPins || EMPTY_GEOJSON,
+        },
+        'news-pins': {
+          ...NEWS_CLUSTER_SOURCE_OPTIONS,
+          data: data.newsPins || EMPTY_GEOJSON,
         },
       },
       layers: [...nextStyle.layers, ...buildAllMapLayers(ctx)],
@@ -132,6 +141,67 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
 
   if (map.getLayer('news-density-circles')) {
     map.setLayoutProperty('news-density-circles', 'visibility', showNews ? 'visible' : 'none');
+  }
+
+  const scrubberEpoch = ctx.newsScrubberEpoch ?? null;
+  const newsCategories = ctx.newsCategories ?? [];
+  const newsClusterVisibility = showNews && scrubberEpoch === null ? 'visible' : 'none';
+  const newsPinVisibility = showNews ? 'visible' : 'none';
+  for (const id of ['news-clusters', 'news-cluster-count'] as const) {
+    if (map.getLayer(id)) {
+      map.setLayoutProperty(id, 'visibility', newsClusterVisibility);
+    }
+  }
+  for (const id of [
+    'news-pins-upazila-ring',
+    'news-pins-district',
+    'news-pins-upazila',
+    'news-pins-exact',
+    'news-pins-label',
+  ] as const) {
+    if (map.getLayer(id)) {
+      map.setLayoutProperty(id, 'visibility', newsPinVisibility);
+    }
+  }
+
+  const newsFilters = getNewsLayerFilters(newsCategories, scrubberEpoch);
+  if (map.getLayer('news-pins-exact')) {
+    map.setFilter('news-pins-exact', newsFilters.exact as never);
+  }
+  if (map.getLayer('news-pins-upazila')) {
+    map.setFilter('news-pins-upazila', newsFilters.upazila as never);
+  }
+  if (map.getLayer('news-pins-upazila-ring')) {
+    map.setFilter('news-pins-upazila-ring', newsFilters.upazila as never);
+  }
+  if (map.getLayer('news-pins-district')) {
+    map.setFilter('news-pins-district', newsFilters.district as never);
+  }
+  if (map.getLayer('news-pins-label')) {
+    map.setFilter('news-pins-label', newsFilters.allUnclustered as never);
+    map.setLayoutProperty(
+      'news-pins-label',
+      'text-field',
+      ctx.language === 'bn'
+        ? ['coalesce', ['get', 'headline_bn'], ['get', 'headline_en'], '']
+        : ['coalesce', ['get', 'headline_en'], ['get', 'headline_bn'], '']
+    );
+  }
+
+  const newsPinOpacity = getNewsPinOpacity(scrubberEpoch, 0.95, 0.14);
+  const newsHaloOpacity = getNewsPinOpacity(scrubberEpoch, 0.22, 0.04);
+  for (const id of ['news-pins-exact', 'news-pins-upazila', 'news-pins-district'] as const) {
+    if (map.getLayer(id)) {
+      map.setPaintProperty(id, 'circle-opacity', newsPinOpacity as never);
+      map.setPaintProperty(id, 'circle-stroke-opacity', newsPinOpacity as never);
+    }
+  }
+  if (map.getLayer('news-pins-upazila-ring')) {
+    map.setPaintProperty('news-pins-upazila-ring', 'circle-opacity', newsHaloOpacity as never);
+    map.setPaintProperty('news-pins-upazila-ring', 'circle-stroke-opacity', newsPinOpacity as never);
+  }
+  if (map.getLayer('news-pins-label')) {
+    map.setPaintProperty('news-pins-label', 'text-opacity', newsPinOpacity as never);
   }
 
   if (map.getLayer('civic-labels')) {
@@ -212,6 +282,28 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
       // Ignore if feature is currently inside a cluster
     }
   }
+
+  if (ctx.selectedNewsPinId && map.getSource('news-pins')) {
+    try {
+      map.setFeatureState(
+        { source: 'news-pins', id: ctx.selectedNewsPinId },
+        { selected: true }
+      );
+    } catch {
+      // Ignore if feature is currently inside a cluster
+    }
+  }
+
+  if (ctx.hoveredNewsPinId && map.getSource('news-pins')) {
+    try {
+      map.setFeatureState(
+        { source: 'news-pins', id: ctx.hoveredNewsPinId },
+        { hover: true }
+      );
+    } catch {
+      // Ignore if feature is currently inside a cluster
+    }
+  }
 }
 
 /**
@@ -229,6 +321,7 @@ export function installMapLayers(
   const distData = data.districts || EMPTY_GEOJSON;
   const centData = data.centroids || EMPTY_GEOJSON;
   const foodData = data.foodPins || EMPTY_GEOJSON;
+  const newsData = data.newsPins || EMPTY_GEOJSON;
 
   if (!map.getSource('bangladesh-districts')) {
     map.addSource('bangladesh-districts', {
@@ -253,6 +346,13 @@ export function installMapLayers(
     map.addSource('food-pois', {
       ...FOOD_CLUSTER_SOURCE_OPTIONS,
       data: foodData,
+    });
+  }
+
+  if (!map.getSource('news-pins')) {
+    map.addSource('news-pins', {
+      ...NEWS_CLUSTER_SOURCE_OPTIONS,
+      data: newsData,
     });
   }
 

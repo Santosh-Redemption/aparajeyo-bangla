@@ -31,7 +31,9 @@ export default function MapControls({
   const toggleTheme = useMapStore((s) => s.toggleTheme);
   const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
-  const anyRightDrawerOpen = isDrawerOpen || selectedFoodPinId !== null;
+  const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
+  const anyRightDrawerOpen =
+    isDrawerOpen || selectedFoodPinId !== null || selectedNewsPinId !== null;
   const isDark = theme === 'dark';
 
   const handleZoomIn = () => {

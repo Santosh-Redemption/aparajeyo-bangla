@@ -40,6 +40,21 @@ export interface FoodPinTooltipData {
   language: Language;
 }
 
+export interface NewsClusterTooltipData {
+  count: number;
+  language: Language;
+}
+
+export interface NewsPinTooltipData {
+  headline: string;
+  categoryLabel: string;
+  categoryColor: string;
+  precisionLabel: string;
+  trustScore: number;
+  isTravelAlert: boolean;
+  language: Language;
+}
+
 /** Escapes HTML special characters so untrusted strings can never inject markup. */
 export function escapeHtml(value: string): string {
   return value
@@ -235,6 +250,86 @@ export function renderFoodPinTooltip<TNode extends TooltipElementLike<TNode> = H
   }
 
   container.replaceChildren(titleRow, subRow, statsRow);
+}
+
+/**
+ * Renders the news cluster hover tooltip strictly via `textContent` (never `innerHTML`).
+ */
+export function renderNewsClusterTooltip<TNode extends TooltipElementLike<TNode> = HTMLElement>(
+  container: TNode,
+  data: NewsClusterTooltipData,
+  doc: TooltipDocumentLike<TNode> = document as unknown as TooltipDocumentLike<TNode>
+): void {
+  const isBn = data.language === 'bn';
+  const countRow = makeEl(
+    doc,
+    'div',
+    'text-xs font-bold text-sky-300',
+    isBn ? `${data.count}টি সংবাদ ক্লাস্টার` : `${data.count} news stories`
+  );
+  const hintRow = makeEl(
+    doc,
+    'div',
+    'text-[11px] text-slate-400 mt-0.5',
+    t('tooltip.expandCluster', data.language)
+  );
+  container.replaceChildren(countRow, hintRow);
+}
+
+/**
+ * Renders the news pin hover tooltip strictly via `textContent` (never `innerHTML`).
+ */
+export function renderNewsPinTooltip<TNode extends TooltipElementLike<TNode> = HTMLElement>(
+  container: TNode,
+  data: NewsPinTooltipData,
+  doc: TooltipDocumentLike<TNode> = document as unknown as TooltipDocumentLike<TNode>
+): void {
+  const isBn = data.language === 'bn';
+  const headerRow = makeEl(doc, 'div', 'flex items-center justify-between gap-2 mb-1');
+  const catWrap = makeEl(
+    doc,
+    'span',
+    'inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider'
+  );
+  const dot = makeEl(doc, 'span', 'inline-block w-2 h-2 rounded-full shrink-0');
+  dot.style.backgroundColor = data.categoryColor;
+  catWrap.appendChild(dot);
+  catWrap.appendChild(makeEl(doc, 'span', '', data.categoryLabel));
+  headerRow.appendChild(catWrap);
+  headerRow.appendChild(
+    makeEl(
+      doc,
+      'span',
+      'text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 tabular-nums',
+      isBn ? `আস্থা ${data.trustScore}%` : `Trust ${data.trustScore}%`
+    )
+  );
+
+  const headlineRow = makeEl(
+    doc,
+    'div',
+    'font-semibold text-xs leading-snug text-slate-100 line-clamp-2',
+    data.headline
+  );
+
+  const metaRow = makeEl(
+    doc,
+    'div',
+    'text-[10px] text-slate-400 mt-1 flex items-center gap-2 flex-wrap'
+  );
+  metaRow.appendChild(makeEl(doc, 'span', '', data.precisionLabel));
+  if (data.isTravelAlert) {
+    metaRow.appendChild(
+      makeEl(
+        doc,
+        'span',
+        'text-amber-400 font-semibold',
+        isBn ? '· ভ্রমণ সতর্কতা' : '· Travel Alert'
+      )
+    );
+  }
+
+  container.replaceChildren(headerRow, headlineRow, metaRow);
 }
 
 /**

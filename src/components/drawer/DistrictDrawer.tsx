@@ -28,6 +28,7 @@ const SEVERITY_BADGE: Record<SeverityLevel, string> = {
 
 export function DistrictDrawer() {
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
+  const selectedDistrictPcode = useMapStore((s) => s.selectedDistrictPcode);
   const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
   const closeDrawer = useMapStore((s) => s.closeDrawer);
   const language = useMapStore((s) => s.language);
@@ -36,20 +37,24 @@ export function DistrictDrawer() {
   const activeTab = useMapStore((s) => s.drawerActiveTab);
   const setActiveTab = useMapStore((s) => s.setDrawerActiveTab);
 
-  const [detail, setDetail] = useState<DistrictDetail | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [detailState, setDetailState] = useState<{
+    code: string;
+    detail: DistrictDetail | null;
+  } | null>(null);
+
+  const detail =
+    selectedDistrictCode && detailState?.code === selectedDistrictCode
+      ? detailState.detail
+      : null;
+  const loading = Boolean(selectedDistrictCode) && detailState?.code !== selectedDistrictCode;
 
   useEffect(() => {
-    if (!selectedDistrictCode) {
-      setDetail(null);
-      return;
-    }
+    if (!selectedDistrictCode) return;
     let cancelled = false;
-    setLoading(true);
-    getDistrictDetails(selectedDistrictCode).then((data) => {
+    const targetCode = selectedDistrictCode;
+    getDistrictDetails(targetCode).then((data) => {
       if (!cancelled) {
-        setDetail(data);
-        setLoading(false);
+        setDetailState({ code: targetCode, detail: data });
       }
     });
     return () => {
@@ -221,7 +226,11 @@ export function DistrictDrawer() {
           )}
 
           {!loading && detail && activeTab === 'news' && (
-            <NewsAggregatorTab news={detail.news} language={language} />
+            <NewsAggregatorTab
+              news={detail.news}
+              language={language}
+              districtPcode={selectedDistrictPcode}
+            />
           )}
 
           {!loading && detail && activeTab === 'info' && (

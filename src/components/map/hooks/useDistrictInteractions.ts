@@ -9,6 +9,14 @@ import {
   getFoodDisplayName,
   type FoodCategory,
 } from '@/features/food';
+import {
+  NEWS_CATEGORY_STYLE,
+  NEWS_LOCATION_PRECISION_META,
+  NEWS_OVERLAY_SPEC,
+  bstDateMinuteToEpoch,
+  type LocationPrecision,
+  type NewsCategory as ContractNewsCategory,
+} from '@/features/news';
 import { formatCompactNumber, formatDecimal, t } from '@/i18n/map';
 import { getDataStatus } from '@/config/dataStatus';
 import { computeV2MapPadding } from '@/lib/mapPadding';
@@ -23,6 +31,8 @@ import {
   renderDistrictTooltip,
   renderFoodClusterTooltip,
   renderFoodPinTooltip,
+  renderNewsClusterTooltip,
+  renderNewsPinTooltip,
   showClampedTooltip,
 } from '../tooltip';
 
@@ -34,11 +44,14 @@ export interface UseDistrictInteractionsParams {
   hoveredDistrictRef: React.MutableRefObject<string | null>;
   hoveredFoodIdRef: React.MutableRefObject<string | null>;
   selectedFoodIdRef: React.MutableRefObject<string | null>;
+  hoveredNewsIdRef: React.MutableRefObject<string | null>;
+  selectedNewsIdRef: React.MutableRefObject<string | null>;
 }
 
 /**
- * Manages pointer/touch hover tooltips, map click routing (food pins/clusters before
- * districts-hit), district fly-to camera framing, and layer visibility/language syncing.
+ * Manages pointer/touch hover tooltips, map click routing (food pins/clusters,
+ * then news pins/clusters, then districts-hit), district fly-to camera framing,
+ * and layer visibility/language syncing.
  */
 export function useDistrictInteractions({
   map,
@@ -48,6 +61,8 @@ export function useDistrictInteractions({
   hoveredDistrictRef,
   hoveredFoodIdRef,
   selectedFoodIdRef,
+  hoveredNewsIdRef,
+  selectedNewsIdRef,
 }: UseDistrictInteractionsParams) {
   const theme = useMapStore((s) => s.theme);
   const language = useMapStore((s) => s.language);
@@ -55,8 +70,14 @@ export function useDistrictInteractions({
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
   const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
   const panelDetent = useMapStore((s) => s.panel.detent);
+  const newsDate = useMapStore((s) => s.newsDate);
+  const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
+  const newsCategories = useMapStore((s) => s.newsCategories);
   const uiVersion = useMapUiVersionContext();
   const registerFitDistrictBounds = useRegisterFitDistrictBounds();
+
+  const newsScrubberEpoch =
+    newsScrubberMinute !== null ? bstDateMinuteToEpoch(newsDate, newsScrubberMinute) : null;
 
   const openDrawer = useMapStore((s) => s.openDrawer);
   const selectDistrict = useMapStore((s) => s.selectDistrict);
@@ -64,6 +85,8 @@ export function useDistrictInteractions({
   const setHoveredDistrict = useMapStore((s) => s.setHoveredDistrict);
   const openFoodPin = useMapStore((s) => s.openFoodPin);
   const setHoveredFoodPinId = useMapStore((s) => s.setHoveredFoodPinId);
+  const openNewsPin = useMapStore((s) => s.openNewsPin);
+  const setHoveredNewsPinId = useMapStore((s) => s.setHoveredNewsPinId);
 
   const languageRef = useRef(language);
   const activeLayersRef = useRef(activeLayers);
@@ -206,6 +229,27 @@ export function useDistrictInteractions({
       }
     };
 
+    const setNewsHoverState = (pinId: string | null) => {
+      const prevId = hoveredNewsIdRef.current;
+      if (prevId === pinId) return;
+      if (prevId && map.getSource('news-pins')) {
+        try {
+          map.setFeatureState({ source: 'news-pins', id: prevId }, { hover: false });
+        } catch {
+          // Ignore if source cleared during zoom/cluster transition
+        }
+      }
+      hoveredNewsIdRef.current = pinId;
+      setHoveredNewsPinId(pinId);
+      if (pinId && map.getSource('news-pins')) {
+        try {
+          map.setFeatureState({ source: 'news-pins', id: pinId }, { hover: true });
+        } catch {
+          // Ignore transient cluster/tile feature state error
+        }
+      }
+    };
+
     const clearDistrictHover = () => {
       if (hoveredDistrictRef.current !== null) {
         hoveredDistrictRef.current = null;
@@ -231,6 +275,7 @@ export function useDistrictInteractions({
     const handleMouseLeave = () => {
       canvas.style.cursor = '';
       setFoodHoverState(null);
+      setNewsHoverState(null);
       clearDistrictHover();
       hideTooltip();
     };
@@ -263,6 +308,7 @@ export function useDistrictInteractions({
           });
           if (foodHits.length > 0) {
             const hit = foodHits[0];
+            setNewsHoverState(null);
             clearDistrictHover();
             canvas.style.cursor = 'pointer';
 
@@ -328,6 +374,76 @@ export function useDistrictInteractions({
       }
 
       setFoodHoverState(null);
+
+      // 2. Check active News pin / cluster layers
+      if (activeLayersRef.current.has('news')) {
+        const newsLayers = [
+          'news-pins-exact',
+          'news-pins-upazila',
+          'news-pins-district',
+          'news-clusters',
+        ].filter((id) => map.getLayer(id));
+
+        if (newsLayers.length > 0) {
+          const newsHits = map.queryRenderedFeatures(e.point, { layers: newsLayers });
+          if (newsHits.length > 0) {
+            const hit = newsHits[0];
+            clearDistrictHover();
+            canvas.style.cursor = 'pointer';
+
+            if (hit.layer.id === 'news-clusters') {
+              setNewsHoverState(null);
+              const count = Number(hit.properties?.point_count ?? 0);
+              if (tooltipRef.current) {
+                renderNewsClusterTooltip(tooltipRef.current, {
+                  count,
+                  language: languageRef.current,
+                });
+                showClampedTooltip(tooltipRef.current, e.point);
+              }
+              return;
+            }
+
+            const pinId = String(hit.properties?.id ?? hit.id ?? '');
+            setNewsHoverState(pinId || null);
+
+            if (tooltipRef.current) {
+              const currentLang = languageRef.current;
+              const headlineEn = (hit.properties?.headline_en as string | undefined) ?? '';
+              const headlineBn = (hit.properties?.headline_bn as string | undefined) ?? '';
+              const headline =
+                currentLang === 'bn' ? headlineBn || headlineEn : headlineEn || headlineBn;
+              const category =
+                (hit.properties?.category as ContractNewsCategory | undefined) ?? 'other';
+              const catMeta = NEWS_CATEGORY_STYLE[category] ?? NEWS_CATEGORY_STYLE.other;
+              const categoryLabel = currentLang === 'bn' ? catMeta.label_bn : catMeta.label_en;
+              const precision =
+                (hit.properties?.location_precision as LocationPrecision | undefined) ?? 'Exact';
+              const precMeta =
+                NEWS_LOCATION_PRECISION_META[precision] ?? NEWS_LOCATION_PRECISION_META.Exact;
+              const precisionLabel =
+                currentLang === 'bn' ? precMeta.label_bn : precMeta.label_en;
+              const rawTrust = Number(hit.properties?.trust_score ?? 0);
+              const trustScore = Number.isFinite(rawTrust) ? Math.round(rawTrust) : 0;
+              const isTravelAlert = Boolean(hit.properties?.is_travel_alert);
+
+              renderNewsPinTooltip(tooltipRef.current, {
+                headline,
+                categoryLabel,
+                categoryColor: catMeta.color,
+                precisionLabel,
+                trustScore,
+                isTravelAlert,
+                language: currentLang,
+              });
+              showClampedTooltip(tooltipRef.current, e.point);
+            }
+            return;
+          }
+        }
+      }
+
+      setNewsHoverState(null);
 
       const interactiveLayers = [
         'districts-alert-badge',
@@ -448,6 +564,54 @@ export function useDistrictInteractions({
         }
       }
 
+      // 2. Check News clusters & News pins when overlay is active
+      if (activeLayersRef.current.has('news')) {
+        const newsInteractiveLayers = [
+          'news-pins-exact',
+          'news-pins-upazila',
+          'news-pins-district',
+          'news-pins-upazila-ring',
+          'news-clusters',
+        ].filter((id) => map.getLayer(id));
+
+        if (newsInteractiveLayers.length > 0) {
+          const newsHits = map.queryRenderedFeatures(e.point, {
+            layers: newsInteractiveLayers,
+          });
+          if (newsHits.length > 0) {
+            const hit = newsHits[0];
+            if (hit.layer.id === 'news-clusters') {
+              const clusterId = Number(hit.properties?.cluster_id);
+              const src = map.getSource('news-pins') as GeoJSONSource | undefined;
+              const geomCoords =
+                hit.geometry.type === 'Point'
+                  ? (hit.geometry.coordinates as [number, number])
+                  : ([e.lngLat.lng, e.lngLat.lat] as [number, number]);
+              if (src && !Number.isNaN(clusterId)) {
+                src
+                  .getClusterExpansionZoom(clusterId)
+                  .then((zoom) => {
+                    map.easeTo({ center: geomCoords, zoom: Math.min(zoom + 0.5, 16.5) });
+                  })
+                  .catch(() => {});
+              }
+              return;
+            }
+
+            if (hit.properties?.pin_type === NEWS_OVERLAY_SPEC.pin_type) {
+              const pinId = String(hit.properties.id ?? hit.id ?? '');
+              if (!pinId) return;
+              const coords: [number, number] =
+                hit.geometry.type === 'Point'
+                  ? (hit.geometry.coordinates as [number, number])
+                  : [e.lngLat.lng, e.lngLat.lat];
+              openNewsPin(pinId, coords);
+              return;
+            }
+          }
+        }
+      }
+
       const interactiveLayers = [
         'districts-alert-badge',
         'priority-beacons-circle',
@@ -506,12 +670,15 @@ export function useDistrictInteractions({
     tooltipRef,
     hoveredDistrictRef,
     hoveredFoodIdRef,
+    hoveredNewsIdRef,
     openDrawer,
     selectDistrict,
     setOverlay,
     openFoodPin,
+    openNewsPin,
     setHoveredDistrict,
     setHoveredFoodPinId,
+    setHoveredNewsPinId,
   ]);
 
   // Sync selected district outline & camera framing
@@ -553,11 +720,21 @@ export function useDistrictInteractions({
       selectedDistrictCode,
       hoveredFoodPinId: hoveredFoodIdRef.current,
       selectedFoodPinId: selectedFoodIdRef.current,
+      newsCategories,
+      newsScrubberEpoch,
+      hoveredNewsPinId: hoveredNewsIdRef.current,
+      selectedNewsPinId: selectedNewsIdRef.current,
     });
 
     if (!activeLayers.has('food') && tooltipRef.current && hoveredFoodIdRef.current !== null) {
       hoveredFoodIdRef.current = null;
       setHoveredFoodPinId(null);
+      tooltipRef.current.style.display = 'none';
+    }
+
+    if (!activeLayers.has('news') && tooltipRef.current && hoveredNewsIdRef.current !== null) {
+      hoveredNewsIdRef.current = null;
+      setHoveredNewsPinId(null);
       tooltipRef.current.style.display = 'none';
     }
   }, [
@@ -567,11 +744,16 @@ export function useDistrictInteractions({
     activeLayers,
     uiVersion,
     selectedDistrictCode,
+    newsCategories,
+    newsScrubberEpoch,
     hoveredDistrictRef,
     hoveredFoodIdRef,
     selectedFoodIdRef,
+    hoveredNewsIdRef,
+    selectedNewsIdRef,
     tooltipRef,
     setHoveredFoodPinId,
+    setHoveredNewsPinId,
   ]);
 
   return { flyToDistrict };
