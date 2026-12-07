@@ -103,9 +103,9 @@ Note: `docs/map-ui-v2/ORIGINAL_PROPOSAL.md` is not present in the repository; th
 - **`/home` `homeTheme` reads/writes:** `src/app/home/page.tsx:15,20-21`, `HomeNavbar.tsx:20-23,170`, `HeroSection.tsx:34-35`, `CivicPipelineAccordion.tsx:61-62`, `ContinuityCascadeCard.tsx:39-40`, `EmeraldSweepHeading.tsx:114-115`.
 
 ### 4.3 `window.__aparajeyo_map` reads & writes
-- **Write/cleanup:** `src/components/map/BangladeshMap.tsx:799` (assigns `map` on mount), `1169` (deletes on unmount).
-- **Production reads:** `src/components/map/MapControls.tsx:19` (`zoomIn`), `26` (`zoomOut`), `33` (`flyTo` reset).
-- **Test reads:** `e2e/map-smoke.spec.ts` (uses `window.__aparajeyo_map` to await style/layer readiness and project Dhaka coordinates).
+- **Write/cleanup:** `src/components/map/BangladeshMap.tsx` — gated behind `process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_E2E === '1'` (updated in Chunk 2; `bun run verify` builds with `NEXT_PUBLIC_E2E=1` for Playwright).
+- **Production reads:** **0** (Chunk 2 migrated `src/components/map/MapControls.tsx` to `useMapInstance()` from `src/components/map/MapContext.tsx`).
+- **Test reads:** `e2e/map-smoke.spec.ts` (uses `window.__aparajeyo_map` to await style/layer readiness, assert custom layer IDs, and project Dhaka coordinates).
 
 ### 4.4 `isPriorityModalOpen` & `signalCalibration`
 - `isPriorityModalOpen` / `setIsPriorityModalOpen`: defined in `src/store/useMapStore.ts:40,70,104,171` — **0 external usages**.

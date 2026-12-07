@@ -2,12 +2,14 @@
 
 import { ZoomIn, ZoomOut, Maximize2, Sun, Moon } from 'lucide-react';
 import { useMapStore } from '@/store/useMapStore';
+import { useMapInstance } from './MapContext';
 import { cn } from '@/lib/utils';
 
 const BANGLADESH_CENTER: [number, number] = [90.356, 23.685];
 const DEFAULT_ZOOM = 6.8;
 
 export default function MapControls() {
+  const map = useMapInstance();
   const theme = useMapStore((s) => s.theme);
   const toggleTheme = useMapStore((s) => s.toggleTheme);
   const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
@@ -16,23 +18,14 @@ export default function MapControls() {
   const isDark = theme === 'dark';
 
   const handleZoomIn = () => {
-    const map = (window as unknown as Record<string, unknown>).__aparajeyo_map as
-      | { zoomIn: (opts: { duration: number }) => void }
-      | undefined;
     map?.zoomIn({ duration: 300 });
   };
 
   const handleZoomOut = () => {
-    const map = (window as unknown as Record<string, unknown>).__aparajeyo_map as
-      | { zoomOut: (opts: { duration: number }) => void }
-      | undefined;
     map?.zoomOut({ duration: 300 });
   };
 
   const handleReset = () => {
-    const map = (window as unknown as Record<string, unknown>).__aparajeyo_map as
-      | { flyTo: (opts: { center: [number, number]; zoom: number; duration: number }) => void }
-      | undefined;
     map?.flyTo({ center: BANGLADESH_CENTER, zoom: DEFAULT_ZOOM, duration: 1000 });
   };
 

@@ -7,6 +7,7 @@ import { isValidAdm2Pcode } from '@/lib/foodGeo';
 import { isFoodPinSort } from '@/lib/foodFormat';
 import { districtPcodeToSlug, districtSlugToPcode } from '@/lib/districtPcodes';
 import { findContainingFeature } from '@/lib/pointInPolygon';
+import { MapProvider } from '@/components/map/MapContext';
 import { cn } from '@/lib/utils';
 
 // Dynamically import client components to avoid SSR issues with MapLibre GL
@@ -250,13 +251,14 @@ export default function MapShell() {
   }, [closeDrawer, closeFoodPin, setSearchQuery]);
 
   return (
-    <div
-      data-theme={theme}
-      className={cn(
-        'fixed inset-0 w-screen h-screen overflow-hidden select-none',
-        isDark ? 'dark bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
-      )}
-    >
+    <MapProvider>
+      <div
+        data-theme={theme}
+        className={cn(
+          'fixed inset-0 w-screen h-screen overflow-hidden select-none',
+          isDark ? 'dark bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
+        )}
+      >
       {/* Full-screen Map Canvas */}
       <BangladeshMap />
 
@@ -291,6 +293,7 @@ export default function MapShell() {
 
       {/* Food Rich Pin Card Slide-over Drawer */}
       <FoodPinDrawer />
-    </div>
+      </div>
+    </MapProvider>
   );
 }

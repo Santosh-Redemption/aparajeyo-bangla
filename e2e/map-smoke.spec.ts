@@ -3,6 +3,7 @@ import { test, expect, type Page } from '@playwright/test';
 interface TestMapHandle {
   loaded: () => boolean;
   isStyleLoaded: () => boolean;
+  getStyle: () => { layers?: Array<{ id: string }> };
   getSource: (id: string) => unknown;
   getLayer: (id: string) => unknown;
   project: (lngLat: [number, number]) => { x: number; y: number };
@@ -191,5 +192,54 @@ test.describe('Map smoke suite', () => {
       'placeholder',
       initialPlaceholder ?? ''
     );
+  });
+
+  test('g: Switching theme twice preserves all custom layer IDs and district clicks', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await waitForMapReady(page);
+
+    const getCustomLayerIds = () =>
+      page.evaluate(() => {
+        const map = (window as unknown as { __aparajeyo_map?: TestMapHandle })
+          .__aparajeyo_map;
+        if (!map) return [];
+        const customPrefixes = [
+          'districts-',
+          'priority-beacons-',
+          'news-density-',
+          'civic-',
+          'food-',
+        ];
+        return (map.getStyle().layers ?? [])
+          .map((l) => l.id)
+          .filter((id) => customPrefixes.some((p) => id.startsWith(p)));
+      });
+
+    const initialLayers = await getCustomLayerIds();
+    expect(initialLayers.length).toBeGreaterThanOrEqual(15);
+
+    const html = page.locator('html');
+    const themeToggle = page.getByTestId('theme-toggle');
+
+    // Switch 1: dark -> light
+    await themeToggle.click();
+    await expect(html).toHaveAttribute('data-theme', 'light');
+    await waitForMapReady(page);
+
+    // Switch 2: light -> dark
+    await themeToggle.click();
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+    await waitForMapReady(page);
+
+    const afterLayers = await getCustomLayerIds();
+    expect(afterLayers).toEqual(initialLayers);
+
+    // District click still opens the drawer after double theme swap
+    const pt = await getDhakaClickPoint(page);
+    await page.mouse.click(pt.x, pt.y);
+    const drawer = page.getByTestId('district-drawer');
+    await expect(drawer).toContainText(/Dhaka|ঢাকা/);
   });
 });

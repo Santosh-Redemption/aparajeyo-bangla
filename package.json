@@ -13,7 +13,7 @@
     "lint": "eslint",
     "test:unit": "bun test tests/unit",
     "test:e2e": "playwright test",
-    "verify": "bun run typecheck && bun run lint && bun run test:unit && bun run build && bun run test:e2e"
+    "verify": "bun run typecheck && bun run lint && bun run test:unit && NEXT_PUBLIC_E2E=1 bun run build && bun run test:e2e"
   },
   "dependencies": {
     "@types/three": "^0.187.0",

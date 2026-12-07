@@ -1,0 +1,459 @@
+'use client';
+
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import type { GeoJSONSource, Map as MapLibreMap, MapLayerMouseEvent } from 'maplibre-gl';
+import {
+  FOOD_OVERLAY_SPEC,
+  SUGGESTED_CATEGORY_STYLE,
+  getFoodDeepLink,
+  getFoodDisplayName,
+  type FoodCategory,
+} from '@/features/food';
+import { formatCompactCount, formatRatingScore } from '@/lib/foodFormat';
+import { useMapStore } from '@/store/useMapStore';
+import { computeFeatureBounds } from '../layers';
+import { syncMapLayerState } from '../installMapLayers';
+import {
+  renderDistrictTooltip,
+  renderFoodClusterTooltip,
+  renderFoodPinTooltip,
+  showClampedTooltip,
+} from '../tooltip';
+
+export interface UseDistrictInteractionsParams {
+  map: MapLibreMap | null;
+  containerRef: React.RefObject<HTMLDivElement | null>;
+  tooltipRef: React.RefObject<HTMLDivElement | null>;
+  enrichedGeoJsonRef: React.MutableRefObject<GeoJSON.FeatureCollection | null>;
+  hoveredDistrictRef: React.MutableRefObject<string | null>;
+  hoveredFoodIdRef: React.MutableRefObject<string | null>;
+  selectedFoodIdRef: React.MutableRefObject<string | null>;
+}
+
+/**
+ * Manages pointer/touch hover tooltips, map click routing (food pins/clusters before
+ * districts-hit), district fly-to camera framing, and layer visibility/language syncing.
+ */
+export function useDistrictInteractions({
+  map,
+  containerRef,
+  tooltipRef,
+  enrichedGeoJsonRef,
+  hoveredDistrictRef,
+  hoveredFoodIdRef,
+  selectedFoodIdRef,
+}: UseDistrictInteractionsParams) {
+  const theme = useMapStore((s) => s.theme);
+  const language = useMapStore((s) => s.language);
+  const activeLayers = useMapStore((s) => s.activeLayers);
+  const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
+  const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
+
+  const openDrawer = useMapStore((s) => s.openDrawer);
+  const setHoveredDistrict = useMapStore((s) => s.setHoveredDistrict);
+  const openFoodPin = useMapStore((s) => s.openFoodPin);
+  const setHoveredFoodPinId = useMapStore((s) => s.setHoveredFoodPinId);
+
+  const languageRef = useRef(language);
+  const activeLayersRef = useRef(activeLayers);
+  const isDrawerOpenRef = useRef(isDrawerOpen);
+
+  useLayoutEffect(() => {
+    languageRef.current = language;
+    activeLayersRef.current = activeLayers;
+    isDrawerOpenRef.current = isDrawerOpen;
+  }, [language, activeLayers, isDrawerOpen]);
+
+  const flyToDistrict = useCallback(
+    (code: string) => {
+      if (!map || !enrichedGeoJsonRef.current) return;
+
+      const feat = enrichedGeoJsonRef.current.features.find(
+        (f) => f.properties?.district_code === code
+      );
+      if (!feat) return;
+
+      const bounds = computeFeatureBounds(feat);
+      if (bounds.isEmpty()) return;
+
+      const center = bounds.getCenter();
+      const containerWidth =
+        containerRef.current?.clientWidth ||
+        (typeof window !== 'undefined' ? window.innerWidth : 1000);
+      const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
+      const rightPad =
+        isDesktop && isDrawerOpenRef.current
+          ? Math.min(440, Math.floor(containerWidth * 0.4))
+          : 40;
+
+      map.flyTo({
+        center,
+        zoom: 8.8,
+        duration: 1100,
+        essential: true,
+        padding: { top: 80, bottom: 40, left: 80, right: rightPad },
+      });
+    },
+    [map, containerRef, enrichedGeoJsonRef]
+  );
+
+  // Attach map mouse/pointer/touch/click handlers once the MapLibre instance is ready
+  useEffect(() => {
+    if (!map) return;
+
+    const canvas = map.getCanvas();
+    let lastPointerType = 'mouse';
+
+    const hideTooltip = () => {
+      if (tooltipRef.current) {
+        tooltipRef.current.style.display = 'none';
+      }
+    };
+
+    const setFoodHoverState = (pinId: string | null) => {
+      const prevId = hoveredFoodIdRef.current;
+      if (prevId === pinId) return;
+      if (prevId && map.getSource('food-pois')) {
+        try {
+          map.setFeatureState({ source: 'food-pois', id: prevId }, { hover: false });
+        } catch {
+          // Ignore if source cleared during zoom/cluster transition
+        }
+      }
+      hoveredFoodIdRef.current = pinId;
+      setHoveredFoodPinId(pinId);
+      if (pinId && map.getSource('food-pois')) {
+        try {
+          map.setFeatureState({ source: 'food-pois', id: pinId }, { hover: true });
+        } catch {
+          // Ignore transient cluster/tile feature state error
+        }
+      }
+    };
+
+    const clearDistrictHover = () => {
+      if (hoveredDistrictRef.current !== null) {
+        hoveredDistrictRef.current = null;
+        setHoveredDistrict(null);
+        if (map.getLayer('districts-hover-outline')) {
+          map.setFilter('districts-hover-outline', ['==', ['get', 'district_code'], '']);
+        }
+      }
+    };
+
+    const handlePointerDown = (ev: PointerEvent) => {
+      lastPointerType = ev.pointerType || 'mouse';
+      if (lastPointerType === 'touch') hideTooltip();
+    };
+    const handlePointerMove = (ev: PointerEvent) => {
+      lastPointerType = ev.pointerType || 'mouse';
+      if (lastPointerType === 'touch') hideTooltip();
+    };
+    const handleTouchStart = () => {
+      lastPointerType = 'touch';
+      hideTooltip();
+    };
+    const handleMouseLeave = () => {
+      canvas.style.cursor = '';
+      setFoodHoverState(null);
+      clearDistrictHover();
+      hideTooltip();
+    };
+
+    const handleMapMouseMove = (e: MapLayerMouseEvent) => {
+      const origEvent = e.originalEvent as (MouseEvent & { pointerType?: string }) | undefined;
+      if (lastPointerType === 'touch' || origEvent?.pointerType === 'touch') {
+        hideTooltip();
+        return;
+      }
+
+      // 1. Check active Food POI / cluster layers first
+      if (activeLayersRef.current.has('food')) {
+        const foodLayers = ['food-pois-circle', 'food-clusters'].filter((id) =>
+          map.getLayer(id)
+        );
+        if (foodLayers.length > 0) {
+          const foodHits = map.queryRenderedFeatures(e.point, { layers: foodLayers });
+          if (foodHits.length > 0) {
+            const hit = foodHits[0];
+            clearDistrictHover();
+            canvas.style.cursor = 'pointer';
+
+            if (hit.layer.id === 'food-clusters') {
+              setFoodHoverState(null);
+              const count = Number(hit.properties?.point_count ?? 0);
+              if (tooltipRef.current) {
+                renderFoodClusterTooltip(tooltipRef.current, {
+                  count,
+                  language: languageRef.current,
+                });
+                showClampedTooltip(tooltipRef.current, e.point);
+              }
+              return;
+            }
+
+            const pinId = String(hit.properties?.id ?? hit.id ?? '');
+            setFoodHoverState(pinId || null);
+
+            if (tooltipRef.current) {
+              const currentLang = languageRef.current;
+              const nameEn = (hit.properties?.name_en as string | undefined) ?? null;
+              const nameBn = (hit.properties?.name_bn as string | undefined) ?? null;
+              const displayName = getFoodDisplayName(
+                { name_en: nameEn, name_bn: nameBn },
+                currentLang
+              );
+              const category = (hit.properties?.category as FoodCategory | undefined) ?? 'other';
+              const style = SUGGESTED_CATEGORY_STYLE[category] ?? SUGGESTED_CATEGORY_STYLE.other;
+              const categoryLabel = currentLang === 'bn' ? style.label_bn : style.label_en;
+              const hasVideo = Boolean(hit.properties?.has_video);
+              const rawViewCount = hit.properties?.view_count;
+              const viewCount =
+                typeof rawViewCount === 'number' && Number.isFinite(rawViewCount)
+                  ? rawViewCount
+                  : Number(rawViewCount ?? 0);
+              const rawRating = hit.properties?.rating;
+              const rating =
+                typeof rawRating === 'number' && Number.isFinite(rawRating)
+                  ? rawRating
+                  : null;
+              const viewCountLabel = `${formatCompactCount(viewCount)} ${
+                currentLang === 'bn' ? 'ভিউ' : 'views'
+              }`;
+              const ratingLabel = rating !== null ? formatRatingScore(rating) : null;
+
+              renderFoodPinTooltip(tooltipRef.current, {
+                displayName,
+                categoryLabel,
+                categoryColor: style.color,
+                hasVideo,
+                viewCountLabel,
+                ratingLabel,
+                language: currentLang,
+              });
+              showClampedTooltip(tooltipRef.current, e.point);
+            }
+            return;
+          }
+        }
+      }
+
+      setFoodHoverState(null);
+
+      const interactiveLayers = [
+        'priority-beacons-circle',
+        'news-density-circles',
+        'districts-hit',
+      ].filter((id) => map.getLayer(id));
+
+      if (interactiveLayers.length === 0) {
+        canvas.style.cursor = '';
+        hideTooltip();
+        return;
+      }
+
+      const features = map.queryRenderedFeatures(e.point, { layers: interactiveLayers });
+      if (features.length > 0) {
+        canvas.style.cursor = 'pointer';
+        const feat = features[0];
+        const code = (feat.properties?.district_code as string) ?? '';
+
+        if (hoveredDistrictRef.current !== code) {
+          hoveredDistrictRef.current = code;
+          setHoveredDistrict(code);
+          if (map.getLayer('districts-hover-outline')) {
+            map.setFilter('districts-hover-outline', ['==', ['get', 'district_code'], code]);
+          }
+        }
+
+        if (tooltipRef.current) {
+          const currentLang = languageRef.current;
+          const nameEn =
+            (feat.properties?.nameEn as string) ?? (feat.properties?.district_name as string) ?? '';
+          const nameBn =
+            (feat.properties?.nameBn as string) ??
+            (feat.properties?.district_name_bn as string) ??
+            nameEn;
+          const division = (feat.properties?.division as string) ?? '';
+          const alerts = Number(feat.properties?.alertCount ?? 0);
+          const news = Number(feat.properties?.newsCount ?? 0);
+
+          renderDistrictTooltip(tooltipRef.current, {
+            nameEn,
+            nameBn,
+            division,
+            alerts,
+            news,
+            language: currentLang,
+          });
+          showClampedTooltip(tooltipRef.current, e.point);
+        }
+      } else {
+        canvas.style.cursor = '';
+        clearDistrictHover();
+        hideTooltip();
+      }
+    };
+
+    const handleMapClick = (e: MapLayerMouseEvent) => {
+      // 1. Prioritize Food clusters & Food POIs when overlay is active
+      if (activeLayersRef.current.has('food')) {
+        const foodInteractiveLayers = [
+          'food-pois-circle',
+          'food-pois-video-ring',
+          'food-clusters',
+        ].filter((id) => map.getLayer(id));
+
+        if (foodInteractiveLayers.length > 0) {
+          const foodHits = map.queryRenderedFeatures(e.point, {
+            layers: foodInteractiveLayers,
+          });
+          if (foodHits.length > 0) {
+            const hit = foodHits[0];
+            if (hit.layer.id === 'food-clusters') {
+              const clusterId = Number(hit.properties?.cluster_id);
+              const src = map.getSource('food-pois') as GeoJSONSource | undefined;
+              const geomCoords =
+                hit.geometry.type === 'Point'
+                  ? (hit.geometry.coordinates as [number, number])
+                  : ([e.lngLat.lng, e.lngLat.lat] as [number, number]);
+              if (src && !Number.isNaN(clusterId)) {
+                src
+                  .getClusterExpansionZoom(clusterId)
+                  .then((zoom) => {
+                    map.easeTo({ center: geomCoords, zoom: Math.min(zoom + 0.5, 16.5) });
+                  })
+                  .catch(() => {});
+              }
+              return;
+            }
+
+            if (hit.properties?.pin_type === FOOD_OVERLAY_SPEC.pin_type) {
+              const pinId = String(hit.properties.id ?? hit.id ?? '');
+              if (!pinId) return;
+              const coords: [number, number] =
+                hit.geometry.type === 'Point'
+                  ? (hit.geometry.coordinates as [number, number])
+                  : [e.lngLat.lng, e.lngLat.lat];
+              const districtId =
+                typeof hit.properties.district_id === 'string'
+                  ? hit.properties.district_id
+                  : null;
+              openFoodPin(pinId, coords);
+              if (typeof window !== 'undefined') {
+                window.history.replaceState(null, '', getFoodDeepLink(pinId, districtId));
+              }
+            }
+            return;
+          }
+        }
+      }
+
+      const interactiveLayers = [
+        'priority-beacons-circle',
+        'priority-beacons-halo',
+        'news-density-circles',
+        'districts-hit',
+      ].filter((id) => map.getLayer(id));
+
+      if (interactiveLayers.length === 0) return;
+
+      const features = map.queryRenderedFeatures(e.point, { layers: interactiveLayers });
+      if (features.length > 0) {
+        const feat = features[0];
+        const code = feat.properties?.district_code as string;
+        if (!code) return;
+
+        if (feat.layer.id.startsWith('priority-beacons')) {
+          openDrawer(code, 'priority');
+        } else if (feat.layer.id === 'news-density-circles') {
+          openDrawer(code, 'news');
+        } else {
+          openDrawer(code, 'priority');
+        }
+      }
+    };
+
+    canvas.addEventListener('pointerdown', handlePointerDown, { passive: true });
+    canvas.addEventListener('pointermove', handlePointerMove, { passive: true });
+    canvas.addEventListener('touchstart', handleTouchStart, { passive: true });
+    canvas.addEventListener('mouseleave', handleMouseLeave);
+
+    map.on('movestart', hideTooltip);
+    map.on('dragstart', hideTooltip);
+    map.on('zoomstart', hideTooltip);
+    map.on('mousemove', handleMapMouseMove);
+    map.on('click', handleMapClick);
+
+    return () => {
+      canvas.removeEventListener('pointerdown', handlePointerDown);
+      canvas.removeEventListener('pointermove', handlePointerMove);
+      canvas.removeEventListener('touchstart', handleTouchStart);
+      canvas.removeEventListener('mouseleave', handleMouseLeave);
+      map.off('movestart', hideTooltip);
+      map.off('dragstart', hideTooltip);
+      map.off('zoomstart', hideTooltip);
+      map.off('mousemove', handleMapMouseMove);
+      map.off('click', handleMapClick);
+    };
+  }, [
+    map,
+    tooltipRef,
+    hoveredDistrictRef,
+    hoveredFoodIdRef,
+    openDrawer,
+    openFoodPin,
+    setHoveredDistrict,
+    setHoveredFoodPinId,
+  ]);
+
+  // Sync selected district outline & camera framing
+  useEffect(() => {
+    if (!map) return;
+
+    if (map.getLayer('districts-selected-outline')) {
+      map.setFilter('districts-selected-outline', [
+        '==',
+        ['get', 'district_code'],
+        selectedDistrictCode || '',
+      ]);
+    }
+
+    if (!selectedDistrictCode) return;
+    flyToDistrict(selectedDistrictCode);
+  }, [map, selectedDistrictCode, isDrawerOpen, flyToDistrict]);
+
+  // Sync active layers & language visibility
+  useEffect(() => {
+    if (!map || !map.isStyleLoaded()) return;
+
+    syncMapLayerState(map, {
+      theme,
+      language,
+      activeLayers,
+      hoveredDistrictCode: hoveredDistrictRef.current,
+      selectedDistrictCode,
+      hoveredFoodPinId: hoveredFoodIdRef.current,
+      selectedFoodPinId: selectedFoodIdRef.current,
+    });
+
+    if (!activeLayers.has('food') && tooltipRef.current && hoveredFoodIdRef.current !== null) {
+      hoveredFoodIdRef.current = null;
+      setHoveredFoodPinId(null);
+      tooltipRef.current.style.display = 'none';
+    }
+  }, [
+    map,
+    theme,
+    language,
+    activeLayers,
+    selectedDistrictCode,
+    hoveredDistrictRef,
+    hoveredFoodIdRef,
+    selectedFoodIdRef,
+    tooltipRef,
+    setHoveredFoodPinId,
+  ]);
+
+  return { flyToDistrict };
+}

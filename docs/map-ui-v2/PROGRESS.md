@@ -4,7 +4,7 @@
 
 - [x] **Chunk 0** — Recon and safety net (no product changes)
 - [x] **Chunk 1** — Critical fixes (no redesign)
-- [ ] **Chunk 2** — Map module refactor (no behaviour change)
+- [x] **Chunk 2** — Map module refactor (no behaviour change)
 - [ ] **Chunk 3** — State model v2 with a compatibility layer (no visible change)
 - [ ] **Chunk 4** — Calm defaults (ships to production)
 - [ ] **Chunk 5** — Plain-language bilingual copy (ships to production)
@@ -52,6 +52,24 @@
   - `README.md` (updated Food Map v0.4 endpoints/components and frontend `verify` scripts per user request)
 - **Verify result:** `bun run verify` **PASSED** (0 TS errors; 0 ESLint errors / 6 warnings; 194/194 unit tests pass including 6 new tooltip tests; production build passes; 5/5 Playwright smoke tests pass with 0 skipped).
 - **Manual check:** Verified at `1440×900` with Priority OFF: clicking Dhaka (centre), Bandarban (SE edge), and Sylhet (NE edge) opens their drawers; hovering Cox's Bazar near the bottom edge clamps the tooltip `>= 16px` inside the viewport (`y: 791, h: 68` on `900px` height); basemap/OSM `AttributionControl` is visible at both `1440×900` and `375×812`; touch emulation (`hasTouch: true`) suppresses tooltips (`isVisible === false`).
+
+### Chunk 2 — Map module refactor (no behaviour change)
+- **Files added:**
+  - `src/components/map/MapContext.tsx` (`MapProvider`, `useMapInstance`, `useSetMapInstance`)
+  - `src/components/map/layers/types.ts`, `districts.ts`, `priority.ts`, `news.ts`, `labels.ts`, `food.ts`, `index.ts` (pure MapLibre layer/source specs + GeoJSON enrichment helpers)
+  - `src/components/map/installMapLayers.ts` (`installMapLayers`, `syncMapLayerState`, `buildTransformedStyle`, `CUSTOM_MAP_LAYER_IDS`)
+  - `src/components/map/tooltip.ts` (map tooltip re-export facade over `src/lib/mapTooltip.ts`)
+  - `src/components/map/hooks/useDistrictInteractions.ts` (hover/touch/click handlers, `flyToDistrict`, layer visibility & language sync)
+  - `src/components/map/hooks/useFoodPinsSync.ts` (Food API fetch, `moveend` debounce, ranked list sync, selected feature-state & fly-to)
+- **Files modified:**
+  - `src/components/map/BangladeshMap.tsx` (reduced from ~1,650 lines to 253 lines; calls idempotent `installMapLayers` on `style.load`, `idle`, and theme swaps; gates `window.__aparajeyo_map` behind `NODE_ENV !== 'production' || NEXT_PUBLIC_E2E === '1'`)
+  - `src/components/map/MapControls.tsx` (migrated zoom/reset buttons to `useMapInstance()`, removing all production reads of `window.__aparajeyo_map`)
+  - `src/components/MapShell.tsx` (wrapped map HUD & canvas in `<MapProvider>`)
+  - `package.json` (`verify` runs `NEXT_PUBLIC_E2E=1 bun run build` before `playwright test`)
+  - `e2e/map-smoke.spec.ts` (added test `g`: double theme switch preserves all custom layer IDs and district click behaviour)
+  - `docs/map-ui-v2/BASELINE.md` (recorded `window.__aparajeyo_map` gating condition and zero production reads)
+- **Verify result:** `bun run verify` **PASSED** (0 TS errors; 0 ESLint errors / 5 warnings — pre-existing `BangladeshMap.tsx` `exhaustive-deps` warning resolved; 194/194 unit tests pass; production build passes; **6/6 Playwright smoke tests pass**).
+- **Manual check:** Verified toggling every active layer (`priority`, `news`, `civic`, `food`), switching theme twice (`dark → light → dark`), switching language (`EN ↔ BN`), and clicking districts — identical to `main`. Zero production reads of `window.__aparajeyo_map`.
 
 ---
 
