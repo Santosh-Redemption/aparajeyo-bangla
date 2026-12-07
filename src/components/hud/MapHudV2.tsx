@@ -19,16 +19,13 @@ import LensDock from '@/components/hud/LensDock';
 import LayersMenu from '@/components/hud/LayersMenu';
 import MapKeyV2 from '@/components/hud/MapKeyV2';
 import MapPanel from '@/components/hud/MapPanel';
+import SearchComboboxV2 from '@/components/hud/SearchComboboxV2';
 import { DistrictPanelV2 } from '@/components/drawer/DistrictPanelV2';
 import { PlacePanelV2 } from '@/components/drawer/PlacePanelV2';
 import { computeV2MapPadding, computeV2PanelInsets } from '@/lib/mapPadding';
 import { t } from '@/i18n/map';
 import type { PriorityIssue } from '@/types';
 import { cn } from '@/lib/utils';
-
-const TopSearchBar = dynamic(() => import('@/components/hud/TopSearchBar'), {
-  ssr: false,
-});
 
 const MapControls = dynamic(() => import('@/components/map/MapControls'), {
   ssr: false,
@@ -359,8 +356,7 @@ export default function MapHudV2({
               data-hud-zone="search"
               className="pointer-events-auto min-w-0 flex-1 md:flex-none"
             >
-              <TopSearchBar
-                layout="v2"
+              <SearchComboboxV2
                 onDropdownOpenChange={setSearchDropdownOpen}
                 registerCloseSearch={registerCloseSearch}
               />

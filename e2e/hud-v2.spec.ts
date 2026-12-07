@@ -760,4 +760,225 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
     await handle.click();
     await expect(panel).toHaveAttribute('data-detent', 'peek');
   });
+
+  test('Chunk 13: WAI-ARIA combobox search, EN/BN matching, keyboard nav, and selection routing', async ({
+    page,
+  }) => {
+    const mockPlaceId = '11111111-1111-4111-8111-111111111111';
+    const mockPinCollection = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          id: mockPlaceId,
+          geometry: { type: 'Point', coordinates: [90.4125, 23.8103] },
+          properties: {
+            id: mockPlaceId,
+            pin_type: 'food_poi',
+            district_id: 'BD3026',
+            upazila_id: null,
+            name_en: 'Star Kabab & Restaurant',
+            name_bn: 'স্টার কাবাব',
+            category: 'restaurant',
+            has_video: false,
+            thumbnail_url: null,
+            source: 'osm',
+            view_count: 42,
+            rating: 4.5,
+            review_count: 3,
+          },
+        },
+      ],
+      metadata: {
+        overlay: 'food',
+        district_id: null,
+        total_count: 1,
+        truncated: false,
+        dataset_version: '2026-12-01',
+        attribution_text: '© OpenStreetMap contributors',
+      },
+    };
+    const mockPlaceDetail = {
+      id: mockPlaceId,
+      pin_type: 'food_poi',
+      district_id: 'BD3026',
+      district_name_en: 'Dhaka',
+      district_name_bn: 'ঢাকা',
+      upazila_id: null,
+      upazila_name_en: 'Dhanmondi',
+      upazila_name_bn: 'ধানমন্ডি',
+      coordinates: [90.4125, 23.8103],
+      name_en: 'Star Kabab & Restaurant',
+      name_bn: 'স্টার কাবাব',
+      category: 'restaurant',
+      cuisines: ['kebab_grill'],
+      description_en: null,
+      description_bn: null,
+      address_en: 'Satmasjid Road, Dhaka',
+      address_bn: null,
+      opening_hours: null,
+      phone: null,
+      website: null,
+      photos: [],
+      youtube_video_ids: [],
+      videos: [],
+      source: 'osm',
+      source_id: 'node/123456',
+      osm_attribution: {
+        text: '© OpenStreetMap contributors',
+        url: 'https://www.openstreetmap.org/copyright',
+        license: 'ODbL',
+      },
+      rating: 4.5,
+      review_count: 3,
+      view_count: 42,
+      updated_at: '2026-12-01T12:00:00+06:00',
+    };
+
+    const corsHeaders = { 'access-control-allow-origin': '*' };
+    await page.route(/\/api\/v1\/pins\/food\/[^/]+\/view(?:\?|$)/, (route) =>
+      route.fulfill({ status: 204, headers: corsHeaders, body: '' })
+    );
+    await page.route(/\/api\/v1\/pins\/food\/[^/]+\/reviews(?:\?|$)/, (route) =>
+      route.fulfill({
+        status: 200,
+        headers: corsHeaders,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          place_id: mockPlaceId,
+          rating: 4.5,
+          review_count: 3,
+          total_count: 0,
+          reviews: [],
+        }),
+      })
+    );
+    await page.route(new RegExp(`/api/v1/pins/food/${mockPlaceId}(?:\\?|$)`), (route) =>
+      route.fulfill({
+        status: 200,
+        headers: corsHeaders,
+        contentType: 'application/json',
+        body: JSON.stringify(mockPlaceDetail),
+      })
+    );
+    await page.route(/\/api\/v1\/pins(?:\?|$)/, (route) =>
+      route.fulfill({
+        status: 200,
+        headers: corsHeaders,
+        contentType: 'application/json',
+        body: JSON.stringify(mockPinCollection),
+      })
+    );
+
+    await page.goto('/?ui=v2');
+    await waitForMapReady(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const input = page.getByTestId('search-input');
+    const live = page.getByTestId('search-live-region');
+
+    // 1. WAI-ARIA combobox attributes and lens-aware placeholder
+    await expect(input).toHaveAttribute('role', 'combobox');
+    await expect(input).toHaveAttribute('aria-expanded', 'false');
+    await expect(input).toHaveAttribute('placeholder', 'Search districts or places');
+    const listboxId = await input.getAttribute('aria-controls');
+    expect(listboxId).toBeTruthy();
+
+    // Load food pins once so loaded places are searchable across lenses
+    await page.getByTestId('lens-option-food').click();
+    await expect(input).toHaveAttribute('placeholder', 'Search food spots or districts');
+    await input.click();
+    await input.fill('Star Kabab');
+    await expect(page.getByTestId('search-option-food').first()).toBeVisible();
+
+    // Clear and check Map lens ordering & Bengali query "ঢাকা"
+    await page.getByTestId('lens-option-map').click();
+    await expect(input).toHaveAttribute('placeholder', 'Search districts or places');
+    await input.click();
+    await input.fill('ঢাকা');
+    await expect(page.getByTestId('search-results-dropdown')).toBeVisible();
+    await expect(input).toHaveAttribute('aria-expanded', 'true');
+    const firstOption = page.locator('[role="option"]').first();
+    await expect(firstOption).toHaveAttribute('data-result-id', 'dhaka');
+
+    // Wait for debounced polite live region announcement
+    await expect(live).toContainText(/result/);
+
+    // 2. Latin "dhaka" also finds Dhaka; "sylhet" matches Districts & News on Map lens (districts first)
+    await input.fill('dhaka');
+    await expect(page.locator('[role="option"]').first()).toHaveAttribute('data-result-id', 'dhaka');
+
+    await input.fill('sylhet');
+    const groupIdsMap = await page
+      .locator('[role="group"]')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
+    expect(groupIdsMap[0]).toBe('search-group-districts');
+    expect(groupIdsMap).toContain('search-group-news');
+    await expect(page.getByTestId('search-group-news')).toContainText('Sample data');
+
+    await page.keyboard.press('ArrowDown');
+    const firstActivedesc = await input.getAttribute('aria-activedescendant');
+    expect(firstActivedesc).toBeTruthy();
+    await expect(page.locator(`#${firstActivedesc}`)).toHaveAttribute('aria-selected', 'true');
+
+    await page.keyboard.press('End');
+    const lastOpt = page.locator('[role="option"]').last();
+    await expect(lastOpt).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Home');
+    await expect(page.locator('[role="option"]').first()).toHaveAttribute('aria-selected', 'true');
+
+    // Select Sylhet by Enter -> opens district-drawer and focuses heading
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('district-drawer')).toBeVisible();
+    await expect(page.locator('#map-panel-heading')).toHaveText('Sylhet');
+    await expect(page.locator('#map-panel-heading')).toBeFocused();
+
+    // 3. Place selection from Map lens switches to Food lens and opens PlacePanelV2
+    await input.click();
+    await input.fill('Star Kabab');
+    await expect(page.getByTestId('search-option-food').first()).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('lens-option-food')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('place-panel')).toBeVisible();
+    await expect(page.locator('#map-panel-heading')).toContainText('Star Kabab');
+
+    // 4. News lens placeholder & news story selection switches to News lens + News tab
+    await page.getByTestId('lens-option-news').click();
+    await expect(input).toHaveAttribute('placeholder', 'Search news or districts');
+    await input.click();
+    await input.fill('sylhet');
+    const groupIdsNews = await page
+      .locator('[role="group"]')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
+    expect(groupIdsNews[0]).toBe('search-group-news');
+    await input.fill('Flood Relief');
+    await expect(page.getByTestId('search-option-news').first()).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('lens-option-news')).toHaveAttribute('aria-checked', 'true');
+    const districtPanel = page.getByTestId('district-drawer');
+    await expect(districtPanel).toBeVisible();
+    await expect(page.locator('#map-panel-heading')).toHaveText('Sylhet');
+    await expect(districtPanel.getByRole('tab', { name: /News/i })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+
+    // 5. Plain empty state for unmatched query, and plain error note when food fails
+    await input.click();
+    await input.fill('xyznonexistent');
+    await expect(page.getByTestId('search-empty')).toBeVisible();
+    await expect(input).toHaveAttribute('aria-expanded', 'false');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('search-results-dropdown')).toHaveCount(0);
+
+    await page.unroute(/\/api\/v1\/pins(?:\?|$)/);
+    await page.route(/\/api\/v1\/pins(?:\?|$)/, (route) => route.abort());
+    await page.getByTestId('lens-option-food').click();
+    await expect(page.getByTestId('food-status-slot')).toBeVisible();
+    await input.click();
+    await input.fill('xyznonexistent');
+    await expect(page.getByTestId('search-food-error')).toBeVisible();
+  });
 });

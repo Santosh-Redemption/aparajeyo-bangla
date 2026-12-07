@@ -91,6 +91,18 @@ export const MAP_COPY = {
   'search.group.districts': { en: 'Districts', bn: 'জেলা' },
   'search.group.news': { en: 'News', bn: 'খবর' },
   'search.group.food': { en: 'Food spots', bn: 'খাবারের জায়গা' },
+  'search.inputLabel': { en: 'Search the map', bn: 'মানচিত্রে খুঁজুন' },
+  'search.listLabel': { en: 'Search results', bn: 'খোঁজের ফলাফল' },
+  'search.resultsOne': { en: '1 result', bn: '১টি ফলাফল' },
+  'search.resultsMany': { en: '{count} results', bn: '{count}টি ফলাফল' },
+  'search.noResults': {
+    en: 'No matches for “{query}”. Try a district name.',
+    bn: '“{query}” এর সাথে কিছু মেলেনি। জেলার নাম লিখে দেখুন।',
+  },
+  'search.foodUnavailable': {
+    en: 'Food spots couldn’t load, so they aren’t in these results.',
+    bn: 'খাবারের জায়গা লোড হয়নি, তাই এই ফলাফলে নেই।',
+  },
 
   // Food Groups, Filters & Ranked List (SPEC.md §2.6 + v0.4)
   'food.group.all': { en: 'All', bn: 'সব' },

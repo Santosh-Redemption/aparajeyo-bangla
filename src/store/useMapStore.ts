@@ -184,7 +184,11 @@ export interface MapState {
   setOverlay: <K extends keyof MapOverlays>(key: K, value: MapOverlays[K]) => void;
   selectDistrict: (slug: string, source?: SelectionSource) => void;
   selectPlace: (id: string, source?: SelectionSource, coords?: LngLat | null) => void;
-  selectStory: (id: string, source?: SelectionSource) => void;
+  /**
+   * Select a news story. When `districtSlug` is given (e.g. from search), the story's
+   * district panel opens on its News section so the story is visible in context.
+   */
+  selectStory: (id: string, source?: SelectionSource, districtSlug?: string | null) => void;
   setPanelSection: (section: PanelSection) => void;
   setPanelDetent: (detent: PanelDetent) => void;
   closePanel: () => void;
@@ -291,6 +295,7 @@ export const useMapStore = create<MapState>((set, get) => ({
           activeLayers,
           selection: null,
           panel: { ...state.panel, open: false, section: nextSection },
+          isDrawerOpen: false,
           selectedFoodPinId: null,
           foodFlyToCoordinates: null,
           hoveredFoodPinId: leavingFood ? null : state.hoveredFoodPinId,
@@ -360,7 +365,7 @@ export const useMapStore = create<MapState>((set, get) => ({
       };
     }),
 
-  selectStory: (id, source) =>
+  selectStory: (id, source, districtSlug = null) =>
     set((state) => {
       const lens: MapLens = 'news';
       return {
@@ -372,6 +377,14 @@ export const useMapStore = create<MapState>((set, get) => ({
         foodFlyToCoordinates: null,
         hoveredFoodPinId: null,
         isFoodListOpen: false,
+        ...(districtSlug
+          ? {
+              selectedDistrictCode: districtSlug,
+              selectedDistrictPcode: districtSlugToPcode(districtSlug),
+              isDrawerOpen: true,
+              drawerActiveTab: 'news' as const,
+            }
+          : {}),
       };
     }),
 

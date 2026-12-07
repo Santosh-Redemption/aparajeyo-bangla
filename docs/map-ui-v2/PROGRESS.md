@@ -15,7 +15,7 @@
 - [x] **Chunk 10** — Food lens: grouped filters, single-hue pins, contextual key (v2 only)
 - [x] **Chunk 11** — District and place panels: content (v2 only)
 - [x] **Chunk 12** — Responsive panel, mobile sheet, focus and Escape (v2 only)
-- [ ] **Chunk 13** — Unified, accessible search (v2 only)
+- [x] **Chunk 13** — Unified, accessible search (v2 only)
 - [ ] **Chunk 14** — URL state, back button and sharing (v2 only)
 - [ ] **Chunk 15** — QA and cutover to v2
 - [ ] **Chunk 16** — Remove v1 (after one release with no rollback)
@@ -230,6 +230,20 @@
 - **Verify result:** Typecheck (0 errors), ESLint (0 errors / 4 pre-existing warnings), unit tests (**242/242 pass** across 15 files), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed), and Playwright e2e (**22/22 pass**: 7 v1 smoke + 7 v2 smoke + 8 v2 HUD tests) all **PASSED**.
 - **Manual check:** Visually inspected `1440×900` (400px left column under search, Dhaka centered in visible right canvas, `role="complementary"`, `aria-labelledby="map-panel-heading"`, `headingText="Dhaka"`, `activeElementId="map-panel-heading"`), `390×844` mobile portrait (`peek` with map & controls cleanly above sheet and `half` with controls hidden, zero attribution bleed), and `667×375` mobile landscape (sheet capped at `half`, top bar & Dhaka visible above).
 
+### Chunk 13 — Unified, accessible search (v2 only)
+- **Files added:**
+  - `src/lib/searchIndex.ts` (`normalizeSearchText` with NFC + ZWJ/ZWNJ stripping + Latin case-folding; `searchDistricts` covering all 64 districts in EN & BN; `searchFoodPins` against loaded map pins; `searchNews`; `buildSearchGroups` max 4 per section ordered by active lens; `searchOptionId` and `nextActiveIndex`)
+  - `src/components/hud/SearchComboboxV2.tsx` (WAI-ARIA 1.2 combobox with `role="combobox"`, `aria-expanded`, `aria-controls`, `aria-activedescendant`, `role="listbox"`, `role="group"` sections labeled via `aria-labelledby`, `role="option"` items, `ArrowUp`/`ArrowDown`/`Home`/`End`/`Enter`, Escape via `useMapKeyboard`, debounced polite live-region announcements, `Sample data` badge on sample news, plain empty state and food-unavailable note)
+  - `tests/unit/search.test.ts` (8 unit tests covering NFC/ZWJ/ZWNJ normalisation, `"ঢাকা"` / `"dhaka"` ranking, all 64 districts in both EN & BN, food & news matching, lens group ordering, combobox keyboard index stepping, and `selectStory` opening the story district on News)
+- **Files modified:**
+  - `src/services/dataService.ts` (added `getSearchableNews()` returning loaded `newsClusters`)
+  - `src/store/useMapStore.ts` (extended `selectStory(id, source, districtSlug)` so selecting a headline from search opens its district panel on News; `setLens` also clears `isDrawerOpen` when clearing place/story selection)
+  - `src/i18n/map.ts` (added bilingual `search.inputLabel`, `search.listLabel`, `search.resultsOne`, `search.resultsMany`, `search.noResults`, `search.foodUnavailable`)
+  - `src/components/hud/MapHudV2.tsx` (mounted `SearchComboboxV2` in v2 `search` zone; removed v2 mount of `TopSearchBar`, leaving v1 `TopSearchBar.tsx` completely unchanged)
+  - `e2e/hud-v2.spec.ts` (added Chunk 13 e2e test verifying WAI-ARIA combobox roles/attributes, live-region count, lens placeholders, `"ঢাকা"` & `"dhaka"` district lookup, cross-group lens ordering with `Sample data`, `ArrowDown`/`Home`/`End`/`Enter` selection of district, place & news story, plain empty state, and food-error notice)
+- **Verify result:** Typecheck (0 errors), ESLint (0 errors / 4 pre-existing warnings), unit tests (**250/250 pass** across 16 files), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed), and Playwright e2e (**23/23 pass**: 7 v1 smoke + 7 v2 smoke + 9 v2 HUD/panel/search tests) all **PASSED**.
+- **Manual check:** Inspected combobox accessibility metadata and screenshots on `1440×900` (`?ui=v2`) in both EN (`sylhet` showing grouped `Districts`, `Food spots`, `News · Sample data`, `aria-activedescendant`, and polite live-region `"3 results"`) and BN (`ঢাকা` showing `জেলা -> ঢাকা / Dhaka` and `"১টি ফলাফল"`).
+
 ---
 
 ## Decisions
@@ -251,6 +265,7 @@
 12. **Canvas 2D severity badges (Chunk 9):** Rendered v2 `districts-alert-badge` icons via HiDPI Canvas 2D (`alert-badge-{severity}-{theme}`: circle `!`, diamond `▲`, rounded square `i`) registered idempotently in `installMapLayers` so glyphs never depend on Carto PBF font coverage for `U+25B2`, survive theme switches, and provide both shape and glyph differentiation in greyscale.
 13. **Food group `< 3%` rule (Chunk 10):** Live production counts in `BASELINE.md §5` show `street_food + tea_stall` holds 1.2% national / 2.8% Dhaka (`< 3%`). Per Chunk 10's threshold rule, `street_tea` and `other` (0%) were moved under the `More ▾` Popover (with a one-click `Street food & tea` group toggle and individual checkboxes for all 9 backend categories), leaving `Restaurants`, `Sweets & desserts`, and `Cafés & fast food` as primary single-row chips.
 14. **Zero-dependency mobile sheet (Chunk 12):** Implemented `MapPanel.tsx` directly using pointer events (`onPointerDown`/`Move`/`Up`) plus a WCAG 2.5.7 accessible detent toggle button ("Expand"/"Collapse") and native `inert` background handling rather than adding `vaul`, keeping the dependency footprint unchanged and ensuring full keyboard/non-drag parity.
+15. **Standalone v2 combobox component (Chunk 13):** Implemented the v2 WAI-ARIA combobox in [SearchComboboxV2.tsx](file:///e:/blockchain/blockchain2/aparajeyo-bangla/src/components/hud/SearchComboboxV2.tsx) backed by pure indexing helpers in [searchIndex.ts](file:///e:/blockchain/blockchain2/aparajeyo-bangla/src/lib/searchIndex.ts) and wired it into `MapHudV2`, leaving legacy `TopSearchBar.tsx` completely untouched for v1 (`?ui=v1`). Note: `foodService` exposes viewport/district `GET /api/v1/pins` without a dedicated server-side search endpoint, so Food place search queries loaded `foodPins` synchronously without extra network requests.
 
 ---
 

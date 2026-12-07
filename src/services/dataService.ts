@@ -93,6 +93,11 @@ export async function searchDistrictsAndNews(
   return { districts: matchedDistricts, news: matchedNews };
 }
 
+/** Current headlines available to the v2 unified search (synchronous, already in memory). */
+export function getSearchableNews(): readonly NewsCluster[] {
+  return newsClusters;
+}
+
 export async function getNewsByCategory(
   districtCode: string,
   category: NewsCategory
