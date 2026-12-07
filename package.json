@@ -9,7 +9,11 @@
     "build": "next build",
     "postinstall": "node scripts/copy-maplibre-worker.mjs",
     "start": "next start",
-    "lint": "eslint"
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint",
+    "test:unit": "bun test tests/unit",
+    "test:e2e": "playwright test",
+    "verify": "bun run typecheck && bun run lint && bun run test:unit && bun run build && bun run test:e2e"
   },
   "dependencies": {
     "@types/three": "^0.187.0",
@@ -34,6 +38,7 @@
     "@opentelemetry/exporter-metrics-otlp-http": "0.301.2",
     "@opentelemetry/resources": "3.1.1",
     "@opentelemetry/sdk-metrics": "3.1.1",
+    "@playwright/test": "^1.65.2",
     "@sentry/bun": "11.21.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",

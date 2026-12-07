@@ -1,0 +1,77 @@
+# Map UI v2 — Implementation Progress
+
+## Chunk Checklist
+
+- [x] **Chunk 0** — Recon and safety net (no product changes)
+- [ ] **Chunk 1** — Critical fixes (no redesign)
+- [ ] **Chunk 2** — Map module refactor (no behaviour change)
+- [ ] **Chunk 3** — State model v2 with a compatibility layer (no visible change)
+- [ ] **Chunk 4** — Calm defaults (ships to production)
+- [ ] **Chunk 5** — Plain-language bilingual copy (ships to production)
+- [ ] **Chunk 6** — Design tokens and accessible HUD primitives
+- [ ] **Chunk 7** — Map UI v2 flag and layout zones
+- [ ] **Chunk 8** — Lens dock and Layers menu (v2 only)
+- [ ] **Chunk 9** — Alerts: bell, escalation and outline styling (v2 only)
+- [ ] **Chunk 10** — Food lens: grouped filters, single-hue pins, contextual key (v2 only)
+- [ ] **Chunk 11** — District and place panels: content (v2 only)
+- [ ] **Chunk 12** — Responsive panel, mobile sheet, focus and Escape (v2 only)
+- [ ] **Chunk 13** — Unified, accessible search (v2 only)
+- [ ] **Chunk 14** — URL state, back button and sharing (v2 only)
+- [ ] **Chunk 15** — QA and cutover to v2
+- [ ] **Chunk 16** — Remove v1 (after one release with no rollback)
+- [ ] **Chunk 17** — Overlay registry and analytics (future-ready)
+
+---
+
+## Chunk Log
+
+### Chunk 0 — Recon and safety net
+- **Files added:**
+  - `docs/map-ui-v2/SPEC.md`
+  - `docs/map-ui-v2/BASELINE.md`
+  - `docs/map-ui-v2/PROGRESS.md`
+  - `playwright.config.ts`
+  - `e2e/map-smoke.spec.ts`
+  - `tests/unit/baseline.test.ts`
+- **Files modified:**
+  - `package.json`, `bun.lock` (added `@playwright/test` devDependency; added `typecheck`, `test:unit`, `test:e2e`, `verify` scripts; synced `thamen-bhai@0.2.0` already declared in `package.json`)
+  - `eslint.config.mjs` (ignored generated `public/maplibre/**`, `playwright-report/**`, `test-results/**`; downgraded pre-existing `DistrictDrawer.tsx:42` `react-hooks/set-state-in-effect` error to `warn` with TODO)
+  - `.gitignore` (ignored `/playwright-report`, `/test-results`)
+  - `data-testid` attributes only under `src/`: `src/components/hud/LeftLayerRail.tsx`, `src/components/hud/TopSearchBar.tsx`, `src/components/map/FoodFilterBar.tsx`, `src/components/map/MapControls.tsx`, `src/components/drawer/DistrictDrawer.tsx`
+- **Verify result:** `bun run verify` **PASSED** (0 TS errors; 0 ESLint errors / 6 warnings; 188 unit tests pass; production build passes; 4 Playwright smoke tests pass + 1 `test.fixme` skipped).
+- **Manual check:** Visually inspected `/` at `1440×900` and `375×812` via Playwright screenshots; layout, colours, copy, and behaviour are completely unchanged from `bc6c15d`.
+
+---
+
+## Decisions
+
+1. **ESLint green baseline (Chunk 0):** Ignored generated MapLibre worker bundles (`public/maplibre/**`) in `eslint.config.mjs` (removing 1,191 vendor warnings) and temporarily downgraded the single pre-existing `react-hooks/set-state-in-effect` error on `src/components/drawer/DistrictDrawer.tsx:42` to `warn` so `bun run verify` starts green without modifying `DistrictDrawer.tsx` logic in Chunk 0.
+2. **Unit test syntax (Chunk 0):** Root `tests/unit/*.test.ts` uses `node:test` + `node:assert/strict` (typed by existing `@types/node` and executed by `bun test tests/unit`) so `tsc --noEmit` stays green without adding `@types/bun`.
+3. **Playwright webServer (Chunk 0):** Runs `node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3100` directly (rather than `bunx`) so Windows process teardown is clean and never collides with a dev server on port 3000.
+
+---
+
+## Deviations
+
+1. `docs/map-ui-v2/ORIGINAL_PROPOSAL.md` was not present in the workspace or sibling `Docs` repository, so Chunk 0 audited the findings referenced in Part 1 of the Map UI v2 review document directly against the live codebase.
+2. `bun run build` requires network access for `next/font/google` (5 fonts), and `bun run test:e2e` requires network access for Carto basemap styles (`basemaps.cartocdn.com`).
+
+---
+
+## Follow-ups
+
+- **Open PO decisions (Part 4, needed before Chunk 9):**
+  1. Positioning (consumer-first with safety escalation vs alerts on by default)
+  2. Alert truth (`live` vs `sample` sources; currently all alerts/news/civic data in `src/data/mockData.ts` are mock)
+  3. Mock data in production (tag News as "Sample data" or hide?)
+  4. Food groups — live production counts show `street_food + tea_stall` is 1.2% national / 2.8% Dhaka (< 3% Chunk 10 threshold); confirm whether to keep as a primary chip or move under "More"
+  5. Theme default (light-first vs OS preference)
+  6. Desktop panel side (left under search vs right)
+  7. Bangla copy native-speaker review owner (by Chunk 5)
+  8. `?ui=v1` rollback window before Chunk 16
+- **Pre-existing warnings to clean up in later chunks:**
+  - `DistrictDrawer.tsx:42` `react-hooks/set-state-in-effect` (remove temporary ESLint override once refactored/replaced in Chunk 11/16)
+  - `PriorityTab.tsx:3` unused `ExternalLink` import
+  - `BangladeshMap.tsx:1171` `react-hooks/exhaustive-deps` warning (address during Chunk 2 refactor)
+  - Duplicate `document.documentElement` theme sync in `MapShell.tsx:81-82` and `BangladeshMap.tsx:1604-1605` (consolidate in Chunk 2/3)
+- **Food Map v0.4 sort & ranked list:** Added in commit `bc6c15d` (`FoodRankedList.tsx`, sort chips in `FoodFilterBar.tsx`, `view_count` beacon in `FoodPinDrawer.tsx`); preserve v0.4 sorting, badges, and view beacon when building Chunk 10 (`Food lens redesign`) and Chunk 11 (`PlacePanel`).

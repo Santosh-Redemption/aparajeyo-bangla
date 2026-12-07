@@ -88,6 +88,7 @@ export default function MapControls() {
       <div className={cn('my-0.5 h-px', isDark ? 'bg-slate-800' : 'bg-slate-200')} />
 
       <button
+        data-testid="theme-toggle"
         onClick={toggleTheme}
         aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
         className={cn(

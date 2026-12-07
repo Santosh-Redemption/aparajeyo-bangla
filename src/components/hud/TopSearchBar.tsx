@@ -90,6 +90,7 @@ export default function TopSearchBar() {
         >
           <Search size={16} className={isDark ? 'text-slate-400 shrink-0' : 'text-slate-500 shrink-0'} />
           <input
+            data-testid="search-input"
             type="text"
             value={searchQuery}
             onFocus={() => setIsFocused(true)}
@@ -214,6 +215,7 @@ export default function TopSearchBar() {
 
       {/* Language Toggle Pill */}
       <button
+        data-testid="language-toggle"
         onClick={toggleLanguage}
         className={cn(
           'flex h-11 items-center gap-1.5 px-3 rounded-xl transition-all duration-200 cursor-pointer font-medium text-xs',

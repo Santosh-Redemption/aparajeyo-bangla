@@ -66,6 +66,7 @@ export function FoodFilterBar() {
 
   return (
     <div
+      data-testid="food-filter-bar"
       className={cn(
         'fixed top-[68px] left-4 sm:left-20 z-30 flex flex-col gap-2 max-w-[calc(100vw-2rem)] sm:max-w-[calc(100vw-6.5rem)] transition-all duration-300',
         anyRightDrawerOpen ? 'md:right-[436px]' : 'right-4 sm:right-auto'

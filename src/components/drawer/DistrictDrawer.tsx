@@ -101,6 +101,7 @@ export function DistrictDrawer() {
 
       {/* Slide-over Drawer (Desktop right panel, Mobile bottom sheet) */}
       <aside
+        data-testid="district-drawer"
         className={cn(
           'fixed z-50 flex flex-col transition-transform duration-300 ease-in-out',
           isDark

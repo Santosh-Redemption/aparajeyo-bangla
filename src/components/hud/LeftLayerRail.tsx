@@ -67,6 +67,7 @@ export default function LeftLayerRail() {
           >
             {/* Layer Icon Button */}
             <button
+              data-testid={`layer-toggle-${layer.id}`}
               disabled={layer.comingSoon}
               onClick={() => toggleLayer(layer.id)}
               title={tooltipLabel}
