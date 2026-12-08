@@ -305,7 +305,7 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
       },
       paint: {
         'line-color': isDark ? '#10b981' : '#005a43',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 5.5, 2.5, 8, 3.2, 12, 3.8],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 5.5, 1.75, 8, 2.0, 12, 2.2],
       },
     } as LayerSpecification,
 
