@@ -1,7 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
+import React from 'react';
 import { motion, useScroll, useSpring } from 'motion/react';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
@@ -22,8 +21,6 @@ export default function HomeNavbar() {
   const isDark = homeTheme === 'dark';
   const isBangla = language === 'bn';
 
-  const [activeSection, setActiveSection] = useState<string>('');
-
   // Scroll Progress Indicator
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, {
@@ -31,31 +28,6 @@ export default function HomeNavbar() {
     damping: 30,
     restDelta: 0.001,
   });
-
-  // IntersectionObserver Scroll-Spy
-  useEffect(() => {
-    const sectionIds = ['divisions', 'pipeline'];
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            setActiveSection(entry.target.id);
-          }
-        });
-      },
-      {
-        rootMargin: '-20% 0px -60% 0px',
-        threshold: 0.1,
-      }
-    );
-
-    sectionIds.forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) observer.observe(el);
-    });
-
-    return () => observer.disconnect();
-  }, []);
 
   const handleLogoClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -66,13 +38,6 @@ export default function HomeNavbar() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
-
-  const navLinks = [
-    { id: 'live-map', href: '/', labelEn: 'Live Map', labelBn: 'লাইভ মানচিত্র', isRoute: true },
-    { id: 'divisions', href: '#divisions', labelEn: 'Divisions', labelBn: 'বিভাগসমূহ', isRoute: false },
-    { id: 'priority-feed', href: '/?view=priority', labelEn: 'Priority Feed', labelBn: 'জরুরি ফিড', isRoute: true },
-    { id: 'pipeline', href: '#pipeline', labelEn: 'About', labelBn: 'পরিচিতি', isRoute: false },
-  ];
 
   return (
     <header className="fixed top-0 inset-x-0 z-50 pointer-events-none">
@@ -93,37 +58,6 @@ export default function HomeNavbar() {
           <AparajeyoPinLogo compact />
           <AparajeyoWordmark language={language} variant="navbar" />
         </a>
-
-        {/* Center: Floating Frosted Glass Pill */}
-        <nav
-          aria-label="Primary navigation"
-          className="pointer-events-auto hidden md:flex items-center gap-1 bg-white/75 dark:bg-slate-900/75 backdrop-blur-md border border-black/5 dark:border-white/10 rounded-full px-5 py-2 shadow-sm"
-        >
-          {navLinks.map((link) => {
-            const isActive = !link.isRoute && activeSection === link.id;
-            const classes = cn(
-              'relative px-3 py-1 rounded-full text-xs font-medium transition-colors',
-              isActive
-                ? 'text-neutral-950 dark:text-white bg-black/5 dark:bg-white/10'
-                : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white',
-              isBangla && 'font-bangla'
-            );
-
-            if (link.isRoute) {
-              return (
-                <Link key={link.id} href={link.href} className={classes}>
-                  {isBangla ? link.labelBn : link.labelEn}
-                </Link>
-              );
-            }
-
-            return (
-              <a key={link.id} href={link.href} className={classes}>
-                {isBangla ? link.labelBn : link.labelEn}
-              </a>
-            );
-          })}
-        </nav>
 
         {/* Right: Two Pills Side by Side */}
         <div className="pointer-events-auto flex items-center gap-2">
