@@ -27,6 +27,7 @@ export default function MapShell() {
   const setFoodToastMessage = useMapStore((s) => s.setFoodToastMessage);
   const isDark = theme === 'dark';
   const geolocationAttemptedRef = useRef(false);
+  const prevThemeRef = useRef(theme);
 
   // Hydrate stored theme/language preferences and URL state before first paint
   useLayoutEffect(() => {
@@ -34,10 +35,20 @@ export default function MapShell() {
     hydrateV2FromLocation();
   }, [hydratePreferences]);
 
-  // Synchronize document root with active theme
+  // Synchronize document root with active theme + smooth cross-fade
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-    document.documentElement.setAttribute('data-theme', theme);
+    const root = document.documentElement;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (prevThemeRef.current !== theme) {
+      prevThemeRef.current = theme;
+      root.classList.add('theme-transitioning');
+      timer = setTimeout(() => root.classList.remove('theme-transitioning'), 400);
+    }
+    root.classList.toggle('dark', theme === 'dark');
+    root.setAttribute('data-theme', theme);
+    return () => {
+      if (timer) clearTimeout(timer);
+    };
   }, [theme]);
 
   // Synchronize <html lang> with active language
@@ -114,8 +125,8 @@ export default function MapShell() {
       <div
         data-theme={theme}
         className={cn(
-          'fixed inset-0 h-[100dvh] w-screen overflow-hidden select-none',
-          isDark ? 'dark bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
+          'fixed inset-0 h-[100dvh] w-screen overflow-hidden select-none transition-colors duration-350 ease-out',
+          isDark ? 'dark bg-[#121620] text-slate-100' : 'bg-[#f2f2f2] text-slate-900'
         )}
       >
         {/* Full-screen Map Canvas */}

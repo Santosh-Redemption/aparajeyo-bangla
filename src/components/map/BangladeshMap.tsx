@@ -28,6 +28,7 @@ import {
   STYLE_URLS,
   applyNewsCountsToCentroids,
   buildCentroidsCollection,
+  buildCountryBorderCollection,
   colorizeDistrictFeatures,
   type MapDataSnapshot,
   type MapLayerContext,
@@ -50,10 +51,12 @@ export default function BangladeshMap() {
   const tooltipRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const [mapInstance, setMapInstanceState] = useState<MapLibreMap | null>(null);
+  const [isThemeFading, setIsThemeFading] = useState(false);
   const setContextMap = useSetMapInstance();
 
   // Persistent GeoJSON & lookup refs preserved across theme swaps
   const enrichedGeoJsonRef = useRef<GeoJSON.FeatureCollection | null>(null);
+  const countryBorderGeoJsonRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const districtCentroidsGeoJsonRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const foodGeoJsonRef = useRef<FoodPinsFeatureCollection | null>(null);
   const newsGeoJsonRef = useRef<NewsDaySliceFeatureCollection | null>(null);
@@ -68,6 +71,8 @@ export default function BangladeshMap() {
   const language = useMapStore((s) => s.language);
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
   const lens = useMapStore((s) => s.lens);
+  const previewLens = useMapStore((s) => s.previewLens);
+  const effectiveLens = previewLens ?? lens;
   const overlays = useMapStore((s) => s.overlays);
   const newsCategories = useMapStore((s) => s.newsCategories);
   const newsDate = useMapStore((s) => s.newsDate);
@@ -79,7 +84,7 @@ export default function BangladeshMap() {
   const lastAppliedThemeRef = useRef<Theme>(theme);
   const currentLanguageRef = useRef(language);
   const selectedDistrictRef = useRef(selectedDistrictCode);
-  const lensRef = useRef(lens);
+  const lensRef = useRef(effectiveLens);
   const overlaysRef = useRef(overlays);
   const newsCategoriesRef = useRef(newsCategories);
   const scrubberEpochRef = useRef<number | null>(scrubberEpoch);
@@ -88,11 +93,11 @@ export default function BangladeshMap() {
     currentThemeRef.current = theme;
     currentLanguageRef.current = language;
     selectedDistrictRef.current = selectedDistrictCode;
-    lensRef.current = lens;
+    lensRef.current = effectiveLens;
     overlaysRef.current = overlays;
     newsCategoriesRef.current = newsCategories;
     scrubberEpochRef.current = scrubberEpoch;
-  }, [theme, language, selectedDistrictCode, lens, overlays, newsCategories, scrubberEpoch]);
+  }, [theme, language, selectedDistrictCode, effectiveLens, overlays, newsCategories, scrubberEpoch]);
 
   const getLayerContext = useCallback(
     (overrideTheme?: Theme): MapLayerContext => ({
@@ -116,6 +121,7 @@ export default function BangladeshMap() {
   const getDataSnapshot = useCallback(
     (): MapDataSnapshot => ({
       districts: enrichedGeoJsonRef.current,
+      countryBorder: countryBorderGeoJsonRef.current,
       centroids: districtCentroidsGeoJsonRef.current,
       foodPins: foodGeoJsonRef.current,
       newsPins: newsGeoJsonRef.current,
@@ -236,6 +242,8 @@ export default function BangladeshMap() {
 
         colorizeDistrictFeatures(geojson, summariesRef.current);
         enrichedGeoJsonRef.current = geojson;
+        const countryBorder = buildCountryBorderCollection(geojson);
+        countryBorderGeoJsonRef.current = countryBorder;
         let centroids: GeoJSON.FeatureCollection = buildCentroidsCollection(
           geojson,
           summariesRef.current
@@ -252,6 +260,11 @@ export default function BangladeshMap() {
         const distSrc = map.getSource('bangladesh-districts') as GeoJSONSource | undefined;
         if (distSrc) {
           distSrc.setData(geojson);
+        }
+
+        const borderSrc = map.getSource('bangladesh-country-border') as GeoJSONSource | undefined;
+        if (borderSrc) {
+          borderSrc.setData(countryBorder);
         }
 
         const centSrc = map.getSource('district-centroids') as GeoJSONSource | undefined;
@@ -295,6 +308,9 @@ export default function BangladeshMap() {
     lastAppliedThemeRef.current = theme;
 
     const nextTheme = theme;
+    setIsThemeFading(true);
+    const fallbackTimer = window.setTimeout(() => setIsThemeFading(false), 450);
+
     map.setStyle(STYLE_URLS[nextTheme], {
       diff: false,
       transformStyle: (_previousStyle, nextStyle): StyleSpecification =>
@@ -302,13 +318,19 @@ export default function BangladeshMap() {
     });
 
     map.once('style.load', () => {
+      window.clearTimeout(fallbackTimer);
       installMapLayers(map, getLayerContext(nextTheme), getDataSnapshot());
+      setIsThemeFading(false);
     });
   }, [theme, getLayerContext, getDataSnapshot]);
 
   return (
     <>
-      <div ref={containerRef} className="fixed inset-0 w-full h-full" />
+      <div
+        ref={containerRef}
+        className="fixed inset-0 w-full h-full transition-opacity duration-300 ease-out"
+        style={{ opacity: isThemeFading ? 0.35 : 1 }}
+      />
       {/* Floating Tactical Tooltip */}
       <div
         ref={tooltipRef}

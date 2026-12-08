@@ -63,6 +63,8 @@ export function useDistrictInteractions({
   const theme = useMapStore((s) => s.theme);
   const language = useMapStore((s) => s.language);
   const lens = useMapStore((s) => s.lens);
+  const previewLens = useMapStore((s) => s.previewLens);
+  const effectiveLens = previewLens ?? lens;
   const overlays = useMapStore((s) => s.overlays);
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
   const panelOpen = useMapStore((s) => s.panel.open);
@@ -84,18 +86,18 @@ export function useDistrictInteractions({
   const setHoveredNewsPinId = useMapStore((s) => s.setHoveredNewsPinId);
 
   const languageRef = useRef(language);
-  const lensRef = useRef(lens);
+  const lensRef = useRef(effectiveLens);
   const overlaysRef = useRef(overlays);
   const panelOpenRef = useRef(panelOpen);
   const panelDetentRef = useRef(panelDetent);
 
   useLayoutEffect(() => {
     languageRef.current = language;
-    lensRef.current = lens;
+    lensRef.current = effectiveLens;
     overlaysRef.current = overlays;
     panelOpenRef.current = panelOpen;
     panelDetentRef.current = panelDetent;
-  }, [language, lens, overlays, panelOpen, panelDetent]);
+  }, [language, effectiveLens, overlays, panelOpen, panelDetent]);
 
   const flyToDistrict = useCallback(
     (code: string) => {
@@ -673,7 +675,7 @@ export function useDistrictInteractions({
     syncMapLayerState(map, {
       theme,
       language,
-      lens,
+      lens: effectiveLens,
       overlays,
       alertsStatus: getDataStatus('alerts'),
       hoveredDistrictCode: hoveredDistrictRef.current,
@@ -686,13 +688,13 @@ export function useDistrictInteractions({
       selectedNewsPinId: selectedNewsIdRef.current,
     });
 
-    if (lens !== 'food' && tooltipRef.current && hoveredFoodIdRef.current !== null) {
+    if (effectiveLens !== 'food' && tooltipRef.current && hoveredFoodIdRef.current !== null) {
       hoveredFoodIdRef.current = null;
       setHoveredFoodPinId(null);
       tooltipRef.current.style.display = 'none';
     }
 
-    if (lens !== 'news' && tooltipRef.current && hoveredNewsIdRef.current !== null) {
+    if (effectiveLens !== 'news' && tooltipRef.current && hoveredNewsIdRef.current !== null) {
       hoveredNewsIdRef.current = null;
       setHoveredNewsPinId(null);
       tooltipRef.current.style.display = 'none';
@@ -701,7 +703,7 @@ export function useDistrictInteractions({
     map,
     theme,
     language,
-    lens,
+    effectiveLens,
     overlays,
     selectedDistrictCode,
     newsCategories,

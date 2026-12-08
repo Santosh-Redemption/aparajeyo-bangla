@@ -99,8 +99,16 @@ async function setAlertsOverlay(page: Page, enabled: boolean) {
 }
 
 async function turnAllLayersOff(page: Page) {
-  await page.getByTestId('lens-option-map').click();
-  await expect(page.getByTestId('lens-option-map')).toHaveAttribute('aria-checked', 'true');
+  const foodOpt = page.getByTestId('lens-option-food');
+  if ((await foodOpt.getAttribute('aria-checked')) === 'true') {
+    await foodOpt.click();
+  }
+  const newsOpt = page.getByTestId('lens-option-news');
+  if ((await newsOpt.getAttribute('aria-checked')) === 'true') {
+    await newsOpt.click();
+  }
+  await expect(foodOpt).toHaveAttribute('aria-checked', 'false');
+  await expect(newsOpt).toHaveAttribute('aria-checked', 'false');
   await page.getByTestId('layers-menu-toggle').click();
   const alertsSwitch = page.getByTestId('layers-alerts-switch');
   if ((await alertsSwitch.getAttribute('aria-checked')) === 'true') {

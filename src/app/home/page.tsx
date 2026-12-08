@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { MotionConfig } from 'motion/react';
 import { useMapStore } from '@/store/useMapStore';
 import HomeNavbar from '@/components/home/HomeNavbar';
@@ -14,11 +14,22 @@ import DarkClosingBanner from '@/components/home/DarkClosingBanner';
 export default function HomePage() {
   const homeTheme = useMapStore((s) => s.homeTheme);
   const language = useMapStore((s) => s.language);
+  const prevThemeRef = useRef(homeTheme);
 
   // Sync document theme classes (defaulting /home to high-key daylight paper)
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', homeTheme === 'dark');
-    document.documentElement.setAttribute('data-theme', homeTheme);
+    const root = document.documentElement;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (prevThemeRef.current !== homeTheme) {
+      prevThemeRef.current = homeTheme;
+      root.classList.add('theme-transitioning');
+      timer = setTimeout(() => root.classList.remove('theme-transitioning'), 400);
+    }
+    root.classList.toggle('dark', homeTheme === 'dark');
+    root.setAttribute('data-theme', homeTheme);
+    return () => {
+      if (timer) clearTimeout(timer);
+    };
   }, [homeTheme]);
 
   // Sync <html lang> with active language

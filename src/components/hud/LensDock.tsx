@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CloudRain,
@@ -10,6 +10,7 @@ import {
   Newspaper,
   Utensils,
 } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   MAP_REGISTRY,
   getVisibleLenses,
@@ -18,10 +19,11 @@ import {
 } from '@/features/map/registry';
 import { useMapStore, type MapLens } from '@/store/useMapStore';
 import {
-  SegmentedControl,
-  type SegmentedOption,
+  getSegmentedTabIndex,
+  nextSegmentedIndex,
 } from '@/components/hud/primitives';
 import { t } from '@/i18n/map';
+import { cn } from '@/lib/utils';
 
 export interface LensDockProps {
   /** Stretch across available dock width (used on <768px viewports). */
@@ -37,25 +39,36 @@ export interface LensDockProps {
 function renderRegistryIcon(icon: MapRegistryIcon): React.ReactNode {
   switch (icon) {
     case 'map':
-      return <Map size={18} className="shrink-0" aria-hidden="true" />;
+      return <Map size={19} className="shrink-0" aria-hidden="true" />;
     case 'utensils':
-      return <Utensils size={18} className="shrink-0" aria-hidden="true" />;
+      return <Utensils size={19} className="shrink-0" aria-hidden="true" />;
     case 'newspaper':
-      return <Newspaper size={18} className="shrink-0" aria-hidden="true" />;
+      return <Newspaper size={19} className="shrink-0" aria-hidden="true" />;
     case 'alert-triangle':
-      return <AlertTriangle size={18} className="shrink-0" aria-hidden="true" />;
+      return <AlertTriangle size={19} className="shrink-0" aria-hidden="true" />;
     case 'map-pin':
-      return <MapPin size={18} className="shrink-0" aria-hidden="true" />;
+      return <MapPin size={19} className="shrink-0" aria-hidden="true" />;
     case 'compass':
-      return <Compass size={18} className="shrink-0" aria-hidden="true" />;
+      return <Compass size={19} className="shrink-0" aria-hidden="true" />;
     case 'cloud-rain':
-      return <CloudRain size={18} className="shrink-0" aria-hidden="true" />;
+      return <CloudRain size={19} className="shrink-0" aria-hidden="true" />;
   }
 }
 
+const DOCK_SPRING = {
+  type: 'spring' as const,
+  stiffness: 420,
+  damping: 28,
+  mass: 0.85,
+};
+
+const INSTANT = { duration: 0 };
+
 /**
- * Labelled lens switcher (Map | Food | News) driven by `MAP_REGISTRY`
- * (SPEC.md §2.2, §2.3, §2.5, §2.6, Chunk 17). Hidden entries are omitted.
+ * Icon-first floating lens dock (Food & News).
+ * Shows only icons initially; hovering an icon scales it up, reveals its label,
+ * and previews the corresponding layer on the map. Clicking an active lens
+ * returns to the default `'map'` view.
  */
 export default function LensDock({
   fullWidth = false,
@@ -65,39 +78,129 @@ export default function LensDock({
 }: LensDockProps) {
   const lens = useMapStore((s) => s.lens);
   const setLens = useMapStore((s) => s.setLens);
+  const setPreviewLens = useMapStore((s) => s.setPreviewLens);
   const language = useMapStore((s) => s.language);
+  const prefersReduced = useReducedMotion() ?? false;
 
-  const visibleLenses = useMemo(() => getVisibleLenses(entries), [entries]);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  const options = useMemo<readonly SegmentedOption<string>[]>(
-    () =>
-      visibleLenses.map((entry) => ({
-        value: entry.id,
-        label: t(entry.labelKey, language),
-        icon: renderRegistryIcon(entry.icon),
-        activeClassName:
-          entry.activeClassName ??
-          'bg-[var(--map-brand)] text-white dark:text-slate-950',
-        testId: `lens-option-${entry.id}`,
-      })),
-    [visibleLenses, language]
+  const dockLenses = useMemo(
+    () => getVisibleLenses(entries).filter((entry) => entry.id !== 'map'),
+    [entries]
   );
 
-  const handleChange = (next: string) => {
-    const nextLens = next as MapLens;
+  const handleSelect = (id: string) => {
+    const targetLens = id as MapLens;
+    const nextLens: MapLens = lens === targetLens ? 'map' : targetLens;
+    setPreviewLens(null);
     setLens(nextLens);
     onLensSelect?.(nextLens);
   };
 
+  const handleKeyDown = (index: number, e: React.KeyboardEvent<HTMLButtonElement>) => {
+    const nextIdx = nextSegmentedIndex(index, e.key, dockLenses.length);
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const nextEntry = dockLenses[nextIdx];
+    if (!nextEntry) return;
+    setLens(nextEntry.id as MapLens);
+    onLensSelect?.(nextEntry.id as MapLens);
+    buttonRefs.current[nextIdx]?.focus();
+  };
+
+  const hasSelectedDockLens = dockLenses.some((e) => e.id === lens);
+  const transition = prefersReduced ? INSTANT : DOCK_SPRING;
+
   return (
-    <SegmentedControl<string>
-      data-testid="lens-dock"
+    <div
+      role="radiogroup"
       aria-label={t('hud.lensSwitcher', language)}
-      options={options}
-      value={lens}
-      onChange={handleChange}
-      fullWidth={fullWidth}
-      compact={compact}
-    />
+      data-testid="lens-dock"
+      className={cn(
+        'items-center gap-1.5 p-1.5 border transition-colors duration-300',
+        fullWidth ? 'flex w-full' : 'inline-flex'
+      )}
+      style={{
+        backgroundColor: 'var(--hud-bg)',
+        borderColor: 'var(--hud-border)',
+        boxShadow: 'var(--hud-shadow)',
+        backdropFilter: 'blur(var(--hud-blur))',
+        WebkitBackdropFilter: 'blur(var(--hud-blur))',
+        borderRadius: '9999px',
+      }}
+    >
+      {dockLenses.map((entry, idx) => {
+        const selected = entry.id === lens;
+        const isHovered = hoveredId === entry.id;
+        const showLabel = isHovered && !compact;
+        const label = t(entry.labelKey, language);
+        const tabIndex = hasSelectedDockLens
+          ? getSegmentedTabIndex(selected)
+          : idx === 0
+            ? 0
+            : -1;
+
+        return (
+          <button
+            key={entry.id}
+            ref={(el) => {
+              buttonRefs.current[idx] = el;
+            }}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            aria-label={label}
+            data-testid={`lens-option-${entry.id}`}
+            tabIndex={tabIndex}
+            onClick={() => handleSelect(entry.id)}
+            onKeyDown={(e) => handleKeyDown(idx, e)}
+            onMouseEnter={() => {
+              setHoveredId(entry.id);
+              setPreviewLens(entry.id as MapLens);
+            }}
+            onMouseLeave={() => {
+              setHoveredId((prev) => (prev === entry.id ? null : prev));
+              setPreviewLens(null);
+            }}
+            className={cn(
+              'inline-flex items-center justify-center min-h-[44px] min-w-[44px] h-11 rounded-full',
+              showLabel ? 'px-3.5' : 'px-3',
+              'text-sm font-semibold whitespace-nowrap cursor-pointer select-none transition-[padding,background-color,color] duration-200',
+              'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
+              selected
+                ? entry.activeClassName ?? 'bg-[var(--map-brand)] text-white dark:text-slate-950'
+                : isHovered
+                  ? 'bg-slate-900/8 dark:bg-white/12 text-[var(--hud-text)]'
+                  : 'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)]'
+            )}
+          >
+            <motion.span
+              animate={{ scale: isHovered && !prefersReduced ? 1.18 : 1 }}
+              transition={transition}
+              className="inline-flex items-center justify-center"
+            >
+              {renderRegistryIcon(entry.icon)}
+            </motion.span>
+
+            {!compact && (
+              <motion.span
+                aria-hidden="true"
+                initial={false}
+                animate={{
+                  width: showLabel ? 'auto' : 0,
+                  opacity: showLabel ? 1 : 0,
+                  marginLeft: showLabel ? 8 : 0,
+                }}
+                transition={transition}
+                className="overflow-hidden inline-block"
+              >
+                {label}
+              </motion.span>
+            )}
+          </button>
+        );
+      })}
+    </div>
   );
 }

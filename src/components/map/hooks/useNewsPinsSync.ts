@@ -36,6 +36,8 @@ export function useNewsPinsSync({
 
   const language = useMapStore((s) => s.language);
   const lens = useMapStore((s) => s.lens);
+  const previewLens = useMapStore((s) => s.previewLens);
+  const effectiveLens = previewLens ?? lens;
   const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
   const newsFlyToCoordinates = useMapStore((s) => s.newsFlyToCoordinates);
   const newsDate = useMapStore((s) => s.newsDate);
@@ -111,7 +113,7 @@ export function useNewsPinsSync({
   }, [map, containerRef, selectedNewsIdRef, selectedNewsPinId, newsFlyToCoordinates]);
 
   // Fetch Live News Day Slice & National Clusters
-  const isNewsOverlayActive = lens === 'news';
+  const isNewsOverlayActive = effectiveLens === 'news';
 
   useEffect(() => {
     if (!isNewsOverlayActive) {

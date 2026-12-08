@@ -38,6 +38,8 @@ export function useFoodPinsSync({
   }, [language, panelDetent]);
 
   const lens = useMapStore((s) => s.lens);
+  const previewLens = useMapStore((s) => s.previewLens);
+  const effectiveLens = previewLens ?? lens;
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
   const foodFlyToCoordinates = useMapStore((s) => s.foodFlyToCoordinates);
   const foodCategories = useMapStore((s) => s.foodCategories);
@@ -104,7 +106,7 @@ export function useFoodPinsSync({
   }, [map, containerRef, selectedFoodIdRef, selectedFoodPinId, foodFlyToCoordinates]);
 
   // Fetch Food POIs whenever overlay / filters / sort / district / viewport change
-  const isFoodOverlayActive = lens === 'food';
+  const isFoodOverlayActive = effectiveLens === 'food';
 
   useEffect(() => {
     if (!isFoodOverlayActive) {

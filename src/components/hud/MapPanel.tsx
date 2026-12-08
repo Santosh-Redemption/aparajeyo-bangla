@@ -253,7 +253,7 @@ export default function MapPanel({
                   dragOffsetY !== 0 ? `translateY(${dragOffsetY}px)` : undefined,
               }
             : {
-                left: 'max(16px, env(safe-area-inset-left, 0px))',
+                right: 'max(16px, env(safe-area-inset-right, 0px))',
                 top: `${topOffsetPx}px`,
                 bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))',
                 width: `${desktopWidth}px`,

@@ -13,8 +13,8 @@ describe('Map panel insets and map padding', () => {
       viewportHeight: 900,
       detent: 'half',
     });
-    assert.equal(insets.panelInsetLeftPx, 0);
-    assert.equal(insets.panelInsetLeftCss, '0px');
+    assert.equal(insets.panelInsetRightPx, 0);
+    assert.equal(insets.panelInsetRightCss, '0px');
     assert.equal(insets.sheetInsetBottomPx, 0);
     assert.equal(insets.sheetInsetBottomCss, '0px');
   });
@@ -26,8 +26,8 @@ describe('Map panel insets and map padding', () => {
       viewportHeight: 900,
       detent: 'half',
     });
-    assert.equal(desktop.panelInsetLeftPx, 416);
-    assert.equal(desktop.panelInsetLeftCss, '416px');
+    assert.equal(desktop.panelInsetRightPx, 416);
+    assert.equal(desktop.panelInsetRightCss, '416px');
     assert.equal(desktop.sheetInsetBottomPx, 0);
 
     const tablet = computeV2PanelInsets({
@@ -36,8 +36,8 @@ describe('Map panel insets and map padding', () => {
       viewportHeight: 1024,
       detent: 'half',
     });
-    assert.equal(tablet.panelInsetLeftPx, 376);
-    assert.equal(tablet.panelInsetLeftCss, '376px');
+    assert.equal(tablet.panelInsetRightPx, 376);
+    assert.equal(tablet.panelInsetRightCss, '376px');
 
     const padDesktop = computeV2MapPadding({
       panelOpen: true,
@@ -45,7 +45,7 @@ describe('Map panel insets and map padding', () => {
       viewportHeight: 900,
       detent: 'half',
     });
-    assert.ok((padDesktop.left ?? 0) >= 416);
+    assert.ok((padDesktop.right ?? 0) >= 416);
   });
 
   it('uses dvh sheet detents on <768px and caps full at half when height < 500px', () => {
@@ -56,7 +56,7 @@ describe('Map panel insets and map padding', () => {
       detent: 'peek',
     });
     assert.equal(peek.sheetInsetBottomCss, '30dvh');
-    assert.equal(peek.panelInsetLeftPx, 0);
+    assert.equal(peek.panelInsetRightPx, 0);
 
     const full = computeV2PanelInsets({
       panelOpen: true,

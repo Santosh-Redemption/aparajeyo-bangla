@@ -121,6 +121,8 @@ export function readStoredLanguage(): Language | null {
 export interface MapState {
   // v2 canonical model (SPEC.md §2.2)
   lens: MapLens;
+  /** Transient map-only lens preview when hovering a dock icon. */
+  previewLens: MapLens | null;
   overlays: MapOverlays;
   selection: MapSelection;
   panel: MapPanelState;
@@ -164,6 +166,7 @@ export interface MapState {
 
   // v2 actions
   setLens: (lens: MapLens) => void;
+  setPreviewLens: (lens: MapLens | null) => void;
   setOverlay: <K extends keyof MapOverlays>(key: K, value: MapOverlays[K]) => void;
   selectDistrict: (slug: string, source?: SelectionSource) => void;
   selectPlace: (id: string, source?: SelectionSource, coords?: LngLat | null) => void;
@@ -229,6 +232,7 @@ const INITIAL_OVERLAYS: MapOverlays = { alerts: false, labels: 'auto' };
 
 export const useMapStore = create<MapState>((set, get) => ({
   lens: INITIAL_LENS,
+  previewLens: null,
   overlays: INITIAL_OVERLAYS,
   selection: null,
   panel: {
@@ -283,9 +287,14 @@ export const useMapStore = create<MapState>((set, get) => ({
 
   // ── v2 Actions ──────────────────────────────────────────────────────────
 
+  setPreviewLens: (previewLens) => set({ previewLens }),
+
   setLens: (nextLens) => {
     const prevLens = get().lens;
-    if (prevLens === nextLens) return;
+    if (prevLens === nextLens) {
+      if (get().previewLens !== null) set({ previewLens: null });
+      return;
+    }
     track('lens_changed', { from: prevLens, to: nextLens });
     set((state) => {
       if (state.lens === nextLens) return state;
@@ -306,6 +315,7 @@ export const useMapStore = create<MapState>((set, get) => ({
       if (state.selection && state.selection.kind !== 'district') {
         return {
           lens: nextLens,
+          previewLens: null,
           selection: null,
           panel: { ...state.panel, open: false, section: nextSection },
           selectedFoodPinId: null,
@@ -320,6 +330,7 @@ export const useMapStore = create<MapState>((set, get) => ({
       if (state.selection?.kind === 'district') {
         return {
           lens: nextLens,
+          previewLens: null,
           panel: { ...state.panel, section: nextSection },
           hoveredFoodPinId: leavingFood ? null : state.hoveredFoodPinId,
           isFoodListOpen: leavingFood ? false : state.isFoodListOpen,
@@ -329,6 +340,7 @@ export const useMapStore = create<MapState>((set, get) => ({
 
       return {
         lens: nextLens,
+        previewLens: null,
         panel: { ...state.panel, section: nextSection },
         selectedFoodPinId: leavingFood ? null : state.selectedFoodPinId,
         foodFlyToCoordinates: leavingFood ? null : state.foodFlyToCoordinates,

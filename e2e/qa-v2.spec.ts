@@ -235,7 +235,7 @@ test.describe('Map UI v2 QA & Cutover Suite (Chunk 15 / SPEC §2.11)', () => {
     await assertNoSeriousAxe('food lens with filters');
 
     // 3. District panel open (Desktop)
-    await page.getByTestId('lens-option-map').click();
+    await page.getByTestId('lens-option-food').click();
     await page.goto('/?d=dhaka');
     await waitForMapReady(page);
     await expect(page.getByTestId('district-drawer')).toBeVisible();
@@ -422,9 +422,9 @@ test.describe('Map UI v2 QA & Cutover Suite (Chunk 15 / SPEC §2.11)', () => {
     await expect(page.locator('#map-panel-heading')).toHaveText('Zindabazar Tea Cart');
 
     // Task 2: "Back to the plain map" in 1 action from Food place open
-    await page.getByTestId('lens-option-map').click();
+    await page.getByTestId('lens-option-food').click();
     await expect(page.getByTestId('place-panel')).toHaveCount(0);
-    await expect(page.getByTestId('lens-option-map')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('lens-option-food')).toHaveAttribute('aria-checked', 'false');
 
     // Task 3: "Are there alerts in Khulna?" <= 3 actions
     // Action 1: Open Alert Bell; Action 2: Click Khulna row -> Alerts tab of Khulna

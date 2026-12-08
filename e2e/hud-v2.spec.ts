@@ -136,7 +136,7 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
         .__aparajeyo_map;
       return map?.getPadding() ?? {};
     });
-    expect(openPadding.left ?? 0).toBeGreaterThanOrEqual(400);
+    expect(openPadding.right ?? 0).toBeGreaterThanOrEqual(400);
 
     await page.keyboard.press('Escape');
     await expect
@@ -145,7 +145,7 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
           page.evaluate(() => {
             const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
               .__aparajeyo_map;
-            return map?.getPadding().left ?? 0;
+            return map?.getPadding().right ?? 0;
           }),
         { timeout: 5000 }
       )
@@ -224,7 +224,7 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
         }
 
         // Return to plain map in 1 action before next viewport
-        await page.getByTestId('lens-option-map').click();
+        await page.getByTestId('lens-option-food').click();
       }
     }
   });
@@ -239,31 +239,58 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await expect(page.getByTestId('layer-toggle-priority')).toHaveCount(0);
     await expect(page.getByTestId('layer-toggle-food')).toHaveCount(0);
 
-    // Dock is a WAI-ARIA radiogroup with exactly one active lens
+    // Dock is a WAI-ARIA radiogroup with Food and News (Map removed from dock)
     const dock = page.getByTestId('lens-dock');
     await expect(dock).toHaveAttribute('role', 'radiogroup');
     const radios = dock.locator('[role="radio"]');
-    await expect(radios).toHaveCount(3);
-    await expect(dock.locator('[role="radio"][aria-checked="true"]')).toHaveCount(1);
+    await expect(radios).toHaveCount(2);
+    await expect(page.getByTestId('lens-option-map')).toHaveCount(0);
+    await expect(dock.locator('[role="radio"][aria-checked="true"]')).toHaveCount(0);
 
-    const mapOpt = page.getByTestId('lens-option-map');
     const foodOpt = page.getByTestId('lens-option-food');
     const newsOpt = page.getByTestId('lens-option-news');
 
-    // Arrow key cycling: Map -> Food -> News -> Map
-    await mapOpt.focus();
-    await page.keyboard.press('ArrowRight');
-    await expect(foodOpt).toHaveAttribute('aria-checked', 'true');
-    await expect(dock.locator('[role="radio"][aria-checked="true"]')).toHaveCount(1);
-    await expect(page.getByTestId('food-filter-bar')).toBeVisible();
+    // Hovering Food reveals label and previews food layer on the map
+    await foodOpt.hover();
+    await expect(foodOpt).toContainText(/Food|খাবার/);
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
+            .__aparajeyo_map;
+          return map?.getLayoutProperty('food-pois-circle', 'visibility');
+        })
+      )
+      .toBe('visible');
 
+    // Moving mouse away clears the preview
+    await page.mouse.move(10, 10);
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
+            .__aparajeyo_map;
+          return map?.getLayoutProperty('food-pois-circle', 'visibility');
+        })
+      )
+      .toBe('none');
+
+    // Arrow key cycling: Food <-> News
+    await foodOpt.focus();
     await page.keyboard.press('ArrowRight');
     await expect(newsOpt).toHaveAttribute('aria-checked', 'true');
     await expect(dock.locator('[role="radio"][aria-checked="true"]')).toHaveCount(1);
     await expect(page.getByTestId('food-filter-bar')).toHaveCount(0);
 
     await page.keyboard.press('ArrowRight');
-    await expect(mapOpt).toHaveAttribute('aria-checked', 'true');
+    await expect(foodOpt).toHaveAttribute('aria-checked', 'true');
+    await expect(dock.locator('[role="radio"][aria-checked="true"]')).toHaveCount(1);
+    await expect(page.getByTestId('food-filter-bar')).toBeVisible();
+
+    // Clicking active Food toggles back to plain Map
+    await foodOpt.click();
+    await expect(foodOpt).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByTestId('food-filter-bar')).toHaveCount(0);
 
     // LayersMenu toggles Alerts & Place names, shows formatted count, and has no stubs
     await page.getByTestId('layers-menu-toggle').click();
@@ -315,14 +342,15 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await foodOpt.click();
     await expect(layersPopover).toHaveCount(0);
     // Plain map is 1 action away from any lens
-    await mapOpt.click();
-    await expect(mapOpt).toHaveAttribute('aria-checked', 'true');
+    await foodOpt.click();
+    await expect(foodOpt).toHaveAttribute('aria-checked', 'false');
 
     // Short viewport (<500px height): dock shows icons only with aria-labels
     await page.setViewportSize({ width: 800, height: 460 });
     await page.waitForTimeout(100);
-    await expect(mapOpt).toHaveAttribute('aria-label', 'Map');
-    await expect(mapOpt).toHaveText('');
+    await expect(foodOpt).toHaveAttribute('aria-label', 'Food');
+    await foodOpt.hover();
+    await expect(foodOpt).toHaveText('');
 
     // Mobile (<768px): dock hides when a panel is open and reappears on close
     await page.setViewportSize({ width: 375, height: 812 });
@@ -654,7 +682,7 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await expect(panel).toHaveAttribute('aria-labelledby', 'map-panel-heading');
     const panelBox = await panel.boundingBox();
     expect(panelBox).not.toBeNull();
-    expect(panelBox!.x).toBeLessThan(30);
+    expect(panelBox!.x).toBeGreaterThan(900);
     expect(Math.round(panelBox!.width)).toBe(400);
 
     // Focus moved to panel heading
@@ -687,7 +715,7 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await expect(searchInput).toBeFocused();
 
     // 3. Collision test with panel open at ALL 4 viewport sizes (EN)
-    await page.getByTestId('lens-option-map').click();
+    await page.getByTestId('lens-option-food').click();
     await clickDhaka();
     await expect(panel).toBeVisible();
 
@@ -874,7 +902,7 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await expect(page.getByTestId('search-option-food').first()).toBeVisible();
 
     // Clear and check Map lens ordering & Bengali query "ঢাকা"
-    await page.getByTestId('lens-option-map').click();
+    await page.getByTestId('lens-option-food').click();
     await expect(input).toHaveAttribute('placeholder', 'Search districts or places');
     await input.click();
     await input.fill('ঢাকা');
@@ -1133,7 +1161,8 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     // 4. Invalid params yield default calm Map view with no panel
     await page.goto('/?lens=bogus&d=not_real&g=nope&ll=nan,200&z=99');
     await waitForMapReady(page);
-    await expect(page.getByTestId('lens-option-map')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('lens-option-food')).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByTestId('lens-option-news')).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByTestId('district-drawer')).toHaveCount(0);
     await expect(page.getByTestId('place-panel')).toHaveCount(0);
   });

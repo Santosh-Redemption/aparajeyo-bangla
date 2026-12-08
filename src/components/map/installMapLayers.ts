@@ -27,6 +27,7 @@ export const FOOD_LAYER_IDS = [
 export const CUSTOM_MAP_LAYER_IDS = [
   'districts-hit',
   'districts-outline',
+  'bangladesh-country-border',
   'districts-hover-outline',
   'districts-selected-fill',
   'districts-selected-outline',
@@ -56,6 +57,10 @@ export function buildTransformedStyle(
           type: 'geojson',
           data: data.districts || EMPTY_GEOJSON,
           promoteId: 'district_code',
+        },
+        'bangladesh-country-border': {
+          type: 'geojson',
+          data: data.countryBorder || EMPTY_GEOJSON,
         },
         'district-centroids': {
           type: 'geojson',
@@ -302,6 +307,7 @@ export function installMapLayers(
   if (!map.getStyle()) return;
 
   const distData = data.districts || EMPTY_GEOJSON;
+  const borderData = data.countryBorder || EMPTY_GEOJSON;
   const centData = data.centroids || EMPTY_GEOJSON;
   const foodData = data.foodPins || EMPTY_GEOJSON;
   const newsData = data.newsPins || EMPTY_GEOJSON;
@@ -315,6 +321,13 @@ export function installMapLayers(
   } else if (data.districts) {
     // Keep existing source data intact unless explicitly pushed by loaders
     void (map.getSource('bangladesh-districts') as GeoJSONSource | undefined);
+  }
+
+  if (!map.getSource('bangladesh-country-border')) {
+    map.addSource('bangladesh-country-border', {
+      type: 'geojson',
+      data: borderData,
+    });
   }
 
   if (!map.getSource('district-centroids')) {

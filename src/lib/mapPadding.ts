@@ -13,10 +13,10 @@ export interface V2PanelInsetsInput {
 }
 
 export interface V2PanelInsets {
-  /** Left inset in pixels occupied by the desktop/tablet panel (0 on mobile or when closed). */
-  panelInsetLeftPx: number;
-  /** CSS value for `--panel-inset-left` (e.g. `'416px'` or `'0px'`). */
-  panelInsetLeftCss: string;
+  /** Right inset in pixels occupied by the desktop/tablet panel (0 on mobile or when closed). */
+  panelInsetRightPx: number;
+  /** CSS value for `--panel-inset-right` (e.g. `'416px'` or `'0px'`). */
+  panelInsetRightCss: string;
   /** Bottom inset in pixels occupied by the mobile sheet (0 on desktop or when closed). */
   sheetInsetBottomPx: number;
   /** CSS value for `--sheet-inset-bottom` (e.g. `'30dvh'` or `'0px'`). */
@@ -24,7 +24,7 @@ export interface V2PanelInsets {
 }
 
 /**
- * Computes CSS insets (`--panel-inset-left`, `--sheet-inset-bottom`) and pixel equivalents
+ * Computes CSS insets (`--panel-inset-right`, `--sheet-inset-bottom`) and pixel equivalents
  * matching SPEC.md §2.3 responsive breakpoints.
  */
 export function computeV2PanelInsets({
@@ -35,8 +35,8 @@ export function computeV2PanelInsets({
 }: V2PanelInsetsInput): V2PanelInsets {
   if (!panelOpen) {
     return {
-      panelInsetLeftPx: 0,
-      panelInsetLeftCss: '0px',
+      panelInsetRightPx: 0,
+      panelInsetRightCss: '0px',
       sheetInsetBottomPx: 0,
       sheetInsetBottomCss: '0px',
     };
@@ -45,10 +45,10 @@ export function computeV2PanelInsets({
   if (viewportWidth >= 768) {
     const panelWidth =
       viewportWidth >= 1024 ? V2_PANEL_WIDTH_DESKTOP : V2_PANEL_WIDTH_TABLET;
-    const insetLeft = panelWidth + V2_HUD_GUTTER_DESKTOP;
+    const insetRight = panelWidth + V2_HUD_GUTTER_DESKTOP;
     return {
-      panelInsetLeftPx: insetLeft,
-      panelInsetLeftCss: `${insetLeft}px`,
+      panelInsetRightPx: insetRight,
+      panelInsetRightCss: `${insetRight}px`,
       sheetInsetBottomPx: 0,
       sheetInsetBottomCss: '0px',
     };
@@ -62,8 +62,8 @@ export function computeV2PanelInsets({
   const sheetPx = Math.round((viewportHeight * dvh) / 100);
 
   return {
-    panelInsetLeftPx: 0,
-    panelInsetLeftCss: '0px',
+    panelInsetRightPx: 0,
+    panelInsetRightCss: '0px',
     sheetInsetBottomPx: sheetPx,
     sheetInsetBottomCss: `${dvh}dvh`,
   };
@@ -78,17 +78,17 @@ export function computeV2MapPadding(input: V2PanelInsetsInput): PaddingOptions {
   const insets = computeV2PanelInsets(input);
 
   if (viewportWidth >= 768) {
-    const maxLeft = Math.max(40, Math.floor(viewportWidth * 0.55));
-    const left =
-      insets.panelInsetLeftPx > 0
-        ? Math.min(insets.panelInsetLeftPx + 24, maxLeft)
-        : 40;
+    const maxRight = Math.max(40, Math.floor(viewportWidth * 0.55));
+    const right =
+      insets.panelInsetRightPx > 0
+        ? Math.min(insets.panelInsetRightPx + 24, maxRight)
+        : 76;
 
     return {
       top: 76,
       bottom: 76,
-      left,
-      right: 76,
+      left: 40,
+      right,
     };
   }
 

@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Moon, Sun } from 'lucide-react';
 import { motion, useScroll, useSpring } from 'motion/react';
 import { getNationalPriorityIssues } from '@/services/dataService';
 import { useMapStore } from '@/store/useMapStore';
@@ -10,13 +9,17 @@ import { cn } from '@/lib/utils';
 import AparajeyoPinLogo from './AparajeyoPinLogo';
 import MagneticPillButton from './motion/MagneticPillButton';
 import AparajeyoWordmark from '@/components/shared/AparajeyoWordmark';
+import {
+  LanguagePillToggle,
+  ThemePillToggle,
+} from '@/components/shared/TactileToggles';
 
 const toBanglaDigits = (val: string | number) =>
   val.toString().replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[parseInt(d, 10)]);
 
 export default function HomeNavbar() {
   const language = useMapStore((s) => s.language);
-  const setLanguage = useMapStore((s) => s.setLanguage);
+  const toggleLanguage = useMapStore((s) => s.toggleLanguage);
   const homeTheme = useMapStore((s) => s.homeTheme);
   const toggleHomeTheme = useMapStore((s) => s.toggleHomeTheme);
 
@@ -137,43 +140,25 @@ export default function HomeNavbar() {
         {/* Right: Two Pills Side by Side */}
         <div className="pointer-events-auto flex items-center gap-2">
           {/* Pill 1: Frosted Glass EN/বাং + Theme + Live P1 Alert Counter */}
-          <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-md border border-black/5 dark:border-white/10 rounded-full p-1 pl-1.5 pr-1.5 shadow-sm flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setLanguage('en')}
-              className={cn(
-                'px-2 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer',
-                language === 'en'
-                  ? 'bg-neutral-950 dark:bg-white text-white dark:text-neutral-950'
-                  : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white'
-              )}
-            >
-              EN
-            </button>
-            <button
-              type="button"
-              onClick={() => setLanguage('bn')}
-              className={cn(
-                'px-2 py-1 rounded-full text-[11px] font-semibold font-bangla transition-colors cursor-pointer',
-                language === 'bn'
-                  ? 'bg-neutral-950 dark:bg-white text-white dark:text-neutral-950'
-                  : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white'
-              )}
-            >
-              বাং
-            </button>
+          <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-md border border-black/5 dark:border-white/10 rounded-full p-1 pl-1.5 pr-1.5 shadow-sm flex items-center gap-1.5">
+            <LanguagePillToggle
+              language={language}
+              isDark={isDark}
+              size="md"
+              minHitTarget={false}
+              onToggle={toggleLanguage}
+              ariaLabel={isBangla ? 'Switch language to English' : 'Switch language to Bangla'}
+            />
 
-            <span className="h-3.5 w-px bg-black/10 dark:bg-white/15 mx-0.5" aria-hidden="true" />
+            <ThemePillToggle
+              isDark={isDark}
+              size="md"
+              minHitTarget={false}
+              onToggle={toggleHomeTheme}
+              ariaLabel={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            />
 
-            <button
-              type="button"
-              onClick={toggleHomeTheme}
-              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="h-6 w-6 rounded-full flex items-center justify-center text-neutral-700 dark:text-neutral-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
-            >
-              {isDark ? <Sun size={13} className="text-amber-400" /> : <Moon size={13} />}
-            </button>
+            <span className="h-3.5 w-px bg-black/10 dark:bg-white/15" aria-hidden="true" />
 
             <Link
               href="/"

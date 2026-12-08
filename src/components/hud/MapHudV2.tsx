@@ -26,6 +26,12 @@ import { computeV2MapPadding, computeV2PanelInsets } from '@/lib/mapPadding';
 import { t } from '@/i18n/map';
 import type { PriorityIssue } from '@/types';
 import { cn } from '@/lib/utils';
+import {
+  LanguagePillToggle,
+  LanguagePillVisual,
+  ThemePillToggle,
+  ThemePillVisual,
+} from '@/components/shared/TactileToggles';
 
 const MapControls = dynamic(() => import('@/components/map/MapControls'), {
   ssr: false,
@@ -327,7 +333,7 @@ export default function MapHudV2({
   }, [map, isPanelOpen, panelDetent, viewport.width, viewport.height]);
 
   const rootStyle = {
-    '--panel-inset-left': insets.panelInsetLeftCss,
+    '--panel-inset-right': insets.panelInsetRightCss,
     '--sheet-inset-bottom': insets.sheetInsetBottomCss,
   } as CSSProperties;
 
@@ -402,36 +408,27 @@ export default function MapHudV2({
 
               {!isMobile ? (
                 <>
-                  <button
-                    type="button"
+                  <LanguagePillToggle
                     data-testid="language-toggle"
-                    onClick={toggleLanguage}
-                    aria-label={`${t('hud.languageButton', language)} — ${t('hud.switchLanguageTitle', language)}`}
-                    title={t('hud.switchLanguageTitle', language)}
-                    className={cn(
-                      'inline-flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-[var(--radius-hud-control)] px-2.5',
-                      'text-sm font-semibold text-[var(--hud-text)] transition-colors duration-[var(--motion-fast)] ease-out cursor-pointer select-none',
-                      'hover:bg-slate-500/12 active:bg-slate-500/18',
-                      'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
-                    )}
-                  >
-                    <Globe size={16} className="shrink-0 text-[var(--hud-text-muted)]" />
-                    <span>{t('hud.languageButton', language)}</span>
-                  </button>
+                    language={language}
+                    isDark={isDark}
+                    onToggle={toggleLanguage}
+                    ariaLabel={`${t('hud.languageButton', language)} — ${t('hud.switchLanguageTitle', language)}`}
+                    tooltip={t('hud.switchLanguageTitle', language)}
+                    tooltipSide="bottom"
+                  />
 
-                  <IconButton
+                  <ThemePillToggle
                     data-testid="theme-toggle"
-                    onClick={toggleTheme}
-                    aria-label={
+                    isDark={isDark}
+                    onToggle={toggleTheme}
+                    ariaLabel={
                       isDark
                         ? t('controls.switchToLight', language)
                         : t('controls.switchToDark', language)
                     }
                     tooltipSide="bottom-end"
-                    className={isDark ? 'text-amber-400' : undefined}
-                  >
-                    {isDark ? <Sun size={18} /> : <Moon size={18} />}
-                  </IconButton>
+                  />
                 </>
               ) : (
                 <Popover
@@ -452,9 +449,11 @@ export default function MapHudV2({
                     </IconButton>
                   )}
                 >
-                  <div className="flex min-w-[200px] flex-col gap-1">
+                  <div className="flex min-w-[216px] flex-col gap-1">
                     <button
                       type="button"
+                      role="switch"
+                      aria-checked={language === 'bn'}
                       data-testid="language-toggle"
                       onClick={() => {
                         toggleLanguage();
@@ -470,13 +469,13 @@ export default function MapHudV2({
                         <Globe size={16} className="text-[var(--hud-text-muted)]" />
                         <span>{t('hud.languageLabel', language)}</span>
                       </span>
-                      <span className="font-semibold text-[var(--map-brand)]">
-                        {t('hud.languageButton', language)}
-                      </span>
+                      <LanguagePillVisual language={language} isDark={isDark} size="sm" />
                     </button>
 
                     <button
                       type="button"
+                      role="switch"
+                      aria-checked={isDark}
                       data-testid="theme-toggle"
                       onClick={() => {
                         toggleTheme();
@@ -496,11 +495,7 @@ export default function MapHudV2({
                         )}
                         <span>{t('hud.themeLabel', language)}</span>
                       </span>
-                      <span className="text-xs font-semibold text-[var(--hud-text-muted)]">
-                        {isDark
-                          ? t('hud.themeLight', language)
-                          : t('hud.themeDark', language)}
-                      </span>
+                      <ThemePillVisual isDark={isDark} size="sm" />
                     </button>
                   </div>
                 </Popover>
@@ -526,7 +521,7 @@ export default function MapHudV2({
         )}
       </div>
 
-      {/* Map controls zone (right edge: LayersMenu, +, −, reset; hides on mobile half/full) */}
+      {/* Map controls zone (right edge: LayersMenu, +, −, reset; shifts left of open desktop panel; hides on mobile half/full) */}
       {showMobileControls && (
         <div
           data-hud-zone="map-controls"
@@ -536,7 +531,9 @@ export default function MapHudV2({
             !isMobile && 'top-1/2 -translate-y-1/2'
           )}
           style={{
-            right: `max(${gutterPx}px, env(safe-area-inset-right, 0px))`,
+            right: isMobile
+              ? `max(${gutterPx}px, env(safe-area-inset-right, 0px))`
+              : `${insets.panelInsetRightPx + gutterPx}px`,
             ...(isMobile
               ? {
                   bottom: isPanelOpen
@@ -568,7 +565,7 @@ export default function MapHudV2({
           data-hud-zone="key"
           className="pointer-events-auto fixed z-20 transition-[left,bottom] duration-[var(--motion-base)] ease-out"
           style={{
-            left: `calc(var(--panel-inset-left, 0px) + max(${gutterPx}px, env(safe-area-inset-left, 0px)))`,
+            left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
             bottom: keyAboveDock
               ? isMobile
                 ? 'calc(var(--sheet-inset-bottom, 0px) + 96px + env(safe-area-inset-bottom, 0px))'
@@ -584,8 +581,8 @@ export default function MapHudV2({
       {!isPanelOpen && lens === 'map' && !isLegendVisible && (
         <div
           className={cn(
-            'pointer-events-none fixed z-20 flex transition-[left] duration-[var(--motion-base)] ease-out',
-            isMobile ? 'justify-start' : 'right-0 justify-center'
+            'pointer-events-none fixed z-20 flex transition-[right] duration-[var(--motion-base)] ease-out',
+            isMobile ? 'justify-start' : 'left-0 justify-center'
           )}
           style={
             isMobile
@@ -595,7 +592,7 @@ export default function MapHudV2({
                   bottom: 'calc(96px + env(safe-area-inset-bottom, 0px))',
                 }
               : {
-                  left: 'var(--panel-inset-left, 0px)',
+                  right: 'var(--panel-inset-right, 0px)',
                   bottom: 'calc(80px + env(safe-area-inset-bottom, 0px))',
                   paddingLeft: 'max(16px, env(safe-area-inset-left, 0px))',
                   paddingRight: 'max(16px, env(safe-area-inset-right, 0px))',
@@ -611,9 +608,9 @@ export default function MapHudV2({
       {/* Dock zone (bottom-centre of visible canvas; hidden on <768px while a panel is open) */}
       {!(isMobile && isPanelOpen) && (
         <div
-          className="pointer-events-none fixed right-0 z-20 flex justify-center transition-[left] duration-[var(--motion-base)] ease-out"
+          className="pointer-events-none fixed left-0 z-20 flex justify-center transition-[right] duration-[var(--motion-base)] ease-out"
           style={{
-            left: 'var(--panel-inset-left, 0px)',
+            right: isMobile ? '0px' : 'var(--panel-inset-right, 0px)',
             bottom: isMobile
               ? 'calc(32px + env(safe-area-inset-bottom, 0px))'
               : 'calc(16px + env(safe-area-inset-bottom, 0px))',

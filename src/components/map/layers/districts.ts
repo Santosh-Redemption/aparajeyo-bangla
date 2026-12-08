@@ -94,6 +94,117 @@ export function colorizeDistrictFeatures(
   }
 }
 
+/**
+ * Extracts the outer country border (land + coastline) from adjacent district polygons
+ * by keeping edges that appear only once across all district rings, then chaining
+ * connected segments into continuous LineString features for clean MapLibre tiling.
+ */
+export function buildCountryBorderCollection(
+  geojson: GeoJSON.FeatureCollection
+): GeoJSON.FeatureCollection {
+  const counts = new Map<string, number>();
+  const segments = new Map<string, [number[], number[]]>();
+
+  const coordKey = (pt: number[]) => `${pt[0].toFixed(5)},${pt[1].toFixed(5)}`;
+
+  for (const f of geojson.features) {
+    const geom = f.geometry;
+    const polys =
+      geom.type === 'Polygon'
+        ? [geom.coordinates]
+        : geom.type === 'MultiPolygon'
+          ? geom.coordinates
+          : [];
+
+    for (const poly of polys) {
+      for (const ring of poly) {
+        for (let i = 0; i < ring.length - 1; i++) {
+          const a = ring[i];
+          const b = ring[i + 1];
+          const ka = coordKey(a);
+          const kb = coordKey(b);
+          if (ka === kb) continue;
+          const edgeKey = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+          counts.set(edgeKey, (counts.get(edgeKey) ?? 0) + 1);
+          if (!segments.has(edgeKey)) {
+            segments.set(edgeKey, [a, b]);
+          }
+        }
+      }
+    }
+  }
+
+  // Build adjacency list of boundary edges (count === 1) to chain into continuous polylines
+  const adj = new Map<string, Array<{ nextKey: string; pt: number[]; edgeKey: string }>>();
+  const points = new Map<string, number[]>();
+  const unvisited = new Set<string>();
+
+  for (const [edgeKey, count] of counts.entries()) {
+    if (count !== 1) continue;
+    const seg = segments.get(edgeKey);
+    if (!seg) continue;
+    const [a, b] = seg;
+    const ka = coordKey(a);
+    const kb = coordKey(b);
+    points.set(ka, a);
+    points.set(kb, b);
+    unvisited.add(edgeKey);
+
+    if (!adj.has(ka)) adj.set(ka, []);
+    if (!adj.has(kb)) adj.set(kb, []);
+    adj.get(ka)!.push({ nextKey: kb, pt: b, edgeKey });
+    adj.get(kb)!.push({ nextKey: ka, pt: a, edgeKey });
+  }
+
+  const features: GeoJSON.Feature[] = [];
+  let lineIdx = 0;
+
+  for (const startEdgeKey of unvisited) {
+    const seg = segments.get(startEdgeKey);
+    if (!seg) continue;
+    unvisited.delete(startEdgeKey);
+
+    const chain: number[][] = [seg[0], seg[1]];
+    let headKey = coordKey(seg[0]);
+    let tailKey = coordKey(seg[1]);
+
+    // Extend forward from tail
+    while (true) {
+      const neighbors = adj.get(tailKey);
+      const next = neighbors?.find((n) => unvisited.has(n.edgeKey));
+      if (!next) break;
+      unvisited.delete(next.edgeKey);
+      chain.push(next.pt);
+      tailKey = next.nextKey;
+    }
+
+    // Extend backward from head
+    while (true) {
+      const neighbors = adj.get(headKey);
+      const prev = neighbors?.find((n) => unvisited.has(n.edgeKey));
+      if (!prev) break;
+      unvisited.delete(prev.edgeKey);
+      chain.unshift(prev.pt);
+      headKey = prev.nextKey;
+    }
+
+    features.push({
+      type: 'Feature',
+      id: `country-border-${lineIdx++}`,
+      properties: {},
+      geometry: {
+        type: 'LineString',
+        coordinates: chain,
+      },
+    });
+  }
+
+  return {
+    type: 'FeatureCollection',
+    features,
+  };
+}
+
 export function buildCentroidsCollection(
   geojson: GeoJSON.FeatureCollection,
   lookup: Map<string, DistrictSummary>
@@ -180,6 +291,21 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
       paint: {
         'line-color': isDark ? 'rgba(148, 163, 184, 0.45)' : 'rgba(30, 41, 59, 0.48)',
         'line-width': 1.1,
+      },
+    } as LayerSpecification,
+
+    // 1.5 Bold Country Border Layer (outer Bangladesh boundary)
+    {
+      id: 'bangladesh-country-border',
+      type: 'line',
+      source: 'bangladesh-country-border',
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': isDark ? '#10b981' : '#005a43',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 5.5, 2.5, 8, 3.2, 12, 3.8],
       },
     } as LayerSpecification,
 
