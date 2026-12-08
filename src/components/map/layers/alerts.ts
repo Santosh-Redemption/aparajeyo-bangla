@@ -16,14 +16,14 @@ export const ALERT_PIN_LAYER_IDS = [
 ] as const;
 
 export const ALERT_PIN_FILTER: unknown[] = [
-  'all',
-  ['==', ['get', 'pin_type'], ALERT_OVERLAY_SPEC.pin_type],
-  ['!=', ['get', 'location_precision'], 'National'],
+  '==',
+  ['get', 'pin_type'],
+  ALERT_OVERLAY_SPEC.pin_type,
 ];
 
 /**
  * Pure MapLibre layer specs for Contract v2.2 Official Public-Safety Alerts (`alert-pins`).
- * Never renders `"National"` alerts on map coordinates.
+ * Supports localized pins (`Exact`, `District-wide`) and anchored `National` pins.
  */
 export function buildAlertPinLayers(ctx: MapLayerContext): LayerSpecification[] {
   const isDark = ctx.theme === 'dark';
@@ -78,6 +78,8 @@ export function buildAlertPinLayers(ctx: MapLayerContext): LayerSpecification[] 
 
   const ringBaseRadius: unknown[] = [
     'case',
+    ['==', ['get', 'location_precision'], 'National'],
+    ['+', severityBaseRadius, 10],
     ['==', ['get', 'location_precision'], 'District-wide'],
     ['+', severityBaseRadius, 8],
     ['+', severityBaseRadius, 5.5],
@@ -106,6 +108,8 @@ export function buildAlertPinLayers(ctx: MapLayerContext): LayerSpecification[] 
           'case',
           ['boolean', ['feature-state', 'selected'], false],
           0.32,
+          ['==', ['get', 'location_precision'], 'National'],
+          0.24,
           ['==', ['get', 'location_precision'], 'District-wide'],
           0.16,
           0.22,
@@ -113,6 +117,8 @@ export function buildAlertPinLayers(ctx: MapLayerContext): LayerSpecification[] 
         'circle-stroke-color': categoryColorMatch as never,
         'circle-stroke-width': [
           'case',
+          ['==', ['get', 'location_precision'], 'National'],
+          2.6,
           ['==', ['get', 'location_precision'], 'District-wide'],
           2.2,
           1.6,

@@ -117,10 +117,12 @@ function makeAlertOverlay(
   };
 }
 
-describe('Contract v2.2 constants & environment URL helpers', () => {
-  it('exposes closed v2.2 enums and overlay specs', () => {
+describe('Contract v2.2/v2.3 constants & environment URL helpers', () => {
+  it('exposes closed v2.3 enums and overlay specs', () => {
     assert.equal(NEWS_CATEGORIES.length, 9);
-    assert.equal(ALERT_CATEGORIES.length, 10);
+    assert.equal(ALERT_CATEGORIES.length, 12);
+    assert.ok(ALERT_CATEGORIES.includes('unrest'));
+    assert.ok(ALERT_CATEGORIES.includes('law_enforcement'));
     assert.deepEqual(ALERT_SEVERITIES, ['extreme', 'severe', 'moderate', 'minor']);
     assert.equal(ALERT_OVERLAY_SPEC.pin_type, 'alert');
     assert.equal(ALERT_OVERLAY_SPEC.promote_id, 'id');

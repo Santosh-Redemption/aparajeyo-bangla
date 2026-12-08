@@ -2,10 +2,9 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
-import {
-  ALERT_OVERLAY_SPEC,
-  type AlertDetail,
-  type AlertOverlayFeatureCollection,
+import type {
+  AlertDetail,
+  AlertOverlayFeatureCollection,
 } from '@/features/news';
 import { getDataStatus } from '@/config/dataStatus';
 import { getNewsService, isAlertsUnsupportedError, isNewsApiError } from '@/services/newsClient';
@@ -13,6 +12,7 @@ import {
   SEVERITY_RANK,
   alertSeverityToLevel,
   formatAlertBadgeLabel,
+  mergeAlertsOverlayWithNational,
 } from '@/lib/alerts';
 import { districtPcodeToSlug } from '@/lib/districtPcodes';
 import { computeV2MapPadding } from '@/lib/mapPadding';
@@ -29,29 +29,6 @@ export interface UseAlertsSyncParams {
   alertGeoJsonRef: React.MutableRefObject<AlertOverlayFeatureCollection | null>;
   selectedAlertIdRef: React.MutableRefObject<string | null>;
   districtsReady: boolean;
-}
-
-function sanitizeAlertOverlay(
-  fc: AlertOverlayFeatureCollection | null
-): AlertOverlayFeatureCollection | null {
-  if (!fc) return null;
-  const safeFeatures = fc.features.filter(
-    (f) =>
-      f.properties?.pin_type === ALERT_OVERLAY_SPEC.pin_type &&
-      (f.properties?.location_precision as string) !== 'National' &&
-      f.geometry?.type === 'Point' &&
-      Array.isArray(f.geometry.coordinates) &&
-      f.geometry.coordinates.length === 2
-  );
-  if (safeFeatures.length === fc.features.length) return fc;
-  return {
-    ...fc,
-    metadata: {
-      ...fc.metadata,
-      total_count: safeFeatures.length,
-    },
-    features: safeFeatures,
-  };
 }
 
 function applyOfficialAlertsToDistrictGeoJson(
@@ -187,7 +164,7 @@ export function useAlertsSync({
     ])
       .then(([overlayFc, listResp]) => {
         if (cancelled || seq !== fetchSeqRef.current) return;
-        setAlertsOverlay(sanitizeAlertOverlay(overlayFc));
+        setAlertsOverlay(overlayFc);
         setAlertsList(listResp.items);
         setAlertsStatus({ loading: false, unsupported: false, error: null });
         setSseReady(true);
@@ -285,16 +262,16 @@ export function useAlertsSync({
     }
   }, [map, containerRef, selectedAlertIdRef, selectedAlertId, alertFlyToCoordinates]);
 
-  // Sync alertsOverlay -> MapLibre 'alert-pins' source
+  // Sync alertsOverlay + National alertsList items -> MapLibre 'alert-pins' source
   useEffect(() => {
-    const sanitized = sanitizeAlertOverlay(alertsOverlay);
-    alertGeoJsonRef.current = sanitized;
+    const merged = mergeAlertsOverlayWithNational(alertsOverlay, alertsList);
+    alertGeoJsonRef.current = merged;
 
     if (!map) return;
     const src = map.getSource('alert-pins') as GeoJSONSource | undefined;
     if (!src) return;
 
-    src.setData(sanitized ?? EMPTY_GEOJSON);
+    src.setData(merged ?? EMPTY_GEOJSON);
     if (selectedAlertIdRef.current) {
       try {
         map.setFeatureState(
@@ -305,7 +282,7 @@ export function useAlertsSync({
         // Ignore if alert is not plotted
       }
     }
-  }, [map, alertsOverlay, alertGeoJsonRef, selectedAlertIdRef]);
+  }, [map, alertsOverlay, alertsList, alertGeoJsonRef, selectedAlertIdRef]);
 
   // Sync live alertsList -> district outlines & centroid alert badges (when live API is active)
   useEffect(() => {

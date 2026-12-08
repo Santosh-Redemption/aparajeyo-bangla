@@ -109,6 +109,8 @@ export const ALERT_CATEGORIES: readonly AlertCategory[] = [
   'power',
   'transport',
   'fact_check',
+  'unrest',
+  'law_enforcement',
   'multi_hazard',
 ] as const;
 
@@ -135,6 +137,8 @@ export const ALERT_CATEGORY_STYLE: Record<AlertCategory, AlertCategoryMeta> = {
   power: { label_en: 'Power & Grid', label_bn: 'বিদ্যুৎ ও গ্রিড', color: '#d97706' },
   transport: { label_en: 'Transport', label_bn: 'পরিবহন', color: '#0284c7' },
   fact_check: { label_en: 'Fact Check', label_bn: 'ফ্যাক্ট-চেক', color: '#4f46e5' },
+  unrest: { label_en: 'Unrest & Protests', label_bn: 'অস্থিরতা ও অবরোধ', color: '#e11d48' },
+  law_enforcement: { label_en: 'Law Enforcement', label_bn: 'আইনশৃঙ্খলা ও অভিযান', color: '#1d4ed8' },
   multi_hazard: { label_en: 'Multi-Hazard', label_bn: 'বহুমুখী দুর্যোগ', color: '#ea580c' },
 };
 

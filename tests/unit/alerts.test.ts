@@ -6,16 +6,19 @@ import {
   getDataStatus,
 } from '../../src/config/dataStatus';
 import {
+  NATIONAL_ALERT_ANCHOR,
   SEVERITY_GLYPH,
   alertDetailToFeature,
   alertUpsertedToDetail,
   alertUpsertedToFeature,
+  computeNationalAlertCoordinates,
   dismissAlertId,
   formatAlertBadgeLabel,
   getEscalatedCriticalAlert,
   getEscalatedOfficialAlert,
   getHighestAlertSeverity,
   getHighestOfficialAlertSeverity,
+  mergeAlertsOverlayWithNational,
   readDismissedAlertIds,
   sortAlertsBySeverityAndRecency,
   sortOfficialAlerts,
@@ -23,6 +26,7 @@ import {
 } from '../../src/lib/alerts';
 import type { AlertDetail, AlertUpsertedPayload } from '../../src/features/news';
 import {
+  ALERT_PIN_FILTER,
   buildDistrictBaseLayers,
   buildPriorityLayers,
   resolveV2AlertOutlineState,
@@ -304,5 +308,50 @@ describe('Dynamic dataStatus resolution & Official Alerts v2.2 helpers', () => {
     const localizedFeature = alertDetailToFeature(items[0]);
     assert.ok(localizedFeature);
     assert.equal(localizedFeature.properties.pin_type, 'alert');
+
+    assert.deepEqual(computeNationalAlertCoordinates(0, 1), NATIONAL_ALERT_ANCHOR);
+    const natCoordA = computeNationalAlertCoordinates(0, 2);
+    const natCoordB = computeNationalAlertCoordinates(1, 2);
+    assert.notDeepEqual(natCoordA, natCoordB);
+    assert.ok(natCoordA[0] > 88 && natCoordA[0] < 93);
+    assert.ok(natCoordA[1] > 20.5 && natCoordA[1] < 26.8);
+
+    const nationalActive = makeOfficial({
+      id: 'nat-active',
+      location_precision: 'National',
+      primary_district_id: null,
+      affected_district_ids: [],
+      coordinates: null,
+    });
+    const nationalInactive = makeOfficial({
+      id: 'nat-inactive',
+      location_precision: 'National',
+      primary_district_id: null,
+      affected_district_ids: [],
+      coordinates: null,
+      is_active: false,
+    });
+    const merged = mergeAlertsOverlayWithNational(
+      {
+        type: 'FeatureCollection',
+        metadata: {
+          overlay: 'alerts',
+          timezone: 'Asia/Dhaka',
+          high_priority_only: false,
+          total_count: 1,
+        },
+        features: [localizedFeature],
+      },
+      [items[0], nationalActive, nationalInactive]
+    );
+    assert.ok(merged);
+    assert.equal(merged.metadata.total_count, 2);
+    assert.deepEqual(
+      merged.features.map((f) => f.id),
+      [localizedFeature.id, 'nat-active']
+    );
+    assert.equal(merged.features[1].properties.location_precision, 'National');
+    assert.equal(merged.features[1].properties.district_id, null);
+    assert.ok(!JSON.stringify(ALERT_PIN_FILTER).includes('National'));
   });
 });

@@ -497,13 +497,17 @@ export function useDistrictInteractions({
                 (hit.properties?.location_precision as AlertLocationPrecision | undefined) ??
                 'District-wide';
               const precisionLabel =
-                prec === 'Exact'
+                prec === 'National'
                   ? isBn
-                    ? 'সুনির্দিষ্ট স্থান'
-                    : 'Exact location'
-                  : isBn
-                    ? 'জেলা-ব্যাপী'
-                    : 'District-wide';
+                    ? 'জাতীয় (সারা দেশ)'
+                    : 'National (Nationwide)'
+                  : prec === 'Exact'
+                    ? isBn
+                      ? 'সুনির্দিষ্ট স্থান'
+                      : 'Exact location'
+                    : isBn
+                      ? 'জেলা-ব্যাপী'
+                      : 'District-wide';
 
               renderAlertPinTooltip(tooltipRef.current, {
                 headline,

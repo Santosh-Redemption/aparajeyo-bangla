@@ -1,9 +1,12 @@
 import { canAlertsEscalate, type DataSourceStatus } from '@/config/dataStatus';
-import type {
-  AlertDetail,
-  AlertPinFeature,
-  AlertSeverity,
-  AlertUpsertedPayload,
+import {
+  ALERT_OVERLAY_SPEC,
+  type AlertDetail,
+  type AlertOverlayFeatureCollection,
+  type AlertPinFeature,
+  type AlertSeverity,
+  type AlertUpsertedPayload,
+  type LngLat,
 } from '@/features/news';
 import { formatNumber } from '@/i18n/map';
 import type { Language, PriorityIssue, SeverityLevel } from '@/types';
@@ -360,5 +363,111 @@ export function alertUpsertedToFeature(
       headline_en: payload.headline_en,
       headline_bn: payload.headline_bn,
     },
+  };
+}
+
+export const NATIONAL_ALERT_ANCHOR: LngLat = [90.3563, 23.685];
+
+const GOLDEN_ANGLE_RAD = 2.399963229728653;
+
+function roundCoord(value: number): number {
+  return Math.round(value * 1_000_000) / 1_000_000;
+}
+
+/**
+ * Computes deterministic non-overlapping coordinates around `NATIONAL_ALERT_ANCHOR`
+ * so multiple National alerts remain individually visible and clickable on the map.
+ */
+export function computeNationalAlertCoordinates(index: number, total: number): LngLat {
+  if (total <= 1) {
+    return NATIONAL_ALERT_ANCHOR;
+  }
+  const angle = index * GOLDEN_ANGLE_RAD;
+  const radius = 0.055 * Math.sqrt(index + 1);
+  const cosLat = Math.cos((NATIONAL_ALERT_ANCHOR[1] * Math.PI) / 180);
+  const lng = NATIONAL_ALERT_ANCHOR[0] + (radius * Math.cos(angle)) / cosLat;
+  const lat = NATIONAL_ALERT_ANCHOR[1] + radius * Math.sin(angle);
+  return [roundCoord(lng), roundCoord(lat)];
+}
+
+/**
+ * Merges localized GeoJSON alert pins with active National alerts from `alertsList`,
+ * assigning deterministic central coordinates so National alerts render as map pins too.
+ */
+export function mergeAlertsOverlayWithNational(
+  overlay: AlertOverlayFeatureCollection | null,
+  alertsList: readonly AlertDetail[]
+): AlertOverlayFeatureCollection | null {
+  const localizedFeatures: AlertPinFeature[] = [];
+  const seenIds = new Set<string>();
+
+  if (overlay) {
+    for (const f of overlay.features) {
+      if (
+        f.properties?.pin_type === ALERT_OVERLAY_SPEC.pin_type &&
+        f.geometry?.type === 'Point' &&
+        Array.isArray(f.geometry.coordinates) &&
+        f.geometry.coordinates.length === 2 &&
+        typeof f.geometry.coordinates[0] === 'number' &&
+        Number.isFinite(f.geometry.coordinates[0]) &&
+        typeof f.geometry.coordinates[1] === 'number' &&
+        Number.isFinite(f.geometry.coordinates[1])
+      ) {
+        localizedFeatures.push(f);
+        seenIds.add(f.id);
+      }
+    }
+  }
+
+  const nationalAlerts = sortOfficialAlerts(alertsList).filter(
+    (alert) => alert.is_active && alert.location_precision === 'National' && !seenIds.has(alert.id)
+  );
+
+  const nationalFeatures: AlertPinFeature[] = nationalAlerts.map((alert, idx) => ({
+    type: 'Feature',
+    id: alert.id,
+    geometry: {
+      type: 'Point',
+      coordinates: computeNationalAlertCoordinates(idx, nationalAlerts.length),
+    },
+    properties: {
+      id: alert.id,
+      pin_type: 'alert',
+      source_id: alert.source_id,
+      agency_en: alert.agency_en,
+      agency_bn: alert.agency_bn,
+      alert_category: alert.alert_category,
+      severity: alert.severity,
+      urgency: alert.urgency,
+      certainty: alert.certainty,
+      is_high_priority: alert.is_high_priority,
+      priority_tier: alert.priority_tier,
+      district_id: null,
+      affected_district_ids: alert.affected_district_ids,
+      location_precision: 'National',
+      issued_at: alert.issued_at,
+      issued_at_epoch: alert.issued_at_epoch,
+      expires_at: alert.expires_at,
+      headline_en: alert.headline_en,
+      headline_bn: alert.headline_bn,
+    },
+  }));
+
+  if (!overlay && nationalFeatures.length === 0) {
+    return null;
+  }
+
+  const features = [...localizedFeatures, ...nationalFeatures];
+  return {
+    type: 'FeatureCollection',
+    metadata: overlay?.metadata
+      ? { ...overlay.metadata, total_count: features.length }
+      : {
+          overlay: 'alerts',
+          timezone: 'Asia/Dhaka',
+          high_priority_only: false,
+          total_count: features.length,
+        },
+    features,
   };
 }
