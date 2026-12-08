@@ -16,15 +16,11 @@ export const MAP_COPY = {
   'lens.news': { en: 'News', bn: 'খবর' },
   'overlay.alerts': { en: 'Alerts', bn: 'সতর্কতা' },
   'overlay.labels': { en: 'Place names', bn: 'স্থানের নাম' },
-  'overlay.flood': { en: 'Flood / Weather', bn: 'বন্যা ও আবহাওয়া' },
-  'overlay.citizen': { en: 'Citizen Reports', bn: 'নাগরিক রিপোর্ট' },
   'hud.layers': { en: 'Layers', bn: 'স্তর' },
   'hud.lensSwitcher': { en: 'Map view', bn: 'মানচিত্রের ধরন' },
   'hud.auto': { en: 'Auto', bn: 'স্বয়ংক্রিয়' },
   'hud.legend': { en: 'Map key', bn: 'প্রতীক' },
-  'hud.active': { en: 'Active', bn: 'সক্রিয়' },
   'hud.off': { en: 'Off', bn: 'বন্ধ' },
-  'hud.comingSoon': { en: 'Coming soon', bn: 'শীঘ্রই আসছে' },
   'hud.homeLink': { en: 'Aparajeyo Bangla — Home', bn: 'অপরাজেয় বাংলা — হোম' },
   'hud.switchLanguageTitle': { en: 'Switch language', bn: 'ভাষা পরিবর্তন করুন' },
   'hud.languageButton': { en: 'বাংলা', bn: 'EN' },
@@ -246,7 +242,7 @@ export const MAP_COPY = {
   'time.hoursAgo': { en: '{n}h ago', bn: '{n} ঘণ্টা আগে' },
   'time.daysAgo': { en: '{n}d ago', bn: '{n} দিন আগে' },
 
-  // Place Panel / FoodPinDrawer (SPEC.md §2.6)
+  // Place Panel (SPEC.md §2.6)
   'place.ariaLabel': { en: 'Food place details', bn: 'খাবারের জায়গার বিস্তারিত' },
   'place.loadingTitle': { en: 'Loading place…', bn: 'জায়গার তথ্য লোড হচ্ছে…' },
   'place.loadingBody': { en: 'Loading place details…', bn: 'খাবারের জায়গার তথ্য লোড হচ্ছে…' },

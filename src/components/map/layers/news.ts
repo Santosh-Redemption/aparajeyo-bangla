@@ -98,7 +98,7 @@ export function applyNewsCountsToCentroids(
 /** Pure MapLibre layer specs for legacy news density circles and live Contract v2.1 news pins. */
 export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
   const isDark = ctx.theme === 'dark';
-  const showNews = ctx.activeLayers.has('news');
+  const showNews = ctx.lens === 'news';
   const scrubberEpoch = ctx.newsScrubberEpoch ?? null;
   const newsCategories = ctx.newsCategories ?? [];
   const pinVisibility = showNews ? 'visible' : 'none';

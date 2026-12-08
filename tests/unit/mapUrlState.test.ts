@@ -10,7 +10,7 @@ import {
 describe('Map UI v2 URL state codec (Chunk 14 / SPEC §2.9)', () => {
   it('parses full SPEC §2.9 deep-link query string cleanly', () => {
     const parsed = parseV2UrlState(
-      '?ui=v2&lens=food&g=street_tea,sweets&v=1&fd=sylhet&place=8812&ll=24.89,91.87&z=13'
+      '?lens=food&g=street_tea,sweets&v=1&fd=sylhet&place=8812&ll=24.89,91.87&z=13'
     );
     assert.equal(parsed.lens, 'food');
     assert.deepEqual(parsed.selection, { kind: 'place', id: '8812' });
@@ -56,12 +56,11 @@ describe('Map UI v2 URL state codec (Chunk 14 / SPEC §2.9)', () => {
         foodHasVideoOnly: true,
         foodDistrictPcode: 'BD3026',
       },
-      '?ui=v2&theme=dark&lang=bn&utm_source=share',
+      '?utm_source=share&theme=dark&lang=bn',
       { lat: 23.81034, lng: 90.41256, zoom: 12.345 }
     );
 
     const out = new URLSearchParams(search);
-    assert.equal(out.get('ui'), 'v2');
     assert.equal(out.get('utm_source'), 'share');
     assert.equal(out.get('lens'), 'food');
     assert.equal(out.get('g'), 'street_tea');
@@ -88,18 +87,18 @@ describe('Map UI v2 URL state codec (Chunk 14 / SPEC §2.9)', () => {
         foodHasVideoOnly: false,
         foodDistrictPcode: null,
       },
-      '?ui=v2'
+      ''
     );
-    assert.equal(districtSearch, '?ui=v2&d=khulna&s=alerts');
+    assert.equal(districtSearch, '?d=khulna&s=alerts');
 
     const shareUrl = buildV2PlaceShareUrl({
       placeId: 'place-uuid-1',
       origin: 'https://aparajeyo.example',
-      currentSearch: '?ui=v2&g=sweets&ll=24.89,91.87',
+      currentSearch: '?g=sweets&ll=24.89,91.87',
     });
     assert.equal(
       shareUrl,
-      'https://aparajeyo.example/?ui=v2&lens=food&place=place-uuid-1'
+      'https://aparajeyo.example/?lens=food&place=place-uuid-1'
     );
   });
 });

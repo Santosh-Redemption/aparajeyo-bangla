@@ -18,12 +18,12 @@ const ROTATE_MS = 6000;
  * Never plots National stories on Dhaka's centroid; clicking any item opens NewsPinDrawer.
  */
 export function NationalNewsBanner() {
-  const activeLayers = useMapStore((s) => s.activeLayers);
+  const lens = useMapStore((s) => s.lens);
   const newsNationalClusters = useMapStore((s) => s.newsNationalClusters);
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
   const openNewsPin = useMapStore((s) => s.openNewsPin);
-  const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
+  const panelOpen = useMapStore((s) => s.panel.open);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
   const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
   const language = useMapStore((s) => s.language);
@@ -33,12 +33,12 @@ export function NationalNewsBanner() {
   const [activeIndex, setActiveIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const isNewsActive = activeLayers.has('news');
-  const isFoodActive = activeLayers.has('food');
+  const isNewsActive = lens === 'news';
+  const isFoodActive = lens === 'food';
   const isDark = theme === 'dark';
   const isBn = language === 'bn';
   const anyRightDrawerOpen =
-    isDrawerOpen || selectedFoodPinId !== null || selectedNewsPinId !== null;
+    panelOpen || selectedFoodPinId !== null || selectedNewsPinId !== null;
 
   useEffect(() => {
     if (newsNationalClusters.length <= 1 || isExpanded) return;

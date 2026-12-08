@@ -17,7 +17,6 @@ import { getFoodVideoBadgeImageId, registerFoodMapIcons } from './icons';
 export const FOOD_LAYER_IDS = [
   'food-clusters',
   'food-cluster-count',
-  'food-pois-video-ring',
   'food-pois-selected-halo',
   'food-pois-circle',
   'food-pois-glyph',
@@ -27,15 +26,14 @@ export const FOOD_LAYER_IDS = [
 
 export const CUSTOM_MAP_LAYER_IDS = [
   'districts-hit',
-  'districts-fill',
   'districts-outline',
   'districts-hover-outline',
+  'districts-selected-fill',
   'districts-selected-outline',
+  'districts-alert-outline',
+  'districts-alert-badge',
   'news-density-circles',
   ...NEWS_PIN_LAYER_IDS,
-  'priority-beacons-halo',
-  'priority-beacons-circle',
-  'priority-beacons-count',
   'civic-labels',
   ...FOOD_LAYER_IDS,
 ] as const;
@@ -86,57 +84,42 @@ export function buildTransformedStyle(
  * and food pin feature-states onto an already-installed map style.
  */
 export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void {
-  const showPriority = ctx.activeLayers.has('priority');
-  const showNews = ctx.activeLayers.has('news');
-  const showCivic = ctx.activeLayers.has('civic');
-  const showFood = ctx.activeLayers.has('food');
+  const showAlerts = ctx.overlays.alerts;
+  const showNews = ctx.lens === 'news';
+  const showLabels = ctx.overlays.labels === 'auto';
+  const showFood = ctx.lens === 'food';
 
-  const priorityVisibility = showPriority ? 'visible' : 'none';
-  for (const id of [
-    'districts-fill',
-    'priority-beacons-halo',
-    'priority-beacons-circle',
-    'priority-beacons-count',
-  ]) {
-    if (map.getLayer(id)) {
-      map.setLayoutProperty(id, 'visibility', priorityVisibility);
-    }
+  registerAlertBadgeIcons(map, ctx.theme);
+  registerFoodMapIcons(map, ctx.theme);
+
+  if (map.getLayer('districts-alert-outline')) {
+    const outlineState = resolveV2AlertOutlineState(ctx);
+    map.setLayoutProperty('districts-alert-outline', 'visibility', outlineState.visibility);
+    map.setFilter('districts-alert-outline', outlineState.filter);
   }
 
-  // v2 alert outline, glyph badge & food icon syncing
-  if (ctx.uiVersion === 'v2') {
-    registerAlertBadgeIcons(map, ctx.theme);
-    registerFoodMapIcons(map, ctx.theme);
-
-    if (map.getLayer('districts-alert-outline')) {
-      const outlineState = resolveV2AlertOutlineState(ctx);
-      map.setLayoutProperty('districts-alert-outline', 'visibility', outlineState.visibility);
-      map.setFilter('districts-alert-outline', outlineState.filter);
-    }
-
-    if (map.getLayer('districts-alert-badge')) {
-      const alertsHidden = ctx.alertsStatus === 'hidden';
-      map.setLayoutProperty(
-        'districts-alert-badge',
-        'visibility',
-        !alertsHidden && showPriority ? 'visible' : 'none'
-      );
-      map.setLayoutProperty('districts-alert-badge', 'text-field', [
-        'get',
-        ctx.language === 'bn' ? 'alertCountBn' : 'alertCountEn',
-      ]);
-      map.setLayoutProperty('districts-alert-badge', 'icon-image', [
-        'match',
-        ['get', 'highestSeverity'],
-        'Critical',
-        getAlertBadgeImageId('Critical', ctx.theme),
-        'High',
-        getAlertBadgeImageId('High', ctx.theme),
-        'Advisory',
-        getAlertBadgeImageId('Advisory', ctx.theme),
-        getAlertBadgeImageId('Advisory', ctx.theme),
-      ]);
-    }
+  if (map.getLayer('districts-alert-badge')) {
+    const alertsHidden = ctx.alertsStatus === 'hidden';
+    map.setLayoutProperty(
+      'districts-alert-badge',
+      'visibility',
+      !alertsHidden && showAlerts ? 'visible' : 'none'
+    );
+    map.setLayoutProperty('districts-alert-badge', 'text-field', [
+      'get',
+      ctx.language === 'bn' ? 'alertCountBn' : 'alertCountEn',
+    ]);
+    map.setLayoutProperty('districts-alert-badge', 'icon-image', [
+      'match',
+      ['get', 'highestSeverity'],
+      'Critical',
+      getAlertBadgeImageId('Critical', ctx.theme),
+      'High',
+      getAlertBadgeImageId('High', ctx.theme),
+      'Advisory',
+      getAlertBadgeImageId('Advisory', ctx.theme),
+      getAlertBadgeImageId('Advisory', ctx.theme),
+    ]);
   }
 
   if (map.getLayer('news-density-circles')) {
@@ -205,7 +188,7 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
   }
 
   if (map.getLayer('civic-labels')) {
-    map.setLayoutProperty('civic-labels', 'visibility', showCivic ? 'visible' : 'none');
+    map.setLayoutProperty('civic-labels', 'visibility', showLabels ? 'visible' : 'none');
     map.setLayoutProperty('civic-labels', 'text-field', [
       'get',
       ctx.language === 'bn' ? 'district_name_bn' : 'district_name',
@@ -219,7 +202,7 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     }
   }
 
-  if (ctx.uiVersion === 'v2' && map.getLayer('food-pois-video-badge')) {
+  if (map.getLayer('food-pois-video-badge')) {
     map.setLayoutProperty(
       'food-pois-video-badge',
       'icon-image',
@@ -356,10 +339,8 @@ export function installMapLayers(
     });
   }
 
-  if (ctx.uiVersion === 'v2') {
-    registerAlertBadgeIcons(map, ctx.theme);
-    registerFoodMapIcons(map, ctx.theme);
-  }
+  registerAlertBadgeIcons(map, ctx.theme);
+  registerFoodMapIcons(map, ctx.theme);
 
   for (const layer of buildAllMapLayers(ctx)) {
     if (!map.getLayer(layer.id)) {

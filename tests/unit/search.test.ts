@@ -14,7 +14,7 @@ import {
   searchNews,
   searchOptionId,
 } from '../../src/lib/searchIndex';
-import { deriveActiveLayers, useMapStore } from '../../src/store/useMapStore';
+import { useMapStore } from '../../src/store/useMapStore';
 
 function pin(id: string, nameEn: string | null, nameBn: string | null): FoodPinFeature {
   return {
@@ -146,10 +146,8 @@ describe('Unified search groups, food places and news (Chunk 13)', () => {
     useMapStore.setState({
       lens: 'map',
       overlays: { alerts: false, labels: 'auto' },
-      activeLayers: deriveActiveLayers('map', { alerts: false, labels: 'auto' }),
       selection: null,
       panel: { open: false, section: 'overview', detent: 'peek' },
-      isDrawerOpen: false,
       selectedDistrictCode: null,
       selectedDistrictPcode: null,
     });
@@ -157,14 +155,13 @@ describe('Unified search groups, food places and news (Chunk 13)', () => {
     const s = useMapStore.getState();
     assert.equal(s.lens, 'news');
     assert.deepEqual(s.selection, { kind: 'story', id: 'n1' });
+    assert.equal(s.panel.open, true);
     assert.equal(s.panel.section, 'news');
     assert.equal(s.panel.source, 'search');
-    assert.equal(s.isDrawerOpen, true);
     assert.equal(s.selectedDistrictCode, 'dhaka');
     assert.equal(s.selectedDistrictPcode, 'BD3026');
 
     useMapStore.getState().setLens('food');
-    assert.equal(useMapStore.getState().isDrawerOpen, false);
     assert.equal(useMapStore.getState().panel.open, false);
   });
 });

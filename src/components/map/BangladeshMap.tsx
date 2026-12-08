@@ -21,7 +21,7 @@ import { getDataStatus } from '@/config/dataStatus';
 import { parseV2UrlState } from '@/lib/mapUrlState';
 import { useMapStore } from '@/store/useMapStore';
 import type { DistrictSummary, Theme } from '@/types';
-import { useMapUiVersionContext, useSetMapInstance } from './MapContext';
+import { useSetMapInstance } from './MapContext';
 import {
   BANGLADESH_BOUNDS,
   MAX_BOUNDS,
@@ -51,7 +51,6 @@ export default function BangladeshMap() {
   const mapRef = useRef<MapLibreMap | null>(null);
   const [mapInstance, setMapInstanceState] = useState<MapLibreMap | null>(null);
   const setContextMap = useSetMapInstance();
-  const uiVersion = useMapUiVersionContext();
 
   // Persistent GeoJSON & lookup refs preserved across theme swaps
   const enrichedGeoJsonRef = useRef<GeoJSON.FeatureCollection | null>(null);
@@ -68,7 +67,8 @@ export default function BangladeshMap() {
   const theme = useMapStore((s) => s.theme);
   const language = useMapStore((s) => s.language);
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
-  const activeLayers = useMapStore((s) => s.activeLayers);
+  const lens = useMapStore((s) => s.lens);
+  const overlays = useMapStore((s) => s.overlays);
   const newsCategories = useMapStore((s) => s.newsCategories);
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
@@ -79,27 +79,27 @@ export default function BangladeshMap() {
   const lastAppliedThemeRef = useRef<Theme>(theme);
   const currentLanguageRef = useRef(language);
   const selectedDistrictRef = useRef(selectedDistrictCode);
-  const activeLayersRef = useRef(activeLayers);
+  const lensRef = useRef(lens);
+  const overlaysRef = useRef(overlays);
   const newsCategoriesRef = useRef(newsCategories);
   const scrubberEpochRef = useRef<number | null>(scrubberEpoch);
-  const uiVersionRef = useRef(uiVersion);
 
   useLayoutEffect(() => {
     currentThemeRef.current = theme;
     currentLanguageRef.current = language;
     selectedDistrictRef.current = selectedDistrictCode;
-    activeLayersRef.current = activeLayers;
+    lensRef.current = lens;
+    overlaysRef.current = overlays;
     newsCategoriesRef.current = newsCategories;
     scrubberEpochRef.current = scrubberEpoch;
-    uiVersionRef.current = uiVersion;
-  }, [theme, language, selectedDistrictCode, activeLayers, newsCategories, scrubberEpoch, uiVersion]);
+  }, [theme, language, selectedDistrictCode, lens, overlays, newsCategories, scrubberEpoch]);
 
   const getLayerContext = useCallback(
     (overrideTheme?: Theme): MapLayerContext => ({
       theme: overrideTheme ?? currentThemeRef.current,
       language: currentLanguageRef.current,
-      activeLayers: activeLayersRef.current,
-      uiVersion: uiVersionRef.current,
+      lens: lensRef.current,
+      overlays: overlaysRef.current,
       alertsStatus: getDataStatus('alerts'),
       hoveredDistrictCode: hoveredDistrictRef.current,
       selectedDistrictCode: selectedDistrictRef.current,
@@ -160,7 +160,7 @@ export default function BangladeshMap() {
 
     const initialTheme = currentThemeRef.current;
     const urlCamera =
-      uiVersionRef.current === 'v2' && typeof window !== 'undefined'
+      typeof window !== 'undefined'
         ? parseV2UrlState(window.location.search).camera
         : null;
 

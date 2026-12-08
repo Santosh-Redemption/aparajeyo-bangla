@@ -15,7 +15,7 @@ export * from './food';
 
 /**
  * Returns every custom map layer in canonical stacking order:
- * districts-hit -> districts-fill -> outlines -> news -> priority beacons -> civic labels -> food.
+ * districts-hit -> outlines -> selection -> news -> alerts -> place labels -> food.
  */
 export function buildAllMapLayers(ctx: MapLayerContext): LayerSpecification[] {
   return [

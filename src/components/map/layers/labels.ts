@@ -1,10 +1,10 @@
 import type { LayerSpecification } from 'maplibre-gl';
 import type { MapLayerContext } from './types';
 
-/** Pure MapLibre layer specs for district centroid name labels ("civic" layer). */
+/** Pure MapLibre layer specs for district centroid name labels. */
 export function buildLabelLayers(ctx: MapLayerContext): LayerSpecification[] {
   const isDark = ctx.theme === 'dark';
-  const showCivic = ctx.activeLayers.has('civic');
+  const showLabels = ctx.overlays.labels === 'auto';
 
   return [
     {
@@ -13,7 +13,7 @@ export function buildLabelLayers(ctx: MapLayerContext): LayerSpecification[] {
       source: 'district-centroids',
       minzoom: 7.4,
       layout: {
-        visibility: showCivic ? 'visible' : 'none',
+        visibility: showLabels ? 'visible' : 'none',
         'text-field': ['get', ctx.language === 'bn' ? 'district_name_bn' : 'district_name'],
         'text-font': ['Open Sans Regular'],
         'text-size': 10,

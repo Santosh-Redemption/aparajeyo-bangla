@@ -88,7 +88,9 @@ export function DistrictPanelV2({
   onRequestClose,
 }: DistrictPanelV2Props) {
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
-  const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
+  const isPanelOpen = useMapStore(
+    (s) => s.panel.open && s.selectedDistrictCode !== null && s.selectedFoodPinId === null
+  );
   const panelSection = useMapStore((s) => s.panel.section);
   const setPanelSection = useMapStore((s) => s.setPanelSection);
   const setPanelDetent = useMapStore((s) => s.setPanelDetent);
@@ -100,12 +102,12 @@ export function DistrictPanelV2({
 
   // Ensure heading receives focus when DistrictPanelV2 finishes lazy-mounting
   useEffect(() => {
-    if (!isDrawerOpen || !selectedDistrictCode) return;
+    if (!isPanelOpen || !selectedDistrictCode) return;
     const raf = window.requestAnimationFrame(() => {
       document.getElementById(headingId)?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [headingId, isDrawerOpen, selectedDistrictCode]);
+  }, [headingId, isPanelOpen, selectedDistrictCode]);
 
   const fitDistrictBounds = useFitDistrictBounds();
 
@@ -156,7 +158,7 @@ export function DistrictPanelV2({
   const [loadedFood, setLoadedFood] = useState<DistrictFoodSummary | null>(null);
 
   useEffect(() => {
-    if (!isDrawerOpen || !districtPcode || foodStatus === 'hidden') return;
+    if (!isPanelOpen || !districtPcode || foodStatus === 'hidden') return;
     let cancelled = false;
     getFoodService()
       .getFoodPins({ districtId: districtPcode })
@@ -183,12 +185,12 @@ export function DistrictPanelV2({
     return () => {
       cancelled = true;
     };
-  }, [isDrawerOpen, districtPcode, foodStatus]);
+  }, [isPanelOpen, districtPcode, foodStatus]);
 
   const foodSummary =
     districtPcode && loadedFood?.pcode === districtPcode ? loadedFood : null;
   const foodLoading = Boolean(
-    isDrawerOpen &&
+    isPanelOpen &&
       districtPcode &&
       foodStatus !== 'hidden' &&
       loadedFood?.pcode !== districtPcode

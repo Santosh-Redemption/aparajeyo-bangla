@@ -1,4 +1,4 @@
-import { sectionForLens, deriveActiveLayers, useMapStore } from '@/store/useMapStore';
+import { sectionForLens, useMapStore } from '@/store/useMapStore';
 import {
   parseV2UrlState,
   serializeV2UrlSearch,
@@ -46,20 +46,11 @@ export function applyParsedV2UrlToStore(parsed: ParsedV2UrlState): void {
   useMapStore.setState((state) => {
     const alerts = parsed.alertsOn ?? state.overlays.alerts;
     const overlays = { ...state.overlays, alerts };
-    const activeLayers = deriveActiveLayers(parsed.lens, overlays);
-    const isDistrict = parsed.selection?.kind === 'district';
-    const isStory = parsed.selection?.kind === 'story';
     const isPlace = parsed.selection?.kind === 'place';
-
-    let drawerActiveTab = state.drawerActiveTab;
-    if (parsed.panelSection === 'alerts') drawerActiveTab = 'priority';
-    else if (parsed.panelSection === 'news') drawerActiveTab = 'news';
-    else if (parsed.panelSection === 'overview') drawerActiveTab = 'info';
 
     return {
       lens: parsed.lens,
       overlays,
-      activeLayers,
       selection: parsed.selection,
       panel: {
         open: parsed.panelOpen,
@@ -69,8 +60,6 @@ export function applyParsedV2UrlToStore(parsed: ParsedV2UrlState): void {
       },
       selectedDistrictCode: parsed.selectedDistrictCode,
       selectedDistrictPcode: parsed.selectedDistrictPcode,
-      isDrawerOpen: parsed.panelOpen && (isDistrict || (isStory && Boolean(parsed.selectedDistrictCode))),
-      drawerActiveTab,
       selectedFoodPinId: isPlace ? parsed.selectedFoodPinId : null,
       foodFlyToCoordinates: null,
       selectedNewsPinId: null,

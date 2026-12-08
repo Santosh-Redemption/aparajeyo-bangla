@@ -9,7 +9,6 @@ import {
 import { getNewsService, isNewsApiError } from '@/services/newsClient';
 import { computeV2MapPadding } from '@/lib/mapPadding';
 import { useMapStore } from '@/store/useMapStore';
-import { useMapUiVersionContext } from '../MapContext';
 import { EMPTY_GEOJSON, applyNewsCountsToCentroids } from '../layers';
 
 export interface UseNewsPinsSyncParams {
@@ -36,16 +35,14 @@ export function useNewsPinsSync({
   const newsFetchSeqRef = useRef(0);
 
   const language = useMapStore((s) => s.language);
-  const activeLayers = useMapStore((s) => s.activeLayers);
+  const lens = useMapStore((s) => s.lens);
   const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
   const newsFlyToCoordinates = useMapStore((s) => s.newsFlyToCoordinates);
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
   const newsCategories = useMapStore((s) => s.newsCategories);
   const newsDaySlice = useMapStore((s) => s.newsDaySlice);
-  const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
   const panelDetent = useMapStore((s) => s.panel.detent);
-  const uiVersion = useMapUiVersionContext();
 
   const setNewsDaySlice = useMapStore((s) => s.setNewsDaySlice);
   const upsertNewsFeature = useMapStore((s) => s.upsertNewsFeature);
@@ -55,16 +52,12 @@ export function useNewsPinsSync({
   const setNewsStatus = useMapStore((s) => s.setNewsStatus);
 
   const languageRef = useRef(language);
-  const uiVersionRef = useRef(uiVersion);
-  const isDrawerOpenRef = useRef(isDrawerOpen);
   const panelDetentRef = useRef(panelDetent);
 
   useLayoutEffect(() => {
     languageRef.current = language;
-    uiVersionRef.current = uiVersion;
-    isDrawerOpenRef.current = isDrawerOpen;
     panelDetentRef.current = panelDetent;
-  }, [language, uiVersion, isDrawerOpen, panelDetent]);
+  }, [language, panelDetent]);
 
   const scrubberEpoch =
     newsScrubberMinute !== null ? bstDateMinuteToEpoch(newsDate, newsScrubberMinute) : null;
@@ -99,22 +92,13 @@ export function useNewsPinsSync({
       const containerHeight =
         containerRef.current?.clientHeight ||
         (typeof window !== 'undefined' ? window.innerHeight : 800);
-      const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
 
-      const padding =
-        uiVersionRef.current === 'v2'
-          ? computeV2MapPadding({
-              panelOpen: true,
-              viewportWidth: containerWidth,
-              viewportHeight: containerHeight,
-              detent: panelDetentRef.current,
-            })
-          : {
-              top: 80,
-              bottom: 80,
-              left: 80,
-              right: isDesktop ? Math.min(440, Math.floor(containerWidth * 0.4)) : 40,
-            };
+      const padding = computeV2MapPadding({
+        panelOpen: true,
+        viewportWidth: containerWidth,
+        viewportHeight: containerHeight,
+        detent: panelDetentRef.current,
+      });
 
       map.flyTo({
         center: newsFlyToCoordinates,
@@ -127,7 +111,7 @@ export function useNewsPinsSync({
   }, [map, containerRef, selectedNewsIdRef, selectedNewsPinId, newsFlyToCoordinates]);
 
   // Fetch Live News Day Slice & National Clusters
-  const isNewsOverlayActive = activeLayers.has('news');
+  const isNewsOverlayActive = lens === 'news';
 
   useEffect(() => {
     if (!isNewsOverlayActive) {

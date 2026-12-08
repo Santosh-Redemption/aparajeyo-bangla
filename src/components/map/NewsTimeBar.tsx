@@ -18,13 +18,13 @@ import { cn } from '@/lib/utils';
  * displayed when the News overlay is active.
  */
 export function NewsTimeBar() {
-  const activeLayers = useMapStore((s) => s.activeLayers);
+  const lens = useMapStore((s) => s.lens);
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
   const newsCategories = useMapStore((s) => s.newsCategories);
   const newsDaySlice = useMapStore((s) => s.newsDaySlice);
   const newsStatus = useMapStore((s) => s.newsStatus);
-  const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
+  const panelOpen = useMapStore((s) => s.panel.open);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
   const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
   const language = useMapStore((s) => s.language);
@@ -37,12 +37,12 @@ export function NewsTimeBar() {
 
   const [showFilters, setShowFilters] = useState(false);
 
-  if (!activeLayers.has('news')) return null;
+  if (lens !== 'news') return null;
 
   const isDark = theme === 'dark';
   const isBn = language === 'bn';
   const anyRightDrawerOpen =
-    isDrawerOpen || selectedFoodPinId !== null || selectedNewsPinId !== null;
+    panelOpen || selectedFoodPinId !== null || selectedNewsPinId !== null;
   const isScrubbing = newsScrubberMinute !== null;
   const sliderValue = newsScrubberMinute ?? getCurrentBstMinute();
   const totalPins = newsDaySlice?.features.length ?? 0;

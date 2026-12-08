@@ -144,39 +144,34 @@ describe('Alert severity ordering, glyphs, and escalation (Chunk 9)', () => {
   });
 });
 
-describe('Map UI v2 alert layer specs (Chunk 9)', () => {
-  it('replaces districts-fill and priority-beacons with alert outlines and badges in v2 while keeping v1 intact', () => {
+describe('Map alert layer specs', () => {
+  it('emits alert outlines and badges without v1 districts-fill or priority-beacons layers', () => {
     const baseCtx = {
       theme: 'light' as const,
       language: 'en' as const,
-      activeLayers: new Set<'priority'>(),
+      lens: 'map' as const,
+      overlays: { alerts: false, labels: 'auto' as const },
       hoveredDistrictCode: null,
       selectedDistrictCode: null,
     };
 
-    const v1Districts = buildDistrictBaseLayers({ ...baseCtx, uiVersion: 'v1' });
-    const v1Priority = buildPriorityLayers({ ...baseCtx, uiVersion: 'v1' });
-    assert.ok(v1Districts.some((l) => l.id === 'districts-fill'));
-    assert.ok(v1Priority.some((l) => l.id === 'priority-beacons-circle'));
-
-    const v2Districts = buildDistrictBaseLayers({ ...baseCtx, uiVersion: 'v2' });
-    const v2Priority = buildPriorityLayers({ ...baseCtx, uiVersion: 'v2', alertsStatus: 'sample' });
-    assert.equal(v2Districts.some((l) => l.id === 'districts-fill'), false);
+    const districts = buildDistrictBaseLayers(baseCtx);
+    const priority = buildPriorityLayers({ ...baseCtx, alertsStatus: 'sample' });
+    assert.equal(districts.some((l) => l.id === 'districts-fill'), false);
     assert.deepEqual(
-      v2Priority.map((l) => l.id),
+      priority.map((l) => l.id),
       ['districts-alert-outline', 'districts-alert-badge']
     );
 
     // Sample + alerts OFF -> outline hidden
     assert.equal(
-      resolveV2AlertOutlineState({ ...baseCtx, uiVersion: 'v2', alertsStatus: 'sample' }).visibility,
+      resolveV2AlertOutlineState({ ...baseCtx, alertsStatus: 'sample' }).visibility,
       'none'
     );
 
     // Live + alerts OFF -> outline visible for Critical districts only
     const liveOff = resolveV2AlertOutlineState({
       ...baseCtx,
-      uiVersion: 'v2',
       alertsStatus: 'live',
     });
     assert.equal(liveOff.visibility, 'visible');
@@ -185,8 +180,7 @@ describe('Map UI v2 alert layer specs (Chunk 9)', () => {
     // Alerts ON -> outline visible for all districts with alerts
     const alertsOn = resolveV2AlertOutlineState({
       ...baseCtx,
-      activeLayers: new Set(['priority']),
-      uiVersion: 'v2',
+      overlays: { alerts: true, labels: 'auto' as const },
       alertsStatus: 'sample',
     });
     assert.equal(alertsOn.visibility, 'visible');

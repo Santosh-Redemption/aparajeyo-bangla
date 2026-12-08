@@ -293,7 +293,7 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
 
 /**
  * Serializes Map UI v2 state into query parameters while preserving unrelated params
- * (`ui`, `alertsStatus`, etc.) and never writing `theme` or `language`.
+ * (such as `alertsStatus`) and never writing `theme` or `language`.
  */
 export function serializeV2UrlSearch(
   state: SerializableV2UrlState,
@@ -360,22 +360,13 @@ export function serializeV2UrlSearch(
   return str ? `?${str}` : '';
 }
 
-/** Canonical shareable URL for a Food place (`/?lens=food&place=...`), keeping any active `ui` param. */
+/** Canonical shareable URL for a Food place (`/?lens=food&place=...`). */
 export function buildV2PlaceShareUrl(options: {
   placeId: string;
   origin: string;
   currentSearch?: string;
 }): string {
-  const existing = new URLSearchParams(
-    options.currentSearch?.startsWith('?')
-      ? options.currentSearch.slice(1)
-      : (options.currentSearch ?? '')
-  );
   const out = new URLSearchParams();
-  const ui = existing.get('ui');
-  if (ui === 'v1' || ui === 'v2') {
-    out.set('ui', ui);
-  }
   out.set('lens', 'food');
   out.set('place', options.placeId);
   return `${options.origin}/?${out.toString()}`;

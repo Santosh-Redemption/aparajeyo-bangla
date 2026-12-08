@@ -5,7 +5,6 @@ import type { GeoJSONSource, Map as MapLibreMap, MapLayerMouseEvent } from 'mapl
 import {
   FOOD_OVERLAY_SPEC,
   SUGGESTED_CATEGORY_STYLE,
-  getFoodDeepLink,
   getFoodDisplayName,
   type FoodCategory,
 } from '@/features/food';
@@ -21,10 +20,7 @@ import { formatCompactNumber, formatDecimal, t } from '@/i18n/map';
 import { getDataStatus } from '@/config/dataStatus';
 import { computeV2MapPadding } from '@/lib/mapPadding';
 import { useMapStore } from '@/store/useMapStore';
-import {
-  useMapUiVersionContext,
-  useRegisterFitDistrictBounds,
-} from '../MapContext';
+import { useRegisterFitDistrictBounds } from '../MapContext';
 import { computeFeatureBounds } from '../layers';
 import { syncMapLayerState } from '../installMapLayers';
 import {
@@ -66,20 +62,19 @@ export function useDistrictInteractions({
 }: UseDistrictInteractionsParams) {
   const theme = useMapStore((s) => s.theme);
   const language = useMapStore((s) => s.language);
-  const activeLayers = useMapStore((s) => s.activeLayers);
+  const lens = useMapStore((s) => s.lens);
+  const overlays = useMapStore((s) => s.overlays);
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
-  const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
+  const panelOpen = useMapStore((s) => s.panel.open);
   const panelDetent = useMapStore((s) => s.panel.detent);
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
   const newsCategories = useMapStore((s) => s.newsCategories);
-  const uiVersion = useMapUiVersionContext();
   const registerFitDistrictBounds = useRegisterFitDistrictBounds();
 
   const newsScrubberEpoch =
     newsScrubberMinute !== null ? bstDateMinuteToEpoch(newsDate, newsScrubberMinute) : null;
 
-  const openDrawer = useMapStore((s) => s.openDrawer);
   const selectDistrict = useMapStore((s) => s.selectDistrict);
   const setOverlay = useMapStore((s) => s.setOverlay);
   const setHoveredDistrict = useMapStore((s) => s.setHoveredDistrict);
@@ -89,18 +84,18 @@ export function useDistrictInteractions({
   const setHoveredNewsPinId = useMapStore((s) => s.setHoveredNewsPinId);
 
   const languageRef = useRef(language);
-  const activeLayersRef = useRef(activeLayers);
-  const isDrawerOpenRef = useRef(isDrawerOpen);
+  const lensRef = useRef(lens);
+  const overlaysRef = useRef(overlays);
+  const panelOpenRef = useRef(panelOpen);
   const panelDetentRef = useRef(panelDetent);
-  const uiVersionRef = useRef(uiVersion);
 
   useLayoutEffect(() => {
     languageRef.current = language;
-    activeLayersRef.current = activeLayers;
-    isDrawerOpenRef.current = isDrawerOpen;
+    lensRef.current = lens;
+    overlaysRef.current = overlays;
+    panelOpenRef.current = panelOpen;
     panelDetentRef.current = panelDetent;
-    uiVersionRef.current = uiVersion;
-  }, [language, activeLayers, isDrawerOpen, panelDetent, uiVersion]);
+  }, [language, lens, overlays, panelOpen, panelDetent]);
 
   const flyToDistrict = useCallback(
     (code: string) => {
@@ -122,25 +117,12 @@ export function useDistrictInteractions({
         containerRef.current?.clientHeight ||
         (typeof window !== 'undefined' ? window.innerHeight : 800);
 
-      const padding =
-        uiVersionRef.current === 'v2'
-          ? computeV2MapPadding({
-              panelOpen: isDrawerOpenRef.current,
-              viewportWidth: containerWidth,
-              viewportHeight: containerHeight,
-              detent: panelDetentRef.current,
-            })
-          : {
-              top: 80,
-              bottom: 40,
-              left: 80,
-              right:
-                typeof window !== 'undefined' &&
-                window.innerWidth >= 768 &&
-                isDrawerOpenRef.current
-                  ? Math.min(440, Math.floor(containerWidth * 0.4))
-                  : 40,
-            };
+      const padding = computeV2MapPadding({
+        panelOpen: panelOpenRef.current,
+        viewportWidth: containerWidth,
+        viewportHeight: containerHeight,
+        detent: panelDetentRef.current,
+      });
 
       map.flyTo({
         center,
@@ -175,7 +157,7 @@ export function useDistrictInteractions({
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
       const padding = computeV2MapPadding({
-        panelOpen: isDrawerOpenRef.current,
+        panelOpen: panelOpenRef.current,
         viewportWidth: containerWidth,
         viewportHeight: containerHeight,
         detent: panelDetentRef.current,
@@ -288,7 +270,7 @@ export function useDistrictInteractions({
       }
 
       // 1. Check active Food POI / cluster layers first
-      if (activeLayersRef.current.has('food')) {
+      if (lensRef.current === 'food') {
         const foodLayers = [
           'food-pois-video-badge',
           'food-pois-glyph',
@@ -296,13 +278,10 @@ export function useDistrictInteractions({
           'food-clusters',
         ].filter((id) => map.getLayer(id));
         if (foodLayers.length > 0) {
-          const queryGeometry =
-            uiVersionRef.current === 'v2'
-              ? ([
-                  [e.point.x - 10, e.point.y - 10],
-                  [e.point.x + 10, e.point.y + 10],
-                ] as [[number, number], [number, number]])
-              : e.point;
+          const queryGeometry: [[number, number], [number, number]] = [
+            [e.point.x - 10, e.point.y - 10],
+            [e.point.x + 10, e.point.y + 10],
+          ];
           const foodHits = map.queryRenderedFeatures(queryGeometry, {
             layers: foodLayers,
           });
@@ -376,7 +355,7 @@ export function useDistrictInteractions({
       setFoodHoverState(null);
 
       // 2. Check active News pin / cluster layers
-      if (activeLayersRef.current.has('news')) {
+      if (lensRef.current === 'news') {
         const newsLayers = [
           'news-pins-exact',
           'news-pins-upazila',
@@ -447,7 +426,6 @@ export function useDistrictInteractions({
 
       const interactiveLayers = [
         'districts-alert-badge',
-        'priority-beacons-circle',
         'news-density-circles',
         'districts-hit',
       ].filter((id) => map.getLayer(id));
@@ -502,24 +480,20 @@ export function useDistrictInteractions({
     };
 
     const handleMapClick = (e: MapLayerMouseEvent) => {
-      // 1. Prioritize Food clusters & Food POIs when overlay is active
-      if (activeLayersRef.current.has('food')) {
+      // 1. Prioritize Food clusters & Food POIs when Food lens is active
+      if (lensRef.current === 'food') {
         const foodInteractiveLayers = [
           'food-pois-video-badge',
           'food-pois-glyph',
           'food-pois-circle',
-          'food-pois-video-ring',
           'food-clusters',
         ].filter((id) => map.getLayer(id));
 
         if (foodInteractiveLayers.length > 0) {
-          const queryGeometry =
-            uiVersionRef.current === 'v2'
-              ? ([
-                  [e.point.x - 10, e.point.y - 10],
-                  [e.point.x + 10, e.point.y + 10],
-                ] as [[number, number], [number, number]])
-              : e.point;
+          const queryGeometry: [[number, number], [number, number]] = [
+            [e.point.x - 10, e.point.y - 10],
+            [e.point.x + 10, e.point.y + 10],
+          ];
           const foodHits = map.queryRenderedFeatures(queryGeometry, {
             layers: foodInteractiveLayers,
           });
@@ -550,22 +524,15 @@ export function useDistrictInteractions({
                 hit.geometry.type === 'Point'
                   ? (hit.geometry.coordinates as [number, number])
                   : [e.lngLat.lng, e.lngLat.lat];
-              const districtId =
-                typeof hit.properties.district_id === 'string'
-                  ? hit.properties.district_id
-                  : null;
               openFoodPin(pinId, coords);
-              if (uiVersionRef.current !== 'v2' && typeof window !== 'undefined') {
-                window.history.replaceState(null, '', getFoodDeepLink(pinId, districtId));
-              }
             }
             return;
           }
         }
       }
 
-      // 2. Check News clusters & News pins when overlay is active
-      if (activeLayersRef.current.has('news')) {
+      // 2. Check News clusters & News pins when News lens is active
+      if (lensRef.current === 'news') {
         const newsInteractiveLayers = [
           'news-pins-exact',
           'news-pins-upazila',
@@ -614,8 +581,6 @@ export function useDistrictInteractions({
 
       const interactiveLayers = [
         'districts-alert-badge',
-        'priority-beacons-circle',
-        'priority-beacons-halo',
         'news-density-circles',
         'districts-hit',
       ].filter((id) => map.getLayer(id));
@@ -631,14 +596,10 @@ export function useDistrictInteractions({
         if (feat.layer.id === 'districts-alert-badge') {
           setOverlay('alerts', true);
           selectDistrict(code, 'alert');
-        } else if (feat.layer.id.startsWith('priority-beacons')) {
-          openDrawer(code, 'priority');
         } else if (feat.layer.id === 'news-density-circles') {
-          openDrawer(code, 'news');
-        } else if (uiVersionRef.current === 'v2') {
-          selectDistrict(code, 'map');
+          selectDistrict(code, 'news');
         } else {
-          openDrawer(code, 'priority');
+          selectDistrict(code, 'map');
         }
       }
     };
@@ -671,7 +632,6 @@ export function useDistrictInteractions({
     hoveredDistrictRef,
     hoveredFoodIdRef,
     hoveredNewsIdRef,
-    openDrawer,
     selectDistrict,
     setOverlay,
     openFoodPin,
@@ -703,7 +663,7 @@ export function useDistrictInteractions({
 
     if (!selectedDistrictCode) return;
     flyToDistrict(selectedDistrictCode);
-  }, [map, selectedDistrictCode, isDrawerOpen, flyToDistrict]);
+  }, [map, selectedDistrictCode, panelOpen, flyToDistrict]);
 
   // Sync active layers & language visibility (do not gate on isStyleLoaded, which
   // temporarily flips false while zoomed-in tiles load during flyTo)
@@ -713,8 +673,8 @@ export function useDistrictInteractions({
     syncMapLayerState(map, {
       theme,
       language,
-      activeLayers,
-      uiVersion,
+      lens,
+      overlays,
       alertsStatus: getDataStatus('alerts'),
       hoveredDistrictCode: hoveredDistrictRef.current,
       selectedDistrictCode,
@@ -726,13 +686,13 @@ export function useDistrictInteractions({
       selectedNewsPinId: selectedNewsIdRef.current,
     });
 
-    if (!activeLayers.has('food') && tooltipRef.current && hoveredFoodIdRef.current !== null) {
+    if (lens !== 'food' && tooltipRef.current && hoveredFoodIdRef.current !== null) {
       hoveredFoodIdRef.current = null;
       setHoveredFoodPinId(null);
       tooltipRef.current.style.display = 'none';
     }
 
-    if (!activeLayers.has('news') && tooltipRef.current && hoveredNewsIdRef.current !== null) {
+    if (lens !== 'news' && tooltipRef.current && hoveredNewsIdRef.current !== null) {
       hoveredNewsIdRef.current = null;
       setHoveredNewsPinId(null);
       tooltipRef.current.style.display = 'none';
@@ -741,8 +701,8 @@ export function useDistrictInteractions({
     map,
     theme,
     language,
-    activeLayers,
-    uiVersion,
+    lens,
+    overlays,
     selectedDistrictCode,
     newsCategories,
     newsScrubberEpoch,

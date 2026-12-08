@@ -2,34 +2,8 @@ import { LngLatBounds, type LayerSpecification } from 'maplibre-gl';
 import { formatAlertBadgeLabel } from '@/lib/alerts';
 import { formatNumber } from '@/i18n/map';
 import { MAP_TOKENS } from '@/styles/mapTokens';
-import type { DistrictSummary, Theme } from '@/types';
+import type { DistrictSummary } from '@/types';
 import type { MapLayerContext } from './types';
-
-export function getFillColor(theme: Theme, severity: string | null): string {
-  if (theme === 'dark') {
-    switch (severity) {
-      case 'Critical':
-        return 'rgba(229, 77, 46, 0.45)'; // Crimson
-      case 'High':
-        return 'rgba(245, 158, 11, 0.40)'; // Amber
-      case 'Advisory':
-        return 'rgba(56, 189, 248, 0.32)'; // Sky Blue
-      default:
-        return 'rgba(100, 116, 139, 0.08)';
-    }
-  } else {
-    switch (severity) {
-      case 'Critical':
-        return 'rgba(229, 77, 46, 0.55)';
-      case 'High':
-        return 'rgba(245, 158, 11, 0.50)';
-      case 'Advisory':
-        return 'rgba(2, 132, 199, 0.42)';
-      default:
-        return 'rgba(148, 163, 184, 0.12)';
-    }
-  }
-}
 
 /** Pure geometric centroid calculator (Polygon & MultiPolygon safe). */
 export function computeDistrictCentroid(feature: GeoJSON.Feature): [number, number] {
@@ -110,8 +84,6 @@ export function colorizeDistrictFeatures(
 
     f.properties = {
       ...f.properties,
-      fillColorDark: getFillColor('dark', sev),
-      fillColorLight: getFillColor('light', sev),
       highestSeverity: sev,
       alertCount: summary?.activePriorityCount ?? 0,
       newsCount: summary?.newsCount ?? 0,
@@ -134,19 +106,6 @@ export function buildCentroidsCollection(
     const newsCount = summary?.newsCount ?? 0;
     const [lon, lat] = computeDistrictCentroid(f);
 
-    let beaconColor = '#64748b';
-    let beaconHaloColor = 'rgba(100, 116, 139, 0.2)';
-    if (sev === 'Critical') {
-      beaconColor = '#ef4444';
-      beaconHaloColor = 'rgba(239, 68, 68, 0.35)';
-    } else if (sev === 'High') {
-      beaconColor = '#f59e0b';
-      beaconHaloColor = 'rgba(245, 158, 11, 0.35)';
-    } else if (sev === 'Advisory') {
-      beaconColor = '#0ea5e9';
-      beaconHaloColor = 'rgba(14, 165, 233, 0.35)';
-    }
-
     return {
       type: 'Feature',
       id: code,
@@ -166,8 +125,6 @@ export function buildCentroidsCollection(
         alertBadgeBn: formatAlertBadgeLabel(sev, alertCount, 'bn'),
         newsCount,
         highestSeverity: sev,
-        beaconColor,
-        beaconHaloColor,
       },
     };
   });
@@ -196,13 +153,11 @@ export function computeFeatureBounds(feature: GeoJSON.Feature): LngLatBounds {
   return bounds;
 }
 
-/** Pure MapLibre layer specs for district hit-testing, severity fill (v1), and outlines. */
+/** Pure MapLibre layer specs for district hit-testing, outlines, and selection ring. */
 export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecification[] {
   const isDark = ctx.theme === 'dark';
-  const showPriority = ctx.activeLayers.has('priority');
-  const isV2 = ctx.uiVersion === 'v2';
 
-  const layers: LayerSpecification[] = [
+  return [
     // 0. Invisible District Hit Layer (always visible, below all visual & pin layers)
     {
       id: 'districts-hit',
@@ -216,38 +171,8 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
         'fill-opacity': 0,
       },
     } as LayerSpecification,
-  ];
 
-  // 1. Districts Fill Layer (v1 Severity Choropleth — replaced by alert outlines in v2)
-  if (!isV2) {
-    layers.push({
-      id: 'districts-fill',
-      type: 'fill',
-      source: 'bangladesh-districts',
-      layout: {
-        visibility: showPriority ? 'visible' : 'none',
-      },
-      paint: {
-        'fill-color': isDark
-          ? [
-              'case',
-              ['has', 'fillColorDark'],
-              ['get', 'fillColorDark'],
-              'rgba(100, 116, 139, 0.08)',
-            ]
-          : [
-              'case',
-              ['has', 'fillColorLight'],
-              ['get', 'fillColorLight'],
-              'rgba(148, 163, 184, 0.12)',
-            ],
-        'fill-opacity': isDark ? 0.9 : 0.95,
-      },
-    } as LayerSpecification);
-  }
-
-  layers.push(
-    // 2. Districts Outline Layer (Crisp, clearly visible in both themes)
+    // 1. Districts Outline Layer
     {
       id: 'districts-outline',
       type: 'line',
@@ -258,7 +183,7 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
       },
     } as LayerSpecification,
 
-    // 3. Hover Outline Highlight (Filter-driven, robust against style rebuilds)
+    // 2. Hover Outline Highlight
     {
       id: 'districts-hover-outline',
       type: 'line',
@@ -268,12 +193,10 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
         'line-color': isDark ? '#38bdf8' : '#0284c7',
         'line-width': 2.0,
       },
-    } as LayerSpecification
-  );
+    } as LayerSpecification,
 
-  // 4a. Selected District 0.10 fill tint (v2 only — Chunk 11)
-  if (isV2) {
-    layers.push({
+    // 3. Selected District 0.10 fill tint
+    {
       id: 'districts-selected-fill',
       type: 'fill',
       source: 'bangladesh-districts',
@@ -282,26 +205,18 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
         'fill-color': MAP_TOKENS[ctx.theme].selectionRing,
         'fill-opacity': 0.1,
       },
-    } as LayerSpecification);
-  }
+    } as LayerSpecification,
 
-  layers.push(
-    // 4b. Selected District Highlight Border (2.5px selection ring)
+    // 4. Selected District Highlight Border (2.5px selection ring)
     {
       id: 'districts-selected-outline',
       type: 'line',
       source: 'bangladesh-districts',
       filter: ['==', ['get', 'district_code'], ctx.selectedDistrictCode || ''],
       paint: {
-        'line-color': isV2
-          ? MAP_TOKENS[ctx.theme].selectionRing
-          : isDark
-            ? '#38bdf8'
-            : '#0f172a',
+        'line-color': MAP_TOKENS[ctx.theme].selectionRing,
         'line-width': 2.5,
       },
-    } as LayerSpecification
-  );
-
-  return layers;
+    } as LayerSpecification,
+  ];
 }

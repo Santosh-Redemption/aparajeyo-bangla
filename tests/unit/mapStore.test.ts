@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {
   STORAGE_KEY_LANG,
   STORAGE_KEY_THEME,
-  deriveActiveLayers,
   useMapStore,
 } from '../../src/store/useMapStore';
 
@@ -16,14 +15,11 @@ function resetStore() {
     selectedDistrictCode: null,
     selectedDistrictPcode: null,
     hoveredDistrictCode: null,
-    activeLayers: deriveActiveLayers('map', { alerts: false, labels: 'auto' }),
     theme: 'light',
     homeTheme: 'light',
     language: 'en',
     activeNewsCategory: 'All',
     searchQuery: '',
-    isDrawerOpen: false,
-    drawerActiveTab: 'priority',
     selectedFoodPinId: null,
     hoveredFoodPinId: null,
     foodFlyToCoordinates: null,
@@ -35,15 +31,11 @@ function resetStore() {
   });
 }
 
-describe('useMapStore v2 lens, overlay & selection rules', () => {
+describe('useMapStore lens, overlay & selection rules', () => {
   it('starts with calm first-visit defaults (plain light map, alerts off, labels auto)', () => {
     const s = useMapStore.getState();
     assert.equal(s.lens, 'map');
     assert.deepEqual(s.overlays, { alerts: false, labels: 'auto' });
-    assert.equal(s.activeLayers.has('priority'), false);
-    assert.equal(s.activeLayers.has('news'), false);
-    assert.equal(s.activeLayers.has('food'), false);
-    assert.equal(s.activeLayers.has('civic'), true);
     assert.equal(s.theme, 'light');
     assert.equal(s.language, 'en');
   });
@@ -63,7 +55,7 @@ describe('useMapStore v2 lens, overlay & selection rules', () => {
     assert.equal(after.lens, before.lens);
     assert.equal(after.panel.section, 'alerts');
     assert.deepEqual(after.selection, { kind: 'district', slug: 'dhaka' });
-    assert.equal(after.activeLayers, before.activeLayers);
+    assert.equal(after.overlays, before.overlays);
   });
 
   it('setLens clears place/story selections from the previous lens', () => {
@@ -135,32 +127,16 @@ describe('useMapStore v2 lens, overlay & selection rules', () => {
     assert.equal(store.getState().panel.section, 'news');
   });
 
-  it('maps legacy toggleLayer onto lens/overlays with mutually exclusive food and news', () => {
+  it('updates overlays via setOverlay without changing the active lens', () => {
     const store = useMapStore;
-    store.getState().toggleLayer('news');
-    assert.equal(store.getState().activeLayers.has('news'), true);
-    assert.equal(store.getState().activeLayers.has('food'), false);
-
-    // Turning food ON switches news OFF
-    store.getState().toggleLayer('food');
-    assert.equal(store.getState().lens, 'food');
-    assert.equal(store.getState().activeLayers.has('food'), true);
-    assert.equal(store.getState().activeLayers.has('news'), false);
-
-    // Toggling food again returns to plain map lens
-    store.getState().toggleLayer('food');
-    assert.equal(store.getState().lens, 'map');
-    assert.equal(store.getState().activeLayers.has('food'), false);
-    assert.equal(store.getState().activeLayers.has('news'), false);
-
-    // Priority and civic map to overlays.alerts and overlays.labels
-    store.getState().toggleLayer('priority');
+    store.getState().setLens('food');
+    store.getState().setOverlay('alerts', true);
     assert.equal(store.getState().overlays.alerts, true);
-    assert.equal(store.getState().activeLayers.has('priority'), true);
+    assert.equal(store.getState().lens, 'food');
 
-    store.getState().toggleLayer('civic');
+    store.getState().setOverlay('labels', 'off');
     assert.equal(store.getState().overlays.labels, 'off');
-    assert.equal(store.getState().activeLayers.has('civic'), false);
+    assert.equal(store.getState().lens, 'food');
   });
 
   it('persists theme and language in localStorage (ab.theme, ab.lang) and guards SSR', () => {

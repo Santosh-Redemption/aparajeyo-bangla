@@ -134,32 +134,28 @@ describe('Food group mapping and filter translation (Chunk 10)', () => {
   });
 });
 
-describe('Map UI v2 single-hue food layers (Chunk 10)', () => {
-  it('uses single lens hue, z13 SDF glyphs, and video play badge in v2 while preserving v1', () => {
-    const baseCtx = {
-      theme: 'light' as const,
-      language: 'en' as const,
-      activeLayers: new Set<'food'>(['food']),
+describe('Single-hue food layers', () => {
+  it('uses single lens hue, z13 SDF glyphs, and video play badge without v1 video ring', () => {
+    const layers = buildFoodLayers({
+      theme: 'light',
+      language: 'en',
+      lens: 'food',
+      overlays: { alerts: false, labels: 'auto' },
       hoveredDistrictCode: null,
       selectedDistrictCode: null,
-    };
+    });
 
-    const v1 = buildFoodLayers({ ...baseCtx, uiVersion: 'v1' });
-    assert.ok(v1.some((l) => l.id === 'food-pois-video-ring'));
-    assert.equal(v1.some((l) => l.id === 'food-pois-glyph'), false);
-
-    const v2 = buildFoodLayers({ ...baseCtx, uiVersion: 'v2' });
-    assert.equal(v2.some((l) => l.id === 'food-pois-video-ring'), false);
-    const circle = v2.find((l) => l.id === 'food-pois-circle') as {
+    assert.equal(layers.some((l) => l.id === 'food-pois-video-ring'), false);
+    const circle = layers.find((l) => l.id === 'food-pois-circle') as {
       paint?: Record<string, unknown>;
     };
     assert.equal(circle?.paint?.['circle-color'], MAP_TOKENS.light.lensFood);
 
-    const glyph = v2.find((l) => l.id === 'food-pois-glyph') as {
+    const glyph = layers.find((l) => l.id === 'food-pois-glyph') as {
       minzoom?: number;
     };
     assert.equal(glyph?.minzoom, 13);
-    assert.ok(v2.some((l) => l.id === 'food-pois-video-badge'));
-    assert.ok(v2.some((l) => l.id === 'food-pois-selected-halo'));
+    assert.ok(layers.some((l) => l.id === 'food-pois-video-badge'));
+    assert.ok(layers.some((l) => l.id === 'food-pois-selected-halo'));
   });
 });

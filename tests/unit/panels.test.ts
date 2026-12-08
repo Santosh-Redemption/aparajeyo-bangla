@@ -86,23 +86,20 @@ describe('Panel data sanitization and formatting (Chunk 11)', () => {
     assert.equal(hasDismissedFirstRunHint(storage), true);
   });
 
-  it('adds 0.10 selected-district fill tint and 2.5px selection ring in v2 while leaving v1 unchanged', () => {
-    const baseCtx = {
-      theme: 'light' as const,
-      language: 'en' as const,
-      activeLayers: new Set<'priority'>(),
+  it('adds 0.10 selected-district fill tint and 2.5px selection ring', () => {
+    const layers = buildDistrictBaseLayers({
+      theme: 'light',
+      language: 'en',
+      lens: 'map',
+      overlays: { alerts: false, labels: 'auto' },
       hoveredDistrictCode: null,
       selectedDistrictCode: 'dhaka',
-    };
+    });
 
-    const v1 = buildDistrictBaseLayers({ ...baseCtx, uiVersion: 'v1' });
-    assert.equal(v1.some((l) => l.id === 'districts-selected-fill'), false);
-
-    const v2 = buildDistrictBaseLayers({ ...baseCtx, uiVersion: 'v2' });
-    const fill = v2.find((l) => l.id === 'districts-selected-fill') as {
+    const fill = layers.find((l) => l.id === 'districts-selected-fill') as {
       paint?: Record<string, unknown>;
     };
-    const outline = v2.find((l) => l.id === 'districts-selected-outline') as {
+    const outline = layers.find((l) => l.id === 'districts-selected-outline') as {
       paint?: Record<string, unknown>;
     };
     assert.equal(fill?.paint?.['fill-opacity'], 0.1);

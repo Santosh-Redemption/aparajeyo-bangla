@@ -18,7 +18,7 @@
 - [x] **Chunk 13** — Unified, accessible search (v2 only)
 - [x] **Chunk 14** — URL state, back button and sharing (v2 only)
 - [x] **Chunk 15** — QA and cutover to v2
-- [ ] **Chunk 16** — Remove v1 (after one release with no rollback)
+- [x] **Chunk 16** — Remove v1 (after one release with no rollback)
 - [ ] **Chunk 17** — Overlay registry and analytics (future-ready)
 
 ---
@@ -272,6 +272,19 @@
   - `e2e/hud-v2.spec.ts` (updated flag-default test for v2 default + v1 rollback)
 - **Verify result:** Typecheck (0 errors), ESLint (0 errors / 3 pre-existing warnings), unit tests (**254/254 pass** across 17 files), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed; `/` initial JS `2,466.8 KB` vs `2,489.5 KB` on `/?ui=v1`), and Playwright e2e (**28/28 pass**: 10 `hud-v2` + 7 v1 `map-smoke` + 7 v2 `map-smoke` + 4 `qa-v2` with 0 axe violations and 0 collisions) all **PASSED**.
 - **Manual check:** Completed full keyboard-only pass (`Tab` traversal across all HUD controls, combobox Search -> `Dhaka` -> `#map-panel-heading` focus -> `Escape` returns to `search-input` -> `ArrowRight` dock switch) and full mobile `390×844` BN dark pass (`মানচিত্র | খাবার | খবর` dock, overflow popover, 0 overlaps).
+
+### Chunk 16 — Remove v1
+- **Files deleted:**
+  - `src/components/hud/LeftLayerRail.tsx`, `src/components/hud/PriorityTicker.tsx`, `src/components/hud/TopSearchBar.tsx`, `src/components/map/FoodFilterBar.tsx`, `src/components/map/MapLegend.tsx`, `src/components/drawer/DistrictDrawer.tsx`, `src/components/drawer/FoodPinDrawer.tsx`, `src/components/drawer/PriorityTab.tsx`, `src/components/drawer/CivicInfoTab.tsx`, `src/hooks/useMapUiVersion.ts`, `tests/unit/uiVersion.test.ts`
+- **Files added:**
+  - `tests/unit/mapPadding.test.ts` (retained panel inset and map padding unit tests)
+- **Files modified:**
+  - `eslint.config.mjs` (removed temporary `DistrictDrawer.tsx` `react-hooks/set-state-in-effect` override)
+  - `src/store/useMapStore.ts`, `src/types/index.ts`, `src/lib/mapHistory.ts`, `src/lib/mapUrlState.ts` (removed `activeLayers`, `deriveActiveLayers`, `toggleLayer`, `enableLayer`, `openDrawer`, `closeDrawer`, `isDrawerOpen`, `drawerActiveTab`, `setDrawerActiveTab`, `MapLayerType`, `MapLayerConfig`, and `?ui=` handling while preserving legacy deep-link param parsing)
+  - `src/components/MapShell.tsx`, `src/components/map/MapContext.tsx`, `src/components/map/MapControls.tsx`, `src/components/map/BangladeshMap.tsx`, `src/components/map/installMapLayers.ts`, `src/components/map/layers/{types,districts,priority,food,labels,news,index}.ts`, `src/components/map/hooks/{useDistrictInteractions,useFoodPinsSync,useNewsPinsSync}.ts` (removed v1 shell branch, `uiVersion` conditionals, `districts-fill`, `priority-beacons-*`, 9-colour food pins, `food-pois-video-ring`, and amber selection ring; bound layer specs directly to `lens` and `overlays`)
+  - `src/components/hud/{MapHudV2,NationalNewsBanner,index}.ts*`, `src/components/drawer/{DistrictPanelV2,index}.ts*`, `src/components/map/{FoodRankedList,NewsTimeBar,index}.ts*`, `src/i18n/map.ts` (migrated remaining selectors to `lens`/`overlays`/`panel.open` and cleaned unused v1 i18n keys)
+  - `tests/unit/{alerts,foodGroups,panels,mapStore,mapUrlState,search}.test.ts`, `e2e/{map-smoke,hud-v2}.spec.ts` (removed v1 test cases and `?ui=` parametrization)
+- **Verify result:** Typecheck (0 errors), ESLint (0 errors / 3 pre-existing warnings), unit tests (**251/251 pass** across 17 files), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed; 8 initial HTML script chunks = `563.4 KB`), and Playwright e2e (**20/20 pass** across `hud-v2.spec.ts`, `map-smoke.spec.ts`, and `qa-v2.spec.ts`) all **PASSED**.
 
 ---
 

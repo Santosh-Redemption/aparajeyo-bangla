@@ -120,9 +120,9 @@ export default function MapHudV2({
   const toggleTheme = useMapStore((s) => s.toggleTheme);
   const toggleLanguage = useMapStore((s) => s.toggleLanguage);
   const lens = useMapStore((s) => s.lens);
-  const activeLayers = useMapStore((s) => s.activeLayers);
+  const overlays = useMapStore((s) => s.overlays);
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
-  const isDrawerOpen = useMapStore((s) => s.isDrawerOpen);
+  const panelOpen = useMapStore((s) => s.panel.open);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
   const isFoodListOpen = useMapStore((s) => s.isFoodListOpen);
   const panelDetent = useMapStore((s) => s.panel.detent);
@@ -245,10 +245,11 @@ export default function MapHudV2({
   const isDesktopWide = viewport.width >= 1024;
   const isShortViewport = viewport.height < 500;
   const isPlaceOpen = selectedFoodPinId !== null;
-  const isPanelOpen = isDrawerOpen || isPlaceOpen;
+  const isDistrictOpen = panelOpen && selectedDistrictCode !== null && !isPlaceOpen;
+  const isPanelOpen = isDistrictOpen || isPlaceOpen;
   const effectiveDetent = effectiveSheetDetent(panelDetent, isShortViewport);
   const hasFilters = lens === 'food';
-  const isLegendVisible = activeLayers.has('priority') || activeLayers.has('food');
+  const isLegendVisible = overlays.alerts || lens === 'food';
   const gutterPx = isMobile ? 12 : 16;
 
   const handleClosePanel = useCallback(() => {
@@ -332,7 +333,7 @@ export default function MapHudV2({
   const showKey = isLegendVisible && !(isMobile && isPanelOpen);
   const selectionKey = isPlaceOpen
     ? `place:${selectedFoodPinId}`
-    : isDrawerOpen && selectedDistrictCode
+    : isDistrictOpen && selectedDistrictCode
       ? `district:${selectedDistrictCode}`
       : null;
 
@@ -541,7 +542,6 @@ export default function MapHudV2({
           }}
         >
           <MapControls
-            layout="v2"
             layersSlot={
               layersSlot ?? (
                 <LayersMenu

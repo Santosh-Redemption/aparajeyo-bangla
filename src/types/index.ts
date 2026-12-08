@@ -1,7 +1,5 @@
 // ─── Core Type Contracts for Aparajeyo Bangla ─────────────────────────
 
-export type MapLayerType = 'priority' | 'news' | 'civic' | 'food' | 'flood' | 'citizen';
-
 export type SeverityLevel = 'Critical' | 'High' | 'Advisory';
 
 export type NewsCategory = 'All' | 'Politics' | 'Disaster' | 'Infrastructure' | 'Economy' | 'Crime' | 'Local';
@@ -80,15 +78,6 @@ export interface DistrictDetail {
   priorities: PriorityIssue[];
   news: NewsCluster[];
   civic: CivicInfo;
-}
-
-export interface MapLayerConfig {
-  id: MapLayerType;
-  labelEn: string;
-  labelBn: string;
-  icon: string;
-  enabled: boolean;
-  comingSoon: boolean;
 }
 
 export interface DivisionOverview {

@@ -1,73 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  parseEnvUiVersion,
-  parseMapUiVersion,
-  resolveMapUiVersion,
-} from '../../src/hooks/useMapUiVersion';
-import {
   computeV2MapPadding,
   computeV2PanelInsets,
 } from '../../src/lib/mapPadding';
 
-describe('Map UI version flag resolution (Chunk 7 / Chunk 15 cutover)', () => {
-  it('defaults to v2 when URL, sessionStorage, and env are unset, while supporting v1 rollback', () => {
-    assert.equal(resolveMapUiVersion({}), 'v2');
-    assert.equal(parseEnvUiVersion(undefined), 'v2');
-    assert.equal(parseEnvUiVersion('0'), 'v1');
-    assert.equal(parseEnvUiVersion('false'), 'v1');
-    assert.equal(parseEnvUiVersion('1'), 'v2');
-    assert.equal(parseEnvUiVersion('true'), 'v2');
-    assert.equal(parseEnvUiVersion('v2'), 'v2');
-  });
-
-  it('follows strict precedence: URL ?ui= > sessionStorage > env > v2', () => {
-    // Env enables rollback to v1
-    assert.equal(resolveMapUiVersion({ envValue: '0' }), 'v1');
-
-    // sessionStorage overrides env
-    assert.equal(
-      resolveMapUiVersion({ stored: 'v1', envValue: '1' }),
-      'v1'
-    );
-    assert.equal(
-      resolveMapUiVersion({ stored: 'v2', envValue: '0' }),
-      'v2'
-    );
-
-    // URL overrides both sessionStorage and env
-    assert.equal(
-      resolveMapUiVersion({ search: '?ui=v2', stored: 'v1', envValue: '0' }),
-      'v2'
-    );
-    assert.equal(
-      resolveMapUiVersion({
-        search: '?overlay=food&ui=v1&district=BD3026',
-        stored: 'v2',
-        envValue: '1',
-      }),
-      'v1'
-    );
-  });
-
-  it('ignores unknown ?ui values and falls back cleanly', () => {
-    assert.equal(parseMapUiVersion('v99'), null);
-    assert.equal(
-      resolveMapUiVersion({ search: '?ui=beta', stored: 'v2', envValue: '0' }),
-      'v2'
-    );
-    assert.equal(
-      resolveMapUiVersion({ search: '?ui=beta', stored: 'invalid', envValue: '1' }),
-      'v2'
-    );
-    assert.equal(
-      resolveMapUiVersion({ search: '?ui=beta', stored: 'invalid', envValue: '0' }),
-      'v1'
-    );
-  });
-});
-
-describe('Map UI v2 panel insets and map padding (Chunk 7)', () => {
+describe('Map panel insets and map padding', () => {
   it('returns zero insets when panel is closed', () => {
     const insets = computeV2PanelInsets({
       panelOpen: false,

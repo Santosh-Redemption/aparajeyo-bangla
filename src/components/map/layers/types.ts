@@ -5,8 +5,8 @@ import {
   type NewsDaySliceFeatureCollection,
 } from '@/features/news';
 import type { DataSourceStatus } from '@/config/dataStatus';
-import type { MapUiVersion } from '@/hooks/useMapUiVersion';
-import type { Language, MapLayerType, Theme } from '@/types';
+import type { MapLens, MapOverlays } from '@/store/useMapStore';
+import type { Language, Theme } from '@/types';
 
 export const STYLE_URLS = {
   dark: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
@@ -49,8 +49,8 @@ export const NEWS_CLUSTER_SOURCE_OPTIONS = {
 export interface MapLayerContext {
   theme: Theme;
   language: Language;
-  activeLayers: Set<MapLayerType>;
-  uiVersion?: MapUiVersion;
+  lens: MapLens;
+  overlays: MapOverlays;
   alertsStatus?: DataSourceStatus;
   hoveredDistrictCode: string | null;
   selectedDistrictCode: string | null;

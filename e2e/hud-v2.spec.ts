@@ -96,40 +96,13 @@ const VIEWPORTS = [
   { name: '1440x900', width: 1440, height: 900 },
 ] as const;
 
-test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
-  test('flag defaults to v2, ?ui=v1 persists in sessionStorage, and ?ui=v2 switches back', async ({
-    page,
-  }) => {
-    await page.goto('/');
-    await waitForMapReady(page);
-    await expect(page.locator('[data-ui-version]')).toHaveAttribute('data-ui-version', 'v2');
-    await expect(page.getByTestId('map-hud-v2')).toBeVisible();
-
-    await page.goto('/?ui=v1');
-    await waitForMapReady(page);
-    await expect(page.locator('[data-ui-version]')).toHaveAttribute('data-ui-version', 'v1');
-    await expect(page.getByTestId('map-hud-v2')).toHaveCount(0);
-    const storedV1 = await page.evaluate(() => sessionStorage.getItem('ab.ui'));
-    expect(storedV1).toBe('v1');
-
-    // Navigating without ?ui= keeps v1 rollback for this tab via sessionStorage
-    await page.goto('/');
-    await waitForMapReady(page);
-    await expect(page.locator('[data-ui-version]')).toHaveAttribute('data-ui-version', 'v1');
-
-    // Explicit ?ui=v2 overrides sessionStorage and switches back to v2
-    await page.goto('/?ui=v2');
-    await waitForMapReady(page);
-    await expect(page.locator('[data-ui-version]')).toHaveAttribute('data-ui-version', 'v2');
-    await expect(page.getByTestId('map-hud-v2')).toBeVisible();
-  });
-
+test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
   test('mobile <768px moves language and theme into the overflow popover; desktop panel updates map padding', async ({
     page,
   }) => {
     // Mobile overflow popover
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto('/?ui=v2');
+    await page.goto('/');
     await waitForMapReady(page);
 
     await expect(page.getByTestId('app-overflow-toggle')).toBeVisible();
@@ -166,19 +139,23 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
     expect(openPadding.left ?? 0).toBeGreaterThanOrEqual(400);
 
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(300);
-    const closedPadding = await page.evaluate(() => {
-      const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
-        .__aparajeyo_map;
-      return map?.getPadding() ?? {};
-    });
-    expect(closedPadding.left ?? 0).toBeLessThan(100);
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(() => {
+            const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
+              .__aparajeyo_map;
+            return map?.getPadding().left ?? 0;
+          }),
+        { timeout: 5000 }
+      )
+      .toBeLessThan(100);
   });
 
   test('no two [data-hud-zone] boxes intersect at 375/768/1024/1440 in EN and BN', async ({
     page,
   }) => {
-    await page.goto('/?ui=v2');
+    await page.goto('/');
     await waitForMapReady(page);
 
     for (const lang of ['en', 'bn'] as const) {
@@ -255,10 +232,10 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
   test('Chunk 8: LensDock radiogroup keyboard nav, LayersMenu overlays, no rail, and responsive dock rules', async ({
     page,
   }) => {
-    await page.goto('/?ui=v2');
+    await page.goto('/');
     await waitForMapReady(page);
 
-    // LeftLayerRail is removed from v2
+    // Legacy layer rail toggles are removed
     await expect(page.getByTestId('layer-toggle-priority')).toHaveCount(0);
     await expect(page.getByTestId('layer-toggle-food')).toHaveCount(0);
 
@@ -371,7 +348,7 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
     page,
   }) => {
     // 1. Default sample alerts: quiet on map, no critical banner, sample tag shown in bell
-    await page.goto('/?ui=v2');
+    await page.goto('/');
     await waitForMapReady(page);
 
     await expect(page.getByTestId('critical-alert-banner')).toHaveCount(0);
@@ -429,7 +406,7 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
     expect(afterSelectVis.badgeVis).toBe('visible');
 
     // 2. Live critical fixture: banner & critical outlines appear even with alerts overlay OFF
-    await page.goto('/?ui=v2&alertsStatus=live');
+    await page.goto('/?alertsStatus=live');
     await waitForMapReady(page);
 
     const banner = page.getByTestId('critical-alert-banner');
@@ -472,7 +449,7 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
   test('Chunk 10: grouped food filters, synced More popover, single status slot, contextual key, and food icons across theme switch', async ({
     page,
   }) => {
-    await page.goto('/?ui=v2');
+    await page.goto('/');
     await waitForMapReady(page);
 
     // Switch to Food lens
@@ -550,7 +527,7 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
     expect(foodMapState.hasPlayIcon).toBe(true);
 
     // District filter deep link displays localized name (no raw BD3026) and clears cleanly
-    await page.goto('/?ui=v2&overlay=food&district=BD3026');
+    await page.goto('/?overlay=food&district=BD3026');
     await waitForMapReady(page);
     const districtChip = page.getByTestId('food-district-chip');
     await expect(districtChip).toBeVisible();
@@ -563,7 +540,7 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
   test('Chunk 11: context-aware DistrictPanel section routing, tap rule, Show food in district, and first-run hint', async ({
     page,
   }) => {
-    await page.goto('/?ui=v2');
+    await page.goto('/');
     await page.evaluate(() => localStorage.clear());
     await page.reload();
     await waitForMapReady(page);
@@ -605,6 +582,7 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
 
     // 3. AlertBell row -> opens DistrictPanel on Alerts section
     await page.keyboard.press('Escape');
+    await expect(drawer).toHaveCount(0);
     await page.getByTestId('alert-bell-toggle').click();
     await page.getByTestId('alert-bell-popover').locator('[data-severity]').first().click();
     await expect(page.getByTestId('district-tab-alerts')).toHaveAttribute(
@@ -615,6 +593,7 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
 
     // 4. Food lens + district tap -> opens Food section and NEVER filters automatically (tap rule)
     await page.keyboard.press('Escape');
+    await expect(drawer).toHaveCount(0);
     await page.getByTestId('lens-option-food').click();
     await clickDhaka();
     await expect(page.getByTestId('district-tab-food')).toHaveAttribute(
@@ -649,7 +628,7 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
   test('Chunk 12: MapPanel left column & mobile sheet detents, focus in/return, Escape priority, and panel-open collisions', async ({
     page,
   }) => {
-    await page.goto('/?ui=v2');
+    await page.goto('/');
     await waitForMapReady(page);
 
     const clickDhaka = async () => {
@@ -873,7 +852,7 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
       })
     );
 
-    await page.goto('/?ui=v2');
+    await page.goto('/');
     await waitForMapReady(page);
     await page.setViewportSize({ width: 1440, height: 900 });
 
@@ -1092,7 +1071,7 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
 
     // 1. Deep link opens PlacePanel directly in Food lens with filters & viewport
     await page.goto(
-      `/?ui=v2&lens=food&g=sweets&v=1&fd=sylhet&place=${mockPlaceId}&ll=24.8949,91.8710&z=13`
+      `/?lens=food&g=sweets&v=1&fd=sylhet&place=${mockPlaceId}&ll=24.8949,91.8710&z=13`
     );
     await waitForMapReady(page, [91.871, 24.8949]);
     await expect(page.getByTestId('lens-option-food')).toHaveAttribute('aria-checked', 'true');
@@ -1112,9 +1091,9 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
     expect(sharedUrl.searchParams.has('theme')).toBe(false);
     expect(sharedUrl.searchParams.has('lang')).toBe(false);
 
-    // 2. Navigate from /home -> /?ui=v2, open Dhaka, Back closes panel on '/', second Back leaves to /home
+    // 2. Navigate from /home -> /, open Dhaka, Back closes panel on '/', second Back leaves to /home
     await page.goto('/home');
-    await page.goto('/?ui=v2');
+    await page.goto('/');
     await waitForMapReady(page);
     await page.setViewportSize({ width: 1440, height: 900 });
 
@@ -1138,7 +1117,7 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
     expect(new URL(page.url()).pathname).toBe('/home');
 
     // 3. Reload keeps lens & filters
-    await page.goto('/?ui=v2');
+    await page.goto('/');
     await waitForMapReady(page);
     await page.getByTestId('lens-option-food').click();
     await page.getByTestId('food-group-restaurants').click();
@@ -1152,7 +1131,7 @@ test.describe('Map UI v2 flag, zones and collision matrix (Chunk 7)', () => {
     await expect(page.getByTestId('food-video-filter')).toHaveAttribute('aria-pressed', 'true');
 
     // 4. Invalid params yield default calm Map view with no panel
-    await page.goto('/?ui=v2&lens=bogus&d=not_real&g=nope&ll=nan,200&z=99');
+    await page.goto('/?lens=bogus&d=not_real&g=nope&ll=nan,200&z=99');
     await waitForMapReady(page);
     await expect(page.getByTestId('lens-option-map')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('district-drawer')).toHaveCount(0);

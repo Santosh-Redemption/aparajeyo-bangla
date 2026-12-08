@@ -8,7 +8,6 @@ import { computeValidFoodBbox, isValidAdm2Pcode } from '@/lib/foodGeo';
 import { computeV2MapPadding } from '@/lib/mapPadding';
 import { t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
-import { useMapUiVersionContext } from '../MapContext';
 
 export interface UseFoodPinsSyncParams {
   map: MapLibreMap | null;
@@ -31,27 +30,22 @@ export function useFoodPinsSync({
 
   const language = useMapStore((s) => s.language);
   const panelDetent = useMapStore((s) => s.panel.detent);
-  const uiVersion = useMapUiVersionContext();
   const languageRef = useRef(language);
   const panelDetentRef = useRef(panelDetent);
-  const uiVersionRef = useRef(uiVersion);
   useLayoutEffect(() => {
     languageRef.current = language;
     panelDetentRef.current = panelDetent;
-    uiVersionRef.current = uiVersion;
-  }, [language, panelDetent, uiVersion]);
+  }, [language, panelDetent]);
 
-  const activeLayers = useMapStore((s) => s.activeLayers);
+  const lens = useMapStore((s) => s.lens);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
   const foodFlyToCoordinates = useMapStore((s) => s.foodFlyToCoordinates);
   const foodCategories = useMapStore((s) => s.foodCategories);
   const foodHasVideoOnly = useMapStore((s) => s.foodHasVideoOnly);
   const foodSort = useMapStore((s) => s.foodSort);
-  const selectedDistrictPcode = useMapStore((s) => s.selectedDistrictPcode);
   const foodDistrictPcode = useMapStore((s) => s.foodDistrictPcode);
   const foodReloadNonce = useMapStore((s) => s.foodReloadNonce);
 
-  const selectDistrictByPcode = useMapStore((s) => s.selectDistrictByPcode);
   const setFoodDistrictPcode = useMapStore((s) => s.setFoodDistrictPcode);
   const clearFoodCategories = useMapStore((s) => s.clearFoodCategories);
   const setFoodPins = useMapStore((s) => s.setFoodPins);
@@ -92,23 +86,12 @@ export function useFoodPinsSync({
         containerRef.current?.clientHeight ||
         (typeof window !== 'undefined' ? window.innerHeight : 800);
 
-      const padding =
-        uiVersionRef.current === 'v2'
-          ? computeV2MapPadding({
-              panelOpen: true,
-              viewportWidth: containerWidth,
-              viewportHeight: containerHeight,
-              detent: panelDetentRef.current,
-            })
-          : {
-              top: 80,
-              bottom: 40,
-              left: 80,
-              right:
-                typeof window !== 'undefined' && window.innerWidth >= 768
-                  ? Math.min(440, Math.floor(containerWidth * 0.4))
-                  : 40,
-            };
+      const padding = computeV2MapPadding({
+        panelOpen: true,
+        viewportWidth: containerWidth,
+        viewportHeight: containerHeight,
+        detent: panelDetentRef.current,
+      });
 
       map.flyTo({
         center: foodFlyToCoordinates,
@@ -121,7 +104,7 @@ export function useFoodPinsSync({
   }, [map, containerRef, selectedFoodIdRef, selectedFoodPinId, foodFlyToCoordinates]);
 
   // Fetch Food POIs whenever overlay / filters / sort / district / viewport change
-  const isFoodOverlayActive = activeLayers.has('food');
+  const isFoodOverlayActive = lens === 'food';
 
   useEffect(() => {
     if (!isFoodOverlayActive) {
@@ -135,8 +118,7 @@ export function useFoodPinsSync({
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     const foodService = getFoodService();
 
-    const activeDistrictPcode =
-      uiVersion === 'v2' ? foodDistrictPcode : selectedDistrictPcode;
+    const activeDistrictPcode = foodDistrictPcode;
     const validDistrictId =
       activeDistrictPcode && isValidAdm2Pcode(activeDistrictPcode)
         ? activeDistrictPcode
@@ -241,11 +223,7 @@ export function useFoodPinsSync({
             return;
           }
           if (err.code === 'INVALID_DISTRICT') {
-            if (uiVersionRef.current === 'v2') {
-              setFoodDistrictPcode(null);
-            } else {
-              selectDistrictByPcode(null);
-            }
+            setFoodDistrictPcode(null);
             setFoodToastMessage(t('food.toast.invalidDistrict', lang));
             setFoodPinsStatus({ loading: false });
             return;
@@ -293,13 +271,10 @@ export function useFoodPinsSync({
     foodCategories,
     foodHasVideoOnly,
     foodSort,
-    selectedDistrictPcode,
     foodDistrictPcode,
-    uiVersion,
     foodReloadNonce,
     setFoodPins,
     setFoodPinsStatus,
-    selectDistrictByPcode,
     setFoodDistrictPcode,
     clearFoodCategories,
     setFoodToastMessage,

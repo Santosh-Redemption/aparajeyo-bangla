@@ -20,7 +20,7 @@ const PAGE_STEP = 50;
  * Never re-sorts client-side; reads `view_count` and `rating` directly from pin properties.
  */
 export function FoodRankedList() {
-  const activeLayers = useMapStore((s) => s.activeLayers);
+  const lens = useMapStore((s) => s.lens);
   const isFoodListOpen = useMapStore((s) => s.isFoodListOpen);
   const setIsFoodListOpen = useMapStore((s) => s.setIsFoodListOpen);
   const foodPins = useMapStore((s) => s.foodPins);
@@ -34,7 +34,7 @@ export function FoodRankedList() {
 
   const [visibleLimit, setVisibleLimit] = useState(PAGE_STEP);
 
-  if (!activeLayers.has('food') || !isFoodListOpen) return null;
+  if (lens !== 'food' || !isFoodListOpen) return null;
 
   const isDark = theme === 'dark';
   const isBn = language === 'bn';

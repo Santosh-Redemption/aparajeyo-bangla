@@ -16,8 +16,8 @@ import {
   type NewsPinDetail,
   type NewsPinFeature,
 } from '@/features/news';
-import type { MapLayerType, Theme, Language, NewsCategory } from '@/types';
-import { districtPcodeToSlug, districtSlugToPcode } from '@/lib/districtPcodes';
+import type { Theme, Language, NewsCategory } from '@/types';
+import { districtSlugToPcode } from '@/lib/districtPcodes';
 
 export const STORAGE_KEY_THEME = 'ab.theme';
 export const STORAGE_KEY_LANG = 'ab.lang';
@@ -62,19 +62,6 @@ export interface NewsStatus {
   error: string | null;
 }
 
-/** Derives the legacy `activeLayers` Set from the v2 `(lens, overlays)` state. */
-export function deriveActiveLayers(
-  lens: MapLens,
-  overlays: MapOverlays
-): Set<MapLayerType> {
-  const next = new Set<MapLayerType>();
-  if (overlays.alerts) next.add('priority');
-  if (lens === 'news') next.add('news');
-  if (lens === 'food') next.add('food');
-  if (overlays.labels === 'auto') next.add('civic');
-  return next;
-}
-
 /** Default panel section corresponding to a lens. */
 export function sectionForLens(lens: MapLens): PanelSection {
   switch (lens) {
@@ -96,34 +83,6 @@ export function sectionForDistrict(
   if (source === 'alert') return 'alerts';
   if (source === 'news') return 'news';
   return sectionForLens(lens);
-}
-
-function drawerTabForSection(
-  section: PanelSection,
-  fallback: 'priority' | 'news' | 'info' = 'priority'
-): 'priority' | 'news' | 'info' {
-  switch (section) {
-    case 'alerts':
-      return 'priority';
-    case 'news':
-      return 'news';
-    case 'overview':
-      return 'info';
-    case 'food':
-    default:
-      return fallback;
-  }
-}
-
-function sectionForDrawerTab(tab: 'priority' | 'news' | 'info'): PanelSection {
-  switch (tab) {
-    case 'priority':
-      return 'alerts';
-    case 'news':
-      return 'news';
-    case 'info':
-      return 'overview';
-  }
 }
 
 function readStorage(key: string): string | null {
@@ -165,21 +124,17 @@ export interface MapState {
   selection: MapSelection;
   panel: MapPanelState;
 
-  // Legacy / compatibility state (kept in sync with v2 model)
+  // District & UI state
   /** District slug (GeoJSON `district_code`, e.g. `tangail`). */
   selectedDistrictCode: string | null;
   /** ADM2_PCODE of the selected district (e.g. `BD3093`); always in sync with `selectedDistrictCode`. */
   selectedDistrictPcode: string | null;
   hoveredDistrictCode: string | null;
-  /** Derived from `(lens, overlays)` for v1 compatibility. */
-  activeLayers: Set<MapLayerType>;
   theme: Theme;
   homeTheme: Theme;
   language: Language;
   activeNewsCategory: NewsCategory;
   searchQuery: string;
-  isDrawerOpen: boolean;
-  drawerActiveTab: 'priority' | 'news' | 'info';
 
   // Food overlay state (unchanged)
   selectedFoodPinId: string | null;
@@ -221,11 +176,9 @@ export interface MapState {
   closePanel: () => void;
   hydratePreferences: () => void;
 
-  // Legacy / compatibility actions
+  // Map UI actions
   setSelectedDistrict: (code: string | null) => void;
   setHoveredDistrict: (code: string | null) => void;
-  toggleLayer: (layer: MapLayerType) => void;
-  enableLayer: (layer: MapLayerType) => void;
   setTheme: (theme: Theme) => void;
   toggleTheme: () => void;
   setHomeTheme: (theme: Theme) => void;
@@ -234,11 +187,6 @@ export interface MapState {
   toggleLanguage: () => void;
   setActiveNewsCategory: (cat: NewsCategory) => void;
   setSearchQuery: (q: string) => void;
-  setDrawerActiveTab: (tab: 'priority' | 'news' | 'info') => void;
-  openDrawer: (districtCode: string, tab?: 'priority' | 'news' | 'info') => void;
-  closeDrawer: () => void;
-  /** Select (or clear with `null`) a district by ADM2_PCODE, keeping slug + pcode in sync. */
-  selectDistrictByPcode: (pcode: string | null, options?: { openDrawer?: boolean }) => void;
 
   // Food overlay actions
   openFoodPin: (pinId: string, coords?: LngLat | null) => void;
@@ -291,14 +239,11 @@ export const useMapStore = create<MapState>((set, get) => ({
   selectedDistrictCode: null,
   selectedDistrictPcode: null,
   hoveredDistrictCode: null,
-  activeLayers: deriveActiveLayers(INITIAL_LENS, INITIAL_OVERLAYS),
   theme: readStoredTheme() ?? 'light',
   homeTheme: 'light',
   language: 'en',
   activeNewsCategory: 'All',
   searchQuery: '',
-  isDrawerOpen: false,
-  drawerActiveTab: 'priority',
 
   selectedFoodPinId: null,
   hoveredFoodPinId: null,
@@ -341,7 +286,6 @@ export const useMapStore = create<MapState>((set, get) => ({
     set((state) => {
       if (state.lens === nextLens) return state;
 
-      const activeLayers = deriveActiveLayers(nextLens, state.overlays);
       const nextSection = sectionForLens(nextLens);
       const leavingFood = state.lens === 'food' && nextLens !== 'food';
       const leavingNews = state.lens === 'news' && nextLens !== 'news';
@@ -358,10 +302,8 @@ export const useMapStore = create<MapState>((set, get) => ({
       if (state.selection && state.selection.kind !== 'district') {
         return {
           lens: nextLens,
-          activeLayers,
           selection: null,
           panel: { ...state.panel, open: false, section: nextSection },
-          isDrawerOpen: false,
           selectedFoodPinId: null,
           foodFlyToCoordinates: null,
           hoveredFoodPinId: leavingFood ? null : state.hoveredFoodPinId,
@@ -374,9 +316,7 @@ export const useMapStore = create<MapState>((set, get) => ({
       if (state.selection?.kind === 'district') {
         return {
           lens: nextLens,
-          activeLayers,
           panel: { ...state.panel, section: nextSection },
-          drawerActiveTab: drawerTabForSection(nextSection, state.drawerActiveTab),
           hoveredFoodPinId: leavingFood ? null : state.hoveredFoodPinId,
           isFoodListOpen: leavingFood ? false : state.isFoodListOpen,
           ...newsCleanup,
@@ -385,7 +325,6 @@ export const useMapStore = create<MapState>((set, get) => ({
 
       return {
         lens: nextLens,
-        activeLayers,
         panel: { ...state.panel, section: nextSection },
         selectedFoodPinId: leavingFood ? null : state.selectedFoodPinId,
         foodFlyToCoordinates: leavingFood ? null : state.foodFlyToCoordinates,
@@ -399,10 +338,7 @@ export const useMapStore = create<MapState>((set, get) => ({
     set((state) => {
       if (state.overlays[key] === value) return state;
       const overlays: MapOverlays = { ...state.overlays, [key]: value };
-      return {
-        overlays,
-        activeLayers: deriveActiveLayers(state.lens, overlays),
-      };
+      return { overlays };
     }),
 
   selectDistrict: (slug, source) =>
@@ -413,8 +349,6 @@ export const useMapStore = create<MapState>((set, get) => ({
         panel: { ...state.panel, open: true, section, source },
         selectedDistrictCode: slug,
         selectedDistrictPcode: districtSlugToPcode(slug),
-        isDrawerOpen: true,
-        drawerActiveTab: drawerTabForSection(section),
         selectedFoodPinId: null,
         foodFlyToCoordinates: null,
         selectedNewsPinId: null,
@@ -423,48 +357,36 @@ export const useMapStore = create<MapState>((set, get) => ({
     }),
 
   selectPlace: (id, source, coords = null) =>
-    set((state) => {
-      const lens: MapLens = 'food';
-      return {
-        lens,
-        activeLayers: deriveActiveLayers(lens, state.overlays),
-        selection: { kind: 'place', id },
-        panel: { ...state.panel, open: true, section: 'food', source },
-        selectedFoodPinId: id,
-        foodFlyToCoordinates: coords,
-        selectedNewsPinId: null,
-        newsFlyToCoordinates: null,
-        isDrawerOpen: false,
-      };
-    }),
+    set((state) => ({
+      lens: 'food',
+      selection: { kind: 'place', id },
+      panel: { ...state.panel, open: true, section: 'food', source },
+      selectedFoodPinId: id,
+      foodFlyToCoordinates: coords,
+      selectedNewsPinId: null,
+      newsFlyToCoordinates: null,
+    })),
 
   selectStory: (id, source, districtSlug = null) =>
-    set((state) => {
-      const lens: MapLens = 'news';
-      return {
-        lens,
-        activeLayers: deriveActiveLayers(lens, state.overlays),
-        selection: { kind: 'story', id },
-        panel: { ...state.panel, open: true, section: 'news', source },
-        selectedFoodPinId: null,
-        foodFlyToCoordinates: null,
-        hoveredFoodPinId: null,
-        isFoodListOpen: false,
-        ...(districtSlug
-          ? {
-              selectedDistrictCode: districtSlug,
-              selectedDistrictPcode: districtSlugToPcode(districtSlug),
-              isDrawerOpen: true,
-              drawerActiveTab: 'news' as const,
-            }
-          : {}),
-      };
-    }),
+    set((state) => ({
+      lens: 'news',
+      selection: { kind: 'story', id },
+      panel: { ...state.panel, open: true, section: 'news', source },
+      selectedFoodPinId: null,
+      foodFlyToCoordinates: null,
+      hoveredFoodPinId: null,
+      isFoodListOpen: false,
+      ...(districtSlug
+        ? {
+            selectedDistrictCode: districtSlug,
+            selectedDistrictPcode: districtSlugToPcode(districtSlug),
+          }
+        : {}),
+    })),
 
   setPanelSection: (section) =>
     set((state) => ({
       panel: { ...state.panel, section },
-      drawerActiveTab: drawerTabForSection(section, state.drawerActiveTab),
     })),
 
   setPanelDetent: (detent) =>
@@ -476,7 +398,6 @@ export const useMapStore = create<MapState>((set, get) => ({
     set((state) => ({
       selection: null,
       panel: { ...state.panel, open: false, detent: 'peek' },
-      isDrawerOpen: false,
       selectedDistrictCode: null,
       selectedDistrictPcode: null,
       selectedFoodPinId: null,
@@ -495,7 +416,7 @@ export const useMapStore = create<MapState>((set, get) => ({
       return { theme: nextTheme, language: nextLang };
     }),
 
-  // ── Legacy / Compatibility Actions ──────────────────────────────────────
+  // ── Map UI Actions ──────────────────────────────────────────────────────
 
   setSelectedDistrict: (code) =>
     set((state) => ({
@@ -509,46 +430,6 @@ export const useMapStore = create<MapState>((set, get) => ({
     })),
 
   setHoveredDistrict: (code) => set({ hoveredDistrictCode: code }),
-
-  toggleLayer: (layer) => {
-    const state = get();
-    switch (layer) {
-      case 'priority':
-        state.setOverlay('alerts', !state.overlays.alerts);
-        return;
-      case 'civic':
-        state.setOverlay('labels', state.overlays.labels === 'auto' ? 'off' : 'auto');
-        return;
-      case 'news':
-        state.setLens(state.lens === 'news' ? 'map' : 'news');
-        return;
-      case 'food':
-        state.setLens(state.lens === 'food' ? 'map' : 'food');
-        return;
-      default:
-        return;
-    }
-  },
-
-  enableLayer: (layer) => {
-    const state = get();
-    switch (layer) {
-      case 'priority':
-        state.setOverlay('alerts', true);
-        return;
-      case 'civic':
-        state.setOverlay('labels', 'auto');
-        return;
-      case 'news':
-        state.setLens('news');
-        return;
-      case 'food':
-        state.setLens('food');
-        return;
-      default:
-        return;
-    }
-  },
 
   setTheme: (theme) => {
     writeStorage(STORAGE_KEY_THEME, theme);
@@ -581,69 +462,6 @@ export const useMapStore = create<MapState>((set, get) => ({
 
   setActiveNewsCategory: (cat) => set({ activeNewsCategory: cat }),
   setSearchQuery: (q) => set({ searchQuery: q }),
-
-  setDrawerActiveTab: (tab) =>
-    set((state) => ({
-      drawerActiveTab: tab,
-      panel: { ...state.panel, section: sectionForDrawerTab(tab) },
-    })),
-
-  openDrawer: (districtCode, tab = 'priority') =>
-    set((state) => {
-      const section = sectionForDrawerTab(tab);
-      return {
-        selection: { kind: 'district', slug: districtCode },
-        panel: { ...state.panel, open: true, section },
-        selectedDistrictCode: districtCode,
-        selectedDistrictPcode: districtSlugToPcode(districtCode),
-        isDrawerOpen: true,
-        drawerActiveTab: tab,
-        selectedFoodPinId: null,
-        foodFlyToCoordinates: null,
-        selectedNewsPinId: null,
-        newsFlyToCoordinates: null,
-      };
-    }),
-
-  closeDrawer: () =>
-    set((state) => ({
-      isDrawerOpen: false,
-      selectedDistrictCode: null,
-      selectedDistrictPcode: null,
-      selection: state.selection?.kind === 'district' ? null : state.selection,
-      panel:
-        state.selection?.kind === 'district'
-          ? { ...state.panel, open: false }
-          : state.panel,
-    })),
-
-  selectDistrictByPcode: (pcode, options) =>
-    set((state) => {
-      if (!pcode) {
-        return {
-          isDrawerOpen: false,
-          selectedDistrictCode: null,
-          selectedDistrictPcode: null,
-          foodDistrictPcode: null,
-          selection: state.selection?.kind === 'district' ? null : state.selection,
-          panel:
-            state.selection?.kind === 'district'
-              ? { ...state.panel, open: false }
-              : state.panel,
-        };
-      }
-      const slug = districtPcodeToSlug(pcode);
-      if (!slug) return state;
-      const openDrawer = Boolean(options?.openDrawer);
-      return {
-        selectedDistrictCode: slug,
-        selectedDistrictPcode: pcode.toUpperCase(),
-        foodDistrictPcode: pcode.toUpperCase(),
-        isDrawerOpen: openDrawer ? true : state.isDrawerOpen,
-        selection: openDrawer ? { kind: 'district', slug } : state.selection,
-        panel: openDrawer ? { ...state.panel, open: true } : state.panel,
-      };
-    }),
 
   // ── Food Overlay Actions ────────────────────────────────────────────────
 
@@ -689,19 +507,14 @@ export const useMapStore = create<MapState>((set, get) => ({
   setFoodToastMessage: (foodToastMessage) => set({ foodToastMessage }),
 
   openNewsPin: (pinId, coords = null) =>
-    set((state) => {
-      const lens: MapLens = 'news';
-      return {
-        lens,
-        activeLayers: deriveActiveLayers(lens, state.overlays),
-        selection: { kind: 'story', id: pinId },
-        selectedNewsPinId: pinId,
-        newsFlyToCoordinates: coords,
-        selectedFoodPinId: null,
-        foodFlyToCoordinates: null,
-        isDrawerOpen: false,
-      };
-    }),
+    set(() => ({
+      lens: 'news',
+      selection: { kind: 'story', id: pinId },
+      selectedNewsPinId: pinId,
+      newsFlyToCoordinates: coords,
+      selectedFoodPinId: null,
+      foodFlyToCoordinates: null,
+    })),
   closeNewsPin: () =>
     set((state) => ({
       selectedNewsPinId: null,
