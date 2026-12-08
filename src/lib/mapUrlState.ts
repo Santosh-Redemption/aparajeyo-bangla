@@ -4,6 +4,11 @@ import {
   type FoodPinSort,
 } from '@/features/food';
 import {
+  formatBstMinute,
+  isValidBstDate,
+  parseBstTimeParam,
+} from '@/features/news';
+import {
   FOOD_GROUPS,
   FOOD_GROUP_BY_ID,
   groupsToCategories,
@@ -35,6 +40,10 @@ export interface ParsedV2UrlState {
   selectedDistrictCode: string | null;
   selectedDistrictPcode: string | null;
   selectedFoodPinId: string | null;
+  selectedNewsPinId: string | null;
+  selectedAlertId: string | null;
+  newsDate: string | null;
+  newsScrubberMinute: number | null;
   foodCategories: FoodCategory[];
   foodHasVideoOnly: boolean;
   foodDistrictPcode: string | null;
@@ -50,6 +59,11 @@ export interface SerializableV2UrlState {
   foodCategories: FoodCategory[];
   foodHasVideoOnly: boolean;
   foodDistrictPcode: string | null;
+  alertsOn?: boolean;
+  selectedNewsPinId?: string | null;
+  selectedAlertId?: string | null;
+  newsDate?: string | null;
+  newsScrubberMinute?: number | null;
 }
 
 const VALID_LENSES = new Set<MapLens>(['map', 'food', 'news']);
@@ -66,6 +80,7 @@ const MANAGED_URL_KEYS = [
   'd',
   'place',
   'story',
+  'alert',
   's',
   'g',
   'c',
@@ -73,6 +88,8 @@ const MANAGED_URL_KEYS = [
   'fd',
   'll',
   'z',
+  'date',
+  'time',
   // Legacy keys stripped on v2 serialization
   'overlay',
   'pin',
@@ -172,11 +189,17 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
     lens = legacyOverlay as MapLens;
   }
 
-  const alertsOn = legacyView === 'priority' ? true : null;
+  let alertsOn: boolean | null =
+    legacyOverlay === 'alerts' || legacyView === 'priority' ? true : null;
+
+  const rawDate = params.get('date')?.trim() ?? null;
+  const newsDate = isValidBstDate(rawDate) ? rawDate : null;
+  const newsScrubberMinute = parseBstTimeParam(params.get('time'));
 
   // Selection parsing
   const rawPlace = params.get('place')?.trim() || null;
   const rawStory = params.get('story')?.trim() || null;
+  const rawAlert = params.get('alert')?.trim() || null;
   const rawPin = params.get('pin')?.trim() || null;
   const dInfo = parseDistrictSlugOrPcode(params.get('d'));
   const legacyDistrictInfo = parseDistrictSlugOrPcode(params.get('district'));
@@ -187,10 +210,13 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
       ? (rawSection as MapPanelState['section'])
       : null;
 
-  const placeId = rawPlace || (legacyOverlay !== 'news' ? rawPin : null);
+  const placeId =
+    rawPlace || (legacyOverlay !== 'news' && legacyOverlay !== 'alerts' ? rawPin : null);
   const storyId = rawStory || (legacyOverlay === 'news' ? rawPin : null);
+  const alertId = rawAlert || (legacyOverlay === 'alerts' ? rawPin : null);
   if (placeId) lens = 'food';
   else if (storyId) lens = 'news';
+  if (alertId) alertsOn = true;
 
   // Food filters parsing
   const parsedGroups: FoodGroupId[] = [];
@@ -233,35 +259,52 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
   let selectedDistrictCode: string | null = null;
   let selectedDistrictPcode: string | null = null;
   let selectedFoodPinId: string | null = null;
+  let selectedNewsPinId: string | null = null;
+  let selectedAlertId: string | null = null;
 
   if (placeId) {
     selection = { kind: 'place', id: placeId };
     panelOpen = true;
     panelSection = 'food';
     selectedFoodPinId = placeId;
+  } else if (alertId) {
+    panelOpen = false;
+    panelSection = 'alerts';
+    selectedAlertId = alertId;
   } else if (storyId) {
     selection = { kind: 'story', id: storyId };
     panelOpen = true;
     panelSection = 'news';
-    if (dInfo.slug) {
-      selectedDistrictCode = dInfo.slug;
-      selectedDistrictPcode = dInfo.pcode;
+    selectedNewsPinId = storyId;
+    const newsDistrict = dInfo.slug
+      ? dInfo
+      : legacyOverlay === 'news' && legacyDistrictInfo.slug
+        ? legacyDistrictInfo
+        : null;
+    if (newsDistrict) {
+      selectedDistrictCode = newsDistrict.slug;
+      selectedDistrictPcode = newsDistrict.pcode;
     }
   } else if (dInfo.slug) {
     selection = { kind: 'district', slug: dInfo.slug };
     panelOpen = true;
     panelSection =
-      explicitSection ?? (legacyView === 'priority' ? 'alerts' : sectionForLens(lens));
+      explicitSection ??
+      (legacyView === 'priority' || legacyOverlay === 'alerts'
+        ? 'alerts'
+        : sectionForLens(lens));
     selectedDistrictCode = dInfo.slug;
     selectedDistrictPcode = dInfo.pcode;
-  } else if (
-    legacyDistrictInfo.slug &&
-    legacyOverlay !== 'food' &&
-    legacyOverlay !== 'news'
-  ) {
+  } else if (legacyDistrictInfo.slug && legacyOverlay !== 'food') {
     selection = { kind: 'district', slug: legacyDistrictInfo.slug };
     panelOpen = true;
-    panelSection = explicitSection ?? (legacyView === 'priority' ? 'alerts' : 'alerts');
+    panelSection =
+      explicitSection ??
+      (legacyOverlay === 'alerts' || legacyView === 'priority'
+        ? 'alerts'
+        : legacyOverlay === 'news'
+          ? 'news'
+          : 'alerts');
     selectedDistrictCode = legacyDistrictInfo.slug;
     selectedDistrictPcode = legacyDistrictInfo.pcode;
   } else if (foodDistrictPcode && !fdInfo.pcode && legacyOverlay === 'food') {
@@ -283,6 +326,10 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
     selectedDistrictCode,
     selectedDistrictPcode,
     selectedFoodPinId,
+    selectedNewsPinId,
+    selectedAlertId,
+    newsDate,
+    newsScrubberMinute,
     foodCategories,
     foodHasVideoOnly,
     foodDistrictPcode,
@@ -312,7 +359,19 @@ export function serializeV2UrlSearch(
     params.set('lens', state.lens);
   }
 
-  if (state.panel.open && state.selection) {
+  const activeNewsPinId =
+    state.selectedNewsPinId ??
+    (state.panel.open && state.selection?.kind === 'story' ? state.selection.id : null);
+
+  if (state.selectedAlertId) {
+    params.set('alert', state.selectedAlertId);
+  } else if (activeNewsPinId) {
+    params.set('lens', 'news');
+    params.set('story', activeNewsPinId);
+    if (state.selectedDistrictCode) {
+      params.set('d', state.selectedDistrictCode);
+    }
+  } else if (state.panel.open && state.selection) {
     if (state.selection.kind === 'district') {
       params.set('d', state.selection.slug);
       if (state.panel.section !== sectionForLens(state.lens)) {
@@ -321,12 +380,21 @@ export function serializeV2UrlSearch(
     } else if (state.selection.kind === 'place') {
       params.set('lens', 'food');
       params.set('place', state.selection.id);
-    } else if (state.selection.kind === 'story') {
-      params.set('lens', 'news');
-      params.set('story', state.selection.id);
-      if (state.selectedDistrictCode) {
-        params.set('d', state.selectedDistrictCode);
-      }
+    }
+  } else if (state.alertsOn && state.lens === 'map') {
+    params.set('overlay', 'alerts');
+  }
+
+  if (state.lens === 'news' || activeNewsPinId) {
+    if (state.newsDate && isValidBstDate(state.newsDate)) {
+      params.set('date', state.newsDate);
+    }
+    if (
+      state.newsScrubberMinute !== null &&
+      state.newsScrubberMinute !== undefined &&
+      Number.isFinite(state.newsScrubberMinute)
+    ) {
+      params.set('time', formatBstMinute(state.newsScrubberMinute));
     }
   }
 
@@ -370,4 +438,52 @@ export function buildV2PlaceShareUrl(options: {
   out.set('lens', 'food');
   out.set('place', options.placeId);
   return `${options.origin}/?${out.toString()}`;
+}
+
+/** Contract §3 News Portal -> Map deep link (`/?overlay=news&date=...&time=...&district=...&pin=...`). */
+export function buildNewsOverlayDeepLink(options?: {
+  pinId?: string | null;
+  date?: string | null;
+  timeMinute?: number | null;
+  districtPcode?: string | null;
+  origin?: string;
+}): string {
+  const out = new URLSearchParams({ overlay: 'news' });
+  if (options?.date && isValidBstDate(options.date)) {
+    out.set('date', options.date);
+  }
+  if (
+    options?.timeMinute !== null &&
+    options?.timeMinute !== undefined &&
+    Number.isFinite(options.timeMinute)
+  ) {
+    out.set('time', formatBstMinute(options.timeMinute));
+  }
+  if (options?.districtPcode) {
+    const info = parseDistrictSlugOrPcode(options.districtPcode);
+    if (info.pcode) {
+      out.set('district', info.pcode);
+    }
+  }
+  if (options?.pinId) {
+    out.set('pin', options.pinId);
+  }
+  const prefix = options?.origin ? options.origin.replace(/\/+$/, '') : '';
+  return `${prefix}/?${out.toString()}`;
+}
+
+/** Contract §3 News Portal Alerts -> Map deep link (`/?overlay=alerts` or `/?overlay=alerts&district=...`). */
+export function buildAlertsOverlayDeepLink(options?: {
+  districtPcode?: string | null;
+  origin?: string;
+}): string {
+  const out = new URLSearchParams({ overlay: 'alerts' });
+  if (options?.districtPcode) {
+    const info = parseDistrictSlugOrPcode(options.districtPcode);
+    if (info.pcode) {
+      out.set('district', info.pcode);
+    }
+  }
+  const prefix = options?.origin ? options.origin.replace(/\/+$/, '') : '';
+  return `${prefix}/?${out.toString()}`;
 }

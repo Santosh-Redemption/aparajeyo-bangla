@@ -5,6 +5,8 @@ import dynamic from 'next/dynamic';
 import { useMapStore } from '@/store/useMapStore';
 import { findContainingFeature } from '@/lib/pointInPolygon';
 import { hydrateV2FromLocation } from '@/lib/mapHistory';
+import { parseV2UrlState } from '@/lib/mapUrlState';
+import { applyV2NewsAndAlertsUrlState } from '@/hooks/useMapUrlSync';
 import { MapProvider } from '@/components/map/MapContext';
 import { cn } from '@/lib/utils';
 
@@ -33,6 +35,9 @@ export default function MapShell() {
   useLayoutEffect(() => {
     hydratePreferences();
     hydrateV2FromLocation();
+    if (typeof window !== 'undefined') {
+      applyV2NewsAndAlertsUrlState(parseV2UrlState(window.location.search));
+    }
   }, [hydratePreferences]);
 
   // Synchronize document root with active theme + smooth cross-fade
@@ -70,6 +75,8 @@ export default function MapShell() {
       params.has('d') ||
       params.has('place') ||
       params.has('story') ||
+      params.has('alert') ||
+      params.has('overlay') ||
       params.has('ll')
     ) {
       return;
@@ -86,9 +93,14 @@ export default function MapShell() {
         const slug = feature?.properties?.district_code;
         if (typeof slug !== 'string' || !slug) return; // Outside Bangladesh: stay national
 
-        // Never fight the user: skip if they already picked a district or pin
+        // Never fight the user: skip if they already picked a district, pin, or alert
         const state = useMapStore.getState();
-        if (state.selectedDistrictCode || state.selectedFoodPinId || state.selectedNewsPinId) {
+        if (
+          state.selectedDistrictCode ||
+          state.selectedFoodPinId ||
+          state.selectedNewsPinId ||
+          state.selectedAlertId
+        ) {
           return;
         }
 

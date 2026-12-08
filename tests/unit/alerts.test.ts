@@ -7,14 +7,21 @@ import {
 } from '../../src/config/dataStatus';
 import {
   SEVERITY_GLYPH,
+  alertDetailToFeature,
+  alertUpsertedToDetail,
+  alertUpsertedToFeature,
   dismissAlertId,
   formatAlertBadgeLabel,
   getEscalatedCriticalAlert,
+  getEscalatedOfficialAlert,
   getHighestAlertSeverity,
+  getHighestOfficialAlertSeverity,
   readDismissedAlertIds,
   sortAlertsBySeverityAndRecency,
+  sortOfficialAlerts,
   type StorageLike,
 } from '../../src/lib/alerts';
+import type { AlertDetail, AlertUpsertedPayload } from '../../src/features/news';
 import {
   buildDistrictBaseLayers,
   buildPriorityLayers,
@@ -185,5 +192,117 @@ describe('Map alert layer specs', () => {
     });
     assert.equal(alertsOn.visibility, 'visible');
     assert.deepEqual(alertsOn.filter, ['>', ['get', 'alertCount'], 0]);
+  });
+});
+
+describe('Dynamic dataStatus resolution & Official Alerts v2.2 helpers', () => {
+  it('resolves news and alerts to live when NEXT_PUBLIC_NEWS_API_BASE_URL is configured and preserves E2E overrides', () => {
+    const prev = process.env.NEXT_PUBLIC_NEWS_API_BASE_URL;
+    try {
+      delete process.env.NEXT_PUBLIC_NEWS_API_BASE_URL;
+      assert.equal(getDataStatus('news'), 'sample');
+      assert.equal(getDataStatus('alerts'), 'hidden');
+      assert.equal(getDataStatus('alerts', undefined, '?alertsStatus=live'), 'live');
+
+      process.env.NEXT_PUBLIC_NEWS_API_BASE_URL = 'https://news-api.example.com';
+      assert.equal(getDataStatus('news'), 'live');
+      assert.equal(getDataStatus('alerts'), 'live');
+      assert.equal(getDataStatus('alerts', undefined, '?alertsStatus=sample'), 'sample');
+      assert.equal(getDataStatus('alerts', { alerts: 'hidden' }), 'hidden');
+      assert.equal(getDataStatus('travel'), 'hidden');
+    } finally {
+      if (prev === undefined) delete process.env.NEXT_PUBLIC_NEWS_API_BASE_URL;
+      else process.env.NEXT_PUBLIC_NEWS_API_BASE_URL = prev;
+    }
+  });
+
+  it('sorts official alerts, escalates high-priority severe/extreme alerts, and converts National/localized payloads', () => {
+    const makeOfficial = (overrides: Partial<AlertDetail> = {}): AlertDetail => ({
+      id: 'a-1',
+      pin_type: 'alert',
+      source_id: 'bmd-cap',
+      external_id: 'ext-1',
+      source_name_en: 'BMD CAP',
+      source_name_bn: 'বিএমডি',
+      agency_en: 'BMD',
+      agency_bn: 'আবহাওয়া অধিদপ্তর',
+      domain: 'bmd.gov.bd',
+      priority_tier: 1,
+      alert_category: 'weather_cyclone',
+      severity: 'severe',
+      urgency: 'immediate',
+      certainty: 'observed',
+      is_high_priority: true,
+      headline_en: 'Signal 3',
+      headline_bn: '৩ নম্বর সংকেত',
+      summary_en: 'Coastal squall',
+      summary_bn: 'ঝোড়ো হাওয়া',
+      instruction_en: null,
+      instruction_bn: null,
+      source_url: null,
+      primary_district_id: 'BD2022',
+      affected_district_ids: ['BD2022', 'BD2015'],
+      location_precision: 'District-wide',
+      coordinates: [91.97, 21.44],
+      issued_at: '2026-12-08T10:00:00+06:00',
+      issued_at_epoch: 1796702400,
+      expires_at: null,
+      is_active: true,
+      updated_at: '2026-12-08T10:00:00+06:00',
+      ...overrides,
+    });
+
+    const items = [
+      makeOfficial({ id: 'mod', severity: 'moderate', is_high_priority: false, issued_at_epoch: 1796709000 }),
+      makeOfficial({ id: 'sev-old', severity: 'severe', is_high_priority: true, issued_at_epoch: 1796700000 }),
+      makeOfficial({ id: 'ext-new', severity: 'extreme', is_high_priority: true, issued_at_epoch: 1796705000 }),
+      makeOfficial({ id: 'inactive', severity: 'extreme', is_active: false }),
+    ];
+
+    assert.deepEqual(
+      sortOfficialAlerts(items).map((a) => a.id),
+      ['ext-new', 'sev-old', 'mod']
+    );
+    assert.equal(getHighestOfficialAlertSeverity(items), 'extreme');
+    assert.equal(getEscalatedOfficialAlert(items, 'sample'), null);
+
+    const escalated = getEscalatedOfficialAlert(items, 'live');
+    assert.ok(escalated);
+    assert.equal(escalated.leadAlert.id, 'ext-new');
+    assert.equal(escalated.districtCount, 2);
+
+    const nationalPayload: AlertUpsertedPayload = {
+      id: 'a-nat',
+      source_id: 'bamis',
+      external_id: 'bamis-1',
+      alert_category: 'agriculture',
+      severity: 'moderate',
+      urgency: 'expected',
+      certainty: 'likely',
+      is_high_priority: false,
+      headline_en: 'Fog advisory',
+      headline_bn: 'কুয়াশা সতর্কতা',
+      summary_en: 'Fog nationwide',
+      summary_bn: 'সারা দেশে কুয়াশা',
+      instruction_en: null,
+      instruction_bn: null,
+      source_url: null,
+      district_id: null,
+      affected_district_ids: [],
+      location_precision: 'National',
+      coordinates: null,
+      issued_at: '2026-12-08T08:30:00+06:00',
+      expires_at: null,
+      is_active: true,
+    };
+
+    const natDetail = alertUpsertedToDetail(nationalPayload);
+    assert.equal(natDetail.primary_district_id, null);
+    assert.equal(alertDetailToFeature(natDetail), null);
+    assert.equal(alertUpsertedToFeature(nationalPayload), null);
+
+    const localizedFeature = alertDetailToFeature(items[0]);
+    assert.ok(localizedFeature);
+    assert.equal(localizedFeature.properties.pin_type, 'alert');
   });
 });

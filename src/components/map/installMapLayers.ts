@@ -1,5 +1,7 @@
 import type { GeoJSONSource, Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
 import {
+  ALERT_PIN_LAYER_IDS,
+  ALERT_PIN_SOURCE_OPTIONS,
   EMPTY_GEOJSON,
   FOOD_CLUSTER_SOURCE_OPTIONS,
   NEWS_CLUSTER_SOURCE_OPTIONS,
@@ -33,6 +35,7 @@ export const CUSTOM_MAP_LAYER_IDS = [
   'districts-selected-outline',
   'districts-alert-outline',
   'districts-alert-badge',
+  ...ALERT_PIN_LAYER_IDS,
   'news-density-circles',
   ...NEWS_PIN_LAYER_IDS,
   'civic-labels',
@@ -74,6 +77,10 @@ export function buildTransformedStyle(
         'news-pins': {
           ...NEWS_CLUSTER_SOURCE_OPTIONS,
           data: data.newsPins || EMPTY_GEOJSON,
+        },
+        'alert-pins': {
+          ...ALERT_PIN_SOURCE_OPTIONS,
+          data: data.alertPins || EMPTY_GEOJSON,
         },
       },
       layers: [...nextStyle.layers, ...buildAllMapLayers(ctx)],
@@ -125,6 +132,22 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
       getAlertBadgeImageId('Advisory', ctx.theme),
       getAlertBadgeImageId('Advisory', ctx.theme),
     ]);
+  }
+
+  const alertPinVisibility = ctx.alertsStatus !== 'hidden' && showAlerts ? 'visible' : 'none';
+  for (const id of ALERT_PIN_LAYER_IDS) {
+    if (map.getLayer(id)) {
+      map.setLayoutProperty(id, 'visibility', alertPinVisibility);
+    }
+  }
+  if (map.getLayer('alert-pins-label')) {
+    map.setLayoutProperty(
+      'alert-pins-label',
+      'text-field',
+      ctx.language === 'bn'
+        ? ['coalesce', ['get', 'headline_bn'], ['get', 'headline_en'], '']
+        : ['coalesce', ['get', 'headline_en'], ['get', 'headline_bn'], '']
+    );
   }
 
   if (map.getLayer('news-density-circles')) {
@@ -292,6 +315,28 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
       // Ignore if feature is currently inside a cluster
     }
   }
+
+  if (ctx.selectedAlertPinId && map.getSource('alert-pins')) {
+    try {
+      map.setFeatureState(
+        { source: 'alert-pins', id: ctx.selectedAlertPinId },
+        { selected: true }
+      );
+    } catch {
+      // Ignore transient source update
+    }
+  }
+
+  if (ctx.hoveredAlertPinId && map.getSource('alert-pins')) {
+    try {
+      map.setFeatureState(
+        { source: 'alert-pins', id: ctx.hoveredAlertPinId },
+        { hover: true }
+      );
+    } catch {
+      // Ignore transient source update
+    }
+  }
 }
 
 /**
@@ -349,6 +394,13 @@ export function installMapLayers(
     map.addSource('news-pins', {
       ...NEWS_CLUSTER_SOURCE_OPTIONS,
       data: newsData,
+    });
+  }
+
+  if (!map.getSource('alert-pins')) {
+    map.addSource('alert-pins', {
+      ...ALERT_PIN_SOURCE_OPTIONS,
+      data: data.alertPins || EMPTY_GEOJSON,
     });
   }
 

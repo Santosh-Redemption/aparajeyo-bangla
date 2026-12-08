@@ -44,6 +44,8 @@ export function useNewsPinsSync({
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
   const newsCategories = useMapStore((s) => s.newsCategories);
   const newsDaySlice = useMapStore((s) => s.newsDaySlice);
+  const panelOpen = useMapStore((s) => s.panel.open);
+  const panelSection = useMapStore((s) => s.panel.section);
   const panelDetent = useMapStore((s) => s.panel.detent);
 
   const setNewsDaySlice = useMapStore((s) => s.setNewsDaySlice);
@@ -112,11 +114,12 @@ export function useNewsPinsSync({
     }
   }, [map, containerRef, selectedNewsIdRef, selectedNewsPinId, newsFlyToCoordinates]);
 
-  // Fetch Live News Day Slice & National Clusters
+  // Fetch Live News Day Slice & National Clusters when News lens or District News tab is active
   const isNewsOverlayActive = effectiveLens === 'news';
+  const shouldFetchNews = isNewsOverlayActive || (panelOpen && panelSection === 'news');
 
   useEffect(() => {
-    if (!isNewsOverlayActive) {
+    if (!shouldFetchNews) {
       setNewsStatus({ loading: false });
       return;
     }
@@ -152,7 +155,7 @@ export function useNewsPinsSync({
     return () => {
       cancelled = true;
     };
-  }, [isNewsOverlayActive, newsDate, setNationalClusters, setNewsDaySlice, setNewsStatus]);
+  }, [shouldFetchNews, newsDate, setNationalClusters, setNewsDaySlice, setNewsStatus]);
 
   // Live SSE Subscription while News Overlay is Active
   useEffect(() => {

@@ -26,6 +26,7 @@ export function NationalNewsBanner() {
   const panelOpen = useMapStore((s) => s.panel.open);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
   const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
+  const selectedAlertId = useMapStore((s) => s.selectedAlertId);
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
 
@@ -38,7 +39,10 @@ export function NationalNewsBanner() {
   const isDark = theme === 'dark';
   const isBn = language === 'bn';
   const anyRightDrawerOpen =
-    panelOpen || selectedFoodPinId !== null || selectedNewsPinId !== null;
+    panelOpen ||
+    selectedFoodPinId !== null ||
+    selectedNewsPinId !== null ||
+    selectedAlertId !== null;
 
   useEffect(() => {
     if (newsNationalClusters.length <= 1 || isExpanded) return;
@@ -78,9 +82,9 @@ export function NationalNewsBanner() {
     <div
       ref={containerRef}
       className={cn(
-        'fixed z-40 transition-all duration-300',
+        'fixed z-30 transition-all duration-300',
         isFoodActive ? 'top-[122px]' : 'top-[68px]',
-        anyRightDrawerOpen ? 'right-4 md:right-[436px]' : 'right-4'
+        anyRightDrawerOpen ? 'max-md:hidden right-4 md:right-[424px]' : 'right-4'
       )}
     >
       <button

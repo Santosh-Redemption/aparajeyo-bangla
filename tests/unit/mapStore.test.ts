@@ -5,6 +5,13 @@ import {
   STORAGE_KEY_THEME,
   useMapStore,
 } from '../../src/store/useMapStore';
+import {
+  bstDateMinuteToEpoch,
+  type AlertDetail,
+  type AlertOverlayFeatureCollection,
+  type AlertUpsertedPayload,
+  type NewsPinFeature,
+} from '../../src/features/news';
 
 function resetStore() {
   useMapStore.setState({
@@ -28,6 +35,20 @@ function resetStore() {
     foodSort: 'default',
     foodPins: [],
     isFoodListOpen: false,
+    selectedNewsPinId: null,
+    hoveredNewsPinId: null,
+    newsFlyToCoordinates: null,
+    newsDate: '2026-12-08',
+    newsScrubberMinute: null,
+    newsCategories: [],
+    newsDaySlice: null,
+    newsNationalClusters: [],
+    alertsOverlay: null,
+    alertsList: [],
+    selectedAlertId: null,
+    hoveredAlertPinId: null,
+    alertFlyToCoordinates: null,
+    alertsStatus: { loading: false, sseConnected: false, unsupported: false, error: null },
   });
 }
 
@@ -183,5 +204,203 @@ describe('useMapStore lens, overlay & selection rules', () => {
         value: prevWindow,
       });
     }
+  });
+});
+
+describe('useMapStore v2.2 News & Official Alerts mutations and drawer mutual exclusion', () => {
+  beforeEach(() => {
+    resetStore();
+  });
+
+  it('upserts, merges, and removes News features cleanly', () => {
+    const store = useMapStore;
+    const epochInSlice = bstDateMinuteToEpoch('2026-12-08', 600);
+    const feat1: NewsPinFeature = {
+      type: 'Feature',
+      id: 'news-1',
+      geometry: { type: 'Point', coordinates: [90.41, 23.81] },
+      properties: {
+        id: 'news-1',
+        pin_type: 'news',
+        district_id: 'BD3026',
+        upazila_id: null,
+        location_precision: 'District-wide',
+        trust_score: 80,
+        category: 'transport',
+        is_travel_alert: true,
+        event_time: '2026-12-08T10:00:00+06:00',
+        event_time_epoch: epochInSlice,
+        headline_en: 'Initial headline',
+        headline_bn: 'প্রাথমিক শিরোনাম',
+      },
+    };
+
+    store.getState().upsertNewsFeature(feat1);
+    assert.equal(store.getState().newsDaySlice?.features.length, 1);
+
+    store.getState().upsertNewsFeature({
+      ...feat1,
+      properties: { ...feat1.properties, headline_en: 'Updated headline' },
+    });
+    assert.equal(store.getState().newsDaySlice?.features.length, 1);
+    assert.equal(
+      store.getState().newsDaySlice?.features[0].properties.headline_en,
+      'Updated headline'
+    );
+
+    store.getState().openNewsPin('news-1', [90.41, 23.81]);
+    store.getState().removeNewsFeature({
+      id: 'news-1',
+      merged_into_id: 'news-2',
+      date: '2026-12-08',
+    });
+    assert.equal(store.getState().newsDaySlice?.features.length, 0);
+    assert.equal(store.getState().selectedNewsPinId, 'news-2');
+  });
+
+  it('upserts, transitions National, and expires Official Alerts across list and overlay', () => {
+    const store = useMapStore;
+    const baseOverlay: AlertOverlayFeatureCollection = {
+      type: 'FeatureCollection',
+      metadata: {
+        overlay: 'alerts',
+        timezone: 'Asia/Dhaka',
+        high_priority_only: false,
+        total_count: 0,
+      },
+      features: [],
+    };
+    store.getState().setAlertsOverlay(baseOverlay);
+
+    const existingDetail: AlertDetail = {
+      id: 'alert-1',
+      pin_type: 'alert',
+      source_id: 'bmd-cap',
+      external_id: 'bmd-1',
+      source_name_en: 'BMD CAP',
+      source_name_bn: 'বিএমডি',
+      agency_en: 'Bangladesh Meteorological Department',
+      agency_bn: 'আবহাওয়া অধিদপ্তর',
+      domain: 'bmd.gov.bd',
+      priority_tier: 1,
+      alert_category: 'weather_cyclone',
+      severity: 'severe',
+      urgency: 'immediate',
+      certainty: 'observed',
+      is_high_priority: true,
+      headline_en: 'Signal 3',
+      headline_bn: '৩ নম্বর সংকেত',
+      summary_en: 'Coastal squall',
+      summary_bn: 'ঝোড়ো হাওয়া',
+      instruction_en: null,
+      instruction_bn: null,
+      source_url: 'https://bmd.gov.bd/1',
+      primary_district_id: 'BD2022',
+      affected_district_ids: ['BD2022'],
+      location_precision: 'District-wide',
+      coordinates: [91.97, 21.44],
+      issued_at: '2026-12-08T10:00:00+06:00',
+      issued_at_epoch: 1796702400,
+      expires_at: null,
+      is_active: true,
+      updated_at: '2026-12-08T10:00:00+06:00',
+    };
+    store.getState().setAlertsList([existingDetail]);
+
+    const localizedUpsert: AlertUpsertedPayload = {
+      id: 'alert-1',
+      source_id: 'bmd-cap',
+      external_id: 'bmd-1',
+      alert_category: 'weather_cyclone',
+      severity: 'extreme',
+      urgency: 'immediate',
+      certainty: 'observed',
+      is_high_priority: true,
+      headline_en: 'Signal 4 upgraded',
+      headline_bn: '৪ নম্বর সংকেত',
+      summary_en: 'Upgraded warning',
+      summary_bn: 'সতর্কতা বৃদ্ধি',
+      instruction_en: 'Move to shelter',
+      instruction_bn: 'আশ্রয়কেন্দ্রে যান',
+      source_url: 'https://bmd.gov.bd/1',
+      district_id: 'BD2022',
+      affected_district_ids: ['BD2022', 'BD2015'],
+      location_precision: 'District-wide',
+      coordinates: [91.97, 21.44],
+      issued_at: '2026-12-08T11:00:00+06:00',
+      expires_at: null,
+      is_active: true,
+    };
+
+    store.getState().upsertAlert(localizedUpsert);
+    assert.equal(store.getState().alertsList.length, 1);
+    assert.equal(store.getState().alertsList[0].severity, 'extreme');
+    assert.equal(
+      store.getState().alertsList[0].agency_en,
+      'Bangladesh Meteorological Department'
+    );
+    assert.equal(store.getState().alertsOverlay?.features.length, 1);
+    assert.equal(store.getState().alertsOverlay?.metadata.total_count, 1);
+
+    // Transitioning alert to National removes its map pin while keeping it in alertsList
+    store.getState().upsertAlert({
+      ...localizedUpsert,
+      location_precision: 'National',
+      district_id: null,
+      coordinates: null,
+    });
+    assert.equal(store.getState().alertsList.length, 1);
+    assert.equal(store.getState().alertsOverlay?.features.length, 0);
+    assert.equal(store.getState().alertsOverlay?.metadata.total_count, 0);
+
+    // Re-localize then expire via SSE alert_expired
+    store.getState().upsertAlert(localizedUpsert);
+    store.getState().openAlertDetail('alert-1', [91.97, 21.44]);
+    assert.equal(store.getState().selectedAlertId, 'alert-1');
+
+    store.getState().expireAlert({
+      id: 'alert-1',
+      source_id: 'bmd-cap',
+      alert_category: 'weather_cyclone',
+      severity: 'extreme',
+      is_high_priority: true,
+      district_id: 'BD2022',
+    });
+    assert.equal(store.getState().alertsList.length, 0);
+    assert.equal(store.getState().alertsOverlay?.features.length, 0);
+    assert.equal(store.getState().selectedAlertId, null);
+  });
+
+  it('keeps District, Food, News, and Alert drawers mutually exclusive', () => {
+    const store = useMapStore;
+
+    store.getState().selectDistrict('dhaka', 'map');
+    assert.equal(store.getState().panel.open, true);
+
+    store.getState().openAlertDetail('alert-99', [90.41, 23.81]);
+    assert.equal(store.getState().selectedAlertId, 'alert-99');
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().selectedFoodPinId, null);
+    assert.equal(store.getState().selectedNewsPinId, null);
+
+    store.getState().openNewsPin('news-99', [90.41, 23.81]);
+    assert.equal(store.getState().selectedNewsPinId, 'news-99');
+    assert.equal(store.getState().selectedAlertId, null);
+    assert.equal(store.getState().selectedFoodPinId, null);
+
+    store.getState().openFoodPin('food-99', [90.41, 23.81]);
+    assert.equal(store.getState().selectedFoodPinId, 'food-99');
+    assert.equal(store.getState().selectedNewsPinId, null);
+    assert.equal(store.getState().selectedAlertId, null);
+
+    store.getState().selectDistrict('sylhet', 'alert');
+    assert.equal(store.getState().panel.open, true);
+    assert.equal(store.getState().selectedFoodPinId, null);
+    assert.equal(store.getState().selectedNewsPinId, null);
+    assert.equal(store.getState().selectedAlertId, null);
+
+    store.getState().openAlertDetail('alert-100');
+    store.getState().closeAlertDetail();
+    assert.equal(store.getState().selectedAlertId, null);
   });
 });

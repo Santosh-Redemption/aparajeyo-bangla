@@ -10,6 +10,11 @@ import {
   bstDateMinuteToEpoch,
   getTodayBstDate,
   isoToBstDate,
+  type AlertDetail,
+  type AlertExpiredPayload,
+  type AlertOverlayFeatureCollection,
+  type AlertPinFeature,
+  type AlertUpsertedPayload,
   type ClusterRemovedPayload,
   type NewsCategory as ContractNewsCategory,
   type NewsDaySliceFeatureCollection,
@@ -17,6 +22,11 @@ import {
   type NewsPinFeature,
 } from '@/features/news';
 import type { Theme, Language, NewsCategory } from '@/types';
+import {
+  alertUpsertedToDetail,
+  alertUpsertedToFeature,
+  sortOfficialAlerts,
+} from '@/lib/alerts';
 import { track } from '@/lib/analytics';
 import { districtSlugToPcode } from '@/lib/districtPcodes';
 
@@ -60,6 +70,13 @@ export interface FoodPinsStatus {
 export interface NewsStatus {
   loading: boolean;
   sseConnected: boolean;
+  error: string | null;
+}
+
+export interface AlertsStatus {
+  loading: boolean;
+  sseConnected: boolean;
+  unsupported: boolean;
   error: string | null;
 }
 
@@ -164,6 +181,14 @@ export interface MapState {
   newsNationalClusters: NewsPinDetail[];
   newsStatus: NewsStatus;
 
+  // Official Public-Safety Alerts overlay state (v2.2)
+  alertsOverlay: AlertOverlayFeatureCollection | null;
+  alertsList: AlertDetail[];
+  selectedAlertId: string | null;
+  hoveredAlertPinId: string | null;
+  alertFlyToCoordinates: LngLat | null;
+  alertsStatus: AlertsStatus;
+
   // v2 actions
   setLens: (lens: MapLens) => void;
   setPreviewLens: (lens: MapLens | null) => void;
@@ -224,11 +249,50 @@ export interface MapState {
   setNationalClusters: (items: NewsPinDetail[]) => void;
   upsertNationalCluster: (detail: NewsPinDetail) => void;
   setNewsStatus: (patch: Partial<NewsStatus>) => void;
+
+  // Official Public-Safety Alerts overlay actions (v2.2)
+  setAlertsOverlay: (fc: AlertOverlayFeatureCollection | null) => void;
+  setAlertsList: (items: AlertDetail[]) => void;
+  upsertAlert: (payload: AlertUpsertedPayload) => void;
+  expireAlert: (payload: AlertExpiredPayload | string) => void;
+  openAlertDetail: (alertId: string, coords?: LngLat | null) => void;
+  closeAlertDetail: () => void;
+  setHoveredAlertPinId: (alertId: string | null) => void;
+  setAlertFlyToCoordinates: (coords: LngLat | null) => void;
+  setAlertsStatus: (patch: Partial<AlertsStatus>) => void;
 }
 
 // Calm first-visit defaults (SPEC.md §2.1 & Chunk 4)
 const INITIAL_LENS: MapLens = 'map';
 const INITIAL_OVERLAYS: MapOverlays = { alerts: false, labels: 'auto' };
+
+function removeAlertFromState(state: MapState, alertId: string): Partial<MapState> {
+  const nextList = state.alertsList.filter((a) => a.id !== alertId);
+  const nextOverlay = state.alertsOverlay
+    ? (() => {
+        const filtered = state.alertsOverlay.features.filter((f) => f.id !== alertId);
+        return filtered.length !== state.alertsOverlay.features.length
+          ? {
+              ...state.alertsOverlay,
+              metadata: {
+                ...state.alertsOverlay.metadata,
+                total_count: filtered.length,
+              },
+              features: filtered,
+            }
+          : state.alertsOverlay;
+      })()
+    : null;
+
+  const clearedSelection = state.selectedAlertId === alertId;
+  return {
+    alertsList: nextList.length !== state.alertsList.length ? nextList : state.alertsList,
+    alertsOverlay: nextOverlay,
+    selectedAlertId: clearedSelection ? null : state.selectedAlertId,
+    alertFlyToCoordinates: clearedSelection ? null : state.alertFlyToCoordinates,
+    hoveredAlertPinId: state.hoveredAlertPinId === alertId ? null : state.hoveredAlertPinId,
+  };
+}
 
 export const useMapStore = create<MapState>((set, get) => ({
   lens: INITIAL_LENS,
@@ -285,6 +349,18 @@ export const useMapStore = create<MapState>((set, get) => ({
     error: null,
   },
 
+  alertsOverlay: null,
+  alertsList: [],
+  selectedAlertId: null,
+  hoveredAlertPinId: null,
+  alertFlyToCoordinates: null,
+  alertsStatus: {
+    loading: false,
+    sseConnected: false,
+    unsupported: false,
+    error: null,
+  },
+
   // ── v2 Actions ──────────────────────────────────────────────────────────
 
   setPreviewLens: (previewLens) => set({ previewLens }),
@@ -322,6 +398,8 @@ export const useMapStore = create<MapState>((set, get) => ({
           foodFlyToCoordinates: null,
           hoveredFoodPinId: leavingFood ? null : state.hoveredFoodPinId,
           isFoodListOpen: leavingFood ? false : state.isFoodListOpen,
+          selectedAlertId: null,
+          alertFlyToCoordinates: null,
           ...newsCleanup,
         };
       }
@@ -334,6 +412,8 @@ export const useMapStore = create<MapState>((set, get) => ({
           panel: { ...state.panel, section: nextSection },
           hoveredFoodPinId: leavingFood ? null : state.hoveredFoodPinId,
           isFoodListOpen: leavingFood ? false : state.isFoodListOpen,
+          selectedAlertId: null,
+          alertFlyToCoordinates: null,
           ...newsCleanup,
         };
       }
@@ -346,6 +426,8 @@ export const useMapStore = create<MapState>((set, get) => ({
         foodFlyToCoordinates: leavingFood ? null : state.foodFlyToCoordinates,
         hoveredFoodPinId: leavingFood ? null : state.hoveredFoodPinId,
         isFoodListOpen: leavingFood ? false : state.isFoodListOpen,
+        selectedAlertId: null,
+        alertFlyToCoordinates: null,
         ...newsCleanup,
       };
     });
@@ -378,6 +460,8 @@ export const useMapStore = create<MapState>((set, get) => ({
         foodFlyToCoordinates: null,
         selectedNewsPinId: null,
         newsFlyToCoordinates: null,
+        selectedAlertId: null,
+        alertFlyToCoordinates: null,
       };
     });
   },
@@ -392,6 +476,8 @@ export const useMapStore = create<MapState>((set, get) => ({
       foodFlyToCoordinates: coords,
       selectedNewsPinId: null,
       newsFlyToCoordinates: null,
+      selectedAlertId: null,
+      alertFlyToCoordinates: null,
     }));
   },
 
@@ -404,6 +490,8 @@ export const useMapStore = create<MapState>((set, get) => ({
       foodFlyToCoordinates: null,
       hoveredFoodPinId: null,
       isFoodListOpen: false,
+      selectedAlertId: null,
+      alertFlyToCoordinates: null,
       ...(districtSlug
         ? {
             selectedDistrictCode: districtSlug,
@@ -435,6 +523,8 @@ export const useMapStore = create<MapState>((set, get) => ({
       foodFlyToCoordinates: null,
       selectedNewsPinId: null,
       newsFlyToCoordinates: null,
+      selectedAlertId: null,
+      alertFlyToCoordinates: null,
     })),
 
   hydratePreferences: () =>
@@ -538,13 +628,18 @@ export const useMapStore = create<MapState>((set, get) => ({
   setFoodToastMessage: (foodToastMessage) => set({ foodToastMessage }),
 
   openNewsPin: (pinId, coords = null) =>
-    set(() => ({
+    set((state) => ({
       lens: 'news',
       selection: { kind: 'story', id: pinId },
+      panel: { ...state.panel, open: false, detent: 'peek' },
+      selectedDistrictCode: null,
+      selectedDistrictPcode: null,
       selectedNewsPinId: pinId,
       newsFlyToCoordinates: coords,
       selectedFoodPinId: null,
       foodFlyToCoordinates: null,
+      selectedAlertId: null,
+      alertFlyToCoordinates: null,
     })),
   closeNewsPin: () =>
     set((state) => ({
@@ -665,5 +760,123 @@ export const useMapStore = create<MapState>((set, get) => ({
   setNewsStatus: (patch) =>
     set((state) => ({
       newsStatus: { ...state.newsStatus, ...patch },
+    })),
+
+  // ── Official Public-Safety Alerts Actions (v2.2) ────────────────────────
+
+  setAlertsOverlay: (alertsOverlay) => set({ alertsOverlay }),
+
+  setAlertsList: (items) => set({ alertsList: sortOfficialAlerts(items) }),
+
+  upsertAlert: (payload) =>
+    set((state) => {
+      if (!payload.is_active) {
+        return removeAlertFromState(state, payload.id);
+      }
+
+      const existingDetail =
+        state.alertsList.find((a) => a.id === payload.id) ??
+        state.alertsList.find((a) => a.source_id === payload.source_id) ??
+        null;
+      const nextDetail = alertUpsertedToDetail(payload, existingDetail);
+
+      const hasDetail = state.alertsList.some((a) => a.id === payload.id);
+      const nextList = sortOfficialAlerts(
+        hasDetail
+          ? state.alertsList.map((a) => (a.id === payload.id ? nextDetail : a))
+          : [nextDetail, ...state.alertsList]
+      );
+
+      const existingFeature =
+        state.alertsOverlay?.features.find((f) => f.id === payload.id) ?? null;
+
+      const excludedByPriorityFilter =
+        Boolean(state.alertsOverlay?.metadata.high_priority_only) &&
+        !payload.is_high_priority;
+
+      const nextFeature: AlertPinFeature | null = excludedByPriorityFilter
+        ? null
+        : alertUpsertedToFeature(payload, existingFeature, existingDetail);
+
+      let nextOverlay = state.alertsOverlay;
+      if (!nextFeature) {
+        if (nextOverlay) {
+          const filtered = nextOverlay.features.filter((f) => f.id !== payload.id);
+          if (filtered.length !== nextOverlay.features.length) {
+            nextOverlay = {
+              ...nextOverlay,
+              metadata: {
+                ...nextOverlay.metadata,
+                total_count: filtered.length,
+              },
+              features: filtered,
+            };
+          }
+        }
+      } else {
+        const baseOverlay: AlertOverlayFeatureCollection = nextOverlay ?? {
+          type: 'FeatureCollection',
+          metadata: {
+            overlay: 'alerts',
+            timezone: 'Asia/Dhaka',
+            high_priority_only: false,
+            total_count: 0,
+          },
+          features: [],
+        };
+        const idx = baseOverlay.features.findIndex((f) => f.id === payload.id);
+        const nextFeatures =
+          idx >= 0
+            ? baseOverlay.features.map((f, i) => (i === idx ? nextFeature : f))
+            : [...baseOverlay.features, nextFeature];
+        nextOverlay = {
+          ...baseOverlay,
+          metadata: {
+            ...baseOverlay.metadata,
+            total_count: nextFeatures.length,
+          },
+          features: nextFeatures,
+        };
+      }
+
+      return {
+        alertsList: nextList,
+        alertsOverlay: nextOverlay,
+      };
+    }),
+
+  expireAlert: (payload) =>
+    set((state) => {
+      const id = typeof payload === 'string' ? payload : payload.id;
+      return removeAlertFromState(state, id);
+    }),
+
+  openAlertDetail: (alertId, coords = null) =>
+    set((state) => ({
+      selectedAlertId: alertId,
+      alertFlyToCoordinates: coords,
+      selectedFoodPinId: null,
+      foodFlyToCoordinates: null,
+      selectedNewsPinId: null,
+      newsFlyToCoordinates: null,
+      selectedDistrictCode: null,
+      selectedDistrictPcode: null,
+      selection: null,
+      panel: { ...state.panel, open: false, detent: 'peek' },
+    })),
+
+  closeAlertDetail: () =>
+    set({
+      selectedAlertId: null,
+      alertFlyToCoordinates: null,
+    }),
+
+  setHoveredAlertPinId: (hoveredAlertPinId) => set({ hoveredAlertPinId }),
+
+  setAlertFlyToCoordinates: (alertFlyToCoordinates) => set({ alertFlyToCoordinates }),
+
+  setAlertsStatus: (patch) =>
+    set((state) => ({
+      alertsStatus: { ...state.alertsStatus, ...patch },
     })),
 }));

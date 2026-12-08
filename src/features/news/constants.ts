@@ -1,4 +1,9 @@
-import type { LocationPrecision, NewsCategory } from './contract/types';
+import type {
+  AlertCategory,
+  AlertSeverity,
+  LocationPrecision,
+  NewsCategory,
+} from './contract/types';
 import { formatBstMinute } from './bst';
 
 export const NEWS_OVERLAY_SPEC = {
@@ -85,5 +90,73 @@ export function getNewsDeepLink(
   }
   if (opts?.districtId) params.set('district', opts.districtId);
   params.set('pin', pinId);
+  return `/?${params.toString()}`;
+}
+
+export const ALERT_OVERLAY_SPEC = {
+  id: 'alerts' as const,
+  pin_type: 'alert' as const,
+  promote_id: 'id' as const,
+} as const;
+
+export const ALERT_CATEGORIES: readonly AlertCategory[] = [
+  'weather_cyclone',
+  'flood',
+  'earthquake',
+  'agriculture',
+  'health',
+  'cyber',
+  'power',
+  'transport',
+  'fact_check',
+  'multi_hazard',
+] as const;
+
+export const ALERT_SEVERITIES: readonly AlertSeverity[] = [
+  'extreme',
+  'severe',
+  'moderate',
+  'minor',
+] as const;
+
+export interface AlertCategoryMeta {
+  label_en: string;
+  label_bn: string;
+  color: string;
+}
+
+export const ALERT_CATEGORY_STYLE: Record<AlertCategory, AlertCategoryMeta> = {
+  weather_cyclone: { label_en: 'Cyclone & Weather', label_bn: 'ঘূর্ণিঝড় ও আবহাওয়া', color: '#dc2626' },
+  flood: { label_en: 'Flood', label_bn: 'বন্যা', color: '#2563eb' },
+  earthquake: { label_en: 'Earthquake', label_bn: 'ভূমিকম্প', color: '#b91c1c' },
+  agriculture: { label_en: 'Agriculture', label_bn: 'কৃষি', color: '#16a34a' },
+  health: { label_en: 'Public Health', label_bn: 'জনস্বাস্থ্য', color: '#0d9488' },
+  cyber: { label_en: 'Cyber Advisory', label_bn: 'সাইবার সতর্কতা', color: '#7c3aed' },
+  power: { label_en: 'Power & Grid', label_bn: 'বিদ্যুৎ ও গ্রিড', color: '#d97706' },
+  transport: { label_en: 'Transport', label_bn: 'পরিবহন', color: '#0284c7' },
+  fact_check: { label_en: 'Fact Check', label_bn: 'ফ্যাক্ট-চেক', color: '#4f46e5' },
+  multi_hazard: { label_en: 'Multi-Hazard', label_bn: 'বহুমুখী দুর্যোগ', color: '#ea580c' },
+};
+
+export interface AlertSeverityMeta {
+  label_en: string;
+  label_bn: string;
+  glyph: string;
+  color: string;
+}
+
+export const ALERT_SEVERITY_STYLE: Record<AlertSeverity, AlertSeverityMeta> = {
+  extreme: { label_en: 'Extreme', label_bn: 'চরম', glyph: '!', color: '#dc2626' },
+  severe: { label_en: 'Severe', label_bn: 'তীব্র', glyph: '!', color: '#ea580c' },
+  moderate: { label_en: 'Moderate', label_bn: 'মাঝারি', glyph: '▲', color: '#d97706' },
+  minor: { label_en: 'Minor', label_bn: 'সামান্য', glyph: 'i', color: '#0284c7' },
+};
+
+/** Builds an Official Alerts Map deep-link URL matching Contract §3. */
+export function getAlertsDeepLink(opts?: { districtId?: string | null }): string {
+  const params = new URLSearchParams({ overlay: 'alerts' });
+  if (opts?.districtId) {
+    params.set('district', opts.districtId);
+  }
   return `/?${params.toString()}`;
 }

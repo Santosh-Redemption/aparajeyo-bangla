@@ -22,7 +22,7 @@ import {
   type ArticleSource,
   type NewsPinDetail,
 } from '@/features/news';
-import { getNewsService, isNewsApiError } from '@/services/newsClient';
+import { getNewsService, getPortalClusterUrl, isNewsApiError } from '@/services/newsClient';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 
@@ -108,7 +108,11 @@ interface DetailErrorState {
   message: string;
 }
 
-export function NewsPinDrawer() {
+export interface NewsPinDrawerProps {
+  onRequestClose?: () => void;
+}
+
+export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
   const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
   const closeNewsPin = useMapStore((s) => s.closeNewsPin);
   const setNewsFlyToCoordinates = useMapStore((s) => s.setNewsFlyToCoordinates);
@@ -150,17 +154,13 @@ export function NewsPinDrawer() {
   const loading = selectedNewsPinId !== null && !isMatchedFetch && cachedNationalDetail === null;
 
   const handleClose = useCallback(() => {
+    if (onRequestClose) {
+      onRequestClose();
+      return;
+    }
     stripPinQueryParam();
     closeNewsPin();
-  }, [closeNewsPin]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) handleClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, handleClose]);
+  }, [onRequestClose, closeNewsPin]);
 
   useEffect(() => {
     if (!selectedNewsPinId) return;
@@ -284,7 +284,8 @@ export function NewsPinDrawer() {
 
   const catStyle = detail ? NEWS_CATEGORY_STYLE[detail.category] : null;
   const precMeta = detail ? NEWS_LOCATION_PRECISION_META[detail.location_precision] : null;
-  const portalHref = safeHttpUrl(detail?.portal_url);
+  const portalHref =
+    safeHttpUrl(detail?.portal_url) ?? (detail ? safeHttpUrl(getPortalClusterUrl(detail.id)) : null);
 
   const sourceById = useMemo(() => {
     const map = new Map<string, ArticleSource>();
@@ -344,7 +345,7 @@ export function NewsPinDrawer() {
           isDark
             ? 'bg-slate-950/95 backdrop-blur-xl border-slate-800 text-slate-100 shadow-2xl'
             : 'bg-white/98 backdrop-blur-xl border-slate-200 text-slate-900 shadow-2xl',
-          'md:top-0 md:right-0 md:h-full md:w-[420px] md:border-l',
+          'md:top-0 md:right-0 md:h-full md:w-[360px] lg:w-[400px] md:border-l',
           isOpen ? 'md:translate-x-0' : 'md:translate-x-full',
           'max-md:bottom-0 max-md:left-0 max-md:right-0 max-md:h-[78vh] max-md:w-full max-md:rounded-t-3xl max-md:border-t',
           isOpen ? 'max-md:translate-y-0' : 'max-md:translate-y-full'

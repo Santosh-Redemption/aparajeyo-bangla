@@ -1,3 +1,5 @@
+import { getNewsApiBaseUrl } from '@/features/news';
+
 export type DataSourceStatus = 'live' | 'sample' | 'hidden';
 
 export type DataSourceKey =
@@ -64,6 +66,10 @@ export function getDataStatus(
         // Ignore malformed query string
       }
     }
+  }
+
+  if ((source === 'news' || source === 'alerts') && getNewsApiBaseUrl() !== null) {
+    return 'live';
   }
 
   return DATA_STATUS[source];

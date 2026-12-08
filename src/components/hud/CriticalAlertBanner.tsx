@@ -3,11 +3,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type { DataSourceStatus } from '@/config/dataStatus';
+import { getNewsService } from '@/services/newsClient';
 import { track } from '@/lib/analytics';
 import {
   SEVERITY_GLYPH,
   dismissAlertId,
   getEscalatedCriticalAlert,
+  getEscalatedOfficialAlert,
   readDismissedAlertIds,
 } from '@/lib/alerts';
 import { t } from '@/i18n/map';
@@ -33,19 +35,34 @@ export default function CriticalAlertBanner({
   const language = useMapStore((s) => s.language);
   const setOverlay = useMapStore((s) => s.setOverlay);
   const selectDistrict = useMapStore((s) => s.selectDistrict);
+  const alertsList = useMapStore((s) => s.alertsList);
+  const alertsStoreStatus = useMapStore((s) => s.alertsStatus);
+  const openAlertDetail = useMapStore((s) => s.openAlertDetail);
+
+  const hasLiveNewsApi = getNewsService() !== null && alertsStatus === 'live';
 
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() =>
     readDismissedAlertIds()
   );
 
-  const escalated = useMemo(
-    () => getEscalatedCriticalAlert(issues, alertsStatus),
-    [issues, alertsStatus]
+  const escalatedLegacy = useMemo(
+    () => (hasLiveNewsApi ? null : getEscalatedCriticalAlert(issues, alertsStatus)),
+    [hasLiveNewsApi, issues, alertsStatus]
+  );
+
+  const escalatedOfficial = useMemo(
+    () =>
+      hasLiveNewsApi && !alertsStoreStatus.unsupported
+        ? getEscalatedOfficialAlert(alertsList, alertsStatus)
+        : null,
+    [hasLiveNewsApi, alertsStoreStatus.unsupported, alertsList, alertsStatus]
   );
 
   const lastShownAlertIdRef = useRef<string | null>(null);
-  const leadId = escalated?.leadAlert.id ?? null;
-  const isVisible = Boolean(escalated && leadId && !dismissedIds.has(leadId));
+  const leadId = hasLiveNewsApi
+    ? escalatedOfficial?.leadAlert.id ?? null
+    : escalatedLegacy?.leadAlert.id ?? null;
+  const isVisible = Boolean(leadId && !dismissedIds.has(leadId));
 
   useEffect(() => {
     if (!isVisible || !leadId) return;
@@ -54,31 +71,58 @@ export default function CriticalAlertBanner({
     track('alert_banner_shown', { severity: 'Critical' });
   }, [isVisible, leadId]);
 
-  if (!escalated) return null;
+  if (!leadId || dismissedIds.has(leadId)) return null;
 
-  const { leadAlert, districtCount } = escalated;
-  if (dismissedIds.has(leadAlert.id)) return null;
+  const isBn = language === 'bn';
+  const title = escalatedOfficial
+    ? isBn
+      ? escalatedOfficial.leadAlert.headline_bn || escalatedOfficial.leadAlert.headline_en
+      : escalatedOfficial.leadAlert.headline_en || escalatedOfficial.leadAlert.headline_bn
+    : escalatedLegacy
+      ? isBn
+        ? escalatedLegacy.leadAlert.titleBn
+        : escalatedLegacy.leadAlert.title
+      : '';
 
-  const title = language === 'bn' ? leadAlert.titleBn : leadAlert.title;
+  const districtCount = escalatedOfficial
+    ? escalatedOfficial.districtCount
+    : escalatedLegacy?.districtCount ?? 0;
+
   const districtText =
-    districtCount === 1
-      ? t('alerts.bannerDistrictSingular', language, { n: districtCount })
-      : t('alerts.bannerDistricts', language, { n: districtCount });
+    escalatedOfficial && districtCount === 0
+      ? isBn
+        ? 'জাতীয়'
+        : 'National'
+      : districtCount === 1
+        ? t('alerts.bannerDistrictSingular', language, { n: districtCount })
+        : t('alerts.bannerDistricts', language, { n: districtCount });
 
   const handleView = () => {
     track('alert_banner_clicked', { severity: 'Critical' });
-    setOverlay('alerts', true);
-    selectDistrict(leadAlert.districtCode, 'alert');
+    if (escalatedOfficial) {
+      if (escalatedOfficial.leadAlert.location_precision !== 'National') {
+        setOverlay('alerts', true);
+      }
+      openAlertDetail(
+        escalatedOfficial.leadAlert.id,
+        escalatedOfficial.leadAlert.coordinates
+      );
+      return;
+    }
+    if (escalatedLegacy) {
+      setOverlay('alerts', true);
+      selectDistrict(escalatedLegacy.leadAlert.districtCode, 'alert');
+    }
   };
 
   const handleDismiss = () => {
-    const next = dismissAlertId(leadAlert.id);
+    const next = dismissAlertId(leadId);
     setDismissedIds(next);
   };
 
   return (
     <div
-      key={leadAlert.id}
+      key={leadId}
       data-hud-zone="alert-banner"
       data-testid="critical-alert-banner"
       role="status"

@@ -4,6 +4,11 @@ import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { getDataStatus } from '@/config/dataStatus';
 import {
+  ALERT_SEVERITIES,
+  ALERT_SEVERITY_STYLE,
+} from '@/features/news';
+import { getNewsService } from '@/services/newsClient';
+import {
   MAP_REGISTRY,
   getActiveKeyEntries,
   type MapRegistryEntry,
@@ -44,6 +49,8 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
 
   const isFoodOn = activeKeys.some((k) => k.kind === 'food');
   const isAlertsOn = activeKeys.some((k) => k.kind === 'alerts');
+  const hasLiveNewsApi = getNewsService() !== null && alertsStatus === 'live';
+  const isBn = language === 'bn';
 
   if (activeKeys.length === 0) return null;
 
@@ -79,34 +86,52 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
               <span className="font-semibold text-[var(--hud-text-muted)]">
                 {t('overlay.alerts', language)}
               </span>
-              {SEVERITIES.map((sev) => {
-                const colorVar =
-                  sev === 'Critical'
-                    ? 'var(--alert-critical)'
-                    : sev === 'High'
-                      ? 'var(--alert-high)'
-                      : 'var(--alert-advisory)';
-                const shapeClass =
-                  sev === 'Critical'
-                    ? 'rounded-full'
-                    : sev === 'High'
-                      ? 'rotate-45 rounded-[3px]'
-                      : 'rounded-[4px]';
-                return (
-                  <div key={sev} className="flex items-center gap-2.5">
-                    <span
-                      aria-hidden="true"
-                      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[10px] font-extrabold text-white dark:text-slate-950 ${shapeClass}`}
-                      style={{ backgroundColor: colorVar }}
-                    >
-                      <span className={sev === 'High' ? '-rotate-45' : undefined}>
-                        {SEVERITY_GLYPH[sev]}
-                      </span>
-                    </span>
-                    <span className="font-medium">{severityLabel(sev, language)}</span>
-                  </div>
-                );
-              })}
+              {hasLiveNewsApi
+                ? ALERT_SEVERITIES.map((sev) => {
+                    const meta = ALERT_SEVERITY_STYLE[sev];
+                    return (
+                      <div key={sev} className="flex items-center gap-2.5">
+                        <span
+                          aria-hidden="true"
+                          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold text-white"
+                          style={{ backgroundColor: meta.color }}
+                        >
+                          {meta.glyph}
+                        </span>
+                        <span className="font-medium">
+                          {isBn ? meta.label_bn : meta.label_en}
+                        </span>
+                      </div>
+                    );
+                  })
+                : SEVERITIES.map((sev) => {
+                    const colorVar =
+                      sev === 'Critical'
+                        ? 'var(--alert-critical)'
+                        : sev === 'High'
+                          ? 'var(--alert-high)'
+                          : 'var(--alert-advisory)';
+                    const shapeClass =
+                      sev === 'Critical'
+                        ? 'rounded-full'
+                        : sev === 'High'
+                          ? 'rotate-45 rounded-[3px]'
+                          : 'rounded-[4px]';
+                    return (
+                      <div key={sev} className="flex items-center gap-2.5">
+                        <span
+                          aria-hidden="true"
+                          className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[10px] font-extrabold text-white dark:text-slate-950 ${shapeClass}`}
+                          style={{ backgroundColor: colorVar }}
+                        >
+                          <span className={sev === 'High' ? '-rotate-45' : undefined}>
+                            {SEVERITY_GLYPH[sev]}
+                          </span>
+                        </span>
+                        <span className="font-medium">{severityLabel(sev, language)}</span>
+                      </div>
+                    );
+                  })}
             </div>
           )}
 

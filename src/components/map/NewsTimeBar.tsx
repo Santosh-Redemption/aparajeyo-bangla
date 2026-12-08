@@ -27,6 +27,7 @@ export function NewsTimeBar() {
   const panelOpen = useMapStore((s) => s.panel.open);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
   const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
+  const selectedAlertId = useMapStore((s) => s.selectedAlertId);
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
 
@@ -42,7 +43,10 @@ export function NewsTimeBar() {
   const isDark = theme === 'dark';
   const isBn = language === 'bn';
   const anyRightDrawerOpen =
-    panelOpen || selectedFoodPinId !== null || selectedNewsPinId !== null;
+    panelOpen ||
+    selectedFoodPinId !== null ||
+    selectedNewsPinId !== null ||
+    selectedAlertId !== null;
   const isScrubbing = newsScrubberMinute !== null;
   const sliderValue = newsScrubberMinute ?? getCurrentBstMinute();
   const totalPins = newsDaySlice?.features.length ?? 0;
@@ -51,9 +55,9 @@ export function NewsTimeBar() {
   return (
     <div
       className={cn(
-        'pointer-events-none fixed bottom-5 z-30 flex justify-center transition-all duration-300',
-        'left-4 right-4 md:left-[280px]',
-        anyRightDrawerOpen ? 'md:right-[496px]' : 'md:right-[76px]'
+        'pointer-events-none fixed z-30 flex justify-center transition-all duration-300',
+        'bottom-[92px] md:bottom-[78px] left-4 right-[70px] md:left-4',
+        anyRightDrawerOpen ? 'max-md:hidden md:right-[436px]' : 'md:right-[76px]'
       )}
     >
       <div

@@ -17,12 +17,17 @@ import {
 } from 'lucide-react';
 import { getDataStatus } from '@/config/dataStatus';
 import {
+  ALERT_CATEGORY_STYLE,
+  ALERT_SEVERITY_STYLE,
+} from '@/features/news';
+import {
   MAP_REGISTRY,
   getVisiblePanelSections,
   type MapRegistryEntry,
 } from '@/features/map/registry';
 import { getDistrictDetails } from '@/services/dataService';
 import { getFoodService } from '@/services/foodClient';
+import { getNewsService, getPortalAlertsUrl } from '@/services/newsClient';
 import { getDistrictName, slugToPcode } from '@/lib/geo/districtCodes';
 import {
   FOOD_GROUP_BY_ID,
@@ -31,8 +36,11 @@ import {
 } from '@/lib/foodGroups';
 import { FOOD_GROUP_SVG_PATHS } from '@/components/map/icons';
 import {
+  OFFICIAL_ALERT_SEVERITY_GLYPH,
   SEVERITY_GLYPH,
+  alertSeverityToLevel,
   sortAlertsBySeverityAndRecency,
+  sortOfficialAlerts,
 } from '@/lib/alerts';
 import {
   filterPresentAdminFacts,
@@ -104,6 +112,10 @@ export function DistrictPanelV2({
   const closePanel = useMapStore((s) => s.closePanel);
   const setLens = useMapStore((s) => s.setLens);
   const setFoodDistrictPcode = useMapStore((s) => s.setFoodDistrictPcode);
+  const alertsList = useMapStore((s) => s.alertsList);
+  const alertsStoreStatus = useMapStore((s) => s.alertsStatus);
+  const openAlertDetail = useMapStore((s) => s.openAlertDetail);
+  const newsDaySlice = useMapStore((s) => s.newsDaySlice);
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
 
@@ -119,6 +131,8 @@ export function DistrictPanelV2({
   const fitDistrictBounds = useFitDistrictBounds();
 
   const isDark = theme === 'dark';
+  const isBangla = language === 'bn';
+  const hasLiveNewsApi = getNewsService() !== null;
   const alertsStatus = getDataStatus('alerts');
   const newsStatus = getDataStatus('news');
   const foodStatus = getDataStatus('food');
@@ -266,6 +280,31 @@ export function DistrictPanelV2({
     [detail]
   );
 
+  const liveDistrictAlerts = useMemo(() => {
+    if (!hasLiveNewsApi || alertsStoreStatus.unsupported || !districtPcode) return [];
+    const target = districtPcode.toUpperCase();
+    return sortOfficialAlerts(
+      alertsList.filter(
+        (a) =>
+          a.is_active &&
+          (a.primary_district_id?.toUpperCase() === target ||
+            a.affected_district_ids.some((id) => id.toUpperCase() === target))
+      )
+    );
+  }, [hasLiveNewsApi, alertsStoreStatus.unsupported, districtPcode, alertsList]);
+
+  const liveDistrictNewsCount = useMemo(() => {
+    if (!hasLiveNewsApi || !newsDaySlice || !districtPcode) return null;
+    const target = districtPcode.toUpperCase();
+    return newsDaySlice.features.filter(
+      (f) => f.properties.district_id.toUpperCase() === target
+    ).length;
+  }, [hasLiveNewsApi, newsDaySlice, districtPcode]);
+
+  const displayedAlertsCount = hasLiveNewsApi ? liveDistrictAlerts.length : activeAlerts.length;
+  const displayedNewsCount = liveDistrictNewsCount ?? detail?.news.length ?? 0;
+  const portalAlertsHref = safeHttpUrl(getPortalAlertsUrl());
+
   const overviewText = detail
     ? language === 'bn'
       ? detail.civic.overviewBn
@@ -347,7 +386,7 @@ export function DistrictPanelV2({
                 )}
               >
                 <span className="tabular-nums">
-                  {t('panel.summary.alerts', language, { n: activeAlerts.length })}
+                  {t('panel.summary.alerts', language, { n: displayedAlertsCount })}
                 </span>
                 {alertsStatus === 'sample' && (
                   <span className="text-[10px] font-medium text-[var(--hud-text-muted)]">
@@ -370,7 +409,7 @@ export function DistrictPanelV2({
                 )}
               >
                 <span className="tabular-nums">
-                  {t('panel.summary.news', language, { n: detail.news.length })}
+                  {t('panel.summary.news', language, { n: displayedNewsCount })}
                 </span>
                 {newsStatus === 'sample' && (
                   <span className="text-[10px] font-medium text-[var(--hud-text-muted)]">
@@ -600,7 +639,132 @@ export function DistrictPanelV2({
                 </span>
               )}
 
-              {activeAlerts.length === 0 ? (
+              {hasLiveNewsApi ? (
+                <>
+                  {alertsStoreStatus.unsupported ? (
+                    <div
+                      className="rounded-xl border p-5 text-center space-y-2"
+                      style={{ borderColor: 'var(--hud-border)' }}
+                    >
+                      <p className="text-sm font-semibold text-[var(--hud-text)]">
+                        {isBangla
+                          ? 'এই সার্ভারে সরকারি সতর্কতা এখনো সক্রিয় নয়'
+                          : 'Official alerts are not enabled on this server yet'}
+                      </p>
+                      {portalAlertsHref && (
+                        <a
+                          href={portalAlertsHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--map-brand)] hover:underline"
+                        >
+                          <span>{isBangla ? 'সতর্কতা পোর্টাল দেখুন' : 'Open Official Alerts Portal'}</span>
+                          <ExternalLink size={12} aria-hidden="true" />
+                        </a>
+                      )}
+                    </div>
+                  ) : liveDistrictAlerts.length === 0 ? (
+                    <div
+                      className="rounded-xl border p-6 text-center space-y-2"
+                      style={{ borderColor: 'var(--hud-border)' }}
+                    >
+                      <p className="text-sm font-semibold text-[var(--hud-text)]">
+                        {t('alertsTab.emptyTitle', language)}
+                      </p>
+                      <p className="text-xs text-[var(--hud-text-muted)]">
+                        {t('alertsTab.emptyBody', language)}
+                      </p>
+                      {portalAlertsHref && (
+                        <a
+                          href={portalAlertsHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 pt-1 text-xs font-semibold text-[var(--map-brand)] hover:underline"
+                        >
+                          <span>{isBangla ? 'জাতীয় সতর্কতা দেখুন' : 'View all official alerts'}</span>
+                          <ExternalLink size={12} aria-hidden="true" />
+                        </a>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      {liveDistrictAlerts.map((alert) => {
+                        const sevLevel = alertSeverityToLevel(alert.severity);
+                        const sevMeta = ALERT_SEVERITY_STYLE[alert.severity];
+                        const catMeta = ALERT_CATEGORY_STYLE[alert.alert_category];
+                        return (
+                          <button
+                            key={alert.id}
+                            type="button"
+                            onClick={() => openAlertDetail(alert.id, alert.coordinates)}
+                            className="w-full text-left rounded-xl border p-4 space-y-2 cursor-pointer transition-colors hover:bg-slate-900/5 dark:hover:bg-white/6"
+                            style={{ borderColor: 'var(--hud-border)' }}
+                          >
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span
+                                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold"
+                                  style={severityBadgeStyle(sevLevel)}
+                                >
+                                  <span aria-hidden="true">
+                                    {OFFICIAL_ALERT_SEVERITY_GLYPH[alert.severity]}
+                                  </span>
+                                  <span>{isBangla ? sevMeta.label_bn : sevMeta.label_en}</span>
+                                </span>
+                                <span
+                                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                                  style={{ backgroundColor: `${catMeta.color}18`, color: catMeta.color }}
+                                >
+                                  {isBangla ? catMeta.label_bn : catMeta.label_en}
+                                </span>
+                              </div>
+                              <span className="inline-flex items-center gap-1 text-xs text-[var(--hud-text-muted)] tabular-nums">
+                                <Clock size={12} aria-hidden="true" />
+                                {formatRelativeTime(alert.issued_at, language)}
+                              </span>
+                            </div>
+
+                            <h3 className="text-sm font-semibold leading-snug text-[var(--hud-text)]">
+                              {isBangla
+                                ? alert.headline_bn || alert.headline_en
+                                : alert.headline_en || alert.headline_bn}
+                            </h3>
+                            {(alert.summary_en || alert.summary_bn) && (
+                              <p className="text-xs leading-relaxed text-[var(--hud-text-muted)] line-clamp-2">
+                                {isBangla
+                                  ? alert.summary_bn || alert.summary_en
+                                  : alert.summary_en || alert.summary_bn}
+                              </p>
+                            )}
+                            <div className="flex items-center justify-between pt-1 text-xs text-[var(--hud-text-muted)]">
+                              <span className="truncate">
+                                {isBangla ? alert.agency_bn || alert.agency_en : alert.agency_en || alert.agency_bn}
+                              </span>
+                              <span className="inline-flex items-center gap-0.5 font-semibold text-[var(--map-brand)] shrink-0">
+                                {isBangla ? 'বিস্তারিত' : 'Details'}
+                                <ChevronRight size={13} aria-hidden="true" />
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                      {portalAlertsHref && (
+                        <div className="pt-1 text-center">
+                          <a
+                            href={portalAlertsHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--map-brand)] hover:underline"
+                          >
+                            <span>{isBangla ? 'সকল সরকারি সতর্কতা দেখুন' : 'All Official Alerts'}</span>
+                            <ExternalLink size={12} aria-hidden="true" />
+                          </a>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </>
+              ) : activeAlerts.length === 0 ? (
                 <div className="rounded-xl border p-6 text-center space-y-1.5" style={{ borderColor: 'var(--hud-border)' }}>
                   <p className="text-sm font-semibold text-[var(--hud-text)]">
                     {t('alertsTab.emptyTitle', language)}

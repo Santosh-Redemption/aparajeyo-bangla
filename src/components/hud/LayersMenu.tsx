@@ -10,6 +10,7 @@ import {
 } from '@/features/map/registry';
 import { useMapStore } from '@/store/useMapStore';
 import { getNationalPriorityIssues } from '@/services/dataService';
+import { getNewsService } from '@/services/newsClient';
 import {
   IconButton,
   Popover,
@@ -42,7 +43,10 @@ export default function LayersMenu({
   const overlays = useMapStore((s) => s.overlays);
   const setOverlay = useMapStore((s) => s.setOverlay);
   const language = useMapStore((s) => s.language);
+  const alertsList = useMapStore((s) => s.alertsList);
+  const alertsStoreStatus = useMapStore((s) => s.alertsStatus);
 
+  const hasLiveNewsApi = getNewsService() !== null;
   const alertsStatus = providedAlertsStatus ?? getDataStatus('alerts');
   const visibleOverlays = useMemo(
     () =>
@@ -55,11 +59,17 @@ export default function LayersMenu({
   const showAlertsOverlay = visibleOverlays.some((e) => e.id === 'alerts');
   const showLabelsOverlay = visibleOverlays.some((e) => e.id === 'labels');
   const [fetchedAlertCount, setFetchedAlertCount] = useState<number | null>(null);
-  const activeAlertCount =
-    providedAlertCount !== undefined ? providedAlertCount : fetchedAlertCount;
+  const liveAlertCount = alertsStoreStatus.unsupported
+    ? 0
+    : alertsList.filter((a) => a.is_active).length;
+  const activeAlertCount = hasLiveNewsApi
+    ? liveAlertCount
+    : providedAlertCount !== undefined
+      ? providedAlertCount
+      : fetchedAlertCount;
 
   useEffect(() => {
-    if (providedAlertCount !== undefined || alertsStatus === 'hidden') return;
+    if (hasLiveNewsApi || providedAlertCount !== undefined || alertsStatus === 'hidden') return;
     let cancelled = false;
     getNationalPriorityIssues()
       .then((issues) => {
@@ -73,7 +83,7 @@ export default function LayersMenu({
     return () => {
       cancelled = true;
     };
-  }, [providedAlertCount, alertsStatus]);
+  }, [hasLiveNewsApi, providedAlertCount, alertsStatus]);
 
   const labelOptions = useMemo<readonly SegmentedOption<'auto' | 'off'>[]>(
     () => [

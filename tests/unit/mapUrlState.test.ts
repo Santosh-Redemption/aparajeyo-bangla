@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildAlertsOverlayDeepLink,
+  buildNewsOverlayDeepLink,
   buildV2PlaceShareUrl,
   encodeFoodFiltersForUrl,
   parseV2UrlState,
@@ -100,5 +102,104 @@ describe('Map UI v2 URL state codec (Chunk 14 / SPEC §2.9)', () => {
       shareUrl,
       'https://aparajeyo.example/?lens=food&place=place-uuid-1'
     );
+  });
+
+  it('parses and serializes Contract §3 News & Official Alerts deep links without breaking Food ?pin=', () => {
+    // 1. News localized deep link
+    const newsParsed = parseV2UrlState(
+      '?overlay=news&date=2026-12-08&time=14:30&district=BD3026&pin=cluster-uuid-1'
+    );
+    assert.equal(newsParsed.lens, 'news');
+    assert.equal(newsParsed.newsDate, '2026-12-08');
+    assert.equal(newsParsed.newsScrubberMinute, 14 * 60 + 30);
+    assert.equal(newsParsed.selectedNewsPinId, 'cluster-uuid-1');
+    assert.deepEqual(newsParsed.selection, { kind: 'story', id: 'cluster-uuid-1' });
+    assert.equal(newsParsed.selectedDistrictCode, 'dhaka');
+    assert.equal(newsParsed.selectedDistrictPcode, 'BD3026');
+    assert.equal(newsParsed.selectedFoodPinId, null);
+
+    // 2. News National deep link (no district or pin)
+    const nationalNews = parseV2UrlState('?overlay=news&date=2026-12-08&time=08:05');
+    assert.equal(nationalNews.lens, 'news');
+    assert.equal(nationalNews.newsDate, '2026-12-08');
+    assert.equal(nationalNews.newsScrubberMinute, 8 * 60 + 5);
+    assert.equal(nationalNews.selectedNewsPinId, null);
+    assert.equal(nationalNews.selection, null);
+
+    // 3. Official Alerts deep link with district
+    const alertsDistrict = parseV2UrlState('?overlay=alerts&district=BD2022');
+    assert.equal(alertsDistrict.lens, 'map');
+    assert.equal(alertsDistrict.alertsOn, true);
+    assert.equal(alertsDistrict.panelOpen, true);
+    assert.equal(alertsDistrict.panelSection, 'alerts');
+    assert.equal(alertsDistrict.selectedDistrictPcode, 'BD2022');
+    assert.equal(alertsDistrict.selectedFoodPinId, null);
+
+    // 4. Official Alerts National deep link (no district) & ?overlay=alerts&pin= never routes to Food
+    const alertsNational = parseV2UrlState('?overlay=alerts');
+    assert.equal(alertsNational.alertsOn, true);
+    assert.equal(alertsNational.panelOpen, false);
+    assert.equal(alertsNational.selectedFoodPinId, null);
+
+    const alertsWithPin = parseV2UrlState('?overlay=alerts&pin=alert-uuid-9');
+    assert.equal(alertsWithPin.lens, 'map');
+    assert.equal(alertsWithPin.alertsOn, true);
+    assert.equal(alertsWithPin.selectedFoodPinId, null);
+    assert.equal(alertsWithPin.selectedAlertId, 'alert-uuid-9');
+
+    // 5. Food ?pin=... still routes to food lens
+    const foodPin = parseV2UrlState('?pin=food-poi-77');
+    assert.equal(foodPin.lens, 'food');
+    assert.equal(foodPin.selectedFoodPinId, 'food-poi-77');
+    assert.deepEqual(foodPin.selection, { kind: 'place', id: 'food-poi-77' });
+
+    // 6. Contract §3 serializers
+    assert.equal(
+      buildNewsOverlayDeepLink({
+        pinId: 'cluster-uuid-1',
+        date: '2026-12-08',
+        timeMinute: 14 * 60 + 30,
+        districtPcode: 'BD3026',
+      }),
+      '/?overlay=news&date=2026-12-08&time=14%3A30&district=BD3026&pin=cluster-uuid-1'
+    );
+    assert.equal(
+      buildAlertsOverlayDeepLink({ districtPcode: 'BD2022' }),
+      '/?overlay=alerts&district=BD2022'
+    );
+    assert.equal(buildAlertsOverlayDeepLink(), '/?overlay=alerts');
+
+    // 7. v2 serializer handles optional News date/time/story & selectedAlertId
+    const newsV2Search = serializeV2UrlSearch(
+      {
+        lens: 'news',
+        selection: { kind: 'story', id: 'cluster-uuid-1' },
+        panel: { open: false, section: 'news' },
+        selectedDistrictCode: 'dhaka',
+        selectedNewsPinId: 'cluster-uuid-1',
+        newsDate: '2026-12-08',
+        newsScrubberMinute: 870,
+        foodCategories: [],
+        foodHasVideoOnly: false,
+        foodDistrictPcode: null,
+      },
+      ''
+    );
+    assert.equal(newsV2Search, '?lens=news&story=cluster-uuid-1&d=dhaka&date=2026-12-08&time=14%3A30');
+
+    const alertV2Search = serializeV2UrlSearch(
+      {
+        lens: 'map',
+        selection: null,
+        panel: { open: false, section: 'overview' },
+        selectedDistrictCode: null,
+        selectedAlertId: 'alert-uuid-9',
+        foodCategories: [],
+        foodHasVideoOnly: false,
+        foodDistrictPcode: null,
+      },
+      ''
+    );
+    assert.equal(alertV2Search, '?alert=alert-uuid-9');
   });
 });

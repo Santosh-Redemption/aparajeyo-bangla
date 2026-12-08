@@ -3,7 +3,6 @@
 import { useEffect, useRef } from 'react';
 import { useMapInstance } from '@/components/map/MapContext';
 import {
-  buildCurrentV2RelativeUrl,
   getSelectionKey,
   getV2TrackedCamera,
   applyParsedV2UrlToStore,
@@ -13,8 +12,12 @@ import {
   AB_PANEL_HISTORY_KEY,
   AB_PANEL_HISTORY_VALUE,
 } from '@/lib/mapHistory';
-import { parseV2UrlState } from '@/lib/mapUrlState';
-import { useMapStore } from '@/store/useMapStore';
+import {
+  parseV2UrlState,
+  serializeV2UrlSearch,
+  type ParsedV2UrlState,
+} from '@/lib/mapUrlState';
+import { useMapStore, type MapState } from '@/store/useMapStore';
 
 const VIEWPORT_SYNC_DEBOUNCE_MS = 500;
 
@@ -27,30 +30,111 @@ function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /**
+ * Applies Contract v2.2 News & Official Alerts URL fields (`newsDate`, `newsScrubberMinute`,
+ * `selectedNewsPinId`, `selectedAlertId`) on top of `applyParsedV2UrlToStore`.
+ */
+export function applyV2NewsAndAlertsUrlState(parsed: ParsedV2UrlState): void {
+  useMapStore.setState((state) => {
+    const patch: Partial<MapState> = {};
+
+    if (parsed.newsDate) {
+      patch.newsDate = parsed.newsDate;
+    }
+    if (parsed.newsScrubberMinute !== null) {
+      patch.newsScrubberMinute = parsed.newsScrubberMinute;
+    } else if (parsed.lens === 'news') {
+      patch.newsScrubberMinute = null;
+    }
+
+    if (parsed.selectedNewsPinId) {
+      patch.lens = 'news';
+      patch.selection = { kind: 'story', id: parsed.selectedNewsPinId };
+      patch.selectedNewsPinId = parsed.selectedNewsPinId;
+      patch.panel = { ...state.panel, open: false, detent: 'peek' };
+      patch.selectedFoodPinId = null;
+      patch.foodFlyToCoordinates = null;
+      patch.selectedAlertId = null;
+      patch.alertFlyToCoordinates = null;
+    } else if (parsed.selectedAlertId) {
+      patch.selectedAlertId = parsed.selectedAlertId;
+      patch.panel = { ...state.panel, open: false, detent: 'peek' };
+      patch.selectedFoodPinId = null;
+      patch.foodFlyToCoordinates = null;
+      patch.selectedNewsPinId = null;
+      patch.newsFlyToCoordinates = null;
+      patch.selection = null;
+      patch.overlays = { ...state.overlays, alerts: true };
+    } else {
+      patch.selectedNewsPinId = null;
+      patch.selectedAlertId = null;
+    }
+
+    return patch;
+  });
+}
+
+function getDrawerSelectionKey(state: MapState): string | null {
+  if (state.selectedAlertId) return `alert:${state.selectedAlertId}`;
+  if (state.selectedNewsPinId) return `story:${state.selectedNewsPinId}`;
+  return getSelectionKey(state.panel.open, state.selection);
+}
+
+function buildFullV2RelativeUrl(
+  cameraOverride?: { lng: number; lat: number; zoom: number } | null
+): string {
+  if (typeof window === 'undefined') return '/';
+  const s = useMapStore.getState();
+  const search = serializeV2UrlSearch(
+    {
+      lens: s.lens,
+      selection: s.selection,
+      panel: { open: s.panel.open, section: s.panel.section },
+      selectedDistrictCode: s.selectedDistrictCode,
+      foodCategories: s.foodCategories,
+      foodHasVideoOnly: s.foodHasVideoOnly,
+      foodDistrictPcode: s.foodDistrictPcode,
+      alertsOn: s.overlays.alerts,
+      selectedNewsPinId: s.selectedNewsPinId,
+      selectedAlertId: s.selectedAlertId,
+      newsDate: s.newsDate,
+      newsScrubberMinute: s.newsScrubberMinute,
+    },
+    window.location.search,
+    cameraOverride !== undefined ? cameraOverride : getV2TrackedCamera()
+  );
+  return `${window.location.pathname}${search}`;
+}
+
+/**
  * Two-way Map UI v2 URL & browser-history synchronization on `/`:
- * - Pushes a history entry when opening/switching a selection/panel
- * - Replaces current entry on lens, filter, section, or close-without-pushed-entry changes
+ * - Pushes a history entry when opening/switching a selection/panel/drawer
+ * - Replaces current entry on lens, overlay, filter, section, or close-without-pushed-entry changes
  * - Debounces viewport (`ll`, `z`) updates by 500ms on map `moveend`
- * - Listens to `popstate` to restore panel/lens/filter/camera state without remounting MapLibre
+ * - Listens to `popstate` to restore panel/drawer/lens/filter/camera state without remounting MapLibre
  */
 export function useMapUrlSync(enabled: boolean): void {
   const map = useMapInstance();
   const moveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const readyForMoveSyncRef = useRef(false);
 
-  // Store -> URL subscription (push on selection open/switch, replace on lens/filter/section/close)
+  // Store -> URL subscription
   useEffect(() => {
     if (!enabled || typeof window === 'undefined') return;
 
     return useMapStore.subscribe((state, prev) => {
       if (isApplyingV2Popstate()) return;
 
-      const prevSelKey = getSelectionKey(prev.panel.open, prev.selection);
-      const nextSelKey = getSelectionKey(state.panel.open, state.selection);
+      const prevSelKey = getDrawerSelectionKey(prev);
+      const nextSelKey = getDrawerSelectionKey(state);
       const selectionChanged = prevSelKey !== nextSelKey;
       const openingOrSwitchingSelection = selectionChanged && nextSelKey !== null;
 
       const lensChanged = state.lens !== prev.lens;
+      const alertsChanged = state.overlays.alerts !== prev.overlays.alerts;
+      const newsParamsChanged =
+        (state.lens === 'news' || state.selectedNewsPinId !== null) &&
+        (state.newsDate !== prev.newsDate ||
+          state.newsScrubberMinute !== prev.newsScrubberMinute);
       const sectionChanged =
         state.panel.open && prev.panel.open && state.panel.section !== prev.panel.section;
       const filtersChanged =
@@ -63,6 +147,8 @@ export function useMapUrlSync(enabled: boolean): void {
       if (
         !selectionChanged &&
         !lensChanged &&
+        !alertsChanged &&
+        !newsParamsChanged &&
         !sectionChanged &&
         !filtersChanged &&
         !districtChangedInPanel
@@ -70,7 +156,7 @@ export function useMapUrlSync(enabled: boolean): void {
         return;
       }
 
-      const nextUrl = buildCurrentV2RelativeUrl();
+      const nextUrl = buildFullV2RelativeUrl();
       const currentUrl = `${window.location.pathname}${window.location.search}`;
       if (nextUrl === currentUrl && !openingOrSwitchingSelection) return;
 
@@ -98,6 +184,7 @@ export function useMapUrlSync(enabled: boolean): void {
       const parsed = parseV2UrlState(window.location.search);
       runWithPopstateLock(() => {
         applyParsedV2UrlToStore(parsed);
+        applyV2NewsAndAlertsUrlState(parsed);
       });
 
       if (map && parsed.camera) {
@@ -144,7 +231,7 @@ export function useMapUrlSync(enabled: boolean): void {
           return;
         }
         setV2TrackedCamera(nextCam);
-        const nextUrl = buildCurrentV2RelativeUrl(nextCam);
+        const nextUrl = buildFullV2RelativeUrl(nextCam);
         const currentUrl = `${window.location.pathname}${window.location.search}`;
         if (nextUrl !== currentUrl) {
           window.history.replaceState(window.history.state, '', nextUrl);

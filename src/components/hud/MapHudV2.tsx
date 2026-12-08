@@ -10,7 +10,7 @@ import { getDataStatus } from '@/config/dataStatus';
 import { getNationalPriorityIssues } from '@/services/dataService';
 import { useMapKeyboard } from '@/hooks/useMapKeyboard';
 import { useMapUrlSync } from '@/hooks/useMapUrlSync';
-import { requestCloseV2Panel } from '@/lib/mapHistory';
+import { hasPushedPanelHistoryEntry, requestCloseV2Panel } from '@/lib/mapHistory';
 import { track } from '@/lib/analytics';
 import { effectiveSheetDetent } from '@/lib/mapSheet';
 import { HudSurface, IconButton, Popover } from '@/components/hud/primitives';
@@ -54,6 +54,26 @@ const DistrictPanelV2 = dynamic(
 
 const PlacePanelV2 = dynamic(
   () => import('@/components/drawer/PlacePanelV2').then((m) => m.PlacePanelV2),
+  { ssr: false }
+);
+
+const NewsPinDrawer = dynamic(
+  () => import('@/components/drawer/NewsPinDrawer').then((m) => m.NewsPinDrawer),
+  { ssr: false }
+);
+
+const AlertDetailDrawer = dynamic(
+  () => import('@/components/drawer/AlertDetailDrawer').then((m) => m.AlertDetailDrawer),
+  { ssr: false }
+);
+
+const NewsTimeBar = dynamic(
+  () => import('@/components/map/NewsTimeBar').then((m) => m.NewsTimeBar),
+  { ssr: false }
+);
+
+const NationalNewsBanner = dynamic(
+  () => import('@/components/hud/NationalNewsBanner').then((m) => m.NationalNewsBanner),
   { ssr: false }
 );
 
@@ -131,6 +151,10 @@ export default function MapHudV2({
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
   const panelOpen = useMapStore((s) => s.panel.open);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
+  const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
+  const selectedAlertId = useMapStore((s) => s.selectedAlertId);
+  const closeNewsPin = useMapStore((s) => s.closeNewsPin);
+  const closeAlertDetail = useMapStore((s) => s.closeAlertDetail);
   const isFoodListOpen = useMapStore((s) => s.isFoodListOpen);
   const panelDetent = useMapStore((s) => s.panel.detent);
   const setPanelDetent = useMapStore((s) => s.setPanelDetent);
@@ -256,8 +280,12 @@ export default function MapHudV2({
   const isDesktopWide = viewport.width >= 1024;
   const isShortViewport = viewport.height < 500;
   const isPlaceOpen = selectedFoodPinId !== null;
-  const isDistrictOpen = panelOpen && selectedDistrictCode !== null && !isPlaceOpen;
+  const isNewsOpen = selectedNewsPinId !== null;
+  const isAlertOpen = selectedAlertId !== null;
+  const isDistrictOpen =
+    panelOpen && selectedDistrictCode !== null && !isPlaceOpen && !isNewsOpen && !isAlertOpen;
   const isPanelOpen = isDistrictOpen || isPlaceOpen;
+  const isAnyDrawerOpen = isPanelOpen || isNewsOpen || isAlertOpen;
   const effectiveDetent = effectiveSheetDetent(panelDetent, isShortViewport);
   const hasFilters = lens === 'food';
   const isLegendVisible = overlays.alerts || lens === 'food';
@@ -267,14 +295,35 @@ export default function MapHudV2({
     requestCloseV2Panel();
   }, []);
 
+  const handleCloseActiveDrawer = useCallback(() => {
+    const st = useMapStore.getState();
+    if (st.selectedNewsPinId !== null) {
+      if (typeof window !== 'undefined' && hasPushedPanelHistoryEntry()) {
+        window.history.back();
+        return;
+      }
+      closeNewsPin();
+      return;
+    }
+    if (st.selectedAlertId !== null) {
+      if (typeof window !== 'undefined' && hasPushedPanelHistoryEntry()) {
+        window.history.back();
+        return;
+      }
+      closeAlertDetail();
+      return;
+    }
+    requestCloseV2Panel();
+  }, [closeNewsPin, closeAlertDetail]);
+
   const hasOpenPopover = overflowOpen || layersOpen || bellOpen || foodMoreOpen;
 
-  // Single page-level Escape handler for v2: popover → search results → panel (never changes lens)
+  // Single page-level Escape handler for v2: popover → search results → panel/drawer (never changes lens)
   useMapKeyboard({
     enabled: true,
     hasOpenPopover,
     hasOpenSearch: searchDropdownOpen,
-    hasOpenPanel: isPanelOpen,
+    hasOpenPanel: isAnyDrawerOpen,
     onClosePopover: () => {
       setOverflowOpen(false);
       setLayersOpen(false);
@@ -284,18 +333,18 @@ export default function MapHudV2({
     onCloseSearch: () => {
       closeSearchRef.current?.();
     },
-    onClosePanel: handleClosePanel,
+    onClosePanel: handleCloseActiveDrawer,
   });
 
   const insets = computeV2PanelInsets({
-    panelOpen: isPanelOpen,
+    panelOpen: isAnyDrawerOpen,
     viewportWidth: viewport.width,
     viewportHeight: viewport.height,
-    detent: panelDetent,
+    detent: isNewsOpen || isAlertOpen ? 'full' : panelDetent,
   });
 
-  // Sync MapLibre padding when a panel opens, closes, changes detent, or resizes while open.
-  const prevPanelOpenRef = useRef(isPanelOpen);
+  // Sync MapLibre padding when a panel/drawer opens, closes, changes detent, or resizes while open.
+  const prevPanelOpenRef = useRef(isAnyDrawerOpen);
   const prevDetentRef = useRef(panelDetent);
 
   useEffect(() => {
@@ -303,22 +352,22 @@ export default function MapHudV2({
 
     const wasOpen = prevPanelOpenRef.current;
     const prevDetent = prevDetentRef.current;
-    prevPanelOpenRef.current = isPanelOpen;
+    prevPanelOpenRef.current = isAnyDrawerOpen;
     prevDetentRef.current = panelDetent;
 
     // Avoid mutating initial camera padding until a panel actually opens or closes
-    if (!isPanelOpen && !wasOpen) return;
+    if (!isAnyDrawerOpen && !wasOpen) return;
 
     const padding = computeV2MapPadding({
-      panelOpen: isPanelOpen,
+      panelOpen: isAnyDrawerOpen,
       viewportWidth: viewport.width,
       viewportHeight: viewport.height,
-      detent: panelDetent,
+      detent: isNewsOpen || isAlertOpen ? 'full' : panelDetent,
     });
 
     const closingOrDetentShift =
-      (wasOpen && !isPanelOpen) ||
-      (wasOpen && isPanelOpen && prevDetent !== panelDetent);
+      (wasOpen && !isAnyDrawerOpen) ||
+      (wasOpen && isAnyDrawerOpen && prevDetent !== panelDetent);
 
     try {
       if (closingOrDetentShift && !prefersReducedMotion()) {
@@ -330,7 +379,7 @@ export default function MapHudV2({
     } catch {
       // Ignore if map instance is tearing down
     }
-  }, [map, isPanelOpen, panelDetent, viewport.width, viewport.height]);
+  }, [map, isAnyDrawerOpen, isNewsOpen, isAlertOpen, panelDetent, viewport.width, viewport.height]);
 
   const rootStyle = {
     '--panel-inset-right': insets.panelInsetRightCss,
@@ -339,9 +388,12 @@ export default function MapHudV2({
 
   // On <1024px (or small desktop 1024–1279px when panel is open), stack Map key
   // above the bottom dock row so key and dock can never overlap.
-  const keyAboveDock = !isDesktopWide || (isPanelOpen && viewport.width < 1280);
-  const showMobileControls = !(isMobile && isPanelOpen && effectiveDetent !== 'peek');
-  const showKey = isLegendVisible && !(isMobile && isPanelOpen);
+  const keyAboveDock = !isDesktopWide || (isAnyDrawerOpen && viewport.width < 1280);
+  const showMobileControls = !(
+    isMobile &&
+    (isNewsOpen || isAlertOpen || (isPanelOpen && effectiveDetent !== 'peek'))
+  );
+  const showKey = isLegendVisible && !(isMobile && isAnyDrawerOpen);
   const selectionKey = isPlaceOpen
     ? `place:${selectedFoodPinId}`
     : isDistrictOpen && selectedDistrictCode
@@ -578,7 +630,7 @@ export default function MapHudV2({
       )}
 
       {/* First-run hint chip above the dock (only on plain map without overlays so it never crowds key/controls) */}
-      {!isPanelOpen && lens === 'map' && !isLegendVisible && (
+      {!isAnyDrawerOpen && lens === 'map' && !isLegendVisible && (
         <div
           className={cn(
             'pointer-events-none fixed z-20 flex transition-[right] duration-[var(--motion-base)] ease-out',
@@ -605,8 +657,8 @@ export default function MapHudV2({
         </div>
       )}
 
-      {/* Dock zone (bottom-centre of visible canvas; hidden on <768px while a panel is open) */}
-      {!(isMobile && isPanelOpen) && (
+      {/* Dock zone (bottom-centre of visible canvas; hidden on <768px while a panel or drawer is open) */}
+      {!(isMobile && isAnyDrawerOpen) && (
         <div
           className="pointer-events-none fixed left-0 z-20 flex justify-center transition-[right] duration-[var(--motion-base)] ease-out"
           style={{
@@ -632,9 +684,21 @@ export default function MapHudV2({
         </div>
       )}
 
+      {/* Live News National Banner & Time-Bar Scrubber (when News lens is active) */}
+      {lens === 'news' && (
+        <>
+          <NationalNewsBanner />
+          <NewsTimeBar />
+        </>
+      )}
+
       {/* Ranked food list (v0.4; lazy-loaded and mounted only when opened) */}
       {isFoodListOpen && <FoodRankedList />}
       </div>
+
+      {/* News Rich Pin Drawer & Official Public-Safety Alert Detail Drawer */}
+      {isNewsOpen && <NewsPinDrawer onRequestClose={handleCloseActiveDrawer} />}
+      {isAlertOpen && <AlertDetailDrawer onRequestClose={handleCloseActiveDrawer} />}
 
       {/* Responsive Panel / Mobile Sheet Container (Chunk 12) */}
       <MapPanel

@@ -1,6 +1,8 @@
 import { FOOD_OVERLAY_SPEC, type FoodPinsFeatureCollection } from '@/features/food';
 import {
+  ALERT_OVERLAY_SPEC,
   NEWS_OVERLAY_SPEC,
+  type AlertOverlayFeatureCollection,
   type NewsCategory as ContractNewsCategory,
   type NewsDaySliceFeatureCollection,
 } from '@/features/news';
@@ -46,6 +48,11 @@ export const NEWS_CLUSTER_SOURCE_OPTIONS = {
   clusterRadius: 42,
 };
 
+export const ALERT_PIN_SOURCE_OPTIONS = {
+  type: 'geojson' as const,
+  promoteId: ALERT_OVERLAY_SPEC.promote_id,
+};
+
 export interface MapLayerContext {
   theme: Theme;
   language: Language;
@@ -60,6 +67,8 @@ export interface MapLayerContext {
   newsScrubberEpoch?: number | null;
   hoveredNewsPinId?: string | null;
   selectedNewsPinId?: string | null;
+  hoveredAlertPinId?: string | null;
+  selectedAlertPinId?: string | null;
 }
 
 export interface MapDataSnapshot {
@@ -68,4 +77,5 @@ export interface MapDataSnapshot {
   centroids: GeoJSON.FeatureCollection | null;
   foodPins: FoodPinsFeatureCollection | null;
   newsPins?: NewsDaySliceFeatureCollection | null;
+  alertPins?: AlertOverlayFeatureCollection | null;
 }

@@ -3,9 +3,21 @@
 import {
   createNewsService,
   getNewsApiBaseUrl,
+  getNewsPortalBaseUrl,
+  getPortalAlertsUrl,
+  getPortalClusterUrl,
+  isAlertsUnsupportedError,
   NewsApiError,
   type NewsService,
 } from '@/features/news';
+
+export {
+  getNewsApiBaseUrl,
+  getNewsPortalBaseUrl,
+  getPortalAlertsUrl,
+  getPortalClusterUrl,
+  isAlertsUnsupportedError,
+};
 
 type StaleListener = (info: { url: string; error: NewsApiError }) => void;
 

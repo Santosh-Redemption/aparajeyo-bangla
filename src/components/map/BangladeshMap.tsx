@@ -13,6 +13,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import type { FoodPinsFeatureCollection } from '@/features/food';
 import {
   bstDateMinuteToEpoch,
+  type AlertOverlayFeatureCollection,
   type NewsDaySliceFeatureCollection,
 } from '@/features/news';
 import { getAllDistrictSummaries } from '@/services/dataService';
@@ -37,6 +38,7 @@ import { buildTransformedStyle, installMapLayers } from './installMapLayers';
 import { useDistrictInteractions } from './hooks/useDistrictInteractions';
 import { useFoodPinsSync } from './hooks/useFoodPinsSync';
 import { useNewsPinsSync } from './hooks/useNewsPinsSync';
+import { useAlertsSync } from './hooks/useAlertsSync';
 
 // Explicit Worker URL for Next.js 16 Turbopack
 if (typeof window !== 'undefined') {
@@ -51,6 +53,7 @@ export default function BangladeshMap() {
   const tooltipRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const [mapInstance, setMapInstanceState] = useState<MapLibreMap | null>(null);
+  const [districtsReady, setDistrictsReady] = useState(false);
   const [isThemeFading, setIsThemeFading] = useState(false);
   const setContextMap = useSetMapInstance();
 
@@ -60,12 +63,15 @@ export default function BangladeshMap() {
   const districtCentroidsGeoJsonRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const foodGeoJsonRef = useRef<FoodPinsFeatureCollection | null>(null);
   const newsGeoJsonRef = useRef<NewsDaySliceFeatureCollection | null>(null);
+  const alertGeoJsonRef = useRef<AlertOverlayFeatureCollection | null>(null);
   const summariesRef = useRef<Map<string, DistrictSummary>>(new Map());
   const hoveredDistrictRef = useRef<string | null>(null);
   const hoveredFoodIdRef = useRef<string | null>(null);
   const selectedFoodIdRef = useRef<string | null>(null);
   const hoveredNewsIdRef = useRef<string | null>(null);
   const selectedNewsIdRef = useRef<string | null>(null);
+  const hoveredAlertIdRef = useRef<string | null>(null);
+  const selectedAlertIdRef = useRef<string | null>(null);
 
   const theme = useMapStore((s) => s.theme);
   const language = useMapStore((s) => s.language);
@@ -114,6 +120,8 @@ export default function BangladeshMap() {
       newsScrubberEpoch: scrubberEpochRef.current,
       hoveredNewsPinId: hoveredNewsIdRef.current,
       selectedNewsPinId: selectedNewsIdRef.current,
+      hoveredAlertPinId: hoveredAlertIdRef.current,
+      selectedAlertPinId: selectedAlertIdRef.current,
     }),
     []
   );
@@ -125,6 +133,7 @@ export default function BangladeshMap() {
       centroids: districtCentroidsGeoJsonRef.current,
       foodPins: foodGeoJsonRef.current,
       newsPins: newsGeoJsonRef.current,
+      alertPins: alertGeoJsonRef.current,
     }),
     []
   );
@@ -139,6 +148,8 @@ export default function BangladeshMap() {
     selectedFoodIdRef,
     hoveredNewsIdRef,
     selectedNewsIdRef,
+    hoveredAlertIdRef,
+    selectedAlertIdRef,
   });
   const flyToDistrictRef = useRef(flyToDistrict);
   useLayoutEffect(() => {
@@ -158,6 +169,16 @@ export default function BangladeshMap() {
     districtCentroidsGeoJsonRef,
     newsGeoJsonRef,
     selectedNewsIdRef,
+  });
+
+  useAlertsSync({
+    map: mapInstance,
+    containerRef,
+    enrichedGeoJsonRef,
+    districtCentroidsGeoJsonRef,
+    alertGeoJsonRef,
+    selectedAlertIdRef,
+    districtsReady,
   });
 
   // Initialise MapLibre canvas once
@@ -273,11 +294,13 @@ export default function BangladeshMap() {
         }
 
         installMapLayers(map, getLayerContext(), getDataSnapshot());
+        setDistrictsReady(true);
 
         if (
           selectedDistrictRef.current &&
           !selectedFoodIdRef.current &&
           !selectedNewsIdRef.current &&
+          !selectedAlertIdRef.current &&
           !urlCamera
         ) {
           flyToDistrictRef.current(selectedDistrictRef.current);

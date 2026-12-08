@@ -34,7 +34,12 @@ export function getNewsLayerFilters(
     exact: ['all', ['!', ['has', 'point_count']], ['==', ['get', 'location_precision'], 'Exact'], ...extra],
     upazila: ['all', ['!', ['has', 'point_count']], ['==', ['get', 'location_precision'], 'Upazila'], ...extra],
     district: ['all', ['!', ['has', 'point_count']], ['==', ['get', 'location_precision'], 'District-wide'], ...extra],
-    allUnclustered: ['all', ['!', ['has', 'point_count']], ...extra],
+    allUnclustered: [
+      'all',
+      ['!', ['has', 'point_count']],
+      ['!=', ['get', 'location_precision'], 'National'],
+      ...extra,
+    ],
   };
 }
 
@@ -66,6 +71,9 @@ export function applyNewsCountsToCentroids(
   if (newsFc) {
     const windowStart = scrubberEpoch !== null ? scrubberEpoch - 7200 : null;
     for (const feature of newsFc.features) {
+      if ((feature.properties.location_precision as string) === 'National' || !feature.properties.district_id) {
+        continue;
+      }
       if (
         scrubberEpoch !== null &&
         windowStart !== null &&
