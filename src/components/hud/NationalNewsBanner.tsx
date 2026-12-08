@@ -82,7 +82,7 @@ export function NationalNewsBanner() {
     <div
       ref={containerRef}
       className={cn(
-        'fixed z-30 transition-all duration-300',
+        'pointer-events-auto fixed z-30 transition-all duration-300',
         isFoodActive ? 'top-[122px]' : 'top-[68px]',
         anyRightDrawerOpen ? 'max-md:hidden right-4 md:right-[424px]' : 'right-4'
       )}

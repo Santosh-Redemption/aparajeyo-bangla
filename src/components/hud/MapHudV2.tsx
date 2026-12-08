@@ -384,6 +384,7 @@ export default function MapHudV2({
   const rootStyle = {
     '--panel-inset-right': insets.panelInsetRightCss,
     '--sheet-inset-bottom': insets.sheetInsetBottomCss,
+    '--panel-top-offset': `${topBarBottomPx}px`,
   } as CSSProperties;
 
   // On <1024px (or small desktop 1024–1279px when panel is open), stack Map key

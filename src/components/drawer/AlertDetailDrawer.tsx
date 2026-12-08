@@ -299,7 +299,7 @@ export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
     <>
       {/* Mobile Backdrop */}
       <div
-        className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-[2px] md:hidden"
+        className="pointer-events-auto fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-[2px] md:hidden"
         onClick={handleClose}
         aria-hidden="true"
       />
@@ -308,12 +308,12 @@ export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
         data-testid="alert-detail-drawer"
         aria-label={isBangla ? 'সরকারি সতর্কতার বিস্তারিত' : 'Official alert details'}
         className={cn(
-          'fixed z-50 flex flex-col transition-transform duration-300 ease-in-out',
+          'pointer-events-auto fixed z-40 flex flex-col overflow-hidden border transition-transform duration-300 ease-in-out',
           isDark
             ? 'bg-slate-950/95 backdrop-blur-xl border-slate-800 text-slate-100 shadow-2xl'
             : 'bg-white/98 backdrop-blur-xl border-slate-200 text-slate-900 shadow-2xl',
-          'md:top-0 md:right-0 md:h-full md:w-[360px] lg:w-[400px] md:border-l',
-          'max-md:bottom-0 max-md:left-0 max-md:right-0 max-md:h-[78vh] max-md:w-full max-md:rounded-t-3xl max-md:border-t'
+          'md:top-[var(--panel-top-offset,68px)] md:right-4 md:bottom-4 md:w-[360px] lg:w-[400px] md:rounded-[var(--radius-hud-container)]',
+          'max-md:bottom-0 max-md:left-0 max-md:right-0 max-md:h-[78vh] max-md:w-full max-md:rounded-t-3xl max-md:border-b-0'
         )}
       >
         {/* Header */}
