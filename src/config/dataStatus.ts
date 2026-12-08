@@ -1,6 +1,12 @@
 export type DataSourceStatus = 'live' | 'sample' | 'hidden';
 
-export type DataSourceKey = 'alerts' | 'news' | 'food' | 'districtFacts';
+export type DataSourceKey =
+  | 'alerts'
+  | 'news'
+  | 'food'
+  | 'districtFacts'
+  | 'travel'
+  | 'weather';
 
 export type DataStatusMap = Record<DataSourceKey, DataSourceStatus>;
 
@@ -15,6 +21,8 @@ export const DATA_STATUS: Readonly<DataStatusMap> = {
   news: 'sample',
   food: 'live',
   districtFacts: 'sample',
+  travel: 'hidden',
+  weather: 'hidden',
 };
 
 const ALLOW_E2E_STATUS_OVERRIDE =

@@ -17,6 +17,7 @@ import {
   type NewsPinFeature,
 } from '@/features/news';
 import type { Theme, Language, NewsCategory } from '@/types';
+import { track } from '@/lib/analytics';
 import { districtSlugToPcode } from '@/lib/districtPcodes';
 
 export const STORAGE_KEY_THEME = 'ab.theme';
@@ -282,7 +283,10 @@ export const useMapStore = create<MapState>((set, get) => ({
 
   // ── v2 Actions ──────────────────────────────────────────────────────────
 
-  setLens: (nextLens) =>
+  setLens: (nextLens) => {
+    const prevLens = get().lens;
+    if (prevLens === nextLens) return;
+    track('lens_changed', { from: prevLens, to: nextLens });
     set((state) => {
       if (state.lens === nextLens) return state;
 
@@ -332,16 +336,25 @@ export const useMapStore = create<MapState>((set, get) => ({
         isFoodListOpen: leavingFood ? false : state.isFoodListOpen,
         ...newsCleanup,
       };
-    }),
+    });
+  },
 
-  setOverlay: (key, value) =>
+  setOverlay: (key, value) => {
+    const prevValue = get().overlays[key];
+    if (prevValue === value) return;
+    track('overlay_toggled', {
+      id: key,
+      on: key === 'alerts' ? Boolean(value) : value === 'auto',
+    });
     set((state) => {
       if (state.overlays[key] === value) return state;
       const overlays: MapOverlays = { ...state.overlays, [key]: value };
       return { overlays };
-    }),
+    });
+  },
 
-  selectDistrict: (slug, source) =>
+  selectDistrict: (slug, source) => {
+    track('district_opened', { source: source ?? 'map' });
     set((state) => {
       const section = sectionForDistrict(state.lens, source);
       return {
@@ -354,9 +367,11 @@ export const useMapStore = create<MapState>((set, get) => ({
         selectedNewsPinId: null,
         newsFlyToCoordinates: null,
       };
-    }),
+    });
+  },
 
-  selectPlace: (id, source, coords = null) =>
+  selectPlace: (id, source, coords = null) => {
+    track('place_opened', { source: source ?? 'map' });
     set((state) => ({
       lens: 'food',
       selection: { kind: 'place', id },
@@ -365,7 +380,8 @@ export const useMapStore = create<MapState>((set, get) => ({
       foodFlyToCoordinates: coords,
       selectedNewsPinId: null,
       newsFlyToCoordinates: null,
-    })),
+    }));
+  },
 
   selectStory: (id, source, districtSlug = null) =>
     set((state) => ({
@@ -389,10 +405,13 @@ export const useMapStore = create<MapState>((set, get) => ({
       panel: { ...state.panel, section },
     })),
 
-  setPanelDetent: (detent) =>
+  setPanelDetent: (detent) => {
+    if (get().panel.detent === detent) return;
+    track('sheet_detent_changed', { to: detent });
     set((state) => ({
       panel: { ...state.panel, detent },
-    })),
+    }));
+  },
 
   closePanel: () =>
     set((state) => ({

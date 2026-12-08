@@ -1,7 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import { getDataStatus } from '@/config/dataStatus';
+import {
+  MAP_REGISTRY,
+  getActiveKeyEntries,
+  type MapRegistryEntry,
+} from '@/features/map/registry';
 import { FOOD_GROUPS } from '@/lib/foodGroups';
 import { FOOD_GROUP_SVG_PATHS } from '@/components/map/icons';
 import { SEVERITY_GLYPH } from '@/lib/alerts';
@@ -12,24 +18,34 @@ import type { SeverityLevel } from '@/types';
 
 const SEVERITIES: readonly SeverityLevel[] = ['Critical', 'High', 'Advisory'];
 
+export interface MapKeyV2Props {
+  entries?: readonly MapRegistryEntry[];
+}
+
 /**
- * Contextual Map UI v2 key (Chunk 10 / SPEC.md §2.5, §2.6):
- * - Hidden on plain map when no overlays/lenses need a key.
+ * Contextual Map key driven by active, non-hidden entries in `MAP_REGISTRY`
+ * (SPEC.md §2.5, §2.6, Chunk 17):
+ * - Hidden on plain map when no active overlays/lenses have key entries.
  * - Collapsed pill "Map key" by default.
- * - Expanded shows ONLY what is active: Food (pin, cluster, video badge, group glyphs)
- *   and/or Alerts (3 severities with shape + glyph + word) + data credits.
+ * - Expanded shows ONLY active entries + data credits.
  */
-export default function MapKeyV2() {
+export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
   const [collapsed, setCollapsed] = useState(true);
   const language = useMapStore((s) => s.language);
   const lens = useMapStore((s) => s.lens);
   const overlays = useMapStore((s) => s.overlays);
   const foodPinsStatus = useMapStore((s) => s.foodPinsStatus);
+  const alertsStatus = getDataStatus('alerts');
 
-  const isFoodOn = lens === 'food';
-  const isAlertsOn = overlays.alerts;
+  const activeKeys = useMemo(
+    () => getActiveKeyEntries({ lens, overlays, alertsStatus }, entries),
+    [lens, overlays, alertsStatus, entries]
+  );
 
-  if (!isFoodOn && !isAlertsOn) return null;
+  const isFoodOn = activeKeys.some((k) => k.kind === 'food');
+  const isAlertsOn = activeKeys.some((k) => k.kind === 'alerts');
+
+  if (activeKeys.length === 0) return null;
 
   return (
     <HudSurface

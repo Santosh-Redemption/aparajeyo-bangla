@@ -3,6 +3,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Layers, MapPin } from 'lucide-react';
 import { getDataStatus, type DataSourceStatus } from '@/config/dataStatus';
+import {
+  MAP_REGISTRY,
+  getVisibleOverlays,
+  type MapRegistryEntry,
+} from '@/features/map/registry';
 import { useMapStore } from '@/store/useMapStore';
 import { getNationalPriorityIssues } from '@/services/dataService';
 import {
@@ -20,23 +25,35 @@ export interface LayersMenuProps {
   onOpenChange: (open: boolean) => void;
   activeAlertCount?: number | null;
   alertsStatus?: DataSourceStatus;
+  entries?: readonly MapRegistryEntry[];
 }
 
 /**
- * Map UI v2 Layers popover anchored at the top of `map-controls` (SPEC.md §2.3, §2.6).
- * Contains only real overlays: Alerts (Switch with active count) and Place names (Auto / Off).
+ * Map Layers popover anchored at the top of `map-controls` (SPEC.md §2.3, §2.6).
+ * Driven by visible overlay entries in `MAP_REGISTRY` (hidden entries omitted).
  */
 export default function LayersMenu({
   open,
   onOpenChange,
   activeAlertCount: providedAlertCount,
   alertsStatus: providedAlertsStatus,
+  entries = MAP_REGISTRY,
 }: LayersMenuProps) {
   const overlays = useMapStore((s) => s.overlays);
   const setOverlay = useMapStore((s) => s.setOverlay);
   const language = useMapStore((s) => s.language);
 
   const alertsStatus = providedAlertsStatus ?? getDataStatus('alerts');
+  const visibleOverlays = useMemo(
+    () =>
+      getVisibleOverlays(
+        entries,
+        providedAlertsStatus ? { alerts: providedAlertsStatus } : undefined
+      ),
+    [entries, providedAlertsStatus]
+  );
+  const showAlertsOverlay = visibleOverlays.some((e) => e.id === 'alerts');
+  const showLabelsOverlay = visibleOverlays.some((e) => e.id === 'labels');
   const [fetchedAlertCount, setFetchedAlertCount] = useState<number | null>(null);
   const activeAlertCount =
     providedAlertCount !== undefined ? providedAlertCount : fetchedAlertCount;
@@ -111,7 +128,7 @@ export default function LayersMenu({
         </div>
 
         {/* Alerts overlay toggle with live active count (omitted if alerts source is hidden) */}
-        {alertsStatus !== 'hidden' && (
+        {showAlertsOverlay && (
           <>
             <div className="flex flex-col gap-0.5">
               <Switch
@@ -150,35 +167,39 @@ export default function LayersMenu({
               )}
             </div>
 
-            <div
-              className="h-px"
-              style={{ backgroundColor: 'var(--hud-border)' }}
-              aria-hidden="true"
-            />
+            {showLabelsOverlay && (
+              <div
+                className="h-px"
+                style={{ backgroundColor: 'var(--hud-border)' }}
+                aria-hidden="true"
+              />
+            )}
           </>
         )}
 
         {/* Place names overlay (Auto / Off) */}
-        <div className="flex flex-col gap-1.5 px-1">
-          <div className="flex items-center gap-2 text-sm font-medium text-[var(--hud-text)]">
-            <MapPin
-              size={16}
-              className="shrink-0 text-[var(--hud-text-muted)]"
-              aria-hidden="true"
-            />
-            <span>{t('overlay.labels', language)}</span>
-          </div>
+        {showLabelsOverlay && (
+          <div className="flex flex-col gap-1.5 px-1">
+            <div className="flex items-center gap-2 text-sm font-medium text-[var(--hud-text)]">
+              <MapPin
+                size={16}
+                className="shrink-0 text-[var(--hud-text-muted)]"
+                aria-hidden="true"
+              />
+              <span>{t('overlay.labels', language)}</span>
+            </div>
 
-          <SegmentedControl<'auto' | 'off'>
-            data-testid="layers-labels-control"
-            aria-label={t('overlay.labels', language)}
-            options={labelOptions}
-            value={overlays.labels}
-            onChange={(next) => setOverlay('labels', next)}
-            fullWidth
-            className="shadow-none"
-          />
-        </div>
+            <SegmentedControl<'auto' | 'off'>
+              data-testid="layers-labels-control"
+              aria-label={t('overlay.labels', language)}
+              options={labelOptions}
+              value={overlays.labels}
+              onChange={(next) => setOverlay('labels', next)}
+              fullWidth
+              className="shadow-none"
+            />
+          </div>
+        )}
       </div>
     </Popover>
   );

@@ -11,6 +11,7 @@ import { getNationalPriorityIssues } from '@/services/dataService';
 import { useMapKeyboard } from '@/hooks/useMapKeyboard';
 import { useMapUrlSync } from '@/hooks/useMapUrlSync';
 import { requestCloseV2Panel } from '@/lib/mapHistory';
+import { track } from '@/lib/analytics';
 import { effectiveSheetDetent } from '@/lib/mapSheet';
 import { HudSurface, IconButton, Popover } from '@/components/hud/primitives';
 import AlertBell from '@/components/hud/AlertBell';
@@ -129,6 +130,10 @@ export default function MapHudV2({
   const setPanelDetent = useMapStore((s) => s.setPanelDetent);
 
   useMapUrlSync(true);
+
+  useEffect(() => {
+    track('ui_version', { version: 'v2' });
+  }, []);
 
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false);

@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type { DataSourceStatus } from '@/config/dataStatus';
+import { track } from '@/lib/analytics';
 import {
   SEVERITY_GLYPH,
   dismissAlertId,
@@ -42,6 +43,17 @@ export default function CriticalAlertBanner({
     [issues, alertsStatus]
   );
 
+  const lastShownAlertIdRef = useRef<string | null>(null);
+  const leadId = escalated?.leadAlert.id ?? null;
+  const isVisible = Boolean(escalated && leadId && !dismissedIds.has(leadId));
+
+  useEffect(() => {
+    if (!isVisible || !leadId) return;
+    if (lastShownAlertIdRef.current === leadId) return;
+    lastShownAlertIdRef.current = leadId;
+    track('alert_banner_shown', { severity: 'Critical' });
+  }, [isVisible, leadId]);
+
   if (!escalated) return null;
 
   const { leadAlert, districtCount } = escalated;
@@ -54,6 +66,7 @@ export default function CriticalAlertBanner({
       : t('alerts.bannerDistricts', language, { n: districtCount });
 
   const handleView = () => {
+    track('alert_banner_clicked', { severity: 'Critical' });
     setOverlay('alerts', true);
     selectDistrict(leadAlert.districtCode, 'alert');
   };

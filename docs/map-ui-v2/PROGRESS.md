@@ -19,7 +19,7 @@
 - [x] **Chunk 14** — URL state, back button and sharing (v2 only)
 - [x] **Chunk 15** — QA and cutover to v2
 - [x] **Chunk 16** — Remove v1 (after one release with no rollback)
-- [ ] **Chunk 17** — Overlay registry and analytics (future-ready)
+- [x] **Chunk 17** — Overlay registry and analytics (future-ready)
 
 ---
 
@@ -285,6 +285,18 @@
   - `src/components/hud/{MapHudV2,NationalNewsBanner,index}.ts*`, `src/components/drawer/{DistrictPanelV2,index}.ts*`, `src/components/map/{FoodRankedList,NewsTimeBar,index}.ts*`, `src/i18n/map.ts` (migrated remaining selectors to `lens`/`overlays`/`panel.open` and cleaned unused v1 i18n keys)
   - `tests/unit/{alerts,foodGroups,panels,mapStore,mapUrlState,search}.test.ts`, `e2e/{map-smoke,hud-v2}.spec.ts` (removed v1 test cases and `?ui=` parametrization)
 - **Verify result:** Typecheck (0 errors), ESLint (0 errors / 3 pre-existing warnings), unit tests (**251/251 pass** across 17 files), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed; 8 initial HTML script chunks = `563.4 KB`), and Playwright e2e (**20/20 pass** across `hud-v2.spec.ts`, `map-smoke.spec.ts`, and `qa-v2.spec.ts`) all **PASSED**.
+
+### Chunk 17 — Overlay registry and analytics
+- **Files added:**
+  - `src/features/map/registry.ts` (declarative `MAP_REGISTRY` with `map`, `news`, `alerts`, `labels`, `food`, plus hidden future entries `travel` and `weather`; selectors `getVisibleLenses`, `getVisibleOverlays`, `getVisiblePanelSections`, `getActiveKeyEntries`, and `buildLayersFromRegistry`)
+  - `src/lib/analytics.ts` (strictly typed `track(event, props)` helper with PII/free-text property allowlisting, `subscribeAnalytics`, and `window.aparajeyoAnalytics` / `window.gtag` forwarding)
+  - `tests/unit/registry.test.ts` (unit tests for `hidden` filtering across dock/layers/key/panel/layers, declarative dock extension, and all 9 privacy-safe analytics events + store tracking)
+- **Files modified:**
+  - `src/config/dataStatus.ts` & `src/i18n/map.ts` (added `travel: 'hidden'` and `weather: 'hidden'` status keys and bilingual labels `lens.travel` / `lens.weather`)
+  - `src/components/map/layers/index.ts`, `src/components/hud/LensDock.tsx`, `src/components/hud/LayersMenu.tsx`, `src/components/hud/MapKeyV2.tsx`, `src/components/drawer/DistrictPanelV2.tsx` (wired MapLibre layer assembly, dock segments, overlay toggles, contextual key, and district panel sections to `MAP_REGISTRY`)
+  - `src/store/useMapStore.ts`, `src/components/hud/MapHudV2.tsx`, `src/components/hud/SearchComboboxV2.tsx`, `src/components/hud/CriticalAlertBanner.tsx` (wired all 9 analytics events: `ui_version`, `lens_changed`, `overlay_toggled`, `district_opened`, `place_opened`, `search_selected`, `sheet_detent_changed`, `alert_banner_shown`, `alert_banner_clicked`)
+  - `e2e/hud-v2.spec.ts` (added Chunk 17 e2e test asserting `travel`/`weather` never render and analytics captures clean payloads with zero PII/free-text queries)
+- **Verify result:** Typecheck (0 errors), ESLint (0 errors / 3 pre-existing warnings), unit tests (**255/255 pass** across 18 files), production build (`NEXT_PUBLIC_E2E=1 bun run build`: passed), and Playwright e2e (**21/21 pass** across `hud-v2.spec.ts`, `map-smoke.spec.ts`, and `qa-v2.spec.ts`) all **PASSED**.
 
 ---
 

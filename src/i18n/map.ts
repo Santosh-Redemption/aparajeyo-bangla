@@ -14,6 +14,8 @@ export const MAP_COPY = {
   'lens.map': { en: 'Map', bn: 'মানচিত্র' },
   'lens.food': { en: 'Food', bn: 'খাবার' },
   'lens.news': { en: 'News', bn: 'খবর' },
+  'lens.travel': { en: 'Travel', bn: 'ভ্রমণ' },
+  'lens.weather': { en: 'Weather', bn: 'আবহাওয়া' },
   'overlay.alerts': { en: 'Alerts', bn: 'সতর্কতা' },
   'overlay.labels': { en: 'Place names', bn: 'স্থানের নাম' },
   'hud.layers': { en: 'Layers', bn: 'স্তর' },

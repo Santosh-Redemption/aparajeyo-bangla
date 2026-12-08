@@ -7,6 +7,7 @@ import { useMapStore } from '@/store/useMapStore';
 import { useFitDistrictBounds } from '@/components/map/MapContext';
 import { getDataStatus } from '@/config/dataStatus';
 import { getSearchableNews } from '@/services/dataService';
+import { track } from '@/lib/analytics';
 import { t, type MapCopyKey } from '@/i18n/map';
 import {
   buildSearchGroups,
@@ -146,6 +147,7 @@ export default function SearchComboboxV2({
 
   const handleSelect = useCallback(
     (result: SearchResult) => {
+      track('search_selected', { type: result.type });
       switch (result.type) {
         case 'districts':
           selectDistrict(result.slug, 'search');

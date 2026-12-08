@@ -16,6 +16,11 @@ import {
   X,
 } from 'lucide-react';
 import { getDataStatus } from '@/config/dataStatus';
+import {
+  MAP_REGISTRY,
+  getVisiblePanelSections,
+  type MapRegistryEntry,
+} from '@/features/map/registry';
 import { getDistrictDetails } from '@/services/dataService';
 import { getFoodService } from '@/services/foodClient';
 import { getDistrictName, slugToPcode } from '@/lib/geo/districtCodes';
@@ -77,6 +82,7 @@ interface DistrictFoodSummary {
 export interface DistrictPanelV2Props {
   headingId?: string;
   onRequestClose?: () => void;
+  entries?: readonly MapRegistryEntry[];
 }
 
 /**
@@ -86,6 +92,7 @@ export interface DistrictPanelV2Props {
 export function DistrictPanelV2({
   headingId = 'map-panel-heading',
   onRequestClose,
+  entries = MAP_REGISTRY,
 }: DistrictPanelV2Props) {
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
   const isPanelOpen = useMapStore(
@@ -196,26 +203,34 @@ export function DistrictPanelV2({
       loadedFood?.pcode !== districtPcode
   );
 
-  // Build visible tabs according to dataStatus
+  // Build visible tabs according to MAP_REGISTRY & dataStatus
   const visibleTabs = useMemo<
     Array<{ id: PanelSection; labelKey: MapCopyKey; icon: React.ElementType }>
   >(() => {
-    const list: Array<{
-      id: PanelSection;
-      labelKey: MapCopyKey;
-      icon: React.ElementType;
-    }> = [{ id: 'overview', labelKey: 'panel.section.overview', icon: Info }];
-    if (alertsStatus !== 'hidden') {
-      list.push({ id: 'alerts', labelKey: 'panel.section.alerts', icon: AlertTriangle });
-    }
-    if (newsStatus !== 'hidden') {
-      list.push({ id: 'news', labelKey: 'panel.section.news', icon: Newspaper });
-    }
-    if (foodStatus !== 'hidden') {
-      list.push({ id: 'food', labelKey: 'panel.section.food', icon: Utensils });
-    }
-    return list;
-  }, [alertsStatus, newsStatus, foodStatus]);
+    const iconForSection: Record<PanelSection, React.ElementType> = {
+      overview: Info,
+      alerts: AlertTriangle,
+      news: Newspaper,
+      food: Utensils,
+    };
+    const labelForSection: Record<PanelSection, MapCopyKey> = {
+      overview: 'panel.section.overview',
+      alerts: 'panel.section.alerts',
+      news: 'panel.section.news',
+      food: 'panel.section.food',
+    };
+    return getVisiblePanelSections(entries, {
+      alerts: alertsStatus,
+      news: newsStatus,
+      food: foodStatus,
+    })
+      .map((entry) => entry.panelSection!)
+      .map((section) => ({
+        id: section,
+        labelKey: labelForSection[section],
+        icon: iconForSection[section],
+      }));
+  }, [entries, alertsStatus, newsStatus, foodStatus]);
 
   const activeSection: PanelSection = visibleTabs.some((tab) => tab.id === panelSection)
     ? panelSection

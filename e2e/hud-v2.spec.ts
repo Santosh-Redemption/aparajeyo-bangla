@@ -1137,4 +1137,70 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await expect(page.getByTestId('district-drawer')).toHaveCount(0);
     await expect(page.getByTestId('place-panel')).toHaveCount(0);
   });
+
+  test('Chunk 17: hidden registry entries (Travel/Weather) never render and analytics captures clean events', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const captured: Array<{ event: string; props: Record<string, unknown> }> = [];
+      (window as unknown as {
+        __capturedAnalytics?: Array<{ event: string; props: Record<string, unknown> }>;
+        aparajeyoAnalytics?: {
+          track: (event: string, props: Record<string, unknown>) => void;
+        };
+      }).__capturedAnalytics = captured;
+      (window as unknown as {
+        aparajeyoAnalytics: {
+          track: (event: string, props: Record<string, unknown>) => void;
+        };
+      }).aparajeyoAnalytics = {
+        track(event, props) {
+          captured.push({ event, props });
+        },
+      };
+    });
+
+    await page.goto('/');
+    await waitForMapReady(page);
+
+    // Hidden registry entries must not render in dock, layers, or panel
+    await expect(page.getByTestId('lens-option-travel')).toHaveCount(0);
+    await expect(page.getByTestId('lens-option-weather')).toHaveCount(0);
+    await expect(page.getByTestId('lens-dock')).not.toContainText(/Travel|Weather|ভ্রমণ|আবহাওয়া/);
+
+    await page.getByTestId('layers-menu-toggle').click();
+    await expect(page.getByTestId('layers-menu-popover')).not.toContainText(/Travel|Weather|ভ্রমণ|আবহাওয়া/);
+    await page.getByTestId('layers-alerts-switch').click();
+    await page.keyboard.press('Escape');
+
+    await page.getByTestId('lens-option-food').click();
+
+    const searchInput = page.getByTestId('search-input');
+    await searchInput.fill('Dhaka');
+    await page.getByTestId('search-results-dropdown').locator('[role="option"]').first().click();
+    await expect(page.getByTestId('district-drawer')).toBeVisible();
+    await expect(page.getByRole('tablist')).not.toContainText(/Travel|Weather|ভ্রমণ|আবহাওয়া/);
+
+    const captured = await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            __capturedAnalytics?: Array<{ event: string; props: Record<string, unknown> }>;
+          }
+        ).__capturedAnalytics ?? []
+    );
+
+    const names = captured.map((e) => e.event);
+    expect(names).toContain('ui_version');
+    expect(names).toContain('overlay_toggled');
+    expect(names).toContain('lens_changed');
+    expect(names).toContain('search_selected');
+    expect(names).toContain('district_opened');
+
+    // No free-text query or PII in any captured payload
+    for (const evt of captured) {
+      expect(Object.keys(evt.props)).not.toContain('query');
+      expect(JSON.stringify(evt.props)).not.toContain('Dhaka');
+    }
+  });
 });
