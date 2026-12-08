@@ -118,12 +118,11 @@ export default function LensDock({
       aria-label={t('hud.lensSwitcher', language)}
       data-testid="lens-dock"
       className={cn(
-        'items-center gap-1.5 p-1.5 border transition-colors duration-300',
+        'items-center gap-1.5 p-1.5 border-[1.5px] border-slate-900/25 dark:border-white/25 transition-colors duration-300',
         fullWidth ? 'flex w-full' : 'inline-flex'
       )}
       style={{
         backgroundColor: 'var(--hud-bg)',
-        borderColor: 'var(--hud-border)',
         boxShadow: 'var(--hud-shadow)',
         backdropFilter: 'blur(var(--hud-blur))',
         WebkitBackdropFilter: 'blur(var(--hud-blur))',
