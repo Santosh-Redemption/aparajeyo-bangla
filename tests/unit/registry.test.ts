@@ -28,13 +28,13 @@ describe('Declarative Map Registry (Chunk 17)', () => {
     const visibleOverlays = getVisibleOverlays();
     assert.deepEqual(
       visibleOverlays.map((e) => e.id),
-      ['alerts', 'labels']
+      ['labels']
     );
 
     const visibleSections = getVisiblePanelSections();
     assert.deepEqual(
       visibleSections.map((e) => e.panelSection),
-      ['overview', 'alerts', 'news', 'food']
+      ['overview', 'news', 'food']
     );
 
     const hiddenActiveKey = getActiveKeyEntries({

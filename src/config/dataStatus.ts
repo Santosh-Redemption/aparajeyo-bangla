@@ -17,7 +17,7 @@ export type DataStatusMap = Record<DataSourceKey, DataSourceStatus>;
  *   so they are tagged `'sample'` (shown with a "Sample data" badge and never escalated).
  */
 export const DATA_STATUS: Readonly<DataStatusMap> = {
-  alerts: 'sample',
+  alerts: 'hidden',
   news: 'sample',
   food: 'live',
   districtFacts: 'sample',

@@ -3,7 +3,6 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { motion, useScroll, useSpring } from 'motion/react';
-import { getNationalPriorityIssues } from '@/services/dataService';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 import AparajeyoPinLogo from './AparajeyoPinLogo';
@@ -13,9 +12,6 @@ import {
   LanguagePillToggle,
   ThemePillToggle,
 } from '@/components/shared/TactileToggles';
-
-const toBanglaDigits = (val: string | number) =>
-  val.toString().replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[parseInt(d, 10)]);
 
 export default function HomeNavbar() {
   const language = useMapStore((s) => s.language);
@@ -27,7 +23,6 @@ export default function HomeNavbar() {
   const isBangla = language === 'bn';
 
   const [activeSection, setActiveSection] = useState<string>('');
-  const [p1Count, setP1Count] = useState<number>(2);
 
   // Scroll Progress Indicator
   const { scrollYProgress } = useScroll();
@@ -36,13 +31,6 @@ export default function HomeNavbar() {
     damping: 30,
     restDelta: 0.001,
   });
-
-  useEffect(() => {
-    getNationalPriorityIssues().then((issues) => {
-      const criticalCount = issues.filter((i) => i.severity === 'Critical' && i.isActive).length;
-      setP1Count(criticalCount > 0 ? criticalCount : issues.length);
-    });
-  }, []);
 
   // IntersectionObserver Scroll-Spy
   useEffect(() => {
@@ -139,7 +127,7 @@ export default function HomeNavbar() {
 
         {/* Right: Two Pills Side by Side */}
         <div className="pointer-events-auto flex items-center gap-2">
-          {/* Pill 1: Frosted Glass EN/বাং + Theme + Live P1 Alert Counter */}
+          {/* Pill 1: Frosted Glass EN/বাং + Theme */}
           <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-md border border-black/5 dark:border-white/10 rounded-full p-1 pl-1.5 pr-1.5 shadow-sm flex items-center gap-1.5">
             <LanguagePillToggle
               language={language}
@@ -157,26 +145,6 @@ export default function HomeNavbar() {
               onToggle={toggleHomeTheme}
               ariaLabel={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
             />
-
-            <span className="h-3.5 w-px bg-black/10 dark:bg-white/15" aria-hidden="true" />
-
-            <Link
-              href="/"
-              title={
-                isBangla
-                  ? `${toBanglaDigits(p1Count)}টি জরুরি সতর্কতা সক্রিয়`
-                  : `${p1Count} active P1 critical alerts`
-              }
-              aria-label={
-                isBangla
-                  ? `${toBanglaDigits(p1Count)}টি জরুরি সতর্কতা`
-                  : `${p1Count} active P1 alerts`
-              }
-              className="h-6 min-w-6 px-1.5 rounded-full bg-[var(--brand-crimson)] text-white text-[10px] font-bold tabular-nums flex items-center justify-center gap-1"
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
-              <span>{isBangla ? toBanglaDigits(p1Count) : p1Count}</span>
-            </Link>
           </div>
 
           {/* Pill 2: Primary Ink-Black Open Live Map CTA */}

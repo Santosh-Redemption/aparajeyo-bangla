@@ -52,7 +52,7 @@ function createMemoryStorage(): StorageLike {
 describe('Data source status & escalation rules (Chunk 9)', () => {
   it('initializes mock sources as sample and food as live', () => {
     assert.equal(DATA_STATUS.food, 'live');
-    assert.equal(DATA_STATUS.alerts, 'sample');
+    assert.equal(DATA_STATUS.alerts, 'hidden');
     assert.equal(DATA_STATUS.news, 'sample');
     assert.equal(DATA_STATUS.districtFacts, 'sample');
     assert.equal(getDataStatus('alerts', { alerts: 'live' }), 'live');
