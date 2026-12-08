@@ -4,8 +4,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Globe2, ShieldCheck } from 'lucide-react';
 import {
   NEWS_CATEGORY_STYLE,
-  bstDateMinuteToEpoch,
   formatBstDateTime,
+  getNewsTimeWindow,
+  isEpochInNewsWindow,
   type NewsPinDetail,
 } from '@/features/news';
 import { useMapStore } from '@/store/useMapStore';
@@ -69,15 +70,10 @@ export function NationalNewsBanner() {
 
   const safeIndex = activeIndex % newsNationalClusters.length;
   const current = newsNationalClusters[safeIndex];
-  const scrubberEpoch =
-    newsScrubberMinute !== null ? bstDateMinuteToEpoch(newsDate, newsScrubberMinute) : null;
+  const newsTimeWindow = getNewsTimeWindow(newsDate, newsScrubberMinute);
 
-  const isItemActiveAtScrubber = (item: NewsPinDetail): boolean => {
-    if (scrubberEpoch === null) return true;
-    return (
-      item.event_time_epoch >= scrubberEpoch - 7200 && item.event_time_epoch <= scrubberEpoch
-    );
-  };
+  const isItemActiveAtScrubber = (item: NewsPinDetail): boolean =>
+    isEpochInNewsWindow(item.event_time_epoch, newsTimeWindow);
 
   return (
     <div

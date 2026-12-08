@@ -2,8 +2,10 @@ import type { LayerSpecification } from 'maplibre-gl';
 import {
   NEWS_CATEGORIES,
   NEWS_CATEGORY_STYLE,
+  isEpochInNewsWindow,
   type NewsCategory as ContractNewsCategory,
   type NewsDaySliceFeatureCollection,
+  type NewsTimeWindow,
 } from '@/features/news';
 import { districtPcodeToSlug } from '@/lib/districtPcodes';
 import type { MapLayerContext } from './types';
@@ -20,15 +22,17 @@ export const NEWS_PIN_LAYER_IDS = [
 
 export function getNewsLayerFilters(
   newsCategories: ContractNewsCategory[],
-  scrubberEpoch: number | null
+  timeWindow: NewsTimeWindow | null
 ) {
   const extra: unknown[] = [];
   if (newsCategories.length > 0) {
     extra.push(['in', ['get', 'category'], ['literal', newsCategories]]);
   }
-  if (scrubberEpoch !== null) {
-    extra.push(['>=', ['get', 'event_time_epoch'], scrubberEpoch - 7200]);
-    extra.push(['<=', ['get', 'event_time_epoch'], scrubberEpoch]);
+  if (timeWindow !== null) {
+    extra.push(['>=', ['get', 'event_time_epoch'], timeWindow.startEpoch]);
+    if (timeWindow.endEpoch !== null) {
+      extra.push(['<=', ['get', 'event_time_epoch'], timeWindow.endEpoch]);
+    }
   }
   return {
     exact: ['all', ['!', ['has', 'point_count']], ['==', ['get', 'location_precision'], 'Exact'], ...extra],
@@ -44,42 +48,24 @@ export function getNewsLayerFilters(
 }
 
 export function getNewsPinOpacity(
-  scrubberEpoch: number | null,
-  maxOpacity = 0.95,
-  minOpacity = 0.14
+  _timeWindow: NewsTimeWindow | null,
+  maxOpacity = 0.95
 ) {
-  if (scrubberEpoch === null) return maxOpacity;
-  return [
-    'interpolate',
-    ['linear'],
-    ['get', 'event_time_epoch'],
-    scrubberEpoch - 7200,
-    minOpacity,
-    scrubberEpoch - 3600,
-    maxOpacity,
-    scrubberEpoch,
-    maxOpacity,
-  ];
+  return maxOpacity;
 }
 
 export function applyNewsCountsToCentroids(
   centroids: GeoJSON.FeatureCollection,
   newsFc: NewsDaySliceFeatureCollection | null,
-  scrubberEpoch: number | null
+  timeWindow: NewsTimeWindow | null
 ): GeoJSON.FeatureCollection {
   const countsBySlug = new Map<string, number>();
   if (newsFc) {
-    const windowStart = scrubberEpoch !== null ? scrubberEpoch - 7200 : null;
     for (const feature of newsFc.features) {
       if ((feature.properties.location_precision as string) === 'National' || !feature.properties.district_id) {
         continue;
       }
-      if (
-        scrubberEpoch !== null &&
-        windowStart !== null &&
-        (feature.properties.event_time_epoch < windowStart ||
-          feature.properties.event_time_epoch > scrubberEpoch)
-      ) {
+      if (!isEpochInNewsWindow(feature.properties.event_time_epoch, timeWindow)) {
         continue;
       }
       const slug = districtPcodeToSlug(feature.properties.district_id);
@@ -107,10 +93,10 @@ export function applyNewsCountsToCentroids(
 export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
   const isDark = ctx.theme === 'dark';
   const showNews = ctx.lens === 'news';
-  const scrubberEpoch = ctx.newsScrubberEpoch ?? null;
+  const newsTimeWindow = ctx.newsTimeWindow ?? null;
   const newsCategories = ctx.newsCategories ?? [];
   const pinVisibility = showNews ? 'visible' : 'none';
-  const clusterVisibility = showNews && scrubberEpoch === null ? 'visible' : 'none';
+  const clusterVisibility = showNews ? 'visible' : 'none';
 
   const categoryColorMatch: unknown[] = ['match', ['get', 'category']];
   for (const cat of NEWS_CATEGORIES) {
@@ -118,9 +104,9 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
   }
   categoryColorMatch.push('#94a3b8');
 
-  const filters = getNewsLayerFilters(newsCategories, scrubberEpoch);
-  const pinOpacity = getNewsPinOpacity(scrubberEpoch, 0.95, 0.14);
-  const haloOpacity = getNewsPinOpacity(scrubberEpoch, 0.22, 0.04);
+  const filters = getNewsLayerFilters(newsCategories, newsTimeWindow);
+  const pinOpacity = getNewsPinOpacity(newsTimeWindow, 0.95);
+  const haloOpacity = getNewsPinOpacity(newsTimeWindow, 0.22);
 
   const labelField =
     ctx.language === 'bn'

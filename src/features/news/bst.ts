@@ -6,6 +6,18 @@ const BST_OFFSET_HOURS = 6;
 const BST_OFFSET_SECONDS = BST_OFFSET_HOURS * 3600;
 const BST_OFFSET_MS = BST_OFFSET_SECONDS * 1000;
 
+/** Include previous-day late-night news starting 22:00 BST during the first hour of a new day. */
+export const NEWS_OVERNIGHT_LOOKBACK_SECONDS = 2 * 3600;
+/** Carryover ends after 01:00 BST (minute 60 inclusive). */
+export const NEWS_OVERNIGHT_CUTOFF_MINUTE = 60;
+
+export interface NewsTimeWindow {
+  /** Inclusive lower bound (Unix epoch seconds). */
+  startEpoch: number;
+  /** Inclusive upper bound (Unix epoch seconds), or `null` in Live / All Day mode. */
+  endEpoch: number | null;
+}
+
 /** Returns true when `value` is a valid calendar date in `YYYY-MM-DD` format. */
 export function isValidBstDate(value: string | null | undefined): value is string {
   if (typeof value !== 'string') return false;
@@ -94,4 +106,48 @@ export function formatBstDateTime(iso: string, lang: 'en' | 'bn'): string {
   } catch {
     return iso;
   }
+}
+
+/**
+ * Computes the cumulative BST news visibility window:
+ * - Scrubbed to `00:00`–`01:00`: previous day `22:00` BST through the selected minute (`:59`).
+ * - Scrubbed to `01:01`–`23:59`: `00:00` of `newsDate` through the selected minute (`:59`).
+ * - Live / All Day (`null`): from `22:00` previous day if viewing today during `00:00`–`01:00` BST,
+ *   otherwise from `00:00` of `newsDate` with no upper bound.
+ */
+export function getNewsTimeWindow(
+  newsDate: string,
+  newsScrubberMinute: number | null,
+  nowMs: number = Date.now()
+): NewsTimeWindow {
+  const validDate = isValidBstDate(newsDate) ? newsDate : getTodayBstDate(nowMs);
+  const dayStartEpoch = bstDateMinuteToEpoch(validDate, 0);
+  const overnightStartEpoch = dayStartEpoch - NEWS_OVERNIGHT_LOOKBACK_SECONDS;
+
+  if (newsScrubberMinute !== null) {
+    const clampedMinute = Math.max(0, Math.min(1439, Math.round(newsScrubberMinute)));
+    const endEpoch = bstDateMinuteToEpoch(validDate, clampedMinute) + 59;
+    const startEpoch =
+      clampedMinute <= NEWS_OVERNIGHT_CUTOFF_MINUTE ? overnightStartEpoch : dayStartEpoch;
+    return { startEpoch, endEpoch };
+  }
+
+  const isEarlyMorningToday =
+    validDate === getTodayBstDate(nowMs) &&
+    getCurrentBstMinute(nowMs) <= NEWS_OVERNIGHT_CUTOFF_MINUTE;
+  return {
+    startEpoch: isEarlyMorningToday ? overnightStartEpoch : dayStartEpoch,
+    endEpoch: null,
+  };
+}
+
+/** Returns true when `eventTimeEpoch` falls inside `window`. */
+export function isEpochInNewsWindow(
+  eventTimeEpoch: number,
+  window: NewsTimeWindow | null | undefined
+): boolean {
+  if (!window) return true;
+  if (eventTimeEpoch < window.startEpoch) return false;
+  if (window.endEpoch !== null && eventTimeEpoch > window.endEpoch) return false;
+  return true;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { GeoJSONSource, Map as MapLibreMap, MapLayerMouseEvent } from 'maplibre-gl';
 import {
   FOOD_OVERLAY_SPEC,
@@ -15,7 +15,7 @@ import {
   NEWS_CATEGORY_STYLE,
   NEWS_LOCATION_PRECISION_META,
   NEWS_OVERLAY_SPEC,
-  bstDateMinuteToEpoch,
+  getNewsTimeWindow,
   type AlertCategory,
   type AlertLocationPrecision,
   type AlertSeverity,
@@ -85,8 +85,10 @@ export function useDistrictInteractions({
   const newsCategories = useMapStore((s) => s.newsCategories);
   const registerFitDistrictBounds = useRegisterFitDistrictBounds();
 
-  const newsScrubberEpoch =
-    newsScrubberMinute !== null ? bstDateMinuteToEpoch(newsDate, newsScrubberMinute) : null;
+  const newsTimeWindow = useMemo(
+    () => getNewsTimeWindow(newsDate, newsScrubberMinute),
+    [newsDate, newsScrubberMinute]
+  );
 
   const selectDistrict = useMapStore((s) => s.selectDistrict);
   const setOverlay = useMapStore((s) => s.setOverlay);
@@ -852,7 +854,7 @@ export function useDistrictInteractions({
       hoveredFoodPinId: hoveredFoodIdRef.current,
       selectedFoodPinId: selectedFoodIdRef.current,
       newsCategories,
-      newsScrubberEpoch,
+      newsTimeWindow,
       hoveredNewsPinId: hoveredNewsIdRef.current,
       selectedNewsPinId: selectedNewsIdRef.current,
       hoveredAlertPinId: hoveredAlertIdRef.current,
@@ -884,7 +886,7 @@ export function useDistrictInteractions({
     overlays,
     selectedDistrictCode,
     newsCategories,
-    newsScrubberEpoch,
+    newsTimeWindow,
     hoveredDistrictRef,
     hoveredFoodIdRef,
     selectedFoodIdRef,

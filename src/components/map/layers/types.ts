@@ -5,6 +5,7 @@ import {
   type AlertOverlayFeatureCollection,
   type NewsCategory as ContractNewsCategory,
   type NewsDaySliceFeatureCollection,
+  type NewsTimeWindow,
 } from '@/features/news';
 import type { DataSourceStatus } from '@/config/dataStatus';
 import type { MapLens, MapOverlays } from '@/store/useMapStore';
@@ -64,7 +65,7 @@ export interface MapLayerContext {
   hoveredFoodPinId?: string | null;
   selectedFoodPinId?: string | null;
   newsCategories?: ContractNewsCategory[];
-  newsScrubberEpoch?: number | null;
+  newsTimeWindow?: NewsTimeWindow | null;
   hoveredNewsPinId?: string | null;
   selectedNewsPinId?: string | null;
   hoveredAlertPinId?: string | null;

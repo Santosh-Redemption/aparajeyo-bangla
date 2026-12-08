@@ -154,9 +154,9 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     map.setLayoutProperty('news-density-circles', 'visibility', showNews ? 'visible' : 'none');
   }
 
-  const scrubberEpoch = ctx.newsScrubberEpoch ?? null;
+  const newsTimeWindow = ctx.newsTimeWindow ?? null;
   const newsCategories = ctx.newsCategories ?? [];
-  const newsClusterVisibility = showNews && scrubberEpoch === null ? 'visible' : 'none';
+  const newsClusterVisibility = showNews ? 'visible' : 'none';
   const newsPinVisibility = showNews ? 'visible' : 'none';
   for (const id of ['news-clusters', 'news-cluster-count'] as const) {
     if (map.getLayer(id)) {
@@ -175,7 +175,7 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     }
   }
 
-  const newsFilters = getNewsLayerFilters(newsCategories, scrubberEpoch);
+  const newsFilters = getNewsLayerFilters(newsCategories, newsTimeWindow);
   if (map.getLayer('news-pins-exact')) {
     map.setFilter('news-pins-exact', newsFilters.exact as never);
   }
@@ -199,8 +199,8 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     );
   }
 
-  const newsPinOpacity = getNewsPinOpacity(scrubberEpoch, 0.95, 0.14);
-  const newsHaloOpacity = getNewsPinOpacity(scrubberEpoch, 0.22, 0.04);
+  const newsPinOpacity = getNewsPinOpacity(newsTimeWindow, 0.95);
+  const newsHaloOpacity = getNewsPinOpacity(newsTimeWindow, 0.22);
   for (const id of ['news-pins-exact', 'news-pins-upazila', 'news-pins-district'] as const) {
     if (map.getLayer(id)) {
       map.setPaintProperty(id, 'circle-opacity', newsPinOpacity as never);

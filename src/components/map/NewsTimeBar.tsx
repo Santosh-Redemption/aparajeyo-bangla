@@ -7,7 +7,9 @@ import {
   NEWS_CATEGORY_STYLE,
   formatBstMinute,
   getCurrentBstMinute,
+  getNewsTimeWindow,
   getTodayBstDate,
+  isEpochInNewsWindow,
   isValidBstDate,
 } from '@/features/news';
 import { useMapStore } from '@/store/useMapStore';
@@ -49,7 +51,13 @@ export function NewsTimeBar() {
     selectedAlertId !== null;
   const isScrubbing = newsScrubberMinute !== null;
   const sliderValue = newsScrubberMinute ?? getCurrentBstMinute();
-  const totalPins = newsDaySlice?.features.length ?? 0;
+  const newsTimeWindow = getNewsTimeWindow(newsDate, newsScrubberMinute);
+  const categorySet = newsCategories.length > 0 ? new Set(newsCategories) : null;
+  const totalPins = (newsDaySlice?.features ?? []).filter((f) => {
+    if ((f.properties.location_precision as string) === 'National') return false;
+    if (categorySet && !categorySet.has(f.properties.category)) return false;
+    return isEpochInNewsWindow(f.properties.event_time_epoch, newsTimeWindow);
+  }).length;
   const todayBst = getTodayBstDate();
 
   return (

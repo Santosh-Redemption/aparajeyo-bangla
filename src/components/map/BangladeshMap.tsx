@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AttributionControl,
   Map as MapLibreMap,
@@ -12,9 +12,10 @@ import {
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { FoodPinsFeatureCollection } from '@/features/food';
 import {
-  bstDateMinuteToEpoch,
+  getNewsTimeWindow,
   type AlertOverlayFeatureCollection,
   type NewsDaySliceFeatureCollection,
+  type NewsTimeWindow,
 } from '@/features/news';
 import { getAllDistrictSummaries } from '@/services/dataService';
 import { getNewsService } from '@/services/newsClient';
@@ -83,8 +84,10 @@ export default function BangladeshMap() {
   const newsCategories = useMapStore((s) => s.newsCategories);
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
-  const scrubberEpoch =
-    newsScrubberMinute !== null ? bstDateMinuteToEpoch(newsDate, newsScrubberMinute) : null;
+  const newsTimeWindow = useMemo(
+    () => getNewsTimeWindow(newsDate, newsScrubberMinute),
+    [newsDate, newsScrubberMinute]
+  );
 
   const currentThemeRef = useRef<Theme>(theme);
   const lastAppliedThemeRef = useRef<Theme>(theme);
@@ -93,7 +96,7 @@ export default function BangladeshMap() {
   const lensRef = useRef(effectiveLens);
   const overlaysRef = useRef(overlays);
   const newsCategoriesRef = useRef(newsCategories);
-  const scrubberEpochRef = useRef<number | null>(scrubberEpoch);
+  const newsTimeWindowRef = useRef<NewsTimeWindow>(newsTimeWindow);
 
   useLayoutEffect(() => {
     currentThemeRef.current = theme;
@@ -102,8 +105,8 @@ export default function BangladeshMap() {
     lensRef.current = effectiveLens;
     overlaysRef.current = overlays;
     newsCategoriesRef.current = newsCategories;
-    scrubberEpochRef.current = scrubberEpoch;
-  }, [theme, language, selectedDistrictCode, effectiveLens, overlays, newsCategories, scrubberEpoch]);
+    newsTimeWindowRef.current = newsTimeWindow;
+  }, [theme, language, selectedDistrictCode, effectiveLens, overlays, newsCategories, newsTimeWindow]);
 
   const getLayerContext = useCallback(
     (overrideTheme?: Theme): MapLayerContext => ({
@@ -117,7 +120,7 @@ export default function BangladeshMap() {
       hoveredFoodPinId: hoveredFoodIdRef.current,
       selectedFoodPinId: selectedFoodIdRef.current,
       newsCategories: newsCategoriesRef.current,
-      newsScrubberEpoch: scrubberEpochRef.current,
+      newsTimeWindow: newsTimeWindowRef.current,
       hoveredNewsPinId: hoveredNewsIdRef.current,
       selectedNewsPinId: selectedNewsIdRef.current,
       hoveredAlertPinId: hoveredAlertIdRef.current,
@@ -273,7 +276,7 @@ export default function BangladeshMap() {
           centroids = applyNewsCountsToCentroids(
             centroids,
             newsGeoJsonRef.current,
-            scrubberEpochRef.current
+            newsTimeWindowRef.current
           );
         }
         districtCentroidsGeoJsonRef.current = centroids;

@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import {
-  bstDateMinuteToEpoch,
+  getNewsTimeWindow,
+  isEpochInNewsWindow,
   type NewsDaySliceFeatureCollection,
 } from '@/features/news';
 import { getNewsService, isNewsApiError } from '@/services/newsClient';
@@ -63,8 +64,10 @@ export function useNewsPinsSync({
     panelDetentRef.current = panelDetent;
   }, [language, panelDetent]);
 
-  const scrubberEpoch =
-    newsScrubberMinute !== null ? bstDateMinuteToEpoch(newsDate, newsScrubberMinute) : null;
+  const newsTimeWindow = useMemo(
+    () => getNewsTimeWindow(newsDate, newsScrubberMinute),
+    [newsDate, newsScrubberMinute]
+  );
 
   // Sync Selected News Pin Feature State & Fly-To
   useEffect(() => {
@@ -196,7 +199,7 @@ export function useNewsPinsSync({
         const clearedCentroids = applyNewsCountsToCentroids(
           districtCentroidsGeoJsonRef.current,
           null,
-          scrubberEpoch
+          newsTimeWindow
         );
         districtCentroidsGeoJsonRef.current = clearedCentroids;
         if (map) {
@@ -208,18 +211,19 @@ export function useNewsPinsSync({
       return;
     }
 
-    const categoryFiltered: NewsDaySliceFeatureCollection = categorySet
-      ? {
-          ...newsDaySlice,
-          features: newsDaySlice.features.filter((f) => categorySet.has(f.properties.category)),
-        }
-      : newsDaySlice;
+    const visibleSlice: NewsDaySliceFeatureCollection = {
+      ...newsDaySlice,
+      features: newsDaySlice.features.filter((f) => {
+        if (categorySet && !categorySet.has(f.properties.category)) return false;
+        return isEpochInNewsWindow(f.properties.event_time_epoch, newsTimeWindow);
+      }),
+    };
 
-    newsGeoJsonRef.current = categoryFiltered;
+    newsGeoJsonRef.current = visibleSlice;
     if (map) {
       const newsSrc = map.getSource('news-pins') as GeoJSONSource | undefined;
       if (newsSrc) {
-        newsSrc.setData(categoryFiltered);
+        newsSrc.setData(visibleSlice);
         if (selectedNewsIdRef.current) {
           try {
             map.setFeatureState(
@@ -236,8 +240,8 @@ export function useNewsPinsSync({
     if (districtCentroidsGeoJsonRef.current) {
       const updatedCentroids = applyNewsCountsToCentroids(
         districtCentroidsGeoJsonRef.current,
-        categoryFiltered,
-        scrubberEpoch
+        visibleSlice,
+        newsTimeWindow
       );
       districtCentroidsGeoJsonRef.current = updatedCentroids;
       if (map) {
@@ -250,7 +254,7 @@ export function useNewsPinsSync({
     map,
     newsDaySlice,
     newsCategories,
-    scrubberEpoch,
+    newsTimeWindow,
     districtCentroidsGeoJsonRef,
     newsGeoJsonRef,
     selectedNewsIdRef,

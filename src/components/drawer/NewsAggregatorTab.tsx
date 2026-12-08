@@ -15,6 +15,8 @@ import {
   NEWS_CATEGORY_STYLE,
   NEWS_LOCATION_PRECISION_META,
   formatBstDateTime,
+  getNewsTimeWindow,
+  isEpochInNewsWindow,
   type NewsCategory as ContractNewsCategory,
   type NewsPinFeature,
 } from '@/features/news';
@@ -249,6 +251,8 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
   const activeCategory = useMapStore((s) => s.activeNewsCategory);
   const setActiveCategory = useMapStore((s) => s.setActiveNewsCategory);
   const newsDaySlice = useMapStore((s) => s.newsDaySlice);
+  const newsDate = useMapStore((s) => s.newsDate);
+  const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
   const storeDistrictPcode = useMapStore((s) => s.selectedDistrictPcode);
   const openNewsPin = useMapStore((s) => s.openNewsPin);
   const theme = useMapStore((s) => s.theme);
@@ -261,10 +265,13 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
   const liveDistrictFeatures = useMemo(() => {
     if (!newsDaySlice || !effectivePcode) return null;
     const target = effectivePcode.toUpperCase();
+    const timeWindow = getNewsTimeWindow(newsDate, newsScrubberMinute);
     return newsDaySlice.features.filter(
-      (f) => f.properties.district_id.toUpperCase() === target
+      (f) =>
+        f.properties.district_id.toUpperCase() === target &&
+        isEpochInNewsWindow(f.properties.event_time_epoch, timeWindow)
     );
-  }, [newsDaySlice, effectivePcode]);
+  }, [newsDaySlice, effectivePcode, newsDate, newsScrubberMinute]);
 
   // Legacy fallback computations (used when NEXT_PUBLIC_NEWS_API_BASE_URL is unset)
   const categoryCounts = useMemo(() => {
