@@ -49,6 +49,10 @@ function resetStore() {
     hoveredAlertPinId: null,
     alertFlyToCoordinates: null,
     alertsStatus: { loading: false, sseConnected: false, unsupported: false, error: null },
+    alertCategories: [],
+    alertSeverities: [],
+    alertHighPriorityOnly: false,
+    alertShowNational: true,
   });
 }
 
@@ -401,6 +405,37 @@ describe('useMapStore v2.2 News & Official Alerts mutations and drawer mutual ex
 
     store.getState().openAlertDetail('alert-100');
     store.getState().closeAlertDetail();
+    assert.equal(store.getState().selectedAlertId, null);
+  });
+
+  it('toggles Official Alert overlay filters and closes AlertDetailDrawer when overlay turns off', () => {
+    const store = useMapStore;
+
+    store.getState().setOverlay('alerts', true);
+    store.getState().openAlertDetail('alert-200', [90.41, 23.81]);
+    assert.equal(store.getState().selectedAlertId, 'alert-200');
+
+    store.getState().toggleAlertCategory('unrest');
+    store.getState().toggleAlertCategory('law_enforcement');
+    assert.deepEqual(store.getState().alertCategories, ['unrest', 'law_enforcement']);
+    store.getState().toggleAlertCategory('unrest');
+    assert.deepEqual(store.getState().alertCategories, ['law_enforcement']);
+
+    store.getState().toggleAlertSeverity('severe');
+    store.getState().setAlertHighPriorityOnly(true);
+    store.getState().setAlertShowNational(false);
+    assert.deepEqual(store.getState().alertSeverities, ['severe']);
+    assert.equal(store.getState().alertHighPriorityOnly, true);
+    assert.equal(store.getState().alertShowNational, false);
+
+    store.getState().resetAlertFilters();
+    assert.deepEqual(store.getState().alertCategories, []);
+    assert.deepEqual(store.getState().alertSeverities, []);
+    assert.equal(store.getState().alertHighPriorityOnly, false);
+    assert.equal(store.getState().alertShowNational, true);
+
+    store.getState().setOverlay('alerts', false);
+    assert.equal(store.getState().overlays.alerts, false);
     assert.equal(store.getState().selectedAlertId, null);
   });
 });

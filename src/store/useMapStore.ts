@@ -10,10 +10,12 @@ import {
   bstDateMinuteToEpoch,
   getTodayBstDate,
   isoToBstDate,
+  type AlertCategory,
   type AlertDetail,
   type AlertExpiredPayload,
   type AlertOverlayFeatureCollection,
   type AlertPinFeature,
+  type AlertSeverity,
   type AlertUpsertedPayload,
   type ClusterRemovedPayload,
   type NewsCategory as ContractNewsCategory,
@@ -181,13 +183,17 @@ export interface MapState {
   newsNationalClusters: NewsPinDetail[];
   newsStatus: NewsStatus;
 
-  // Official Public-Safety Alerts overlay state (v2.2)
+  // Official Public-Safety Alerts overlay state (v2.2 / v2.3)
   alertsOverlay: AlertOverlayFeatureCollection | null;
   alertsList: AlertDetail[];
   selectedAlertId: string | null;
   hoveredAlertPinId: string | null;
   alertFlyToCoordinates: LngLat | null;
   alertsStatus: AlertsStatus;
+  alertCategories: AlertCategory[];
+  alertSeverities: AlertSeverity[];
+  alertHighPriorityOnly: boolean;
+  alertShowNational: boolean;
 
   // v2 actions
   setLens: (lens: MapLens) => void;
@@ -250,7 +256,7 @@ export interface MapState {
   upsertNationalCluster: (detail: NewsPinDetail) => void;
   setNewsStatus: (patch: Partial<NewsStatus>) => void;
 
-  // Official Public-Safety Alerts overlay actions (v2.2)
+  // Official Public-Safety Alerts overlay actions (v2.2 / v2.3)
   setAlertsOverlay: (fc: AlertOverlayFeatureCollection | null) => void;
   setAlertsList: (items: AlertDetail[]) => void;
   upsertAlert: (payload: AlertUpsertedPayload) => void;
@@ -260,6 +266,12 @@ export interface MapState {
   setHoveredAlertPinId: (alertId: string | null) => void;
   setAlertFlyToCoordinates: (coords: LngLat | null) => void;
   setAlertsStatus: (patch: Partial<AlertsStatus>) => void;
+  toggleAlertCategory: (category: AlertCategory) => void;
+  setAlertCategories: (categories: AlertCategory[]) => void;
+  toggleAlertSeverity: (severity: AlertSeverity) => void;
+  setAlertHighPriorityOnly: (only: boolean) => void;
+  setAlertShowNational: (show: boolean) => void;
+  resetAlertFilters: () => void;
 }
 
 // Calm first-visit defaults (SPEC.md §2.1 & Chunk 4)
@@ -360,6 +372,10 @@ export const useMapStore = create<MapState>((set, get) => ({
     unsupported: false,
     error: null,
   },
+  alertCategories: [],
+  alertSeverities: [],
+  alertHighPriorityOnly: false,
+  alertShowNational: true,
 
   // ── v2 Actions ──────────────────────────────────────────────────────────
 
@@ -443,6 +459,13 @@ export const useMapStore = create<MapState>((set, get) => ({
     set((state) => {
       if (state.overlays[key] === value) return state;
       const overlays: MapOverlays = { ...state.overlays, [key]: value };
+      if (key === 'alerts' && value === false) {
+        return {
+          overlays,
+          selectedAlertId: null,
+          alertFlyToCoordinates: null,
+        };
+      }
       return { overlays };
     });
   },
@@ -879,4 +902,32 @@ export const useMapStore = create<MapState>((set, get) => ({
     set((state) => ({
       alertsStatus: { ...state.alertsStatus, ...patch },
     })),
+
+  toggleAlertCategory: (category) =>
+    set((state) => ({
+      alertCategories: state.alertCategories.includes(category)
+        ? state.alertCategories.filter((c) => c !== category)
+        : [...state.alertCategories, category],
+    })),
+
+  setAlertCategories: (alertCategories) => set({ alertCategories }),
+
+  toggleAlertSeverity: (severity) =>
+    set((state) => ({
+      alertSeverities: state.alertSeverities.includes(severity)
+        ? state.alertSeverities.filter((s) => s !== severity)
+        : [...state.alertSeverities, severity],
+    })),
+
+  setAlertHighPriorityOnly: (alertHighPriorityOnly) => set({ alertHighPriorityOnly }),
+
+  setAlertShowNational: (alertShowNational) => set({ alertShowNational }),
+
+  resetAlertFilters: () =>
+    set({
+      alertCategories: [],
+      alertSeverities: [],
+      alertHighPriorityOnly: false,
+      alertShowNational: true,
+    }),
 }));

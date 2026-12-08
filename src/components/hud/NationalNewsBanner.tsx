@@ -19,6 +19,7 @@ const ROTATE_MS = 6000;
  */
 export function NationalNewsBanner() {
   const lens = useMapStore((s) => s.lens);
+  const alertsOverlayOn = useMapStore((s) => s.overlays.alerts);
   const newsNationalClusters = useMapStore((s) => s.newsNationalClusters);
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
@@ -83,7 +84,7 @@ export function NationalNewsBanner() {
       ref={containerRef}
       className={cn(
         'pointer-events-auto fixed z-30 transition-all duration-300',
-        isFoodActive ? 'top-[122px]' : 'top-[68px]',
+        isFoodActive || alertsOverlayOn ? 'top-[122px]' : 'top-[68px]',
         anyRightDrawerOpen ? 'max-md:hidden right-4 md:right-[424px]' : 'right-4'
       )}
     >

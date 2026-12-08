@@ -14,6 +14,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import {
   MAP_REGISTRY,
   getVisibleLenses,
+  getVisibleOverlays,
   type MapRegistryEntry,
   type MapRegistryIcon,
 } from '@/features/map/registry';
@@ -22,7 +23,7 @@ import {
   getSegmentedTabIndex,
   nextSegmentedIndex,
 } from '@/components/hud/primitives';
-import { t } from '@/i18n/map';
+import { formatNumber, t } from '@/i18n/map';
 import { cn } from '@/lib/utils';
 
 export interface LensDockProps {
@@ -79,6 +80,10 @@ export default function LensDock({
   const lens = useMapStore((s) => s.lens);
   const setLens = useMapStore((s) => s.setLens);
   const setPreviewLens = useMapStore((s) => s.setPreviewLens);
+  const overlays = useMapStore((s) => s.overlays);
+  const setOverlay = useMapStore((s) => s.setOverlay);
+  const alertsList = useMapStore((s) => s.alertsList);
+  const alertsStatus = useMapStore((s) => s.alertsStatus);
   const language = useMapStore((s) => s.language);
   const prefersReduced = useReducedMotion() ?? false;
 
@@ -89,6 +94,13 @@ export default function LensDock({
     () => getVisibleLenses(entries).filter((entry) => entry.id !== 'map'),
     [entries]
   );
+  const showAlertsToggle = useMemo(
+    () => getVisibleOverlays(entries).some((entry) => entry.id === 'alerts'),
+    [entries]
+  );
+  const activeAlertCount = alertsStatus.unsupported
+    ? 0
+    : alertsList.filter((a) => a.is_active).length;
 
   const handleSelect = (id: string) => {
     const targetLens = id as MapLens;
@@ -111,11 +123,12 @@ export default function LensDock({
 
   const hasSelectedDockLens = dockLenses.some((e) => e.id === lens);
   const transition = prefersReduced ? INSTANT : DOCK_SPRING;
+  const alertsHovered = hoveredId === 'alerts';
+  const showAlertsLabel = alertsHovered && !compact;
+  const alertsLabel = t('overlay.alerts', language);
 
   return (
     <div
-      role="radiogroup"
-      aria-label={t('hud.lensSwitcher', language)}
       data-testid="lens-dock"
       className={cn(
         'items-center gap-1.5 p-1.5 border-[1.5px] border-slate-900/25 dark:border-white/25 transition-colors duration-300',
@@ -129,57 +142,117 @@ export default function LensDock({
         borderRadius: '9999px',
       }}
     >
-      {dockLenses.map((entry, idx) => {
-        const selected = entry.id === lens;
-        const isHovered = hoveredId === entry.id;
-        const showLabel = isHovered && !compact;
-        const label = t(entry.labelKey, language);
-        const tabIndex = hasSelectedDockLens
-          ? getSegmentedTabIndex(selected)
-          : idx === 0
-            ? 0
-            : -1;
+      <div
+        role="radiogroup"
+        aria-label={t('hud.lensSwitcher', language)}
+        className="contents"
+      >
+        {dockLenses.map((entry, idx) => {
+          const selected = entry.id === lens;
+          const isHovered = hoveredId === entry.id;
+          const showLabel = isHovered && !compact;
+          const label = t(entry.labelKey, language);
+          const tabIndex = hasSelectedDockLens
+            ? getSegmentedTabIndex(selected)
+            : idx === 0
+              ? 0
+              : -1;
 
-        return (
+          return (
+            <button
+              key={entry.id}
+              ref={(el) => {
+                buttonRefs.current[idx] = el;
+              }}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              aria-label={label}
+              data-testid={`lens-option-${entry.id}`}
+              tabIndex={tabIndex}
+              onClick={() => handleSelect(entry.id)}
+              onKeyDown={(e) => handleKeyDown(idx, e)}
+              onMouseEnter={() => {
+                setHoveredId(entry.id);
+                setPreviewLens(entry.id as MapLens);
+              }}
+              onMouseLeave={() => {
+                setHoveredId((prev) => (prev === entry.id ? null : prev));
+                setPreviewLens(null);
+              }}
+              className={cn(
+                'inline-flex items-center justify-center min-h-[44px] min-w-[44px] h-11 rounded-full',
+                showLabel ? 'px-3.5' : 'px-3',
+                'text-sm font-semibold whitespace-nowrap cursor-pointer select-none transition-[padding,background-color,color] duration-200',
+                'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
+                selected
+                  ? entry.activeClassName ?? 'bg-[var(--map-brand)] text-white dark:text-slate-950'
+                  : isHovered
+                    ? 'bg-slate-900/8 dark:bg-white/12 text-[var(--hud-text)]'
+                    : 'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)]'
+              )}
+            >
+              <motion.span
+                animate={{ scale: isHovered && !prefersReduced ? 1.18 : 1 }}
+                transition={transition}
+                className="inline-flex items-center justify-center"
+              >
+                {renderRegistryIcon(entry.icon)}
+              </motion.span>
+
+              {!compact && (
+                <motion.span
+                  aria-hidden="true"
+                  initial={false}
+                  animate={{
+                    width: showLabel ? 'auto' : 0,
+                    opacity: showLabel ? 1 : 0,
+                    marginLeft: showLabel ? 8 : 0,
+                  }}
+                  transition={transition}
+                  className="overflow-hidden inline-block"
+                >
+                  {label}
+                </motion.span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {showAlertsToggle && (
+        <>
+          <span
+            aria-hidden="true"
+            className="mx-0.5 h-6 w-px shrink-0 bg-slate-900/15 dark:bg-white/15"
+          />
           <button
-            key={entry.id}
-            ref={(el) => {
-              buttonRefs.current[idx] = el;
-            }}
             type="button"
-            role="radio"
-            aria-checked={selected}
-            aria-label={label}
-            data-testid={`lens-option-${entry.id}`}
-            tabIndex={tabIndex}
-            onClick={() => handleSelect(entry.id)}
-            onKeyDown={(e) => handleKeyDown(idx, e)}
-            onMouseEnter={() => {
-              setHoveredId(entry.id);
-              setPreviewLens(entry.id as MapLens);
-            }}
-            onMouseLeave={() => {
-              setHoveredId((prev) => (prev === entry.id ? null : prev));
-              setPreviewLens(null);
-            }}
+            role="switch"
+            aria-checked={overlays.alerts}
+            aria-label={alertsLabel}
+            data-testid="overlay-option-alerts"
+            onClick={() => setOverlay('alerts', !overlays.alerts)}
+            onMouseEnter={() => setHoveredId('alerts')}
+            onMouseLeave={() => setHoveredId((prev) => (prev === 'alerts' ? null : prev))}
             className={cn(
               'inline-flex items-center justify-center min-h-[44px] min-w-[44px] h-11 rounded-full',
-              showLabel ? 'px-3.5' : 'px-3',
+              showAlertsLabel || (overlays.alerts && !compact) ? 'px-3.5' : 'px-3',
               'text-sm font-semibold whitespace-nowrap cursor-pointer select-none transition-[padding,background-color,color] duration-200',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
-              selected
-                ? entry.activeClassName ?? 'bg-[var(--map-brand)] text-white dark:text-slate-950'
-                : isHovered
+              overlays.alerts
+                ? 'bg-[var(--alert-high)] text-white shadow-sm'
+                : alertsHovered
                   ? 'bg-slate-900/8 dark:bg-white/12 text-[var(--hud-text)]'
                   : 'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)]'
             )}
           >
             <motion.span
-              animate={{ scale: isHovered && !prefersReduced ? 1.18 : 1 }}
+              animate={{ scale: alertsHovered && !prefersReduced ? 1.18 : 1 }}
               transition={transition}
               className="inline-flex items-center justify-center"
             >
-              {renderRegistryIcon(entry.icon)}
+              <AlertTriangle size={19} className="shrink-0" aria-hidden="true" />
             </motion.span>
 
             {!compact && (
@@ -187,19 +260,31 @@ export default function LensDock({
                 aria-hidden="true"
                 initial={false}
                 animate={{
-                  width: showLabel ? 'auto' : 0,
-                  opacity: showLabel ? 1 : 0,
-                  marginLeft: showLabel ? 8 : 0,
+                  width: showAlertsLabel || overlays.alerts ? 'auto' : 0,
+                  opacity: showAlertsLabel || overlays.alerts ? 1 : 0,
+                  marginLeft: showAlertsLabel || overlays.alerts ? 8 : 0,
                 }}
                 transition={transition}
-                className="overflow-hidden inline-block"
+                className="overflow-hidden inline-flex items-center gap-1.5"
               >
-                {label}
+                <span>{alertsLabel}</span>
+                {activeAlertCount > 0 && (
+                  <span
+                    className={cn(
+                      'rounded-full px-1.5 py-0.2 text-[11px] font-bold tabular-nums',
+                      overlays.alerts
+                        ? 'bg-white/25 text-white'
+                        : 'bg-slate-900/10 text-[var(--hud-text-muted)] dark:bg-white/10'
+                    )}
+                  >
+                    {formatNumber(activeAlertCount, language)}
+                  </span>
+                )}
               </motion.span>
             )}
           </button>
-        );
-      })}
+        </>
+      )}
     </div>
   );
 }

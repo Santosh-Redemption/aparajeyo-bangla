@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import type {
   AlertDetail,
@@ -11,6 +11,8 @@ import { getNewsService, isAlertsUnsupportedError, isNewsApiError } from '@/serv
 import {
   SEVERITY_RANK,
   alertSeverityToLevel,
+  filterAlertOverlayFeatures,
+  filterAlertsList,
   formatAlertBadgeLabel,
   mergeAlertsOverlayWithNational,
 } from '@/lib/alerts';
@@ -128,6 +130,20 @@ export function useAlertsSync({
   const alertsStatus = useMapStore((s) => s.alertsStatus);
   const selectedAlertId = useMapStore((s) => s.selectedAlertId);
   const alertFlyToCoordinates = useMapStore((s) => s.alertFlyToCoordinates);
+  const alertCategories = useMapStore((s) => s.alertCategories);
+  const alertSeverities = useMapStore((s) => s.alertSeverities);
+  const alertHighPriorityOnly = useMapStore((s) => s.alertHighPriorityOnly);
+  const alertShowNational = useMapStore((s) => s.alertShowNational);
+
+  const alertFilters = useMemo(
+    () => ({
+      categories: alertCategories,
+      severities: alertSeverities,
+      highPriorityOnly: alertHighPriorityOnly,
+      showNational: alertShowNational,
+    }),
+    [alertCategories, alertSeverities, alertHighPriorityOnly, alertShowNational]
+  );
 
   const setAlertsOverlay = useMapStore((s) => s.setAlertsOverlay);
   const setAlertsList = useMapStore((s) => s.setAlertsList);
@@ -265,13 +281,14 @@ export function useAlertsSync({
   // Sync alertsOverlay + National alertsList items -> MapLibre 'alert-pins' source
   useEffect(() => {
     const merged = mergeAlertsOverlayWithNational(alertsOverlay, alertsList);
-    alertGeoJsonRef.current = merged;
+    const filtered = filterAlertOverlayFeatures(merged, alertFilters);
+    alertGeoJsonRef.current = filtered;
 
     if (!map) return;
     const src = map.getSource('alert-pins') as GeoJSONSource | undefined;
     if (!src) return;
 
-    src.setData(merged ?? EMPTY_GEOJSON);
+    src.setData(filtered ?? EMPTY_GEOJSON);
     if (selectedAlertIdRef.current) {
       try {
         map.setFeatureState(
@@ -282,14 +299,16 @@ export function useAlertsSync({
         // Ignore if alert is not plotted
       }
     }
-  }, [map, alertsOverlay, alertsList, alertGeoJsonRef, selectedAlertIdRef]);
+  }, [map, alertsOverlay, alertsList, alertFilters, alertGeoJsonRef, selectedAlertIdRef]);
 
   // Sync live alertsList -> district outlines & centroid alert badges (when live API is active)
   useEffect(() => {
     if (!hasLiveNewsApi || !districtsReady) return;
     if (!enrichedGeoJsonRef.current || !districtCentroidsGeoJsonRef.current) return;
 
-    const effectiveAlerts = alertsStatus.unsupported ? [] : alertsList;
+    const effectiveAlerts = alertsStatus.unsupported
+      ? []
+      : filterAlertsList(alertsList, alertFilters);
     const { districts, centroids } = applyOfficialAlertsToDistrictGeoJson(
       enrichedGeoJsonRef.current,
       districtCentroidsGeoJsonRef.current,
@@ -309,6 +328,7 @@ export function useAlertsSync({
     districtsReady,
     alertsList,
     alertsStatus.unsupported,
+    alertFilters,
     enrichedGeoJsonRef,
     districtCentroidsGeoJsonRef,
   ]);

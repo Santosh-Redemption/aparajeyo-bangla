@@ -1,9 +1,11 @@
 import { canAlertsEscalate, type DataSourceStatus } from '@/config/dataStatus';
 import {
   ALERT_OVERLAY_SPEC,
+  type AlertCategory,
   type AlertDetail,
   type AlertOverlayFeatureCollection,
   type AlertPinFeature,
+  type AlertPinProperties,
   type AlertSeverity,
   type AlertUpsertedPayload,
   type LngLat,
@@ -470,4 +472,99 @@ export function mergeAlertsOverlayWithNational(
         },
     features,
   };
+}
+
+export interface AlertOverlayFilters {
+  /** Empty array = all categories enabled; non-empty = show ONLY selected categories. */
+  categories: readonly AlertCategory[];
+  /** Empty array = all severities enabled; non-empty = show ONLY selected severities. */
+  severities: readonly AlertSeverity[];
+  /** When true, show only `is_high_priority === true` alerts. */
+  highPriorityOnly: boolean;
+  /** When false, exclude `location_precision === 'National'` pins from the map. */
+  showNational: boolean;
+}
+
+export const DEFAULT_ALERT_FILTERS: AlertOverlayFilters = {
+  categories: [],
+  severities: [],
+  highPriorityOnly: false,
+  showNational: true,
+};
+
+/** Returns true if an alert matches all active overlay filters. */
+export function matchesAlertFilters(
+  alert: Pick<
+    AlertPinProperties,
+    'alert_category' | 'severity' | 'is_high_priority' | 'location_precision'
+  >,
+  filters: AlertOverlayFilters
+): boolean {
+  if (
+    filters.categories.length > 0 &&
+    !filters.categories.includes(alert.alert_category)
+  ) {
+    return false;
+  }
+  if (
+    filters.severities.length > 0 &&
+    !filters.severities.includes(alert.severity)
+  ) {
+    return false;
+  }
+  if (filters.highPriorityOnly && !alert.is_high_priority) {
+    return false;
+  }
+  if (!filters.showNational && alert.location_precision === 'National') {
+    return false;
+  }
+  return true;
+}
+
+/** Filters active `AlertDetail` items against the current alert overlay filters. */
+export function filterAlertsList(
+  alerts: readonly AlertDetail[],
+  filters: AlertOverlayFilters
+): AlertDetail[] {
+  return alerts.filter((a) => a.is_active && matchesAlertFilters(a, filters));
+}
+
+/** Filters GeoJSON alert pins against the current alert overlay filters. */
+export function filterAlertOverlayFeatures(
+  fc: AlertOverlayFeatureCollection | null,
+  filters: AlertOverlayFilters
+): AlertOverlayFeatureCollection | null {
+  if (!fc) return null;
+  const filtered = fc.features.filter((f) => matchesAlertFilters(f.properties, filters));
+  if (filtered.length === fc.features.length) return fc;
+  return {
+    ...fc,
+    metadata: {
+      ...fc.metadata,
+      total_count: filtered.length,
+    },
+    features: filtered,
+  };
+}
+
+/** Counts active alerts per `AlertCategory`. */
+export function countAlertsByCategory(
+  alerts: readonly AlertDetail[]
+): Partial<Record<AlertCategory, number>> {
+  const counts: Partial<Record<AlertCategory, number>> = {};
+  for (const alert of alerts) {
+    if (!alert.is_active) continue;
+    counts[alert.alert_category] = (counts[alert.alert_category] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** Returns true if any non-default alert overlay filter is active. */
+export function hasActiveAlertFilters(filters: AlertOverlayFilters): boolean {
+  return (
+    filters.categories.length > 0 ||
+    filters.severities.length > 0 ||
+    filters.highPriorityOnly ||
+    !filters.showNational
+  );
 }

@@ -42,6 +42,11 @@ const FoodFilterStripV2 = dynamic(
   { ssr: false }
 );
 
+const AlertsFilterStripV2 = dynamic(
+  () => import('@/components/hud/AlertsFilterStripV2'),
+  { ssr: false }
+);
+
 const FoodRankedList = dynamic(
   () => import('@/components/map/FoodRankedList').then((m) => m.FoodRankedList),
   { ssr: false }
@@ -169,6 +174,7 @@ export default function MapHudV2({
   const [layersOpen, setLayersOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [foodMoreOpen, setFoodMoreOpen] = useState(false);
+  const [alertsMoreOpen, setAlertsMoreOpen] = useState(false);
   const [searchDropdownOpen, setSearchDropdownOpen] = useState(false);
   const [isSheetFullModal, setIsSheetFullModal] = useState(false);
   const [topBarBottomPx, setTopBarBottomPx] = useState(68);
@@ -238,6 +244,7 @@ export default function MapHudV2({
       setLayersOpen(false);
       setBellOpen(false);
       setFoodMoreOpen(false);
+      setAlertsMoreOpen(false);
     }
   };
 
@@ -247,6 +254,7 @@ export default function MapHudV2({
       setOverflowOpen(false);
       setBellOpen(false);
       setFoodMoreOpen(false);
+      setAlertsMoreOpen(false);
     }
   };
 
@@ -256,6 +264,7 @@ export default function MapHudV2({
       setOverflowOpen(false);
       setLayersOpen(false);
       setFoodMoreOpen(false);
+      setAlertsMoreOpen(false);
     }
   };
 
@@ -265,6 +274,17 @@ export default function MapHudV2({
       setOverflowOpen(false);
       setLayersOpen(false);
       setBellOpen(false);
+      setAlertsMoreOpen(false);
+    }
+  };
+
+  const handleAlertsMoreChange = (next: boolean) => {
+    setAlertsMoreOpen(next);
+    if (next) {
+      setOverflowOpen(false);
+      setLayersOpen(false);
+      setBellOpen(false);
+      setFoodMoreOpen(false);
     }
   };
 
@@ -273,6 +293,7 @@ export default function MapHudV2({
     setLayersOpen(false);
     setBellOpen(false);
     setFoodMoreOpen(false);
+    setAlertsMoreOpen(false);
   };
 
   const isDark = theme === 'dark';
@@ -288,6 +309,7 @@ export default function MapHudV2({
   const isAnyDrawerOpen = isPanelOpen || isNewsOpen || isAlertOpen;
   const effectiveDetent = effectiveSheetDetent(panelDetent, isShortViewport);
   const hasFilters = lens === 'food';
+  const showAlertsFilters = overlays.alerts && alertsStatus !== 'hidden';
   const isLegendVisible = overlays.alerts || lens === 'food';
   const gutterPx = isMobile ? 12 : 16;
 
@@ -316,7 +338,7 @@ export default function MapHudV2({
     requestCloseV2Panel();
   }, [closeNewsPin, closeAlertDetail]);
 
-  const hasOpenPopover = overflowOpen || layersOpen || bellOpen || foodMoreOpen;
+  const hasOpenPopover = overflowOpen || layersOpen || bellOpen || foodMoreOpen || alertsMoreOpen;
 
   // Single page-level Escape handler for v2: popover → search results → panel/drawer (never changes lens)
   useMapKeyboard({
@@ -329,6 +351,7 @@ export default function MapHudV2({
       setLayersOpen(false);
       setBellOpen(false);
       setFoodMoreOpen(false);
+      setAlertsMoreOpen(false);
     },
     onCloseSearch: () => {
       closeSearchRef.current?.();
@@ -431,16 +454,23 @@ export default function MapHudV2({
               />
             </div>
 
-          {/* Filters zone (>=1024px: same row, between search and app; food lens only) */}
-          {isDesktopWide && hasFilters && (
+          {/* Filters zone (>=1024px: same row, between search and app; food or alerts) */}
+          {isDesktopWide && (hasFilters || showAlertsFilters) && (
             <div
               data-hud-zone="filters"
               className="pointer-events-auto min-w-0 flex-1"
             >
-              <FoodFilterStripV2
-                moreOpen={foodMoreOpen}
-                onMoreOpenChange={handleFoodMoreChange}
-              />
+              {hasFilters ? (
+                <FoodFilterStripV2
+                  moreOpen={foodMoreOpen}
+                  onMoreOpenChange={handleFoodMoreChange}
+                />
+              ) : (
+                <AlertsFilterStripV2
+                  moreOpen={alertsMoreOpen}
+                  onMoreOpenChange={handleAlertsMoreChange}
+                />
+              )}
             </div>
           )}
 
@@ -563,12 +593,27 @@ export default function MapHudV2({
         {/* Filters zone (<1024px: stacked directly below search; food lens only) */}
         {!isDesktopWide && hasFilters && (
           <div
+            data-testid="mobile-food-filters-row"
             data-hud-zone="filters"
             className="pointer-events-auto w-full min-w-0"
           >
             <FoodFilterStripV2
               moreOpen={foodMoreOpen}
               onMoreOpenChange={handleFoodMoreChange}
+            />
+          </div>
+        )}
+
+        {/* Alerts filter strip when Alerts overlay is active alongside Food or on <1024px */}
+        {showAlertsFilters && (!isDesktopWide || hasFilters) && (
+          <div
+            data-testid="alerts-filters-row"
+            data-hud-zone={hasFilters ? 'alerts-filters' : 'filters'}
+            className="pointer-events-auto w-full min-w-0"
+          >
+            <AlertsFilterStripV2
+              moreOpen={alertsMoreOpen}
+              onMoreOpenChange={handleAlertsMoreChange}
             />
           </div>
         )}

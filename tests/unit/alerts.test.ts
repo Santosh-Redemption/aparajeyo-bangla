@@ -6,18 +6,24 @@ import {
   getDataStatus,
 } from '../../src/config/dataStatus';
 import {
+  DEFAULT_ALERT_FILTERS,
   NATIONAL_ALERT_ANCHOR,
   SEVERITY_GLYPH,
   alertDetailToFeature,
   alertUpsertedToDetail,
   alertUpsertedToFeature,
   computeNationalAlertCoordinates,
+  countAlertsByCategory,
   dismissAlertId,
+  filterAlertOverlayFeatures,
+  filterAlertsList,
   formatAlertBadgeLabel,
   getEscalatedCriticalAlert,
   getEscalatedOfficialAlert,
   getHighestAlertSeverity,
   getHighestOfficialAlertSeverity,
+  hasActiveAlertFilters,
+  matchesAlertFilters,
   mergeAlertsOverlayWithNational,
   readDismissedAlertIds,
   sortAlertsBySeverityAndRecency,
@@ -353,5 +359,56 @@ describe('Dynamic dataStatus resolution & Official Alerts v2.2 helpers', () => {
     assert.equal(merged.features[1].properties.location_precision, 'National');
     assert.equal(merged.features[1].properties.district_id, null);
     assert.ok(!JSON.stringify(ALERT_PIN_FILTER).includes('National'));
+
+    const unrestItem = makeOfficial({
+      id: 'unrest-1',
+      alert_category: 'unrest',
+      severity: 'severe',
+      is_high_priority: true,
+    });
+    const weatherMinor = makeOfficial({
+      id: 'weather-minor',
+      alert_category: 'weather_cyclone',
+      severity: 'minor',
+      is_high_priority: false,
+    });
+    const allAlerts = [unrestItem, weatherMinor, nationalActive];
+
+    assert.equal(hasActiveAlertFilters(DEFAULT_ALERT_FILTERS), false);
+    assert.equal(filterAlertsList(allAlerts, DEFAULT_ALERT_FILTERS).length, 3);
+    assert.deepEqual(countAlertsByCategory(allAlerts), {
+      unrest: 1,
+      weather_cyclone: 2,
+    });
+
+    const catFiltered = filterAlertsList(allAlerts, {
+      ...DEFAULT_ALERT_FILTERS,
+      categories: ['unrest'],
+    });
+    assert.deepEqual(
+      catFiltered.map((a) => a.id),
+      ['unrest-1']
+    );
+    assert.equal(
+      hasActiveAlertFilters({ ...DEFAULT_ALERT_FILTERS, categories: ['unrest'] }),
+      true
+    );
+
+    const noNational = filterAlertOverlayFeatures(merged, {
+      ...DEFAULT_ALERT_FILTERS,
+      showNational: false,
+    });
+    assert.ok(noNational);
+    assert.deepEqual(
+      noNational.features.map((f) => f.id),
+      [localizedFeature.id]
+    );
+    assert.equal(
+      matchesAlertFilters(weatherMinor, {
+        ...DEFAULT_ALERT_FILTERS,
+        highPriorityOnly: true,
+      }),
+      false
+    );
   });
 });
