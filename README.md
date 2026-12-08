@@ -36,10 +36,10 @@
 
 Aparajeyo Bangla is designed as two decoupled products backed by a unified **PostgreSQL / PostGIS** data plane:
 
-1. **Product A — News Intelligence Engine *(Live — Railway + Vercel + Local ML Worker)***
-   A Ground News-style bilingual Bangladeshi news aggregator (`FastAPI` + `APScheduler` + `ParadeDB PG 17` + `Next.js 16`) with multi-outlet ingestion, MinHash wire-copy deduplication, cross-lingual Bangla/English clustering (`BAAI/bge-m3`), fact-diff-gated bilingual summaries with inline `[Outlet]` citations, an anti-gaming tier-weighted **Trust Score**, incident `event_time` extraction, and hierarchical Bangla geocoding (`Landmark → Upazila → District → National`). Live API: `https://news-api-production-217c6d84.up.railway.app`; Portal: `https://aparajeyo-news-portal.vercel.app`.
-2. **Product B — Interactive Geospatial Map Platform *(This Repository)***
-   A WebGL2 64-district vector web map (`Next.js 16` + `MapLibre GL JS v6` + `Hono/Bun`) delivering category-driven overlays (**Food**, **News**, **Travel**, **Weather/BMD Alerts**), rich bilingual pin drawers, deep-linkable URL state, and a 60fps Dual Date + 24-hour BST Time-Bar Scrubber.
+1. **Product A — News & Official Alerts Intelligence Engine *(Live — Railway + Vercel + Local ML Worker)***
+   A Ground News-style bilingual Bangladeshi news aggregator (`FastAPI` + `APScheduler` + `ParadeDB PG 17` + `Next.js 16`) with multi-outlet ingestion, MinHash wire-copy deduplication, cross-lingual Bangla/English clustering (`BAAI/bge-m3`), fact-diff-gated bilingual summaries with inline `[Outlet]` citations, an anti-gaming tier-weighted **Trust Score**, incident `event_time` extraction, hierarchical Bangla geocoding (`Landmark → Upazila → District → National`), and a 5-adapter **Official Public-Safety Alerts** pipeline (`bmd-cap`, `bmd-usf-weather`, `usgs-bd-quakes`, `bamis-ag-alerts` PDF+14d TTL, `cirt-cyber-alerts`, `dmp-traffic-alerts`, `rumor-scanner`, `dismislab`, `fact-watch`, and `news-incident-alerts`). Live API: `https://news-api-production-217c6d84.up.railway.app`; Portal: `https://aparajeyo-news-portal.vercel.app`.
+2. **Product B — Interactive Geospatial Map Platform *(This Repository — Live at `https://aparajeyobangla.live`)***
+   A WebGL2 64-district vector web map (`Next.js 16` + `MapLibre GL JS v6` + `Hono/Bun`) delivering category-driven overlays (**Food**, **News**, and **Official Public-Safety Alerts**, with forecasted Weather/Travel POIs planned), rich bilingual pin drawers, deep-linkable URL state, and a 60fps Dual Date + 24-hour BST Time-Bar Scrubber.
 
 ---
 
@@ -50,9 +50,10 @@ Aparajeyo Bangla is designed as two decoupled products backed by a unified **Pos
 | **Food Map Overlay (`overlay=food`)** | **Live End-to-End (v0.4)** | Full vertical stack: Next.js UI (`FoodFilterBar`, `FoodRankedList`, `FoodPinDrawer`, `FoodReviewsSection`) → Hono/Bun RPC SDK (`foodService.ts`) → Hono API (`:8002`/`:8003`) → PostgreSQL 17/PostGIS 3.5 + Valkey 8.1 + Garage S3 + HMAC `imgproxy v4` + Directus 11.17.4 CMS + Python 3.12 Hatchet data workers. Includes district sorting (`most_popular`, `most_viewed`, `top_rated`), view/rating badges, fire-and-forget view tracking, and guest star ratings & moderated reviews. |
 | **64-District Interactive Map (`/`)** | **Live UI / Static GeoJSON** | Full-screen MapLibre GL v6 canvas (`BangladeshMap.tsx`) with authentic 64-district GeoJSON boundaries (`0.77 MB`), bilingual EN/BN switching, dark/light Carto themes via `transformStyle`, clustering, and URL deep links (`/?district=`, `/?view=priority`, `/?overlay=food&pin=`). |
 | **Editorial Portal (`/home`)** | **Live UI / Mocked Signals** | "Bengal Editorial" showcase featuring a 64-district 3D beveled Three.js WebGL map (`HeroCivicCanvas`), `CivicCalibrationSection`, `SignalContinuitySection`, `CivicPipelineAccordion`, and 8-division `DivisionExplorer`. |
-| **Tactical HUD & District Drawer** | **Live UI / Mocked Data** | `TopSearchBar`, `PriorityTicker`, `LeftLayerRail`, and `DistrictDrawer` (`PriorityTab`, `NewsAggregatorTab`, `CivicInfoTab`) wired through `src/services/dataService.ts` against `src/data/mockData.ts` for clean backend swap. |
-| **News Map Overlay (`overlay=news`)** | **Live Contract v2.1 Integrated** | MapLibre `'news-pins'` GeoJSON (`promoteId: 'id'`, precision-differentiated + 9-category GPU-filtered pins), 24-hour BST Time-Bar Scrubber (`NewsTimeBar`), `NewsPinDrawer`, `NationalNewsBanner`, live district `NewsAggregatorTab`, and `EventSource` SSE (`cluster_upserted`, `national_cluster_upserted`, `cluster_removed`) via `NEXT_PUBLIC_NEWS_API_BASE_URL` (with graceful fallback to `mockData.ts` when unset). |
-| **Travel & Weather / BMD Overlays** | **Planned** | Open-Meteo (Weather, Flood, AQI), BMD maritime/river warnings with Directus emergency overrides, and auto-routed `is_travel_alert` pins slated for Phase 3. |
+| **Map UI v2 HUD & Unified Panels (`MapHudV2`)** | **Live UI / Hybrid Data** | `SearchComboboxV2` (`role="combobox"`), `LensDock` (`Food \| News \| Alerts` switch), `LayersMenu`, `DistrictPanelV2`, `PlacePanelV2`, `MapKeyV2`, and responsive mobile bottom sheet; civic district overview backed by `dataService.ts` + `mockData.ts` / `dataStatus.ts`. |
+| **News Map Overlay (`overlay=news`)** | **Live Contract v2.3 Integrated** | MapLibre `'news-pins'` GeoJSON (`layers/news.ts`, `useNewsPinsSync.ts`, `promoteId: 'id'`, precision-differentiated + 9-category GPU-filtered pins), 24-hour BST Time-Bar Scrubber (`NewsTimeBar`), `NewsPinDrawer`, `NationalNewsBanner`, live district `NewsAggregatorTab`, and `EventSource` SSE (`cluster_upserted`, `national_cluster_upserted`, `cluster_removed`) via `NEXT_PUBLIC_NEWS_API_BASE_URL` (with graceful fallback to `mockData.ts` when unset). |
+| **Official Public-Safety Alerts Overlay (`overlay=alerts`)** | **Live Contract v2.3 Integrated** | MapLibre `'alert-pins'` GeoJSON layer (`layers/alerts.ts`, `useAlertsSync.ts`) plotting both localized district pins and anchored National alerts (deterministic golden-angle spiral around Bangladesh's center), dedicated `role="switch"` **Alerts** toggle in `LensDock`, interactive `AlertsFilterStripV2` (`All`, `High Priority`, `National`, 12 `AlertCategory` toggles incl. `unrest` & `law_enforcement`, 4 severity levels, `Filters` popover), `AlertDetailDrawer`, `AlertBell`, `CriticalAlertBanner`, and real-time `alerts:all` SSE (`alert_upserted`, `alert_expired`). |
+| **Travel & Weather Forecast Overlays** | **Planned** | Official BMD/USGS/BAMIS/DMP/CIRT/fact-check & news-derived public-safety alerts are live under `overlay=alerts`; Open-Meteo hourly Weather/Flood/AQI forecasting and dedicated Travel POI discovery remain planned for Phase 3. |
 
 ---
 
@@ -143,17 +144,17 @@ Aparajeyo_Bangla/
     ├── app/                     # Next.js 16 App Router: / (map), /home (3D editorial portal), globals.css
     ├── components/
     │   ├── MapShell.tsx         # Map layout, theme/language orchestration, deep-linking
-    │   ├── map/                 # BangladeshMap, FoodFilterBar, FoodRankedList, NewsTimeBar, MapControls, MapLegend
-    │   ├── hud/                 # TopSearchBar, PriorityTicker, LeftLayerRail, NationalNewsBanner
-    │   ├── drawer/              # DistrictDrawer, FoodPinDrawer, FoodReviewsSection, NewsPinDrawer, Priority/News/Civic tabs
+    │   ├── map/                 # BangladeshMap, layers/{alerts,districts,food,labels,news,priority}.ts, hooks/{useAlertsSync,useDistrictInteractions,useFoodPinsSync,useNewsPinsSync}.ts, NewsTimeBar, FoodRankedList, MapControls
+    │   ├── hud/                 # MapHudV2, SearchComboboxV2, LensDock, AlertsFilterStripV2, FoodFilterStripV2, AlertBell, CriticalAlertBanner, LayersMenu, MapKeyV2, NationalNewsBanner
+    │   ├── drawer/              # DistrictPanelV2, PlacePanelV2, FoodReviewsSection, AlertDetailDrawer, NewsPinDrawer, NewsAggregatorTab
     │   ├── home/                # HeroCivicCanvas (Three.js), CivicCalibrationSection, SignalContinuitySection, DivisionExplorer
     │   └── shared/              # AparajeyoWordmark
     ├── data/                    # mockData.ts (64-district civic, priority & news fallback mocks)
-    ├── lib/                     # districtPcodes.ts, foodFormat.ts, foodGeo.ts, mapTooltip.ts, pointInPolygon.ts, reviewerToken.ts
-    ├── services/                # foodClient.ts, newsClient.ts (live Food & News singletons), dataService.ts (civic/fallback abstraction)
-    ├── store/                   # useMapStore.ts (Zustand global UI & overlay state)
+    ├── lib/                     # alerts.ts, districtPcodes.ts, foodFormat.ts, foodGeo.ts, mapTooltip.ts, mapUrlState.ts, pointInPolygon.ts, reviewerToken.ts
+    ├── services/                # foodClient.ts, newsClient.ts (live Food & News/Alerts singletons), dataService.ts (civic/fallback abstraction)
+    ├── store/                   # useMapStore.ts (Zustand global UI, lens, filter & overlay state)
     ├── types/                   # Shared frontend TypeScript definitions
-    ├── features/news/           # Contract v2.1 News API + SSE SDK (ETag cache, BST helpers, types.ts)
+    ├── features/news/           # Contract v2.3 News + Official Alerts API & SSE SDK (ETag cache, BST helpers, types.ts)
     └── features/food/           # Self-contained Food Map vertical
         ├── api/                 # Hono/Bun HTTP API (:8002 public, :8003 internal) + tests
         ├── contract/            # Single-source enums.ts, Zod schemas, contract.lock
@@ -196,11 +197,12 @@ bun run test:e2e   # Playwright Chromium map smoke suite
 bun run verify     # Full pipeline: typecheck → lint → test:unit → build → test:e2e
 ```
 
-To point the frontend at running Food and News API instances, set:
+To point the frontend at running Food and News/Alerts API instances (see [`.env.example`](.env.example)), set:
 
 ```bash
 NEXT_PUBLIC_FOOD_API_BASE_URL=http://127.0.0.1:8002
 NEXT_PUBLIC_NEWS_API_BASE_URL=https://news-api-production-217c6d84.up.railway.app   # or http://localhost:8000 locally
+NEXT_PUBLIC_NEWS_PORTAL_BASE_URL=https://aparajeyo-news-portal.vercel.app          # or http://localhost:3001 locally
 ```
 
 ### 2. Run the Live Food Backend Stack (Optional)
@@ -230,20 +232,25 @@ See [`src/features/food/.env.example`](src/features/food/.env.example) for all e
 | `GET /api/v1/food/health` | Health check (`200` with `cache: ok\|degraded`, or `503` if PostgreSQL is unreachable). |
 | `POST /internal/v1/cache/invalidate` | Internal-only (`:8003`, Bearer token) endpoint incrementing `food:epoch` on Directus editorial updates. |
 
-### News API Endpoints (Contract v2.1 — Railway / FastAPI)
+### News & Official Alerts API Endpoints (Contract v2.3 — Railway / FastAPI)
 
 | Method & Path | Description |
 |---|---|
 | `GET /api/v1/pins?overlay=news&date=YYYY-MM-DD&mode=day_slice` | Full-day localized `NewsDaySliceFeatureCollection` (`Asia/Dhaka` BST with 2h lookback buffer) for GPU Time-Bar scrubbing and client-side district counts. Supports `ETag` / `304`. |
-| `GET /api/v1/pins/news/:id` | Full bilingual `NewsPinDetail` (summary with inline `[Outlet]` citations, `trust_score`, `source_tier_breakdown`, `fact_attributions`, v2.1 locality/evidence fields, and `portal_url`). |
+| `GET /api/v1/pins/news/:id` | Full bilingual `NewsPinDetail` (summary with inline `[Outlet]` citations, `trust_score`, `source_tier_breakdown`, `fact_attributions`, v2.1+ locality/evidence fields, and `portal_url`). |
 | `GET /api/v1/news/clusters?precision=National&date=YYYY-MM-DD` | Paginated nationwide/macro stories rendered in `NationalNewsBanner` (never plotted on Dhaka's centroid). |
-| `GET /api/v1/events/stream?channels=news:breaking` | Real-time SSE stream (`cluster_upserted`, `national_cluster_upserted`, `cluster_removed` including `merged_into_id` redirects, `Last-Event-ID` replay). |
+| `GET /api/v1/pins?overlay=alerts&mode=day_slice` | GeoJSON `AlertOverlayFeatureCollection` (`pin_type: "alert"`) of active localized official & news-derived alerts (`high_priority_only`, `district_id`, `category`, `severity`). |
+| `GET /api/v1/alerts` | Paginated `AlertListResponse` of all active alerts including `National` alerts (`coordinates: null`), plotted via deterministic golden-angle spiral anchors when the Alerts overlay is active. |
+| `GET /api/v1/alerts/:id` | Full `AlertDetail` payload rendered in `AlertDetailDrawer` (`title_en/bn`, `summary_en/bn`, severity/urgency/certainty, affected districts, outbound official link, and Portal `/alerts` link). |
+| `GET /api/v1/events/stream?channels=news:breaking,alerts:all` | Real-time SSE stream (`cluster_upserted`, `national_cluster_upserted`, `cluster_removed` with `merged_into_id` redirects, `alert_upserted`, `alert_expired`, `Last-Event-ID` replay). Also supports `alerts:high` and `district:{PCODE}`. |
 
 ### Map URL Deep Links
-- `/?district=<slug>` — Focus a specific district and open its District Intelligence Drawer.
+- `/?district=<slug>` — Focus a specific district and open its District Intelligence Panel.
 - `/?view=priority` — Open the map focused on Priority Alerts.
 - `/?overlay=food&district=<ADM2_PCODE>&pin=<uuid>` — Activate the Food overlay, filter by district P-code, and open a specific place drawer.
 - `/?overlay=news&date=<YYYY-MM-DD>&time=<HH:mm>&district=<ADM2_PCODE>&pin=<uuid>` — Activate the News overlay at a BST date/time, select the district, and open a specific News cluster drawer.
+- `/?overlay=alerts&district=<ADM2_PCODE>` — Activate the Official Public-Safety Alerts overlay (optionally focused on a district).
+- `/?alert=<uuid>` — Activate the Alerts overlay and open `AlertDetailDrawer` directly for that alert ID.
 
 ---
 
