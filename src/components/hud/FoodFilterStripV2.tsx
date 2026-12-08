@@ -18,8 +18,6 @@ import {
 } from '@/features/food';
 import {
   FOOD_GROUPS,
-  PRIMARY_FOOD_GROUPS,
-  countMoreFilterSelections,
   isGroupSelected,
   resolveFoodStatusSlot,
   toggleFoodGroupCategories,
@@ -67,7 +65,7 @@ export default function FoodFilterStripV2({
   if (lens !== 'food') return null;
 
   const isBn = language === 'bn';
-  const moreCount = countMoreFilterSelections(foodCategories);
+  const moreCount = foodCategories.length;
   const statusKind = resolveFoodStatusSlot(foodPinsStatus);
   const districtLabel = foodDistrictPcode
     ? getDistrictName(foodDistrictPcode, language) ?? foodDistrictPcode
@@ -118,42 +116,6 @@ export default function FoodFilterStripV2({
               </span>
             )}
           </div>
-
-          {/* All chip */}
-          <Chip
-            data-testid="food-group-all"
-            pressed={foodCategories.length === 0}
-            onClick={clearFoodCategories}
-            className={
-              foodCategories.length === 0
-                ? 'bg-[var(--lens-food)] border-[var(--lens-food)] text-white dark:text-slate-950'
-                : undefined
-            }
-          >
-            {t('food.group.all', language)}
-          </Chip>
-
-          {/* Primary Food Groups (>= 3% share in BASELINE.md) */}
-          {PRIMARY_FOOD_GROUPS.map((group) => {
-            const active = isGroupSelected(group.id, foodCategories);
-            return (
-              <Chip
-                key={group.id}
-                data-testid={`food-group-${group.id}`}
-                pressed={active}
-                onClick={() =>
-                  setFoodCategories(toggleFoodGroupCategories(group.id, foodCategories))
-                }
-                className={
-                  active
-                    ? 'bg-[var(--lens-food)] border-[var(--lens-food)] text-white dark:text-slate-950'
-                    : undefined
-                }
-              >
-                {t(group.labelKey, language)}
-              </Chip>
-            );
-          })}
 
           {/* Video reviews toggle */}
           <Chip
@@ -243,15 +205,19 @@ export default function FoodFilterStripV2({
                   <h2 className="text-sm font-semibold text-[var(--hud-text)]">
                     {t('food.moreCategoriesHeading', language)}
                   </h2>
-                  {foodCategories.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={clearFoodCategories}
-                      className="text-xs font-semibold text-[var(--map-brand)] hover:underline cursor-pointer"
-                    >
-                      {t('food.group.all', language)}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    data-testid="food-group-all"
+                    onClick={clearFoodCategories}
+                    className={cn(
+                      'text-xs font-semibold cursor-pointer',
+                      foodCategories.length === 0
+                        ? 'text-[var(--lens-food)]'
+                        : 'text-[var(--map-brand)] hover:underline'
+                    )}
+                  >
+                    {t('food.group.all', language)}
+                  </button>
                 </div>
 
                 <div className="flex max-h-[260px] flex-col gap-2 overflow-y-auto pr-1">

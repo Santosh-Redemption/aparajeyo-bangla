@@ -480,42 +480,39 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await page.goto('/');
     await waitForMapReady(page);
 
-    // Switch to Food lens
+    // Switch to Food lens: only Video reviews + More dropdown on strip
     await page.getByTestId('lens-option-food').click();
     await expect(page.getByTestId('food-filter-bar')).toBeVisible();
-    await expect(page.getByTestId('food-group-all')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('food-video-filter')).toBeVisible();
+    await expect(page.getByTestId('food-group-restaurants')).toHaveCount(0);
 
     // At most one status message rendered at any time
     expect(await page.getByTestId('food-status-slot').count()).toBeLessThanOrEqual(1);
 
-    // Primary group chip syncs with More popover checkboxes
-    const restChip = page.getByTestId('food-group-restaurants');
-    await restChip.click();
-    await expect(restChip).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('food-group-all')).toHaveAttribute('aria-pressed', 'false');
-
+    // Category filters live inside More popover and sync checkboxes + count
     await page.getByTestId('food-more-toggle').click();
     await expect(page.getByTestId('food-more-popover')).toBeVisible();
+    await page.getByTestId('food-more-group-restaurants').click();
     await expect(page.getByTestId('food-cat-checkbox-restaurant')).toBeChecked();
     await expect(page.getByTestId('food-cat-checkbox-food_court')).toBeChecked();
+    await expect(page.getByTestId('food-more-count')).toContainText('2');
 
-    // Unchecking one sub-category updates group chip and More count
+    // Unchecking one sub-category updates More count
     await page.getByTestId('food-cat-checkbox-food_court').click();
-    await expect(restChip).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByTestId('food-more-count')).toContainText('1');
 
     // Selecting Street food & tea inside More + Video reviews
     await page.getByTestId('food-more-group-street_tea').click();
     await expect(page.getByTestId('food-cat-checkbox-street_food')).toBeChecked();
     await expect(page.getByTestId('food-cat-checkbox-tea_stall')).toBeChecked();
+
+    // Clear categories via All inside popover, then close
+    await page.getByTestId('food-group-all').click();
+    await expect(page.getByTestId('food-more-count')).toHaveCount(0);
     await page.keyboard.press('Escape');
 
     await page.getByTestId('food-video-filter').click();
     await expect(page.getByTestId('food-video-filter')).toHaveAttribute('aria-pressed', 'true');
-
-    // Clear categories via All
-    await page.getByTestId('food-group-all').click();
-    await expect(page.getByTestId('food-group-all')).toHaveAttribute('aria-pressed', 'true');
 
     // Contextual Map key shows Food section only (Alerts is off)
     await page.getByTestId('map-legend-toggle').click();
@@ -1105,7 +1102,7 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await expect(page.getByTestId('lens-option-food')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('place-panel')).toBeVisible();
     await expect(page.locator('#map-panel-heading')).toHaveText('Pach Bhai Restaurant');
-    await expect(page.getByTestId('food-group-sweets')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('food-more-count')).toContainText('2');
     await expect(page.getByTestId('food-video-filter')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('food-district-chip')).toContainText('Sylhet');
 
@@ -1148,14 +1145,16 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await page.goto('/');
     await waitForMapReady(page);
     await page.getByTestId('lens-option-food').click();
-    await page.getByTestId('food-group-restaurants').click();
+    await page.getByTestId('food-more-toggle').click();
+    await page.getByTestId('food-more-group-restaurants').click();
+    await page.keyboard.press('Escape');
     await page.getByTestId('food-video-filter').click();
     await expect.poll(() => new URL(page.url()).searchParams.get('g')).toBe('restaurants');
 
     await page.reload();
     await waitForMapReady(page);
     await expect(page.getByTestId('lens-option-food')).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByTestId('food-group-restaurants')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('food-more-count')).toContainText('2');
     await expect(page.getByTestId('food-video-filter')).toHaveAttribute('aria-pressed', 'true');
 
     // 4. Invalid params yield default calm Map view with no panel
