@@ -1,0 +1,176 @@
+{
+  "query": {
+    "q": "jamuna bridge traffic",
+    "q_alt": "যমুনা সেতু যানজট",
+    "lang": "en",
+    "division_id": null,
+    "district_id": null,
+    "include_mentioned_districts": true,
+    "upazila_id": null,
+    "category": [],
+    "from": "2026-11-20",
+    "to": "2026-11-26",
+    "precision": [
+      "Exact",
+      "Upazila",
+      "District-wide",
+      "National"
+    ],
+    "min_trust_score": null,
+    "travel_alerts_only": false,
+    "include_claims": false,
+    "sort": "relevance",
+    "limit": 5
+  },
+  "timezone": "Asia/Dhaka",
+  "retrieval_mode": "lexical_hybrid",
+  "total_count": 2,
+  "items": [
+    {
+      "id": "c1a7e8f0-4b2d-4c9a-9f1e-000000000001",
+      "pin_type": "news",
+      "district_id": "BD3093",
+      "district_name_en": "Tangail",
+      "district_name_bn": "টাঙ্গাইল",
+      "upazila_id": "BD30930047",
+      "upazila_name_en": "Kalihati",
+      "upazila_name_bn": "কালিহাতী",
+      "locality_name_en": null,
+      "locality_name_bn": null,
+      "location_precision": "Exact",
+      "resolved_landmark": "Jamuna Bridge East Approach (Elenga–Bridge Highway)",
+      "coordinates": [
+        89.7985,
+        24.3988
+      ],
+      "category": "transport",
+      "subcategory": null,
+      "is_travel_alert": true,
+      "event_time": "2026-11-26T08:30:00+06:00",
+      "event_time_epoch": 1795660200,
+      "event_time_confidence": "high",
+      "event_time_evidence": null,
+      "published_time": "2026-11-26T09:05:00+06:00",
+      "headline_en": "14 km tailback near Jamuna Bridge east approach after truck breakdown",
+      "headline_bn": "যমুনা সেতুর পূর্ব প্রান্তে ট্রাক বিকল হয়ে ১৪ কিলোমিটার যানজট",
+      "summary_en": "A freight truck broke down on the Dhaka–Tangail highway near the Jamuna Bridge east toll plaza around 8:30 AM BST, causing a 14 km northbound tailback stretching to Elenga [Prothom Alo]. Highway police deployed wreckers to clear the lane and diverted light vehicles through the service road [The Daily Star]. Normal traffic flow began resuming shortly after 10:15 AM [TBS].",
+      "summary_bn": "সকাল সাড়ে ৮টার দিকে যমুনা সেতুর পূর্ব টোল প্লাজার কাছে একটি পণ্যবাহী ট্রাক বিকল হয়ে পড়ায় ঢাকা-টাঙ্গাইল মহাসড়কের এলেঙ্গা পর্যন্ত প্রায় ১৪ কিলোমিটার যানজটের সৃষ্টি হয় [প্রথম আলো]। হাইওয়ে পুলিশ রেকার দিয়ে ট্রাকটি সরানোর কাজ শুরু করে এবং হালকা যানবাহন সার্ভিস লেন দিয়ে পরিচালনা করে [দ্য ডেইলি স্টার]। সকাল ১০টা ১৫ মিনিটের পর থেকে যান চলাচল স্বাভাবিক হতে শুরু করে [টিবিএস]।",
+      "trust_score": 91.5,
+      "source_tier_breakdown": {
+        "tier1_count": 3,
+        "tier2_count": 1,
+        "tier3_count": 0,
+        "unique_original_count": 4,
+        "syndicated_duplicate_count": 6
+      },
+      "sources": [
+        {
+          "outlet_id": "prothom-alo",
+          "outlet_name_en": "Prothom Alo",
+          "outlet_name_bn": "প্রথম আলো",
+          "tier": 1,
+          "language": "bn",
+          "is_wire_duplicate": false,
+          "title": "যমুনা সেতুর পূর্ব প্রান্তে ট্রাক বিকল, ১৪ কিলোমিটার যানজট",
+          "url": "https://www.prothomalo.com/bangladesh/district/example-001",
+          "published_time": "2026-11-26T09:05:00+06:00"
+        },
+        {
+          "outlet_id": "the-daily-star",
+          "outlet_name_en": "The Daily Star",
+          "outlet_name_bn": "দ্য ডেইলি স্টার",
+          "tier": 1,
+          "language": "en",
+          "is_wire_duplicate": false,
+          "title": "14km tailback on Dhaka-Tangail highway after truck breaks down near Jamuna Bridge",
+          "url": "https://www.thedailystar.net/news/bangladesh/transport/example-001",
+          "published_time": "2026-11-26T09:22:00+06:00"
+        },
+        {
+          "outlet_id": "tbs",
+          "outlet_name_en": "TBS",
+          "outlet_name_bn": "টিবিএস",
+          "tier": 1,
+          "language": "en",
+          "is_wire_duplicate": false,
+          "title": "Traffic easing on Jamuna Bridge approach after morning breakdown cleared",
+          "url": "https://www.tbsnews.net/news/bangladesh/transport/example-001",
+          "published_time": "2026-11-26T10:30:00+06:00"
+        },
+        {
+          "outlet_id": "somoy-news",
+          "outlet_name_en": "Somoy News",
+          "outlet_name_bn": "সময় নিউজ",
+          "tier": 2,
+          "language": "bn",
+          "is_wire_duplicate": false,
+          "title": "এলেঙ্গা-যমুনা সেতু মহাসড়কে যানজট, কাজ করছে হাইওয়ে পুলিশ",
+          "url": "https://www.somoynews.tv/news/example-001",
+          "published_time": "2026-11-26T09:40:00+06:00"
+        }
+      ],
+      "portal_url": "https://news.aparajeyo.com/cluster/c1a7e8f0-4b2d-4c9a-9f1e-000000000001",
+      "cluster_languages": [
+        "bn",
+        "en"
+      ],
+      "score": 0.04918
+    },
+    {
+      "id": "c1a7e8f0-4b2d-4c9a-9f1e-000000000042",
+      "pin_type": "news",
+      "district_id": "BD3093",
+      "district_name_en": "Tangail",
+      "district_name_bn": "টাঙ্গাইল",
+      "upazila_id": null,
+      "upazila_name_en": null,
+      "upazila_name_bn": null,
+      "locality_name_en": null,
+      "locality_name_bn": null,
+      "location_precision": "District-wide",
+      "resolved_landmark": null,
+      "coordinates": [
+        89.9167,
+        24.2513
+      ],
+      "category": "transport",
+      "subcategory": null,
+      "is_travel_alert": true,
+      "event_time": "2026-11-23T18:00:00+06:00",
+      "event_time_epoch": 1795435200,
+      "event_time_confidence": "medium",
+      "event_time_evidence": null,
+      "published_time": "2026-11-23T19:10:00+06:00",
+      "headline_en": "Weekend rush slows traffic toward Jamuna Bridge",
+      "headline_bn": "সাপ্তাহিক ছুটিতে যমুনা সেতুমুখী সড়কে ধীরগতি",
+      "summary_en": "Heavy weekend traffic slowed vehicles on the Dhaka–Tangail highway toward the Jamuna Bridge on Saturday evening [Somoy News].",
+      "summary_bn": "শনিবার সন্ধ্যায় ঢাকা-টাঙ্গাইল মহাসড়কে যমুনা সেতুমুখী যানবাহনের চাপে ধীরগতি দেখা দেয় [সময় নিউজ]।",
+      "trust_score": 64,
+      "source_tier_breakdown": {
+        "tier1_count": 0,
+        "tier2_count": 1,
+        "tier3_count": 0,
+        "unique_original_count": 1,
+        "syndicated_duplicate_count": 0
+      },
+      "sources": [
+        {
+          "outlet_id": "somoy-news",
+          "outlet_name_en": "Somoy News",
+          "outlet_name_bn": "সময় নিউজ",
+          "tier": 2,
+          "language": "bn",
+          "is_wire_duplicate": false,
+          "title": "যমুনা সেতুমুখী সড়কে যানবাহনের চাপ",
+          "url": "https://www.somoynews.tv/news/example-042",
+          "published_time": "2026-11-23T19:10:00+06:00"
+        }
+      ],
+      "portal_url": "https://news.aparajeyo.com/cluster/c1a7e8f0-4b2d-4c9a-9f1e-000000000042",
+      "cluster_languages": [
+        "bn"
+      ],
+      "score": 0.032258
+    }
+  ]
+}

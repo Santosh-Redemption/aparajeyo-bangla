@@ -1,0 +1,170 @@
+import { describe, expect, test } from "vitest";
+import { ChatSseEventSchema } from "../../contract/schemas";
+import { inMemoryAlerts } from "../alerts/fake";
+import { createChatApp } from "../app";
+import { inMemoryFoodSearch } from "../food/fake";
+import { inMemoryNewsSearch } from "../news/fake";
+import type { FoodSearchResponse } from "../food/port";
+import foodSearchMock from "./fixtures/food/food_search.json";
+import { fixtureLlm, type LlmFixture } from "../llm/fake";
+import foodKacchiSylhet from "./fixtures/llm/food_kacchi_sylhet.json";
+import helpTrustScore from "./fixtures/llm/help_trust_score.json";
+import smalltalkHi from "./fixtures/llm/smalltalk_hi.json";
+import weatherDhaka from "./fixtures/llm/weather_dhaka.json";
+import { chatBody, postChat } from "./support/request";
+import { readSse, type ParsedEvent } from "./support/sse";
+
+async function ask(fixture: LlmFixture, body: Record<string, unknown> = {}, food?: FoodSearchResponse) {
+  const llm = fixtureLlm(fixture);
+  const res = await postChat(createChatApp({ llm, food: inMemoryFoodSearch(food), alerts: inMemoryAlerts(), news: inMemoryNewsSearch() }), chatBody(body));
+  const events = await readSse(res);
+  for (const e of events) expect(ChatSseEventSchema.safeParse(e).success).toBe(true);
+  return { events, llm };
+}
+
+const catalogue = foodSearchMock as unknown as FoodSearchResponse;
+
+/** The Kacchi fixture with the Composer's Answer replaced. */
+function kacchiAnswering(...chunks: string[]): LlmFixture {
+  return { ...foodKacchiSylhet, compose: { ...foodKacchiSylhet.compose, chunks } };
+}
+
+function answerText(events: ParsedEvent[]) {
+  return events.filter((e) => e.event === "delta").map((e) => (e.data as { text: string }).text).join("");
+}
+
+describe("templated Refusals", () => {
+  test("a Weather question gets the Bangla 'coming soon' template without a Composer call (contract mock chat_stream_refused.json)", async () => {
+    const { events, llm } = await ask(weatherDhaka, { question: "আগামীকাল ঢাকায় আবহাওয়া কেমন?" });
+
+    expect(llm.composeInputs).toHaveLength(0);
+    expect(events.map((e) => e.event)).toEqual(["status", "sources", "delta", "done"]);
+    expect(events[1].data).toEqual({ sources: [] });
+    expect(answerText(events)).toBe(
+      "আবহাওয়ার তথ্য এখনো এই সহকারীতে আসেনি, শিগগিরই আসছে। আমি খাবার, খবর ও সরকারি সতর্কতা নিয়ে সাহায্য করতে পারি।",
+    );
+    expect(events.at(-1)!.data).toMatchObject({
+      outcome: "refused",
+      refusal_reason: "unsupported_domain",
+      answer_lang: "bn",
+      provider: "gemini",
+      model: "gemini-3.5-flash-lite",
+      usage: { llm_calls: 1 },
+    });
+  });
+
+  test("an English Travel question gets the English 'coming soon' template, the reason taken from the hidden status", async () => {
+    const travel: LlmFixture = { ...weatherDhaka, plan: { intents: ["unsupported_domain"], unsupported_domain: "travel" } };
+    const { events, llm } = await ask(travel, { question: "Best bus from Dhaka to Cox's Bazar?" });
+
+    expect(llm.composeInputs).toHaveLength(0);
+    expect(answerText(events)).toBe("Travel isn't in this assistant yet; it's coming soon. I can help with food, news and official alerts.");
+    expect(events.at(-1)!.data).toMatchObject({ outcome: "refused", refusal_reason: "unsupported_domain", answer_lang: "en" });
+  });
+
+  test.each([
+    ["Write me a Python script to sort a list", "en", "I can only help with food, news, official alerts and this Map, inside Bangladesh."],
+    ["কলকাতায় ভালো বিরিয়ানি কোথায়?", "bn", "আমি শুধু বাংলাদেশের খাবার, খবর, সরকারি সতর্কতা আর এই মানচিত্র নিয়ে সাহায্য করতে পারি।"],
+  ])("the out-of-scope Question %j gets the out_of_scope template without a Composer call", async (question, lang, text) => {
+    const outOfScope: LlmFixture = { ...weatherDhaka, plan: { intents: ["out_of_scope"] } };
+    const { events, llm } = await ask(outOfScope, { question });
+
+    expect(llm.composeInputs).toHaveLength(0);
+    expect(events.map((e) => e.event)).toEqual(["status", "sources", "delta", "done"]);
+    expect(answerText(events)).toBe(text);
+    expect(events.at(-1)!.data).toMatchObject({ outcome: "refused", refusal_reason: "out_of_scope", answer_lang: lang, usage: { llm_calls: 1 } });
+  });
+
+  test.each([
+    ["Kacchi in Sylhet", "en", "I couldn't find anything for that in the Map's data. Try another place or a broader search."],
+    ["সিলেটে কাচ্চি কোথায়?", "bn", "মানচিত্রের তথ্যে এর কিছু খুঁজে পাইনি। অন্য জায়গা বা আরও সাধারণ কিছু লিখে দেখুন।"],
+  ])("a Food search with no results answers %j with the no_results template without a Composer call", async (question, lang, text) => {
+    const { events, llm } = await ask(foodKacchiSylhet, { question });
+
+    expect(llm.composeInputs).toHaveLength(0);
+    // Sylhet resolves, so its Pinned Alerts are checked too (none here).
+    expect(events.map((e) => e.event)).toEqual(["status", "status", "status", "sources", "delta", "done"]);
+    expect(events[1].data).toEqual({ state: "searching:food" });
+    expect(events[2].data).toEqual({ state: "searching:alerts" });
+    expect(events[3].data).toEqual({ sources: [] });
+    expect(answerText(events)).toBe(text);
+    expect(events.at(-1)!.data).toMatchObject({ outcome: "refused", refusal_reason: "no_results", answer_lang: lang, usage: { llm_calls: 1 } });
+  });
+});
+
+describe("stale data", () => {
+  // The catalogue's dataset_version is 2026-11-01.
+  const newSince = (from: string): LlmFixture => ({
+    ...foodKacchiSylhet,
+    plan: { ...foodKacchiSylhet.plan, time_range: { from, to: "2026-12-10" } },
+  });
+
+  test.each([
+    ["New kacchi places in Sylhet since 3 December", "en", "The Map's food data was last updated on 2026-11-01, so I can't tell you about anything newer. Ask about the places on the Map now."],
+    ["৩ ডিসেম্বর থেকে সিলেটে নতুন কাচ্চির দোকান?", "bn", "মানচিত্রের খাবারের তথ্য সর্বশেষ হালনাগাদ হয়েছে ২০২৬-১১-০১ তারিখে, তাই এর পরের কিছু জানাতে পারছি না। এখন মানচিত্রে থাকা জায়গাগুলো নিয়ে জিজ্ঞেস করুন।"],
+  ])("a Food Question %j about explicit dates after the dataset_version gets the stale_data template with that version", async (question, lang, text) => {
+    const { events, llm } = await ask(newSince("2026-12-03"), { question }, catalogue);
+
+    expect(llm.composeInputs).toHaveLength(0);
+    expect(events.find((e) => e.event === "sources")!.data).toEqual({ sources: [] });
+    expect(answerText(events)).toBe(text);
+    expect(events.at(-1)!.data).toMatchObject({ outcome: "refused", refusal_reason: "stale_data", answer_lang: lang, usage: { llm_calls: 1 } });
+  });
+
+  // A relative time ("today", "this week") is about News/Alerts freshness, not new Food places:
+  // the Food snapshot still answers it.
+  test.each(["today", "this_week"])("a food + news Question with the relative time %j is answered from the Food data, not refused as stale", async (relative) => {
+    const fixture: LlmFixture = {
+      ...foodKacchiSylhet,
+      plan: {
+        ...foodKacchiSylhet.plan,
+        intents: ["food_find", "news_search"],
+        news: { query_en: "road safety", query_bn: "সড়ক নিরাপত্তা" },
+        time_range: { relative },
+      },
+    };
+    const { events, llm } = await ask(fixture, { question: "any good kacchi in Sylhet, and is the road there safe today?" }, catalogue);
+
+    expect(llm.composeInputs).toHaveLength(1);
+    expect(events.at(-1)!.data).toMatchObject({ outcome: "answered", refusal_reason: null });
+  });
+
+  test("a requested range the dataset covers is answered from the data", async () => {
+    const { events, llm } = await ask(newSince("2026-10-01"), {}, catalogue);
+
+    expect(llm.composeInputs).toHaveLength(1);
+    expect(events.at(-1)!.data).toMatchObject({ outcome: "answered" });
+  });
+});
+
+describe("replace on zero valid citations", () => {
+  test.each([
+    ["Kacchi in Sylhet", "en", "I couldn't find a sourced answer to that. Try naming a place or a date."],
+    ["সিলেটে কাচ্চি কোথায়?", "bn", "এর কোনো সূত্রসহ উত্তর খুঁজে পাইনি। একটি জায়গা বা তারিখের নাম লিখে দেখুন।"],
+  ])("a factual Answer to %j that cites no valid Source ends with replace{no_valid_citations} and done(refused)", async (question, lang, text) => {
+    const { events, llm } = await ask(kacchiAnswering("Sylhet is famous for its kacchi", " [7]."), { question }, catalogue);
+
+    expect(llm.composeInputs).toHaveLength(1);
+    const names = events.map((e) => e.event);
+    expect(names.slice(-2)).toEqual(["replace", "done"]);
+    expect(names.indexOf("replace")).toBeGreaterThan(names.lastIndexOf("delta"));
+    expect(answerText(events)).toBe("Sylhet is famous for its kacchi.");
+    expect(events.at(-2)!.data).toEqual({ text, reason: "no_valid_citations" });
+    expect(events.at(-1)!.data).toMatchObject({
+      outcome: "refused",
+      refusal_reason: "no_valid_citations",
+      answer_lang: lang,
+      usage: { llm_calls: 2 },
+    });
+  });
+
+  test.each([
+    ["smalltalk", smalltalkHi],
+    ["platform help", { ...helpTrustScore, compose: { ...helpTrustScore.compose, chunks: ["The Trust Score rates how well a story is corroborated."] } }],
+  ])("a %s Answer without citations is exempt: no replace, done(answered)", async (_kind, fixture) => {
+    const { events } = await ask(fixture as LlmFixture);
+
+    expect(events.some((e) => e.event === "replace")).toBe(false);
+    expect(events.at(-1)!.data).toMatchObject({ outcome: "answered", refusal_reason: null });
+  });
+});

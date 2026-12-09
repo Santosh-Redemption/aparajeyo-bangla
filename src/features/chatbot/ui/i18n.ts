@@ -1,0 +1,98 @@
+// Bilingual UI strings. The panel follows the host's `lang`; Answer text comes from the server.
+import type { ChatLang } from "../contract/schemas";
+import type { ChatErrorCode } from "./chatClient";
+
+type StatusState = "planning" | "searching:food" | "searching:news" | "searching:alerts" | "searching:help" | "composing";
+
+export interface ChatStrings {
+  title: string;
+  close: string;
+  privacy: string;
+  waking: string;
+  unreachable: string;
+  placeholder: string;
+  send: string;
+  retry: string;
+  stopped: string;
+  sources: string;
+  empty: string;
+  status: Record<StatusState, string>;
+  error: (code: ChatErrorCode, retryAfterS?: number) => string;
+}
+
+const bnDigits = (n: number) => String(n).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
+
+export const STRINGS: Record<ChatLang, ChatStrings> = {
+  en: {
+    title: "Aparajeyo Assistant",
+    close: "Close assistant",
+    privacy: "Please don't share personal information. Questions may be processed by third-party AI providers.",
+    waking: "Waking up the assistant (≈30–60 s)… Your message will stay here.",
+    unreachable: "The assistant isn't responding right now. You can still try sending.",
+    placeholder: "Ask about food, news or alerts…",
+    send: "Send",
+    retry: "Retry",
+    stopped: "Stopped.",
+    sources: "Sources",
+    empty: "Ask about food, news, official alerts, or how the map works.",
+    status: {
+      planning: "Thinking…",
+      "searching:food": "Searching food places…",
+      "searching:news": "Searching news…",
+      "searching:alerts": "Checking official alerts…",
+      "searching:help": "Looking up help…",
+      composing: "Writing the answer…",
+    },
+    error: (code, s) => {
+      switch (code) {
+        case "rate_limited":
+          return s ? `You're asking a bit fast. Please try again in ${s} s.` : "You're asking a bit fast. Please try again shortly.";
+        case "busy":
+          return "The assistant has reached today's limit. Please try again tomorrow.";
+        case "bad_request":
+          return "That question couldn't be sent. Please rephrase it (max 1,000 characters).";
+        case "upstream_down":
+          return "The answer was interrupted.";
+        default:
+          return "Something went wrong.";
+      }
+    },
+  },
+  bn: {
+    title: "অপরাজেয় সহকারী",
+    close: "সহকারী বন্ধ করুন",
+    privacy: "অনুগ্রহ করে ব্যক্তিগত তথ্য শেয়ার করবেন না। প্রশ্নগুলো তৃতীয় পক্ষের এআই সেবায় প্রক্রিয়া হতে পারে।",
+    waking: "সহকারীকে জাগানো হচ্ছে (≈৩০–৬০ সেকেন্ড)… আপনার লেখা এখানেই থাকবে।",
+    unreachable: "সহকারী এখন সাড়া দিচ্ছে না। তবুও পাঠিয়ে দেখতে পারেন।",
+    placeholder: "খাবার, খবর বা সতর্কতা নিয়ে জিজ্ঞেস করুন…",
+    send: "পাঠান",
+    retry: "আবার চেষ্টা করুন",
+    stopped: "থামানো হয়েছে।",
+    sources: "সূত্র",
+    empty: "খাবার, খবর, সরকারি সতর্কতা বা ম্যাপ কীভাবে কাজ করে — জিজ্ঞেস করুন।",
+    status: {
+      planning: "ভাবছি…",
+      "searching:food": "খাবারের জায়গা খুঁজছি…",
+      "searching:news": "খবর খুঁজছি…",
+      "searching:alerts": "সরকারি সতর্কতা দেখছি…",
+      "searching:help": "সহায়তা খুঁজছি…",
+      composing: "উত্তর লিখছি…",
+    },
+    error: (code, s) => {
+      switch (code) {
+        case "rate_limited":
+          return s
+            ? `আপনি একটু দ্রুত প্রশ্ন করছেন। ${bnDigits(s)} সেকেন্ড পরে আবার চেষ্টা করুন।`
+            : "আপনি একটু দ্রুত প্রশ্ন করছেন। একটু পরে আবার চেষ্টা করুন।";
+        case "busy":
+          return "সহকারী আজকের সীমায় পৌঁছে গেছে। অনুগ্রহ করে আগামীকাল আবার চেষ্টা করুন।";
+        case "bad_request":
+          return "প্রশ্নটি পাঠানো যায়নি। অন্যভাবে লিখে দেখুন (সর্বোচ্চ ১,০০০ অক্ষর)।";
+        case "upstream_down":
+          return "উত্তরটি মাঝপথে থেমে গেছে।";
+        default:
+          return "কিছু একটা সমস্যা হয়েছে।";
+      }
+    },
+  },
+};

@@ -1,0 +1,13 @@
+{
+  "provider": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "plan": {
+    "intents": ["food_find"],
+    "places": [{ "text": "Sylhet" }],
+    "food": { "query_en": "kacchi", "query_bn": "কাচ্চি", "cuisines": ["biryani_kacchi"] }
+  },
+  "compose": {
+    "chunks": ["Example Zindabazar Kacchi Ghar is a popular kacchi spot in Sylhet, rated 4.4 [1].", " Example Ambarkhana Biryani House also serves kacchi [2]."],
+    "usage": { "input_tokens": 880, "output_tokens": 31 }
+  }
+}

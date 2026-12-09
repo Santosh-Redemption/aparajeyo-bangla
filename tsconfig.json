@@ -37,6 +37,8 @@
     "src/features/food/api/server.ts",
     "src/features/food/api/internal.ts",
     "src/features/food/scripts",
-    "src/features/food/perf"
+    "src/features/food/perf",
+    "src/features/chatbot/server",
+    "src/features/chatbot/eval"
   ]
 }

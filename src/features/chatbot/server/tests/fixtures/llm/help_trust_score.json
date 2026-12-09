@@ -1,0 +1,9 @@
+{
+  "provider": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "plan": { "intents": ["platform_help"], "help_topic": "trust_score" },
+  "compose": {
+    "chunks": ["The Trust Score is a 0–100 rating of how well a news story is corroborated", " by independent outlets [1]."],
+    "usage": { "input_tokens": 610, "output_tokens": 24 }
+  }
+}

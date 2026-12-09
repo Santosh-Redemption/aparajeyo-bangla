@@ -1,0 +1,4 @@
+# UI tests only (ADR-0010). The server has its own vitest suite in server/.
+[test]
+root = "./ui"
+preload = ["./ui/tests/setup.js"]

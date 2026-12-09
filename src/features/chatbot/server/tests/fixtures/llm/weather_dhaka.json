@@ -1,0 +1,9 @@
+{
+  "provider": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "plan": { "intents": ["unsupported_domain"], "unsupported_domain": "weather", "places": [{ "text": "ঢাকা" }] },
+  "compose": {
+    "chunks": ["It will rain in Dhaka tomorrow."],
+    "usage": { "input_tokens": 500, "output_tokens": 9 }
+  }
+}

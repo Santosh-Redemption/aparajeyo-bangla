@@ -1,0 +1,13 @@
+{
+  "provider": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "plan": {
+    "intents": ["alerts_check"],
+    "places": [{ "text": "Sylhet" }],
+    "alerts": { "categories": ["flood"], "min_severity": null }
+  },
+  "compose": {
+    "chunks": ["A flash flood warning is in force for low-lying Sylhet [1].", " A strong earthquake was also felt there [2]."],
+    "usage": { "input_tokens": 640, "output_tokens": 28 }
+  }
+}

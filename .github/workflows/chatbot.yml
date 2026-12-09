@@ -1,0 +1,91 @@
+# Chatbot (rag_chatbot) CI (ADR-0010). Paths are relative to the Aparajeyo_Bangla repository root.
+# No live LLM calls: the server tests replay fixtures through the Fake LlmPort.
+name: chatbot
+on:
+  pull_request:
+    paths: ["src/features/chatbot/**", ".github/workflows/chatbot.yml"]
+  push:
+    branches: [main]
+    paths: ["src/features/chatbot/**", ".github/workflows/chatbot.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  BUN_VERSION: "1.4.4" # keep equal to "packageManager" in the root package.json
+defaults:
+  run:
+    shell: bash
+    working-directory: src/features/chatbot/server
+
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: "${{ env.BUN_VERSION }}" }
+      # contract/ resolves its packages from the feature root, the server from server/.
+      - run: bun install --frozen-lockfile
+        working-directory: src/features/chatbot
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run test:unit
+      # Real postgres:17-alpine + valkey/valkey:8.1-alpine through testcontainers (ADR-0010). The
+      # containers are memory-capped (tests/support/containers.ts: 2 x 256 MiB Postgres, 64 MiB
+      # Valkey) and vitest runs 2 workers, so the run fits the 3.4 GiB budget. GNU time records the
+      # largest test process's peak RSS, and the next step fails the job when the sum is over.
+      - name: Pull container images
+        run: |
+          docker pull -q postgres:17-alpine &
+          docker pull -q valkey/valkey:8.1-alpine &
+          wait
+      - name: Container tests (rate limits, Daily LLM Ledger, metrics, alerts cache)
+        run: |
+          command -v /usr/bin/time >/dev/null || sudo apt-get install -y -qq time
+          /usr/bin/time -v -o time.log bun run test:containers
+      - name: Memory budget (3.4 GiB)
+        run: |
+          rss_mib=$(( $(awk -F': ' '/Maximum resident set size/ {print $2}' time.log) / 1024 ))
+          echo "test process peak RSS: ${rss_mib} MiB, containers capped at 576 MiB"
+          if [ $((rss_mib + 576)) -gt 3481 ]; then echo "::error::over the 3.4 GiB budget"; exit 1; fi
+
+  # ChatPanel UI tests (bun test + happy-dom). React comes from the host app, so the repo root
+  # is installed too (feature package.json: one React for the Map bundle).
+  test-ui:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: src/features/chatbot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: "${{ env.BUN_VERSION }}" }
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - run: bun install --frozen-lockfile
+      - run: bun run test:ui
+
+  compliance:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: src/features/chatbot
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 } # gitleaks reads history
+      - name: index.ts and contract/ never import server/ (ADR-0003)
+        run: |
+          if grep -nE "from ['\"][^'\"]*server/" index.ts contract/*.ts; then
+            echo "::error::client-safe code imports server/"; exit 1
+          fi
+      - name: No Google Maps/Places, no YouTube search.list (code only; docs/ describe the rule)
+        run: |
+          if grep -rnE "maps\.googleapis\.com|places\.googleapis\.com|search\.list|youtube/v3/search" \
+               --include='*.ts' --include='*.tsx' --include='*.json' --exclude-dir=node_modules --exclude-dir=docs .; then
+            echo "::error::forbidden data source"; exit 1
+          fi
+      - name: Run gitleaks CLI
+        working-directory: .
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz -C /tmp gitleaks
+          /tmp/gitleaks detect --source src/features/chatbot --no-git --verbose --redact

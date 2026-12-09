@@ -1,0 +1,31 @@
+{
+  "name": "aparajeyo-chatbot-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch server.ts",
+    "test": "bun --bun vitest run",
+    "test:unit": "bun --bun vitest run --project unit",
+    "test:containers": "bun --bun vitest run --project containers",
+    "typecheck": "bun --bun tsc -p tsconfig.json",
+    "db:migrate": "bun db/migrate.ts",
+    "gazetteer:build": "bun gazetteer/build.ts",
+    "db:keepalive": "bun db/keepalive.ts",
+    "eval:live": "bun ../eval/run.ts"
+  },
+  "dependencies": {
+    "hono": "4.13.22",
+    "ioredis": "^5.10.0",
+    "postgres": "^3.4.8",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@testcontainers/postgresql": "^12.2.2",
+    "@types/bun": "^1.4.5",
+    "testcontainers": "^12.2.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "trustedDependencies": []
+}

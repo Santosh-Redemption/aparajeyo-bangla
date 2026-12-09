@@ -1,0 +1,17 @@
+{
+  "name": "aparajeyo-chatbot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Feature root: contract/ and ui/ resolve their packages from here, the Chat Service from server/. React comes from the host app (repo root), never from here, so the Map bundle has one React.",
+  "scripts": {
+    "test:ui": "bun test"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@happy-dom/global-registrator": "21.0.4",
+    "happy-dom": "21.0.4"
+  }
+}

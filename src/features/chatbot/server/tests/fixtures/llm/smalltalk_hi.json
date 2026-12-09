@@ -1,0 +1,9 @@
+{
+  "provider": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "plan": { "intents": ["smalltalk"] },
+  "compose": {
+    "chunks": ["Hello! ", "Ask me about food, news or official alerts anywhere in Bangladesh."],
+    "usage": { "input_tokens": 420, "output_tokens": 18 }
+  }
+}

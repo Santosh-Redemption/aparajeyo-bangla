@@ -1,0 +1,68 @@
+{
+  "query": {
+    "q": "kacchi",
+    "district_id": "BD6091",
+    "upazila_id": null,
+    "category": [],
+    "cuisine": [],
+    "sort": "relevance",
+    "limit": 10
+  },
+  "total_count": 3,
+  "truncated": false,
+  "dataset_version": "2026-11-01",
+  "attribution_text": "© OpenStreetMap contributors, Overture Maps Foundation",
+  "items": [
+    {
+      "id": "f00d5001-0000-4000-8000-000000000001",
+      "pin_type": "food_poi",
+      "district_id": "BD6091",
+      "upazila_id": "BD60915000",
+      "name_en": "Example Zindabazar Kacchi Ghar",
+      "name_bn": "উদাহরণ জিন্দাবাজার কাচ্চি ঘর",
+      "category": "restaurant",
+      "has_video": true,
+      "thumbnail_url": "https://img.aparajeyo.com/demo_hmac_sig_51/rs:fit:320:0/plain/s3://food-media/photos/food/f00d5001-0000-4000-8000-000000000001/b1c2d3e4.webp",
+      "source": "osm",
+      "view_count": 8210,
+      "rating": 4.4,
+      "coordinates": [91.8687, 24.8949],
+      "cuisines": ["biryani_kacchi", "bangladeshi"],
+      "score": 1
+    },
+    {
+      "id": "f00d5001-0000-4000-8000-000000000002",
+      "pin_type": "food_poi",
+      "district_id": "BD6091",
+      "upazila_id": "BD60915000",
+      "name_en": "Example Ambarkhana Biryani House",
+      "name_bn": null,
+      "category": "restaurant",
+      "has_video": false,
+      "thumbnail_url": null,
+      "source": "overture",
+      "view_count": 1290,
+      "rating": null,
+      "coordinates": [91.8662, 24.9045],
+      "cuisines": ["biryani_kacchi"],
+      "score": 1
+    },
+    {
+      "id": "f00d5001-0000-4000-8000-000000000003",
+      "pin_type": "food_poi",
+      "district_id": "BD6091",
+      "upazila_id": "BD60910062",
+      "name_en": null,
+      "name_bn": "উদাহরণ কাচ্চি পয়েন্ট",
+      "category": "fast_food",
+      "has_video": false,
+      "thumbnail_url": null,
+      "source": "osm",
+      "view_count": 0,
+      "rating": null,
+      "coordinates": [91.8421, 24.9133],
+      "cuisines": [],
+      "score": 0.62
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "provider": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "plan": {
+    "intents": ["news_search"],
+    "places": [{ "text": "Gazipur" }],
+    "news": { "query_en": "Gazipur incident", "query_bn": "গাজীপুর ঘটনা" },
+    "time_range": { "relative": "yesterday" }
+  },
+  "compose": {
+    "chunks": ["A fire broke out at a garment factory in Tongi last night [1]."],
+    "usage": { "input_tokens": 720, "output_tokens": 18 }
+  }
+}

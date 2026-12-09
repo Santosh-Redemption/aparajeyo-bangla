@@ -1,0 +1,30 @@
+# An allowlist for server/Dockerfile: anything not named here never leaves the machine.
+# Docker's classic builder only walks into an excluded directory named literally in a `!` pattern
+# (a `**` or `*` directory part is skipped), so each runtime directory is listed by name.
+# server/tests/dockerignore.test.ts fails when a new server directory is missing here.
+**
+!package.json
+!bun.lock
+!contract/*.ts
+!server/package.json
+!server/bun.lock
+!server/*.ts
+!server/alerts/*.ts
+!server/db/*.ts
+!server/db/migrations/*.sql
+!server/food/*.ts
+!server/gazetteer/*.ts
+!server/gazetteer/gazetteer.json
+!server/grounding/*.ts
+!server/guards/*.ts
+!server/help/*.ts
+!server/help/en/*.md
+!server/help/bn/*.md
+!server/kv/*.ts
+!server/llm/*.ts
+!server/metrics/*.ts
+!server/news/*.ts
+!server/refusals/*.ts
+!server/upstream/*.ts
+# Later rules win: dev-only config stays out.
+server/vitest.config.ts
