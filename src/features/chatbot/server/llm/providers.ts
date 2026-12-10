@@ -3,7 +3,7 @@
 //   request) or no Composer text within 6 s. Any other HTTP status is a bug or bad config: no fallback.
 // - Malformed Planner JSON is re-asked once on the same provider, then falls through.
 // - compose() resolves only once the first text has arrived: from then on the provider is fixed, and a
-//   broken or stalled stream (6 s without text) ends the Answer with LlmUpstreamError.
+//   broken or stalled stream (15 s without text) ends the Answer with LlmUpstreamError.
 import { consoleLogger, errorFields, type Logger } from "../log";
 import { ProviderError, type LlmProvider } from "./http";
 import { PLAN_JSON_SCHEMA, parsePlan } from "./planSchema";
@@ -25,7 +25,7 @@ export interface LlmTimeouts {
   composerIdleMs: number;
 }
 
-export const DEFAULT_TIMEOUTS: LlmTimeouts = { plannerMs: 4_000, composerFirstTokenMs: 6_000, composerIdleMs: 6_000 };
+export const DEFAULT_TIMEOUTS: LlmTimeouts = { plannerMs: 4_000, composerFirstTokenMs: 6_000, composerIdleMs: 15_000 };
 
 const add = (a: LlmUsage, b: LlmUsage): LlmUsage => ({
   input_tokens: a.input_tokens + b.input_tokens,
