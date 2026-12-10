@@ -5,7 +5,8 @@
 // Needs GEMINI_API_KEY and/or GROQ_API_KEY, FOOD_API_BASE_URL, NEWS_API_BASE_URL and
 // ALERTS_API_BASE_URL. Optional: the four CHAT_*_MODEL variables (as server.ts), CHAT_JUDGE_MODEL
 // (default openai/gpt-oss-120b; the judge needs GROQ_API_KEY), EVAL_ONLY=bn-01,en-03 to run some
-// items, EVAL_GOLDEN to point at another file. Prints per-gate results; exits 1 when a gate fails.
+// items, EVAL_GOLDEN to point at another file, CHAT_EVAL_DELAY_MS to pause between items (default 0;
+// e.g. 4000 keeps a 90-item run under Gemini's free-tier RPM). Prints per-gate results; exits 1 when a gate fails.
 import { fileURLToPath } from "node:url";
 import { alertsHttp } from "../server/alerts/http";
 import { createChatApp } from "../server/app";
@@ -86,16 +87,22 @@ const golden = env("EVAL_GOLDEN", fileURLToPath(new URL("./golden.jsonl", import
 const only = new Set(env("EVAL_ONLY").split(",").map((s) => s.trim()).filter(Boolean));
 const items = loadGolden(golden).filter((i) => only.size === 0 || only.has(i.id));
 
+const delayMs = Number(env("CHAT_EVAL_DELAY_MS", "0"));
+if (!Number.isFinite(delayMs) || delayMs < 0) fail("CHAT_EVAL_DELAY_MS must be a number of milliseconds ≥ 0.");
+
 const timeoutMs = Number(env("CHAT_UPSTREAM_TIMEOUT_MS", "3000"));
 const food = foodHttp({ baseUrl: env("FOOD_API_BASE_URL"), timeoutMs });
 const news = newsHttp({ baseUrl: env("NEWS_API_BASE_URL"), timeoutMs });
 const alerts = alertsHttp({ baseUrl: env("ALERTS_API_BASE_URL"), timeoutMs });
 
-console.error(`eval:live: ${items.length} items, providers ${chain.map((l) => l.provider.name).join(" → ")}`);
+console.error(
+  `eval:live: ${items.length} items, providers ${chain.map((l) => l.provider.name).join(" → ")}${delayMs > 0 ? `, ${delayMs} ms between items` : ""}`,
+);
 const report = await runEval(items, {
   llm: providerLlm({ chain }),
   // No rate limit or Ledger: the eval is the owner's own run. No caches: each item sees live data.
   createApp: (llm) => createChatApp({ llm, food, news, alerts }),
+  pauseBetweenItems: delayMs > 0 ? () => new Promise((resolve) => setTimeout(resolve, delayMs)) : undefined,
   judge: env("GROQ_API_KEY") ? groqJudge(env("GROQ_API_KEY"), env("CHAT_JUDGE_MODEL", "openai/gpt-oss-120b")) : undefined,
 });
 

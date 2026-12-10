@@ -79,9 +79,13 @@ export const PlanWireSchema = z.strictObject({
       min_severity: z.enum(ALERT_SEVERITIES).nullable(),
     })
     .nullable(),
-  time_range: z
-    .union([z.strictObject({ from: text, to: text }), z.strictObject({ relative: z.enum(RELATIVE_TIMES) })])
-    .nullable(),
+  // One flat union with null as a variant: `.union(...).nullable()` emits anyOf[anyOf[…], null], and
+  // Groq strict mode rejects a variant that is itself an anyOf ("properties must be present").
+  time_range: z.union([
+    z.strictObject({ from: text, to: text }),
+    z.strictObject({ relative: z.enum(RELATIVE_TIMES) }),
+    z.null(),
+  ]),
   unsupported_domain: z.enum(DOMAINS).nullable(),
   is_banglish: z.boolean(),
   clarify: z

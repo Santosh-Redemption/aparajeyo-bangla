@@ -180,4 +180,21 @@ describe("runEval over the real pipeline with fakes", () => {
     expect(report.groundedness).toEqual({ judged: 2, grounded: 0 });
     expect(report.passed).toBe(true);
   });
+
+  test("pauses between items (free-tier RPM pacing), never before the first or after the last", async () => {
+    const log: string[] = [];
+    const deps = harnessDeps([foodKacchiSylhet, helpTrustScore, weatherDhaka]);
+    const report = await runEval(items, {
+      ...deps,
+      createApp: (llm) => {
+        log.push("item");
+        return deps.createApp(llm);
+      },
+      pauseBetweenItems: async () => {
+        log.push("pause");
+      },
+    });
+    expect(log).toEqual(["item", "pause", "item", "pause", "item"]);
+    expect(report.passed).toBe(true);
+  });
 });

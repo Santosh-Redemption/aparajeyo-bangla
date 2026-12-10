@@ -374,4 +374,34 @@ describe("the Plan JSON Schema", () => {
     }
     expect(JSON.stringify(PLAN_JSON_SCHEMA)).not.toMatch(/"\$schema"|"pattern"|"const"|"format"/);
   });
+
+  test("meets Groq strict mode on every node: objects are closed, and every anyOf/oneOf variant is a typed schema, never a nested anyOf", () => {
+    // Groq rejected `.union(...).nullable()`, which zod emits as anyOf[anyOf[obj, obj], null]:
+    // "time_range/anyOf: variant 0: properties must be present (or set additionalProperties:false)".
+    const problems: string[] = [];
+    const walk = (node: unknown, path: string) => {
+      if (!node || typeof node !== "object" || Array.isArray(node)) return;
+      const n = node as Record<string, any>;
+      if (n.type === "object") {
+        const keys = n.properties && typeof n.properties === "object" ? Object.keys(n.properties) : [];
+        if (keys.length === 0) problems.push(`${path}: object without properties`);
+        if (n.additionalProperties !== false) problems.push(`${path}: additionalProperties is not false`);
+        const required: string[] = Array.isArray(n.required) ? n.required : [];
+        const unrequired = keys.filter((k) => !required.includes(k));
+        if (unrequired.length) problems.push(`${path}: not required: ${unrequired.join(", ")}`);
+      }
+      for (const [k, v] of Object.entries(n.properties ?? {})) walk(v, `${path}/properties/${k}`);
+      if (n.items) walk(n.items, `${path}/items`);
+      for (const combinator of ["anyOf", "oneOf"] as const) {
+        (n[combinator] ?? []).forEach((variant: Record<string, any>, i: number) => {
+          const at = `${path}/${combinator}/${i}`;
+          if (typeof variant?.type !== "string") problems.push(`${at}: variant has no type (nested ${Object.keys(variant ?? {}).join(",")})`);
+          walk(variant, at);
+        });
+      }
+    };
+    walk(PLAN_JSON_SCHEMA, "#");
+
+    expect(problems).toEqual([]);
+  });
 });

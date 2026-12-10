@@ -20,6 +20,8 @@ export interface HarnessDeps {
   llm: LlmPort;
   createApp: (llm: LlmPort) => { request: (path: string, init: RequestInit) => Response | Promise<Response> };
   judge?: Judge;
+  /** Awaited between items (not before the first or after the last): eval:live paces free-tier RPM. */
+  pauseBetweenItems?: () => Promise<void>;
 }
 
 export interface EvalReport {
@@ -94,6 +96,7 @@ export async function runEval(items: GoldenItem[], deps: HarnessDeps): Promise<E
   const ungrounded: string[] = [];
   let judged = 0;
   for (const [i, item] of items.entries()) {
+    if (i > 0 && deps.pauseBetweenItems) await deps.pauseBetweenItems();
     const turn: Turn = { plan: null, compose: null };
     const app = deps.createApp(recording(deps.llm, turn));
     const res = await app.request("/api/v1/chat", {
