@@ -172,6 +172,20 @@ describe("replace on zero valid citations", () => {
     expect(events.at(-1)!.data).toMatchObject({ outcome: "answered", refusal_reason: null, answer_lang: "bn" });
   });
 
+  // Live diagnostic: Groq's openai/gpt-oss-120b wrote lenticular markers 【1】, and may write fullwidth ［1］.
+  test("lenticular 【1】【2】 and fullwidth ［1］ markers count as valid citations and stream as ASCII; an out-of-range 【9】 is stripped", async () => {
+    const { events } = await ask(
+      kacchiAnswering("Panshi serves kacchi \u3010", "1\u3011\u30102", "\u3011. Also try \uFF3B1\uFF3D. More \u30109\u3011."),
+      { question: "Kacchi in Sylhet" },
+      catalogue,
+    );
+
+    expect((events.find((e) => e.event === "sources")!.data as { sources: unknown[] }).sources.length).toBeGreaterThanOrEqual(2);
+    expect(events.some((e) => e.event === "replace")).toBe(false);
+    expect(answerText(events)).toBe("Panshi serves kacchi [1][2]. Also try [1]. More.");
+    expect(events.at(-1)!.data).toMatchObject({ outcome: "answered", refusal_reason: null, answer_lang: "en" });
+  });
+
   test.each([
     ["smalltalk", smalltalkHi],
     ["platform help", { ...helpTrustScore, compose: { ...helpTrustScore.compose, chunks: ["The Trust Score rates how well a story is corroborated."] } }],

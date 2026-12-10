@@ -372,6 +372,16 @@ describe("what the providers are sent", () => {
     expect(system).toMatch(/Never reply with only an uncited sentence that the Sources don't mention it/);
   });
 
+  test("Composer rules (live groq gpt-oss-120b, eval:live banglish-11): plain ASCII [n] markers, and every named Source item carries its [n]", async () => {
+    const { app, stub } = setup({ gemini: { plan: [geminiPlan(smalltalk)], compose: [geminiStream(HELLO)] } });
+
+    await ask(app);
+
+    const system = stub.callsTo("gemini", "compose")[0].body.systemInstruction.parts[0].text as string;
+    expect(system).toMatch(/plain ASCII square brackets.*\[1\].*never 【1】, ［1］ or \[১\]/s);
+    expect(system).toMatch(/Whenever you name a place, restaurant, article or alert from a <source>.*even while saying.*doesn't mention the exact dish or sub-area.*attach its \[n\] citation right after the name/s);
+  });
+
   test("an English Answer is capped at 150 words", async () => {
     const { app, stub } = setup({ gemini: { plan: [geminiPlan(smalltalk)], compose: [geminiStream(HELLO)] } });
 
