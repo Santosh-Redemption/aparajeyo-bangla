@@ -2,9 +2,14 @@
 import { zValidator } from "@hono/zod-validator";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
-import { FOOD_CATEGORIES, FOOD_PIN_SORTS, PINS_LIMIT_MAX, PINS_LIMIT_MIN } from "../contract/enums";
+import {
+  FOOD_CATEGORIES, FOOD_CUISINES, FOOD_PIN_SORTS, FOOD_SEARCH_SORTS, PINS_LIMIT_MAX, PINS_LIMIT_MIN,
+  SEARCH_LIMIT_DEFAULT, SEARCH_LIMIT_MAX, SEARCH_LIMIT_MIN, SEARCH_Q_MAX,
+} from "../contract/enums";
 import { SubmitFoodReviewInputSchema } from "../contract/schemas";
+import type { FoodSearchEcho } from "../types";
 import { errorBody, type FoodErrorCode } from "./errors";
+import { normalizeQueryText } from "./search_text";
 
 const lng = z.number().gte(87.5).lte(93.5);
 const lat = z.number().gte(20.0).lte(27.0);
@@ -14,6 +19,10 @@ const parseBbox = (s: string): number[] => s.split(",").map((p) => (p.trim() ===
 
 const splitCsv = (s: string): string[] => s.split(",").map((p) => p.trim()).filter((p) => p !== "");
 const sortUnique = <T extends string>(xs: T[]): T[] => [...new Set(xs)].sort();
+
+// Plain base-10 digits only: z.coerce.number() would accept 0x10, 1e2 and " 5".
+const plainLimit = (min: number, max: number) =>
+  z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(min).max(max));
 
 const BboxSchema = z
   .tuple([lng, lat, lng, lat])
@@ -34,18 +43,82 @@ export const makePinsQuerySchema = (districtIds: ReadonlySet<string>) =>
         .optional(),
       has_video: z.stringbool().optional(),
       sort: z.enum(FOOD_PIN_SORTS).optional(),
-      // Plain base-10 digits only: z.coerce.number() would accept 0x10, 1e2 and " 5".
-      limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(PINS_LIMIT_MIN).max(PINS_LIMIT_MAX)).optional(),
+      limit: plainLimit(PINS_LIMIT_MIN, PINS_LIMIT_MAX).optional(),
     })
     .refine((q) => !(q.district_id !== undefined && q.bbox !== undefined), {
       path: ["scope"],
       message: "district_id and bbox are mutually exclusive",
     });
 
+/** GET /api/v1/food/search (contract v0.5): the normalized request, with its defaults, is the echo. */
+export const makeSearchQuerySchema = (
+  districtIds: ReadonlySet<string>,
+  upazilaDistricts: ReadonlyMap<string, string>,
+) =>
+  z
+    .object({
+      // Blank after trimming is absent; the length limit applies to the normalized text.
+      q: z
+        .string()
+        .transform(normalizeQueryText)
+        .pipe(z.string().max(SEARCH_Q_MAX))
+        .transform((v) => (v === "" ? undefined : v))
+        .optional(),
+      district_id: z.string().refine((v) => districtIds.has(v), "unknown district").optional(),
+      upazila_id: z.string().refine((v) => upazilaDistricts.has(v), "unknown upazila").optional(),
+      category: z
+        .string()
+        .transform(splitCsv)
+        .pipe(z.array(z.enum(FOOD_CATEGORIES)).min(1))
+        .transform(sortUnique)
+        .optional(),
+      cuisine: z
+        .string()
+        .transform(splitCsv)
+        .pipe(z.array(z.enum(FOOD_CUISINES)).min(1))
+        .transform(sortUnique)
+        .optional(),
+      sort: z.enum(FOOD_SEARCH_SORTS).optional(),
+      limit: plainLimit(SEARCH_LIMIT_MIN, SEARCH_LIMIT_MAX).optional(),
+    })
+    // Browsing the whole country is the job of GET /api/v1/pins.
+    .refine((q) => [q.q, q.district_id, q.upazila_id, q.category, q.cuisine].some((v) => v !== undefined), {
+      path: ["filter"],
+      message: "at least one filter is required",
+    })
+    .refine((q) => q.upazila_id === undefined || q.district_id === undefined
+      || upazilaDistricts.get(q.upazila_id) === q.district_id, {
+      path: ["scope"],
+      message: "upazila_id must lie in district_id",
+    })
+    .refine((q) => !(q.sort === "relevance" && q.q === undefined), {
+      path: ["sort"],
+      message: "relevance needs q",
+    })
+    .transform((q): FoodSearchEcho => ({
+      q: q.q ?? null,
+      district_id: q.district_id ?? null,
+      upazila_id: q.upazila_id ?? null,
+      category: q.category ?? [],
+      cuisine: q.cuisine ?? [],
+      sort: q.sort ?? (q.q === undefined ? "default" : "relevance"),
+      limit: q.limit ?? SEARCH_LIMIT_DEFAULT,
+    }));
+
+export const searchQueryValidator = (schema: ReturnType<typeof makeSearchQuerySchema>) =>
+  zValidator("query", schema, (result, c) => {
+    if (!result.success) {
+      const field = String(result.error.issues[0]?.path[0] ?? "");
+      return c.json(errorBody(CODE_BY_FIELD[field] ?? "INVALID_QUERY"), 400);
+    }
+  });
+
 const CODE_BY_FIELD: Readonly<Record<string, FoodErrorCode>> = {
   district_id: "INVALID_DISTRICT",
   bbox: "INVALID_BBOX",
   category: "INVALID_CATEGORY",
+  upazila_id: "INVALID_UPAZILA",
+  cuisine: "INVALID_CUISINE",
 };
 
 // One spelling per place: Postgres reads any letter case as the same uuid, so cache and dedupe keys must too.

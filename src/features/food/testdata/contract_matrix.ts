@@ -1,7 +1,8 @@
 // The contract parity matrix (Guide §7.3 Slice 1.7): every route x status x code the Food API serves.
 // api/tests/contract/parity_matrix.test.ts turns each row into one test case.
 import {
-  FoodPinDetailSchema, FoodPinsFeatureCollectionSchema, FoodReviewsResponseSchema, SubmitFoodReviewResponseSchema,
+  FoodPinDetailSchema, FoodPinsFeatureCollectionSchema, FoodReviewsResponseSchema, FoodSearchResponseSchema,
+  SubmitFoodReviewResponseSchema,
 } from "../contract/schemas";
 import type { FoodErrorCode } from "../types";
 
@@ -11,7 +12,7 @@ export const PLACE_ID = "f00d7000-0000-4000-8000-000000000001";
 const PINS = "/api/v1/pins?overlay=food";
 
 interface Request {
-  route: "pins" | "detail" | "reviews" | "view" | "any";
+  route: "pins" | "detail" | "reviews" | "view" | "search" | "any";
   path: string;
   /** A JSON body to POST instead of a GET. */
   post?: unknown;
@@ -31,7 +32,8 @@ export type MatrixRow = Request &
           | typeof FoodPinsFeatureCollectionSchema
           | typeof FoodPinDetailSchema
           | typeof FoodReviewsResponseSchema
-          | typeof SubmitFoodReviewResponseSchema;
+          | typeof SubmitFoodReviewResponseSchema
+          | typeof FoodSearchResponseSchema;
       }
     | { status: 204 }
     | { status: 304 }
@@ -42,6 +44,7 @@ const DISTRICT = `${PINS}&district_id=BD3026`;
 const DETAIL = `/api/v1/pins/food/${PLACE_ID}`;
 const UNKNOWN_ID = "f00d7000-0000-4000-8000-00000000ffff";
 const REVIEWS = `${DETAIL}/reviews`;
+const SEARCH = "/api/v1/food/search";
 
 const collection = { route: "pins", status: 200, body: FoodPinsFeatureCollectionSchema } as const;
 
@@ -83,6 +86,20 @@ export const CONTRACT_MATRIX: readonly MatrixRow[] = [
   { route: "view", path: `/api/v1/pins/food/${UNKNOWN_ID}/view`, post: {}, status: 204 },
   { route: "view", path: "/api/v1/pins/food/not-a-uuid/view", post: {}, status: 400, code: "INVALID_ID" },
   { route: "view", path: `${DETAIL}/view`, post: {}, repeatFirst: 120, status: 429, code: "RATE_LIMITED" },
+
+  // v0.5: place search. The seeded place is named "Test Kitchen" and serves bangladeshi food.
+  { route: "search", path: `${SEARCH}?q=test%20kitchen&district_id=BD3026`, status: 200, body: FoodSearchResponseSchema },
+  { route: "search", path: `${SEARCH}?q=deshi`, status: 200, body: FoodSearchResponseSchema }, // a cuisine synonym
+  { route: "search", path: `${SEARCH}?cuisine=bangladeshi&category=tea_stall&sort=most_viewed&limit=5`, status: 200, body: FoodSearchResponseSchema },
+  { route: "search", path: `${SEARCH}?district_id=BD3026`, revalidate: true, status: 304 },
+  { route: "search", path: SEARCH, status: 400, code: "INVALID_QUERY" }, // no filter
+  { route: "search", path: `${SEARCH}?district_id=BD3026&sort=relevance`, status: 400, code: "INVALID_QUERY" },
+  { route: "search", path: `${SEARCH}?q=tea&limit=21`, status: 400, code: "INVALID_QUERY" },
+  { route: "search", path: `${SEARCH}?district_id=BD9999`, status: 400, code: "INVALID_DISTRICT" },
+  { route: "search", path: `${SEARCH}?upazila_id=BD99999999`, status: 400, code: "INVALID_UPAZILA" },
+  { route: "search", path: `${SEARCH}?category=pizza`, status: 400, code: "INVALID_CATEGORY" },
+  { route: "search", path: `${SEARCH}?cuisine=sushi`, status: 400, code: "INVALID_CUISINE" },
+  { route: "search", path: `${SEARCH}?q=tea`, databaseDown: true, status: 500, code: "INTERNAL_ERROR" },
 
   { route: "any", path: "/api/v1/unknown", status: 404, code: "NOT_FOUND" },
   { route: "any", path: DETAIL, databaseDown: true, status: 500, code: "INTERNAL_ERROR" },

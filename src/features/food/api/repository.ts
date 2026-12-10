@@ -2,7 +2,8 @@
 // Baseline identifiers differ from the appendix: geo tables are keyed by `id`, and sync_runs has
 // no `job` column (the POI importer is its only writer).
 import type {
-  FoodCategory, FoodCuisine, FoodPhotoSource, FoodPinSort, FoodReviewRating, FoodReviewStatus, PlaceSource,
+  FoodCategory, FoodCuisine, FoodPhotoSource, FoodPinSort, FoodReviewRating, FoodReviewStatus, FoodSearchEcho,
+  PlaceSource,
 } from "../types";
 import type { PgPool } from "./db";
 import type { ModerationAudit } from "./moderation";
@@ -35,6 +36,12 @@ export interface PinRow {
   thumb_s3_key: string | null;
   view_count: number;
   rating: number | null;
+}
+
+/** A search result row: a pin, plus its cuisines and text-match score (null without q). */
+export interface SearchRow extends PinRow {
+  cuisines: FoodCuisine[];
+  score: number | null;
 }
 
 const FEATURED_CAP = 2000;
@@ -147,6 +154,26 @@ export function createFoodRepository(sql: PgPool) {
   /** The ReviewStatsRow columns of `ps`; 0 and null without a row. */
   const reviewStatsColumns = () => sql`ps.rating::float8 AS review_avg, coalesce(ps.review_count, 0) AS review_count`;
 
+  /** The tie-breakers every order ends in (contract §2.1): names, missing ones last, then id. */
+  const byName = () => sql`p.eff_name_en NULLS LAST, p.eff_name_bn NULLS LAST, p.id`;
+
+  /** The v0.4 popularity orders over `p` and `ps`; null for "default", whose order depends on the caller. */
+  function popularityOrder(sort: FoodPinSort) {
+    if (sort === "most_viewed") {
+      return sql`coalesce(ps.view_count, 0) DESC, coalesce(ps.popularity_score, 0) DESC, ${byName()}`;
+    }
+    if (sort === "most_popular") {
+      return sql`coalesce(ps.popularity_score, 0) DESC, coalesce(ps.view_count, 0) DESC,
+        coalesce(ps.review_count, 0) DESC, ${byName()}`;
+    }
+    if (sort === "top_rated") {
+      // The Bayesian score, so one 5-star review does not beat many good ones. Unrated places last.
+      return sql`ps.rating_score DESC NULLS LAST, coalesce(ps.review_count, 0) DESC,
+        coalesce(ps.view_count, 0) DESC, ${byName()}`;
+    }
+    return null;
+  }
+
   /** The BST calendar date of the latest successful import, or null when there is none. Not memoized. */
   async function readDatasetVersion(): Promise<string | null> {
     const [row] = await sql<{ dataset_version: string | null }[]>`
@@ -169,21 +196,11 @@ export function createFoodRepository(sql: PgPool) {
 
     /** Returns up to cap + 1 rows so the caller can detect truncation. */
     async findPins(scope: PinScope, filters: PinFilters = {}): Promise<PinRow[]> {
-      const byName = sql`p.eff_name_en NULLS LAST, p.eff_name_bn NULLS LAST, p.id`;
-      let order =
-        scope.kind === "featured"
+      const order =
+        (filters.sort === undefined ? null : popularityOrder(filters.sort)) ??
+        (scope.kind === "featured"
           ? sql`p.is_featured DESC, cardinality(p.youtube_video_ids) DESC, p.eff_name_en NULLS LAST, p.id`
-          : byName;
-      if (filters.sort === "most_viewed") {
-        order = sql`coalesce(ps.view_count, 0) DESC, coalesce(ps.popularity_score, 0) DESC, ${byName}`;
-      } else if (filters.sort === "most_popular") {
-        order = sql`coalesce(ps.popularity_score, 0) DESC, coalesce(ps.view_count, 0) DESC,
-          coalesce(ps.review_count, 0) DESC, ${byName}`;
-      } else if (filters.sort === "top_rated") {
-        // The Bayesian score, so one 5-star review does not beat many good ones. Unrated places last.
-        order = sql`ps.rating_score DESC NULLS LAST, coalesce(ps.review_count, 0) DESC,
-          coalesce(ps.view_count, 0) DESC, ${byName}`;
-      }
+          : byName());
       return await sql<PinRow[]>`
         SELECT p.id, p.district_id, p.upazila_id,
                p.eff_name_en AS name_en, p.eff_name_bn AS name_bn,
@@ -201,6 +218,60 @@ export function createFoodRepository(sql: PgPool) {
           ${filters.has_video ? sql`AND cardinality(p.youtube_video_ids) > 0` : sql``}
         ORDER BY ${order}
         LIMIT ${pinLimit(scope, filters.limit) + 1}`;
+    },
+
+    /**
+     * GET /api/v1/food/search (contract v0.5). Returns up to limit + 1 rows so the caller can detect truncation.
+     * `namedCuisine` is the cuisine that q names as a whole (cuisine_synonyms.ts), or null: its places match
+     * with score 1.
+     */
+    async findSearch(
+      query: FoodSearchEcho,
+      options: { wordSimilarity: number; namedCuisine: FoodCuisine | null },
+    ): Promise<SearchRow[]> {
+      const { q } = query;
+      // `<%` is the pg_trgm operator form of word_similarity >= the threshold: only it can use the
+      // places_name_trgm and places_roman_trgm GIN indexes. The threshold is set for this transaction only.
+      // `&&` (not = ANY) is what a GIN index on cuisines serves.
+      const cuisineHit = options.namedCuisine === null
+        ? sql`false`
+        : sql`p.cuisines && ARRAY[${options.namedCuisine}]::text[]`;
+      const textMatch = q === null
+        ? sql``
+        : sql`AND (${q}::text <% p.name_norm OR ${q}::text <% p.name_roman OR ${cuisineHit})`;
+      const score = q === null
+        ? sql`NULL::float8`
+        : sql`CASE WHEN ${cuisineHit} THEN 1
+                ELSE greatest(word_similarity(${q}::text, p.name_norm), word_similarity(${q}::text, p.name_roman))
+              END::float8`;
+      // `score` is the output column: relevance needs q, so it is never null here.
+      // "default" is the scoped (name) order of GET /api/v1/pins.
+      const order = query.sort === "relevance"
+        ? sql`score DESC, ${popularityOrder("most_popular")}`
+        : popularityOrder(query.sort) ?? byName();
+      return await sql.begin(async (tx) => {
+        await tx`SELECT set_config('pg_trgm.word_similarity_threshold', ${String(options.wordSimilarity)}, true)`;
+        return await tx<SearchRow[]>`
+        SELECT p.id, p.district_id, p.upazila_id,
+               p.eff_name_en AS name_en, p.eff_name_bn AS name_bn,
+               p.category, p.cuisines, p.source,
+               ST_X(p.eff_geom) AS lng, ST_Y(p.eff_geom) AS lat,
+               cardinality(p.youtube_video_ids) > 0 AS has_video,
+               p.wikimedia_s3_keys ->> 0 AS thumb_s3_key,
+               ${viewCountColumn()},
+               ps.rating::float8 AS rating,
+               ${score} AS score
+        FROM places p
+        ${placeStatsJoin()}
+        WHERE p.overlay_type = 'food' AND p.is_active AND NOT p.is_hidden
+          ${query.district_id === null ? sql`` : sql`AND p.district_id = ${query.district_id}`}
+          ${query.upazila_id === null ? sql`` : sql`AND p.upazila_id = ${query.upazila_id}`}
+          ${query.category.length === 0 ? sql`` : sql`AND p.category = ANY (${query.category}::text[])`}
+          ${query.cuisine.length === 0 ? sql`` : sql`AND p.cuisines && ${query.cuisine}::text[]`}
+          ${textMatch}
+        ORDER BY ${order}
+        LIMIT ${query.limit + 1}`;
+      });
     },
 
     async findDetail(

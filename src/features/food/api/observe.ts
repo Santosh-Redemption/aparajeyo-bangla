@@ -5,6 +5,7 @@ import type { Metrics, RouteLabel } from "./metrics";
 function routeLabel(path: string): RouteLabel {
   if (path === "/api/v1/pins") return "pins";
   if (/^\/api\/v1\/pins\/food\/[^/]+$/.test(path)) return "detail";
+  if (path === "/api/v1/food/search") return "search";
   if (path === "/api/v1/food/health") return "health";
   return "other";
 }

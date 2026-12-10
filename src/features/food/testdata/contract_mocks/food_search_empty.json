@@ -1,0 +1,16 @@
+{
+  "query": {
+    "q": "sushi",
+    "district_id": "BD4065",
+    "upazila_id": null,
+    "category": ["restaurant"],
+    "cuisine": [],
+    "sort": "relevance",
+    "limit": 10
+  },
+  "total_count": 0,
+  "truncated": false,
+  "dataset_version": "2026-11-01",
+  "attribution_text": "© OpenStreetMap contributors, Overture Maps Foundation",
+  "items": []
+}

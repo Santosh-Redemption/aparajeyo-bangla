@@ -58,6 +58,16 @@ describe("loadConfig", () => {
     expect(() => loadConfig(env)).not.toThrow(/secret-groq-key-value/);
   });
 
+  test("FOOD_SEARCH_WORD_SIMILARITY is the search threshold: 0.3 by default, above 0 and at most 1", () => {
+    expect(loadConfig(validEnv()).search).toEqual({ wordSimilarity: 0.3 });
+    expect(loadConfig(validEnv({ FOOD_SEARCH_WORD_SIMILARITY: "" })).search.wordSimilarity).toBe(0.3);
+    expect(loadConfig(validEnv({ FOOD_SEARCH_WORD_SIMILARITY: "0.45" })).search.wordSimilarity).toBe(0.45);
+    expect(loadConfig(validEnv({ FOOD_SEARCH_WORD_SIMILARITY: "1" })).search.wordSimilarity).toBe(1);
+    for (const bad of ["0", "1.5", "-0.3", "abc", "0x1", "3e-1"]) {
+      expect(() => loadConfig(validEnv({ FOOD_SEARCH_WORD_SIMILARITY: bad }))).toThrow(/FOOD_SEARCH_WORD_SIMILARITY/);
+    }
+  });
+
   test("trusts no client IP header unless FOOD_CLIENT_IP_HEADER names one", () => {
     expect(loadConfig(validEnv()).reviews.clientIpHeader).toBeNull();
     expect(loadConfig(validEnv({ FOOD_CLIENT_IP_HEADER: "" })).reviews.clientIpHeader).toBeNull();

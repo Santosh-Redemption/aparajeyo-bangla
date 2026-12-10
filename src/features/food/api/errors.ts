@@ -18,6 +18,8 @@ const MESSAGES: Readonly<Record<FoodErrorCode, string>> = {
   REVIEW_INAPPROPRIATE_CONTENT:
     "The review was not accepted: its name or comment contains abusive language, a link or a phone number.",
   RATE_LIMITED: "Too many requests from this device or network. Try again after the number of seconds in Retry-After.",
+  INVALID_UPAZILA: "upazila_id must be a known 10-character ADM3 P-code.",
+  INVALID_CUISINE: "cuisine must be one or more comma-separated FoodCuisine values.",
 };
 
 export const errorBody = (code: FoodErrorCode) => ({ error: { code, message: MESSAGES[code] } });

@@ -5,7 +5,7 @@ import { MeterProvider, type IMetricReader } from "@opentelemetry/sdk-metrics";
 import type { ValkeyOperation } from "./valkey";
 
 /** A route's label. A path that no route serves is "other", so labels stay few. */
-export type RouteLabel = "pins" | "detail" | "health" | "other";
+export type RouteLabel = "pins" | "detail" | "search" | "health" | "other";
 
 // The SDK's default buckets suit milliseconds. 0.4 s is the p95 budget (Guide §10.1).
 const SECONDS_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.75, 1, 2.5, 5, 10];
@@ -27,7 +27,7 @@ export function createMetrics(readers: IMetricReader[] = []) {
       durations.record(seconds, { route });
       responses.add(1, { route, status: String(status) });
     },
-    cacheResult(route: "pins" | "detail" | "reviews", hit: boolean): void {
+    cacheResult(route: "pins" | "detail" | "reviews" | "search", hit: boolean): void {
       cacheRequests.add(1, { route, result: hit ? "hit" : "miss" });
     },
     valkeyError(op: ValkeyOperation): void {

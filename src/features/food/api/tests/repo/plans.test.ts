@@ -4,6 +4,7 @@
 // the index names in their plans.
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import postgres from "postgres";
+import type { FoodCuisine, FoodSearchEcho } from "../../../types";
 import { createFoodRepository, type FoodRepository } from "../../repository";
 import { snapToZ12TileRange } from "../../tiles";
 import { createTestDb, type TestDb } from "../support/db";
@@ -41,7 +42,8 @@ afterAll(async () => {
 
 /**
  * 20,000 food places over 64 districts and most of the country, 1 in 200 of them featured, each with
- * one photo: large and selective enough that the planner has a reason to use an index.
+ * one photo: large and selective enough that the planner has a reason to use an index. For search,
+ * 1 in 500 is a "zindabazar" place and 1 in 100 serves biryani_kacchi.
  */
 async function seedPlans(sql: postgres.Sql): Promise<void> {
   await sql.unsafe(`
@@ -55,7 +57,9 @@ async function seedPlans(sql: postgres.Sql): Promise<void> {
     SELECT 'food', 'osm', 'node/' || n,
            CASE WHEN n % 64 = 0 THEN '${DHAKA}' ELSE 'BD90' || lpad((n % 64)::text, 2, '0') END,
            ST_SetSRID(ST_MakePoint(88.0 + (n % 200) * 0.0225, 21.0 + (n / 200) * 0.05), 4326),
-           'Kitchen ' || n, 'kitchen ' || n, 'restaurant', '{bangladeshi}', 'ODbL-1.0', n % 200 = 0
+           'Kitchen ' || n, CASE WHEN n % 500 = 0 THEN 'zindabazar ' ELSE 'kitchen ' END || n, 'restaurant',
+           CASE WHEN n % 100 = 0 THEN '{biryani_kacchi}' ELSE '{bangladeshi}' END::text[], 'ODbL-1.0',
+           n % 200 = 0
     FROM generate_series(1, 20000) AS n;
 
     INSERT INTO place_photos (place_id, s3_key, sha256, source, author, license, license_url,
@@ -79,13 +83,20 @@ const indexNames = (node: PlanNode): string[] => [
   ...(node.Plans ?? []).flatMap(indexNames),
 ];
 
-/** The indexes in the plans of every statement `call` makes the repository send. */
-async function indexesUsedBy(call: () => Promise<unknown>): Promise<string[]> {
+/**
+ * The indexes in the plans of every statement `call` makes the repository send. With `indexable`, sequential
+ * scans are priced out: the plan then shows which indexes the statement's predicates can use at all.
+ */
+async function indexesUsedBy(call: () => Promise<unknown>, { indexable = false } = {}): Promise<string[]> {
   sent.length = 0;
   await call();
   const used: string[] = [];
   for (const { text, parameters } of [...sent]) {
-    const [row] = await db.sql.unsafe(`EXPLAIN (FORMAT JSON) ${text}`, parameters as string[]);
+    if (!/^\s*SELECT/i.test(text)) continue; // BEGIN and COMMIT around a search have no plan
+    const [row] = await db.sql.begin(async (tx) => {
+      if (indexable) await tx`SET LOCAL enable_seqscan = off`;
+      return await tx.unsafe(`EXPLAIN (FORMAT JSON) ${text}`, parameters as string[]);
+    });
     used.push(...indexNames(row!["QUERY PLAN"][0].Plan));
   }
   return used;
@@ -115,4 +126,41 @@ test("c4 detail photos use the (place_id, sort_order) index", async () => {
   const used = await indexesUsedBy(() => repo.findDetail(placeWithPhotos));
 
   expect(used).toContain("place_photos_place_idx");
+});
+
+const searchQuery = (q: string | null, cuisine: FoodCuisine[] = []): FoodSearchEcho => ({
+  q, district_id: null, upazila_id: null, category: [], cuisine, sort: q === null ? "default" : "relevance", limit: 10,
+});
+
+// Search (contract v0.5). On these 20,000 narrow rows a sequential scan costs about as much as the GIN
+// indexes, so the plan would test the fixture's size. What the repository controls, and what is tested, is
+// that its predicates are the indexable forms: `<%` (not word_similarity(...) >= t) and `&&` (not = ANY).
+test("c5 a nationwide name search can use the trigram indexes through the <% operator", async () => {
+  const used = await indexesUsedBy(
+    () => repo.findSearch(searchQuery("zindabazar"), { wordSimilarity: 0.3, namedCuisine: null }),
+    { indexable: true },
+  );
+
+  expect(used).toEqual(expect.arrayContaining(["places_name_trgm", "places_roman_trgm"]));
+});
+
+test("c6 a nationwide cuisine filter can use the cuisines GIN index", async () => {
+  const byFilter = await indexesUsedBy(
+    () => repo.findSearch(searchQuery(null, ["biryani_kacchi"]), { wordSimilarity: 0.3, namedCuisine: null }),
+    { indexable: true },
+  );
+
+  expect(byFilter).toContain("places_food_cuisines_gin");
+});
+
+// A cuisine named by q is one arm of an OR with the two name matches. Each arm is indexable, but whether a
+// BitmapOr of three GIN scans beats one pass over the partial district index is the planner's call on the
+// real table's size, not this fixture's; so the statement's form is what is checked here.
+test("c7 a cuisine named by q is matched with the indexable && operator, never = ANY", async () => {
+  sent.length = 0;
+  await repo.findSearch(searchQuery("kacchi"), { wordSimilarity: 0.3, namedCuisine: "biryani_kacchi" });
+
+  const search = sent.map((s) => s.text).find((text) => text.includes("FROM places p"));
+  expect(search).toMatch(/p\.cuisines && ARRAY\[\$\d+\]::text\[\]/);
+  expect(search).not.toMatch(/= ANY \(p\.cuisines\)/);
 });

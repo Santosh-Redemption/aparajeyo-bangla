@@ -1,11 +1,12 @@
 // Pure row-to-DTO mapping.
 import type {
   FoodPhoto, FoodPinDetail, FoodPinFeature, FoodPinsFeatureCollection, FoodReview, FoodReviewsResponse,
+  FoodSearchEcho, FoodSearchItem, FoodSearchResponse,
 } from "../types";
 import type { ImgproxySigner } from "./imgproxy";
 import {
   pinLimit, type PhotoRow, type PinRow, type PinScope, type PlaceRow, type ReviewRow, type ReviewStatsRow,
-  type VideoRow,
+  type SearchRow, type VideoRow,
 } from "./repository";
 
 const ATTRIBUTION_TEXT = "© OpenStreetMap contributors, Overture Maps Foundation";
@@ -163,5 +164,24 @@ export function toCollection(
       attribution_text: ATTRIBUTION_TEXT,
     },
     features,
+  };
+}
+
+/** GET /api/v1/food/search (contract v0.5). Rows hold up to limit + 1 results: the extra one means truncated. */
+export function toSearchResponse(
+  rows: SearchRow[],
+  context: { query: FoodSearchEcho; datasetVersion: string; signer: ImgproxySigner },
+): FoodSearchResponse {
+  const items = rows.slice(0, context.query.limit).map((row): FoodSearchItem => {
+    const { geometry, properties } = toPinFeature(row, context.signer);
+    return { ...properties, coordinates: geometry.coordinates, cuisines: row.cuisines, score: row.score };
+  });
+  return {
+    query: context.query,
+    total_count: items.length,
+    truncated: rows.length > context.query.limit,
+    dataset_version: context.datasetVersion,
+    attribution_text: ATTRIBUTION_TEXT,
+    items,
   };
 }

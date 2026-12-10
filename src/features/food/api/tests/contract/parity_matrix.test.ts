@@ -53,6 +53,7 @@ test.each(CONTRACT_MATRIX.map((row) => [label(row), row] as const))("%s", async 
     const body = row.body.parse(json);
     // An empty collection would satisfy the schema without exercising it.
     if ("features" in body) expect(body.features).not.toHaveLength(0);
+    if ("items" in body) expect(body.items).not.toHaveLength(0);
     return;
   }
   expect(ApiErrorResponseSchema.parse(json).error.code).toBe(row.code);

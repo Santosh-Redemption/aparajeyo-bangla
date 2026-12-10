@@ -23,9 +23,20 @@ export const FOOD_PIN_SORTS = ["default", "most_popular", "most_viewed", "top_ra
 export const PINS_LIMIT_MIN = 1;
 export const PINS_LIMIT_MAX = 5000;
 
+/** The order of GET /api/v1/food/search (contract v0.5, Proposed). "relevance" needs q. */
+export const FOOD_SEARCH_SORTS = ["relevance", ...FOOD_PIN_SORTS] as const;
+
+/** The bounds of GET /api/v1/food/search (contract v0.5, Proposed): `limit` inclusive, `q` in characters. */
+export const SEARCH_LIMIT_MIN = 1;
+export const SEARCH_LIMIT_MAX = 20;
+export const SEARCH_LIMIT_DEFAULT = 10;
+export const SEARCH_Q_MAX = 100;
+
 export const FOOD_ERROR_CODES = [
   "INVALID_ID", "INVALID_DISTRICT", "INVALID_BBOX", "INVALID_CATEGORY", "INVALID_QUERY",
   "FOOD_PLACE_NOT_FOUND", "NOT_FOUND", "INTERNAL_ERROR",
   // Guest reviews (contract v0.3, Proposed).
   "INVALID_REVIEW", "REVIEW_INAPPROPRIATE_CONTENT", "RATE_LIMITED",
+  // Place search (contract v0.5, Proposed). Only GET /api/v1/food/search sends them.
+  "INVALID_UPAZILA", "INVALID_CUISINE",
 ] as const;

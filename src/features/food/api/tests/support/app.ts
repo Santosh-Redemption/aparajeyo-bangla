@@ -2,7 +2,7 @@
 import { fileURLToPath } from "node:url";
 import { createFoodApp } from "../../app";
 import { systemClock, type Clock } from "../../clock";
-import { loadDistrictIds } from "../../config";
+import { loadGeoCodes } from "../../config";
 import { createPgPool } from "../../db";
 import type { ImgproxySigner } from "../../imgproxy";
 import type { Logger } from "../../logger";
@@ -21,7 +21,7 @@ interface LogEntry {
 
 export const CLOSED_DATABASE_URL = "postgresql://nobody@127.0.0.1:1/nowhere";
 
-const districtIds = loadDistrictIds(
+const { districtIds, upazilaDistricts } = loadGeoCodes(
   fileURLToPath(new URL("../../../data/geo_codes.v03.json", import.meta.url)),
 );
 
@@ -33,6 +33,8 @@ export interface TestAppOptions {
   valkeyUrl?: string;
   clock?: Clock;
   signer?: ImgproxySigner;
+  /** The search threshold, as FOOD_SEARCH_WORD_SIMILARITY sets it. Default: its default, 0.3. */
+  wordSimilarity?: number;
   /** Default: Layer 1 only, as without AI keys. Review tests pass Judges built with customJudge. */
   moderator?: ReviewModerator;
 }
@@ -45,6 +47,7 @@ export function createTestApp({
   clock = systemClock,
   signer = FAKE_SIGNER,
   moderator = createReviewModerator({ judges: [] }),
+  wordSimilarity = 0.3,
 }: TestAppOptions) {
   const sql = createPgPool(databaseUrl);
   const logs: LogEntry[] = [];
@@ -59,9 +62,11 @@ export function createTestApp({
   const app = createFoodApp({
     config: {
       districtIds,
+      upazilaDistricts,
       corsAllowedOrigins: ["https://map.example.test"],
       // Tests choose the client IP through this header, as a trusted proxy would.
       reviews: { hashSecretHex: "03".repeat(32), clientIpHeader: "x-forwarded-for" },
+      search: { wordSimilarity },
     },
     repo: createFoodRepository(sql),
     cache,

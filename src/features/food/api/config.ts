@@ -11,15 +11,34 @@ export class ConfigError extends Error {
   }
 }
 
-const GeoCodesSchema = z.object({
-  districts: z.array(z.object({ id: z.string().regex(/^BD\d{4}$/) })).length(64),
-});
+const ADM2 = z.string().regex(/^BD\d{4}$/);
+
+// HDX COD-AB v03 (contract §1.1): 64 districts and 507 ADM3 units (495 upazilas, 12 city corporations).
+const GeoCodesSchema = z
+  .object({
+    districts: z.array(z.object({ id: ADM2 })).length(64),
+    upazilas: z.array(z.object({ id: z.string().regex(/^BD\d{8}$/), district_id: ADM2 })).length(507),
+  })
+  .refine(
+    (g) => {
+      const districts = new Set(g.districts.map((d) => d.id));
+      return g.upazilas.every((u) => districts.has(u.district_id));
+    },
+    { message: "every upazila must lie in a listed district" },
+  );
 
 // Whatever GEO_CODES_PATH points at must match the checksum committed beside the vendored file.
 const GEO_CODES_CHECKSUM = new URL("../data/geo_codes.v03.json.sha256", import.meta.url);
 
-/** The 64 ADM2 P-codes from the vendored geo codes file. Read once, at boot. */
-export function loadDistrictIds(path: string): ReadonlySet<string> {
+export interface GeoCodes {
+  /** The 64 ADM2 P-codes. */
+  districtIds: ReadonlySet<string>;
+  /** Each ADM3 P-code (upazila or city corporation) and the ADM2 P-code of its district. */
+  upazilaDistricts: ReadonlyMap<string, string>;
+}
+
+/** The P-codes of the vendored geo codes file. Read once, at boot. */
+export function loadGeoCodes(path: string): GeoCodes {
   try {
     const bytes = readFileSync(path);
     const expected = readFileSync(GEO_CODES_CHECKSUM, "utf8").trim().split(/\s+/)[0];
@@ -28,7 +47,10 @@ export function loadDistrictIds(path: string): ReadonlySet<string> {
     }
     const parsed = parseJson(bytes.toString("utf8"), GeoCodesSchema);
     if (!parsed.ok) throw parsed.error;
-    return new Set(parsed.value.districts.map((d) => d.id));
+    return {
+      districtIds: new Set(parsed.value.districts.map((d) => d.id)),
+      upazilaDistricts: new Map(parsed.value.upazilas.map((u) => [u.id, u.district_id])),
+    };
   } catch (cause) {
     throw new ConfigError(`invalid configuration\n  GEO_CODES_PATH: ${(cause as Error).message}`, { cause });
   }
@@ -78,6 +100,15 @@ const ConfigSchema = z
     GROQ_API_KEY: OptionalSecret,
     AI_MODERATION_ENABLED: OptionalBoolean,
     GEO_CODES_PATH: z.string().min(1),
+    // The pg_trgm word_similarity threshold of GET /api/v1/food/search (contract v0.5): a plain decimal.
+    FOOD_SEARCH_WORD_SIMILARITY: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z.string()
+        .regex(/^\d+(\.\d+)?$/, "must be a decimal number")
+        .transform(Number)
+        .pipe(z.number().gt(0).lte(1))
+        .default(0.3),
+    ),
     OTEL_EXPORTER_OTLP_ENDPOINT: OptionalUrl,
     SENTRY_DSN: OptionalUrl,
     // OpenTelemetry's own variable and default.
@@ -128,7 +159,8 @@ export function loadConfig(env: Record<string, string | undefined>) {
       geminiApiKey: c.GEMINI_API_KEY ?? null,
       groqApiKey: c.GROQ_API_KEY ?? null,
     },
-    districtIds: loadDistrictIds(c.GEO_CODES_PATH),
+    ...loadGeoCodes(c.GEO_CODES_PATH),
+    search: { wordSimilarity: c.FOOD_SEARCH_WORD_SIMILARITY },
     telemetry: {
       otlpEndpoint: c.OTEL_EXPORTER_OTLP_ENDPOINT,
       exportIntervalMs: c.OTEL_METRIC_EXPORT_INTERVAL,

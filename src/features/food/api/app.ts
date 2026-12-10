@@ -2,16 +2,21 @@ import { type Context, Hono } from "hono";
 import { getConnInfo } from "hono/bun";
 import { cors } from "hono/cors";
 import { etag, RETAINED_304_HEADERS } from "hono/etag";
-import { FoodPinDetailSchema, FoodPinsFeatureCollectionSchema, FoodReviewsResponseSchema } from "../contract/schemas";
+import {
+  FoodPinDetailSchema, FoodPinsFeatureCollectionSchema, FoodReviewsResponseSchema, FoodSearchResponseSchema,
+} from "../contract/schemas";
 import type { SubmitFoodReviewResponse } from "../types";
 import { systemClock } from "./clock";
 import type { Config } from "./config";
+import { cuisineNamedBy } from "./cuisine_synonyms";
 import { createPgPool } from "./db";
 import { errorBody } from "./errors";
 import { healthHandler } from "./health";
 import { createImgproxySigner, type ImgproxySigner } from "./imgproxy";
 import { consoleLogger, type Logger } from "./logger";
-import { toCollection, toFoodReview, toPinDetail, toReviewsResponse, toReviewStats } from "./mappers";
+import {
+  toCollection, toFoodReview, toPinDetail, toReviewsResponse, toReviewStats, toSearchResponse,
+} from "./mappers";
 import type { Metrics } from "./metrics";
 import { createReviewModerator, createVerdictCache, judgesFromConfig, type ReviewModerator } from "./moderation";
 import { observeRequests } from "./observe";
@@ -21,10 +26,12 @@ import { clientIp, reviewerHash } from "./reviewer";
 import { createTelemetry } from "./telemetry";
 import { snapToZ12TileRange } from "./tiles";
 import {
-  detailParamValidator, makePinsQuerySchema, pinsQueryValidator, reviewBodyValidator, reviewJsonGuard,
-  reviewsQueryValidator,
+  detailParamValidator, makePinsQuerySchema, makeSearchQuerySchema, pinsQueryValidator, reviewBodyValidator,
+  reviewJsonGuard, reviewsQueryValidator, searchQueryValidator,
 } from "./validation";
-import { createValkeyCache, detailKey, filterHash, pinsKey, reviewsKey, type ValkeyCache } from "./valkey";
+import {
+  createValkeyCache, detailKey, filterHash, pinsKey, reviewsKey, searchKey, type ValkeyCache,
+} from "./valkey";
 
 const CORS_304_HEADERS = ["access-control-allow-origin", "access-control-expose-headers"];
 const PINS_TTL_SECONDS = 3600;
@@ -32,9 +39,11 @@ const PINS_TTL_SECONDS = 3600;
 // it expires. A longer life would let a pin badge and its detail card disagree for a day.
 const DETAIL_TTL_SECONDS = 3600;
 const REVIEWS_TTL_SECONDS = 3600;
+// Like the pins: views reach a cached search when it expires; imports, edits and reviews bump food:epoch.
+const SEARCH_TTL_SECONDS = 3600;
 
 interface FoodAppDeps {
-  config: Pick<Config, "districtIds" | "corsAllowedOrigins" | "reviews">;
+  config: Pick<Config, "districtIds" | "upazilaDistricts" | "corsAllowedOrigins" | "reviews" | "search">;
   repo: FoodRepository;
   cache: ValkeyCache;
   rateLimiter: RateLimiter;
@@ -91,6 +100,7 @@ function toScope(q: { district_id?: string; bbox?: [number, number, number, numb
 
 export function createFoodApp(deps: FoodAppDeps) {
   const pinsQuery = makePinsQuerySchema(deps.config.districtIds);
+  const searchQuery = makeSearchQuerySchema(deps.config.districtIds, deps.config.upazilaDistricts);
 
   // loadConfig rejects "*" in production, so the wildcard form exists only in development and tests.
   const { corsAllowedOrigins } = deps.config;
@@ -223,6 +233,34 @@ export function createFoodApp(deps: FoodAppDeps) {
       ]);
       if (first.allowed) await deps.repo.recordView(id);
       return c.body(null, 204);
+    })
+    // Place search (contract v0.5).
+    .get("/api/v1/food/search", searchQueryValidator(searchQuery), async (c) => {
+      const query = c.req.valid("query");
+      const epoch = await deps.cache.epoch();
+      const datasetVersion = await deps.repo.getDatasetVersion(epoch);
+      if (datasetVersion === null) {
+        deps.logger.error({ request_id: c.req.header("x-request-id") }, "no successful food_poi_import in sync_runs");
+        return c.json(errorBody("INTERNAL_ERROR"), 500);
+      }
+      const produce = async () => {
+        const rows = await deps.repo.findSearch(query, {
+          wordSimilarity: deps.config.search.wordSimilarity,
+          namedCuisine: query.q === null ? null : cuisineNamedBy(query.q),
+        });
+        return toSearchResponse(rows, { query, datasetVersion, signer: deps.signer });
+      };
+      const { value, hit } = await deps.cache.cached(
+        searchKey({ datasetVersion, epoch, query }),
+        SEARCH_TTL_SECONDS,
+        FoodSearchResponseSchema,
+        produce,
+      );
+      deps.metrics.cacheResult("search", hit);
+      c.header("Cache-Control", "public, max-age=60");
+      c.header("Vary", "Origin");
+      c.header("X-Cache", hit ? "HIT" : "MISS");
+      return c.json(value, 200);
     })
     .get("/api/v1/food/health", (c) => healthHandler(c, deps));
 

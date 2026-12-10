@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
-  FOOD_CATEGORIES, FOOD_CUISINES, FOOD_ERROR_CODES, FOOD_PHOTO_SOURCES, FOOD_REVIEW_RATINGS, PLACE_SOURCES,
+  FOOD_CATEGORIES, FOOD_CUISINES, FOOD_ERROR_CODES, FOOD_PHOTO_SOURCES, FOOD_REVIEW_RATINGS, FOOD_SEARCH_SORTS,
+  PLACE_SOURCES, SEARCH_LIMIT_MAX, SEARCH_LIMIT_MIN, SEARCH_Q_MAX,
 } from "./enums";
 
 const ADM2 = /^BD\d{4}$/;
@@ -172,6 +173,35 @@ export const SubmitFoodReviewResponseSchema = z.object({
   // v0.3.1. Optional for clients of older servers, which treat a missing status as approved.
   status: FoodReviewStatusSchema.optional(),
 });
+
+// Place search (contract v0.5, Proposed).
+
+export const FoodSearchItemSchema = FoodPinPropertiesSchema.safeExtend({
+  coordinates: LngLatSchema,
+  cuisines: z.array(z.enum(FOOD_CUISINES)),
+  score: z.number().gte(0).lte(1).nullable(),
+});
+
+export const FoodSearchEchoSchema = z.object({
+  q: z.string().min(1).max(SEARCH_Q_MAX).nullable(),
+  district_id: z.string().regex(ADM2).nullable(),
+  upazila_id: z.string().regex(ADM3).nullable(),
+  category: z.array(z.enum(FOOD_CATEGORIES)),
+  cuisine: z.array(z.enum(FOOD_CUISINES)),
+  sort: z.enum(FOOD_SEARCH_SORTS),
+  limit: z.number().int().min(SEARCH_LIMIT_MIN).max(SEARCH_LIMIT_MAX),
+});
+
+export const FoodSearchResponseSchema = z.object({
+  query: FoodSearchEchoSchema,
+  total_count: z.number().int().nonnegative(),
+  truncated: z.boolean(),
+  dataset_version: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  attribution_text: z.string().min(1),
+  items: z.array(FoodSearchItemSchema),
+})
+  .refine((r) => r.total_count === r.items.length, { message: "total_count must equal items.length" })
+  .refine((r) => r.items.length <= r.query.limit, { message: "items must not exceed query.limit" });
 
 export const ApiErrorResponseSchema = z.object({
   error: z.object({

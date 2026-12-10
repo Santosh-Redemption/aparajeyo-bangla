@@ -70,3 +70,19 @@ test("FoodPinSort", () => {
   expectTypeOf<contract.FoodPinsQueryParams["sort"]>().toEqualTypeOf<contract.FoodPinSort | undefined>();
   expectTypeOf<contract.FoodPinsQueryParams["limit"]>().toEqualTypeOf<number | undefined>();
 });
+
+test("FoodSearchSort", () => {
+  expectTypeOf<(typeof enums.FOOD_SEARCH_SORTS)[number]>().toEqualTypeOf<contract.FoodSearchSort>();
+});
+
+test("FoodSearchEcho", () => {
+  expectTypeOf<z.infer<typeof schemas.FoodSearchEchoSchema>>().toEqualTypeOf<contract.FoodSearchEcho>();
+});
+
+test("FoodSearchItem", () => {
+  expectTypeOf<z.infer<typeof schemas.FoodSearchItemSchema>>().toEqualTypeOf<contract.FoodSearchItem>();
+});
+
+test("FoodSearchResponse", () => {
+  expectTypeOf<z.infer<typeof schemas.FoodSearchResponseSchema>>().toEqualTypeOf<contract.FoodSearchResponse>();
+});

@@ -42,8 +42,10 @@ const repo = {
 const app = createFoodApp({
   config: {
     districtIds: new Set(["BD3026"]) as never,
+    upazilaDistricts: new Map(),
     corsAllowedOrigins: ["https://map.example.test"],
     reviews: { hashSecretHex: "00".repeat(32), clientIpHeader: null }, // unused: no review is posted
+    search: { wordSimilarity: 0.3 }, // unused: no search is made
   },
   repo,
   cache,

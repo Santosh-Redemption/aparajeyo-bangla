@@ -1,6 +1,6 @@
 // The tests run in order and share one place whose name changes behind the cache's back.
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { FoodPinsFeatureCollectionSchema } from "../../../contract/schemas";
+import { FoodPinsFeatureCollectionSchema, FoodSearchResponseSchema } from "../../../contract/schemas";
 import { createTestApp, type TestApp } from "../support/app";
 import { fixedClock } from "../support/clock";
 import { insertImportRun, insertPlace, insertPlaceStats } from "../support/fixtures";
@@ -138,4 +138,35 @@ test("c6 a different sort or limit is a different cache entry; the default's key
   expect(await fetchNames("&sort=most_viewed")).toMatchObject({ xCache: "HIT" });
   expect(await fetchNames("&sort=most_viewed&limit=1")).toEqual({ xCache: "MISS", names: ["Zed Zone"] });
   expect(await fetchNames("&limit=1")).toEqual({ xCache: "MISS", names: ["New Name"] });
+});
+
+// Place search (contract v0.5) shares this file's Valkey database: every file-level index is taken.
+test("c7 search is cached under its own key per normalized request; food:epoch invalidates it; ETag gives 304", async () => {
+  await t.cache.bumpEpoch("test");
+  const searchFor = async (query: string, headers: Record<string, string> = {}) => {
+    const res = await t.app.request(`/api/v1/food/search?${query}`, { headers });
+    if (res.status === 304) return { status: 304, xCache: null, etag: null, names: [] };
+    expect(res.status).toBe(200);
+    const { items } = FoodSearchResponseSchema.parse(await res.json());
+    return {
+      status: res.status, xCache: res.headers.get("X-Cache"), etag: res.headers.get("ETag"),
+      names: items.map((item) => item.name_en),
+    };
+  };
+
+  const first = await searchFor("district_id=BD3026");
+  expect(first).toMatchObject({ xCache: "MISS", names: ["New Name", "Zed Zone"] });
+  expect(await searchFor("district_id=BD3026&sort=default&limit=10")).toMatchObject({ xCache: "HIT", etag: first.etag });
+  expect(await searchFor("district_id=BD3026&q=Test%20%20Kitchen")).toMatchObject({ xCache: "MISS" });
+  expect(await searchFor("district_id=BD3026&q=test%20kitchen")).toMatchObject({ xCache: "HIT" });
+  expect(await searchFor("district_id=BD3026", { "If-None-Match": first.etag! })).toMatchObject({ status: 304 });
+
+  const keys = await valkey.client.keys("food:v2:search:*");
+  expect(keys).toHaveLength(2);
+  expect(keys.filter((key) => key.includes("kitchen"))).toEqual([]); // the raw q never names a key
+
+  await db.sql`UPDATE places SET name_en = 'Renamed' WHERE id = ${placeId}`;
+  expect(await searchFor("district_id=BD3026")).toMatchObject({ xCache: "HIT", names: ["New Name", "Zed Zone"] });
+  await t.cache.bumpEpoch("test");
+  expect(await searchFor("district_id=BD3026")).toMatchObject({ xCache: "MISS", names: ["Renamed", "Zed Zone"] });
 });

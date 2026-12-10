@@ -5,6 +5,7 @@ import type { z } from "zod";
 import type { Clock } from "./clock";
 import type { Logger } from "./logger";
 import type { Metrics } from "./metrics";
+import type { FoodSearchEcho } from "../types";
 import type { PinFilters, PinScope } from "./repository";
 
 const EPOCH_KEY = "food:epoch";
@@ -38,6 +39,17 @@ export function pinsKey(parts: {
   filterHash: string;
 }): string {
   return `food:v2:pins:${parts.datasetVersion}:${parts.epoch}:${scopeSegment(parts.scope)}:${parts.filterHash}`;
+}
+
+/**
+ * A search (contract v0.5): its own namespace, so it never meets a pins key. The hash covers the whole
+ * normalized request, the echo, so the raw q never appears in a key.
+ */
+export function searchKey(parts: { datasetVersion: string; epoch: number; query: FoodSearchEcho }): string {
+  const { q, district_id, upazila_id, category, cuisine, sort, limit } = parts.query;
+  const canonical = JSON.stringify([q, district_id, upazila_id, category, cuisine, sort, limit]);
+  const hash = crypto.createHash("sha1").update(canonical).digest("hex").slice(0, 16);
+  return `food:v2:search:${parts.datasetVersion}:${parts.epoch}:${hash}`;
 }
 
 export const detailKey = (epoch: number, id: string) => `food:v2:detail:${epoch}:${id}`;

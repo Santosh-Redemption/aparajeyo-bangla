@@ -1,5 +1,6 @@
 /**
- * Aparajeyo: Food <-> Map Integration Contract Types (v0.2, with the v0.3 review proposal and the v0.4 popularity proposal)
+ * Aparajeyo: Food <-> Map Integration Contract Types (v0.2, with the v0.3 review proposal, the v0.4 popularity proposal
+ * and the v0.5 place search proposal)
  *
  * Zero-dependency TypeScript types shared between the Food track
  * (places-media-sync / geospatial-api) and Product B (Interactive Map).
@@ -309,6 +310,70 @@ export interface SubmitFoodReviewResponse {
 }
 
 /* -------------------------------------------------------------------------- */
+/* 2c. GET /api/v1/food/search (v0.5, Proposed)                               */
+/* -------------------------------------------------------------------------- */
+
+/** v0.5 (Proposed): "relevance" needs `q`. The other values keep their v0.4 meaning. */
+export type FoodSearchSort = "relevance" | FoodPinSort;
+
+/**
+ * v0.5 (Proposed): query parameters of GET /api/v1/food/search.
+ * At least one of q, district_id, upazila_id, category or cuisine is required.
+ */
+export interface FoodSearchQueryParams {
+  /** 1-100 characters after trimming. Bangla script, English or Banglish. */
+  q?: string;
+  /** 6-char HDX COD-AB ADM2_PCODE (e.g. "BD6091"). */
+  district_id?: string;
+  /** 10-char HDX COD-AB ADM3_PCODE (e.g. "BD60915000"). Must lie in district_id when both are sent. */
+  upazila_id?: string;
+  /** Comma-separated FoodCategory values. */
+  category?: string;
+  /** Comma-separated FoodCuisine values. A place matches if it has any of them. */
+  cuisine?: string;
+  /** Defaults to "relevance" when q is present, otherwise "default". */
+  sort?: FoodSearchSort;
+  /** Plain decimal integer, 1-20. Default 10. */
+  limit?: number;
+}
+
+/** v0.5 (Proposed): the normalized request after defaults are applied, echoed in the response. */
+export interface FoodSearchEcho {
+  /** The normalized q, or null when absent. */
+  q: string | null;
+  district_id: string | null;
+  upazila_id: string | null;
+  category: FoodCategory[];
+  cuisine: FoodCuisine[];
+  sort: FoodSearchSort;
+  limit: number;
+}
+
+/** v0.5 (Proposed): one result: every FoodPinProperties field, plus coordinates, cuisines and score. */
+export interface FoodSearchItem extends FoodPinProperties {
+  /** [longitude, latitude], the same point as the pin's geometry. */
+  coordinates: LngLat;
+  /** The place's cuisines, [] when none. The same value as FoodPinDetail.cuisines. */
+  cuisines: FoodCuisine[];
+  /** 0-1 text-match score; null when q is absent. Compare only within one response. */
+  score: number | null;
+}
+
+/** v0.5 (Proposed): response of GET /api/v1/food/search. */
+export interface FoodSearchResponse {
+  query: FoodSearchEcho;
+  /** Number of items in this response (equals items.length), not the number of all matches. */
+  total_count: number;
+  /** True when more places matched than `limit`. */
+  truncated: boolean;
+  /** Asia/Dhaka date (YYYY-MM-DD) of the latest successful food_poi_import run. */
+  dataset_version: string;
+  /** OSM/ODbL and Overture attribution. Show it whenever a result is cited. */
+  attribution_text: string;
+  items: FoodSearchItem[];
+}
+
+/* -------------------------------------------------------------------------- */
 /* 3. Standard Error Envelope                                                 */
 /* -------------------------------------------------------------------------- */
 
@@ -334,7 +399,11 @@ export type FoodErrorCode =
   /** v0.3 (Proposed): the review's name or comment failed moderation (abuse, links, phone numbers). */
   | "REVIEW_INAPPROPRIATE_CONTENT"
   /** v0.3 (Proposed): too many reviews from this device or network; retry after the Retry-After header. */
-  | "RATE_LIMITED";
+  | "RATE_LIMITED"
+  /** v0.5 (Proposed): upazila_id is not a known ADM3_PCODE. Only GET /api/v1/food/search sends it. */
+  | "INVALID_UPAZILA"
+  /** v0.5 (Proposed): cuisine is empty or has a value that is not a FoodCuisine. Only search sends it. */
+  | "INVALID_CUISINE";
 
 export interface ApiErrorResponse {
   error: {
