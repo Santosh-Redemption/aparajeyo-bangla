@@ -1,12 +1,20 @@
 // CitationGuard (ADR-0004), streaming part: removes every Citation Marker [n] that names no
 // Source, with the whitespace before it. A short tail is held back while it could still be
 // the start of a marker, so a [n] never splits across two deltas (contract §3.4).
-const MARKER = /\s*\[(\d+)\]/g;
-const PENDING_TAIL = /\s*(\[\d{0,3})?$/;
+// Models answering in Bangla sometimes write Bengali digits ([১], U+09E6-U+09EF): those markers
+// are matched too, and a valid one is rewritten with ASCII digits ([1]).
+const MARKER = /\s*\[([0-9\u09E6-\u09EF]+)\]/g;
+const PENDING_TAIL = /\s*(\[[0-9\u09E6-\u09EF]{0,3})?$/;
+
+const toAscii = (digits: string) => digits.replace(/[\u09E6-\u09EF]/g, (d) => String(d.charCodeAt(0) - 0x09e6));
+const isValid = (digits: string, sourceCount: number) => {
+  const n = Number(toAscii(digits));
+  return n >= 1 && n <= sourceCount;
+};
 
 export async function* guardCitations(chunks: AsyncIterable<string>, sourceCount: number): AsyncGenerator<string> {
   const clean = (text: string) =>
-    text.replace(MARKER, (match, n: string) => (Number(n) >= 1 && Number(n) <= sourceCount ? match : ""));
+    text.replace(MARKER, (match, n: string) => (isValid(n, sourceCount) ? match.replace(n, toAscii(n)) : ""));
 
   let held = "";
   for await (const chunk of chunks) {
@@ -23,7 +31,7 @@ export async function* guardCitations(chunks: AsyncIterable<string>, sourceCount
 // CitationGuard, end-of-Answer part: a factual Answer with no valid [n] is swapped for the
 // no_valid_citations Refusal via the replace event (app.ts).
 export function hasValidCitation(answer: string, sourceCount: number): boolean {
-  for (const [, n] of answer.matchAll(MARKER)) if (Number(n) >= 1 && Number(n) <= sourceCount) return true;
+  for (const [, n] of answer.matchAll(MARKER)) if (isValid(n, sourceCount)) return true;
   return false;
 }
 

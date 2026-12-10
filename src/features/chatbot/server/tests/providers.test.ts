@@ -337,6 +337,7 @@ describe("what the providers are sent", () => {
     expect(system).toMatch(/Never write URLs/);
     expect(system).toMatch(/<pinned_alerts>.*Safety comes first/s);
     expect(system).toMatch(/\[1\]/);
+    expect(system).toMatch(/ASCII digits.*even when writing in Bangla.*never Bengali digits like \[১\]/s);
     expect(system).toMatch(/Bangla.*At most 120 words/s);
     expect(gemini.body.contents[0].parts[0].text).toContain("<sources></sources>\n<question>হ্যালো</question>");
 

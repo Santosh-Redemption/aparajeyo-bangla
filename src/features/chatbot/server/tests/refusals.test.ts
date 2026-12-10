@@ -158,6 +158,20 @@ describe("replace on zero valid citations", () => {
     });
   });
 
+  // Live smoke test: gemini-3.5-flash-lite wrote Bengali-digit markers in a Bangla Answer.
+  test("Bengali-digit markers [১][২] count as valid citations and stream as ASCII [1][2]; an out-of-range [৯] is stripped", async () => {
+    const { events } = await ask(
+      kacchiAnswering("সিলেটে ভালো কাচ্চি পাওয়া যায় [", "১][২", "]। আরও আছে [৯]।"),
+      { question: "সিলেটে কাচ্চি কোথায়?" },
+      catalogue,
+    );
+
+    expect((events.find((e) => e.event === "sources")!.data as { sources: unknown[] }).sources.length).toBeGreaterThanOrEqual(2);
+    expect(events.some((e) => e.event === "replace")).toBe(false);
+    expect(answerText(events)).toBe("সিলেটে ভালো কাচ্চি পাওয়া যায় [1][2]। আরও আছে।");
+    expect(events.at(-1)!.data).toMatchObject({ outcome: "answered", refusal_reason: null, answer_lang: "bn" });
+  });
+
   test.each([
     ["smalltalk", smalltalkHi],
     ["platform help", { ...helpTrustScore, compose: { ...helpTrustScore.compose, chunks: ["The Trust Score rates how well a story is corroborated."] } }],
