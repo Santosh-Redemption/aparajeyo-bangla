@@ -346,6 +346,32 @@ describe("what the providers are sent", () => {
     expect(groq.body.messages[0].content).toBe(system);
   });
 
+  test("Planner rules (eval:live banglish-19, bn-02): future times get dates, romanized Bangla is Banglish, every named place is extracted", async () => {
+    const { app, stub } = setup({ gemini: { plan: [geminiPlan(smalltalk)], compose: [geminiStream(HELLO)] } });
+
+    await ask(app);
+
+    const system = stub.callsTo("gemini", "plan")[0].body.systemInstruction.parts[0].text as string;
+    // Future references are dated from today, never left null.
+    expect(system).toMatch(/time_range:[^\n]*future[^\n]*"tomorrow"[^\n]*"next week"[^\n]*"আগামী সপ্তাহ"[^\n]*"agami shoptahe"/);
+    expect(system).toMatch(/time_range:[^\n]*Never null when the Question names a time, past or future/);
+    // Romanized Bangla is Banglish even when it names English-looking places or you translate it.
+    expect(system).toMatch(/is_banglish:[^\n]*"agami shoptahe dhaka te ki hobe"[^\n]*always true/);
+    // Every named place goes in places[], not only into food.query_en.
+    expect(system).toMatch(/places:[^\n]*neighbourhood[^\n]*"পুরান ঢাকা"[^\n]*"Old Dhaka"/);
+    expect(system).toMatch(/places:[^\n]*never only in food or news queries/);
+  });
+
+  test("Composer rule (eval:live en-11, bn-02): Sources that miss the exact dish or sub-area still yield the closest cited items, never an uncited 'not mentioned'", async () => {
+    const { app, stub } = setup({ gemini: { plan: [geminiPlan(smalltalk)], compose: [geminiStream(HELLO)] } });
+
+    await ask(app);
+
+    const system = stub.callsTo("gemini", "compose")[0].body.systemInstruction.parts[0].text as string;
+    expect(system).toMatch(/don't name the exact dish or sub-area.*say so briefly.*closest matching items.*with their \[n\] citations/s);
+    expect(system).toMatch(/Never reply with only an uncited sentence that the Sources don't mention it/);
+  });
+
   test("an English Answer is capped at 150 words", async () => {
     const { app, stub } = setup({ gemini: { plan: [geminiPlan(smalltalk)], compose: [geminiStream(HELLO)] } });
 
