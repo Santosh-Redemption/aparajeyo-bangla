@@ -3,13 +3,15 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
-import { Globe, Moon, MoreHorizontal, Sun } from 'lucide-react';
+import { Globe, MessageSquare, Moon, MoreHorizontal, Sun } from 'lucide-react';
+import { ChatPanel, type Navigate } from '@/features/chatbot';
 import { useMapStore } from '@/store/useMapStore';
 import { useMapInstance } from '@/components/map/MapContext';
 import { getDataStatus } from '@/config/dataStatus';
 import { getNationalPriorityIssues } from '@/services/dataService';
 import { useMapKeyboard } from '@/hooks/useMapKeyboard';
 import { useMapUrlSync } from '@/hooks/useMapUrlSync';
+import { applyChatDeepLink } from '@/lib/chatNavigation';
 import { hasPushedPanelHistoryEntry, requestCloseV2Panel } from '@/lib/mapHistory';
 import { track } from '@/lib/analytics';
 import { effectiveSheetDetent } from '@/lib/mapSheet';
@@ -154,6 +156,7 @@ export default function MapHudV2({
   const lens = useMapStore((s) => s.lens);
   const overlays = useMapStore((s) => s.overlays);
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
+  const selectedDistrictPcode = useMapStore((s) => s.selectedDistrictPcode);
   const panelOpen = useMapStore((s) => s.panel.open);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
   const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
@@ -177,6 +180,7 @@ export default function MapHudV2({
   const [alertsMoreOpen, setAlertsMoreOpen] = useState(false);
   const [searchDropdownOpen, setSearchDropdownOpen] = useState(false);
   const [isSheetFullModal, setIsSheetFullModal] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [topBarBottomPx, setTopBarBottomPx] = useState(68);
   const [alertIssues, setAlertIssues] = useState<PriorityIssue[]>([]);
 
@@ -317,6 +321,19 @@ export default function MapHudV2({
     requestCloseV2Panel();
   }, []);
 
+  const closeChat = useCallback(() => setChatOpen(false), []);
+
+  const navigateFromChat: Navigate = useCallback(
+    (url: string) => {
+      applyChatDeepLink(url, {
+        onAfterNavigate: () => {
+          if (isMobile) setChatOpen(false);
+        },
+      });
+    },
+    [isMobile]
+  );
+
   const handleCloseActiveDrawer = useCallback(() => {
     const st = useMapStore.getState();
     if (st.selectedNewsPinId !== null) {
@@ -335,17 +352,21 @@ export default function MapHudV2({
       closeAlertDetail();
       return;
     }
-    requestCloseV2Panel();
+    if (st.panel.open || st.selectedFoodPinId !== null) {
+      requestCloseV2Panel();
+      return;
+    }
+    setChatOpen(false);
   }, [closeNewsPin, closeAlertDetail]);
 
   const hasOpenPopover = overflowOpen || layersOpen || bellOpen || foodMoreOpen || alertsMoreOpen;
 
-  // Single page-level Escape handler for v2: popover → search results → panel/drawer (never changes lens)
+  // Single page-level Escape handler for v2: popover → search results → panel/drawer → chat (never changes lens)
   useMapKeyboard({
     enabled: true,
     hasOpenPopover,
     hasOpenSearch: searchDropdownOpen,
-    hasOpenPanel: isAnyDrawerOpen,
+    hasOpenPanel: isAnyDrawerOpen || chatOpen,
     onClosePopover: () => {
       setOverflowOpen(false);
       setLayersOpen(false);
@@ -740,6 +761,70 @@ export default function MapHudV2({
 
       {/* Ranked food list (v0.4; lazy-loaded and mounted only when opened) */}
       {isFoodListOpen && <FoodRankedList />}
+
+      {/* Aparajeyo Assistant launcher & panel (Ticket 0019; z-[35] stays below z-[39]/z-40 drawers) */}
+      {!chatOpen && !(isMobile && (isSheetFullModal || isNewsOpen || isAlertOpen)) && (
+        <button
+          type="button"
+          data-testid="chat-launcher"
+          onClick={() => setChatOpen(true)}
+          aria-label={language === 'bn' ? 'জিজ্ঞাসা করুন' : 'Ask'}
+          title={language === 'bn' ? 'জিজ্ঞাসা করুন' : 'Ask'}
+          className={cn(
+            'pointer-events-auto fixed z-[35] inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-emerald-700/20 bg-emerald-600 text-sm font-semibold text-white shadow-md transition-colors duration-[var(--motion-fast)] hover:bg-emerald-700 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
+            isMobile || (!isDesktopWide && isAnyDrawerOpen) ? 'h-11 w-11 px-0' : 'px-4 py-2'
+          )}
+          style={
+            isMobile
+              ? isPanelOpen
+                ? {
+                    left: 'max(12px, env(safe-area-inset-left, 0px))',
+                    bottom: 'calc(var(--sheet-inset-bottom, 0px) + 12px + env(safe-area-inset-bottom, 0px))',
+                  }
+                : {
+                    right: 'max(12px, env(safe-area-inset-right, 0px))',
+                    bottom: 'calc(36px + env(safe-area-inset-bottom, 0px))',
+                  }
+              : {
+                  right: 'calc(var(--panel-inset-right, 0px) + 16px)',
+                  bottom: 'calc(36px + env(safe-area-inset-bottom, 0px))',
+                }
+          }
+        >
+          <MessageSquare size={18} className="shrink-0" aria-hidden="true" />
+          {!(isMobile || (!isDesktopWide && isAnyDrawerOpen)) && (
+            <span>{language === 'bn' ? 'জিজ্ঞাসা করুন' : 'Ask'}</span>
+          )}
+        </button>
+      )}
+
+      {chatOpen && (
+        <div
+          data-hud-zone="chat"
+          className={
+            isMobile
+              ? 'pointer-events-auto fixed inset-0 z-[35]'
+              : 'pointer-events-auto fixed z-[35] h-[min(600px,calc(100dvh-140px))] w-[380px]'
+          }
+          style={
+            isMobile
+              ? undefined
+              : {
+                  right: 'calc(var(--panel-inset-right, 0px) + 16px)',
+                  bottom: 'calc(40px + env(safe-area-inset-bottom, 0px))',
+                }
+          }
+        >
+          <ChatPanel
+            lang={language}
+            selectedDistrictPcode={selectedDistrictPcode}
+            lens={lens}
+            navigate={navigateFromChat}
+            onClose={closeChat}
+            className={isMobile ? 'rounded-none' : undefined}
+          />
+        </div>
+      )}
       </div>
 
       {/* News Rich Pin Drawer & Official Public-Safety Alert Detail Drawer */}
