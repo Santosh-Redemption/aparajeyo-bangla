@@ -3,8 +3,9 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
-import { Globe, MessageSquare, Moon, MoreHorizontal, Sun } from 'lucide-react';
+import { Globe, Moon, MoreHorizontal, Sun } from 'lucide-react';
 import { ChatPanel, type Navigate } from '@/features/chatbot';
+import { CompanionDock } from '@/components/companion';
 import { useMapStore } from '@/store/useMapStore';
 import { useMapInstance } from '@/components/map/MapContext';
 import { getDataStatus } from '@/config/dataStatus';
@@ -832,42 +833,13 @@ export default function MapHudV2({
       {/* Ranked food list (v0.4; lazy-loaded and mounted only when opened) */}
       {isFoodListOpen && <FoodRankedList />}
 
-      {/* Aparajeyo Assistant launcher & panel (Ticket 0019; z-[35] stays below z-[39]/z-40 drawers) */}
-      {!chatOpen &&
-        !(isMobile && (isSheetFullModal || isNewsOpen || isAlertOpen || isDevelopingEventOpen)) && (
-        <button
-          type="button"
-          data-testid="chat-launcher"
-          onClick={() => setChatOpen(true)}
-          aria-label={language === 'bn' ? 'জিজ্ঞাসা করুন' : 'Ask'}
-          title={language === 'bn' ? 'জিজ্ঞাসা করুন' : 'Ask'}
-          className={cn(
-            'pointer-events-auto fixed z-[35] inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-emerald-800/30 bg-emerald-700 text-sm font-semibold text-white shadow-md transition-colors duration-[var(--motion-fast)] hover:bg-emerald-800 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
-            isMobile || (!isDesktopWide && isAnyDrawerOpen) ? 'h-11 w-11 px-0' : 'px-4 py-2'
-          )}
-          style={
-            isMobile
-              ? isPanelOpen
-                ? {
-                    left: 'max(12px, env(safe-area-inset-left, 0px))',
-                    bottom: 'calc(var(--sheet-inset-bottom, 0px) + 12px + env(safe-area-inset-bottom, 0px))',
-                  }
-                : {
-                    right: 'max(12px, env(safe-area-inset-right, 0px))',
-                    bottom: 'calc(36px + env(safe-area-inset-bottom, 0px))',
-                  }
-              : {
-                  right: 'calc(var(--panel-inset-right, 0px) + 16px)',
-                  bottom: 'calc(36px + env(safe-area-inset-bottom, 0px))',
-                }
-          }
-        >
-          <MessageSquare size={18} className="shrink-0" aria-hidden="true" />
-          {!(isMobile || (!isDesktopWide && isAnyDrawerOpen)) && (
-            <span>{language === 'bn' ? 'জিজ্ঞাসা করুন' : 'Ask'}</span>
-          )}
-        </button>
-      )}
+      {/* Aparajeyo Assistant ("Ora") companion launcher & panel (Ticket 0019 + Ora Companion; z-[35] stays below z-[39]/z-40 drawers) */}
+      <CompanionDock
+        chatOpen={chatOpen}
+        onToggleChat={() => setChatOpen((prev) => !prev)}
+        isMobile={isMobile}
+        isPanelOpen={isPanelOpen}
+      />
 
       {chatOpen && (
         <div
