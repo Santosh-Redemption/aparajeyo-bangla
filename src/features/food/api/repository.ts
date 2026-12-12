@@ -70,6 +70,8 @@ export interface PlaceRow {
   source: PlaceSource;
   source_id: string;
   source_license: string;
+  /** Other rows were merged into this one (merged_source_ids is not empty). */
+  has_merged_members: boolean;
   youtube_video_ids: string[];
   updated_at: string;
   view_count: number;
@@ -283,6 +285,7 @@ export function createFoodRepository(sql: PgPool) {
                ST_X(p.eff_geom) AS lng, ST_Y(p.eff_geom) AS lat,
                p.eff_name_en AS name_en, p.eff_name_bn AS name_bn, p.category, p.cuisines, p.tags,
                p.source, p.source_id, p.source_license, p.youtube_video_ids,
+               jsonb_array_length(p.merged_source_ids) > 0 AS has_merged_members,
                to_char(p.updated_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD"T"HH24:MI:SS"+06:00"') AS updated_at,
                ${reviewStatsColumns()},
                ${viewCountColumn()}

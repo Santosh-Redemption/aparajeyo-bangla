@@ -51,6 +51,8 @@ def run_import(
     """
     cmap = yaml.safe_load(CATEGORY_MAP_PATH.read_text(encoding="utf-8"))
     started_at = clock.now()
+    with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
+        staging.require_no_orphaned_merges(cur)
     # A separate process, so the staging table is committed before this transaction reads it.
     osm_ingest.load_osm_staging(osm_path, conn.info)
 

@@ -215,6 +215,28 @@ def require_complete_source(cur: psycopg.Cursor[DictRow], source: str) -> None:
         )
 
 
+def require_no_orphaned_merges(cur: psycopg.Cursor[DictRow]) -> None:
+    """Raises while an inactive row that another row lists in merged_source_ids has no merged_into
+    (ADR-F01): upsert_places would reactivate it. `food-poi-import --backfill-merged-into` repairs
+    them."""
+    cur.execute(
+        """
+        SELECT COUNT(DISTINCT m.id) AS orphans
+        FROM places s
+        CROSS JOIN LATERAL jsonb_array_elements_text(s.merged_source_ids) AS member (source_id)
+        JOIN places m ON m.source_id = member.source_id AND m.id <> s.id
+        WHERE s.overlay_type = 'food' AND m.overlay_type = 'food'
+          AND NOT m.is_active AND m.merged_into IS NULL
+        """
+    )
+    (row,) = cur.fetchall()
+    if row["orphans"]:
+        raise ImportSanityError(
+            f"orphaned_merge: {row['orphans']} rows are listed in merged_source_ids without"
+            " merged_into; run food-poi-import --backfill-merged-into first"
+        )
+
+
 def upsert_places(cur: psycopg.Cursor[DictRow]) -> None:
     cur.execute(
         """

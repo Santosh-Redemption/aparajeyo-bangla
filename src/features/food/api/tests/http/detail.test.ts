@@ -64,6 +64,19 @@ test.each([
   expect(await res.json()).toMatchObject({ error: { code: "FOOD_PLACE_NOT_FOUND" } });
 });
 
+test("c6 an OSM place enriched by merged Overture members credits both sources (v0.6 A0-3)", async () => {
+  const enriched = await insertPlace(db.sql);
+  await db.sql`UPDATE places SET merged_source_ids = '["ovt-merged"]'::jsonb WHERE id = ${enriched}`;
+
+  const res = await getDetail(enriched);
+
+  expect(res.status).toBe(200);
+  const { osm_attribution } = FoodPinDetailSchema.parse(await res.json());
+  expect(osm_attribution.text).toContain("OpenStreetMap contributors");
+  expect(osm_attribution.text).toContain("Overture Maps Foundation");
+  expect(osm_attribution.license).toBe("ODbL-1.0; CDLA-Permissive-2.0");
+});
+
 test("c2 rejects a non-UUID ID", async () => {
   const res = await getDetail("not-a-uuid");
 

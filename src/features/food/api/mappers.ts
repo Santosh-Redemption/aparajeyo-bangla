@@ -112,11 +112,18 @@ export function toPinDetail(
     videos,
     source: row.source,
     source_id: row.source_id,
-    osm_attribution: {
-      text: osm ? "© OpenStreetMap contributors" : "© Overture Maps Foundation",
-      url: osm ? "https://www.openstreetmap.org/copyright" : "https://overturemaps.org/",
-      license: row.source_license,
-    },
+    osm_attribution: osm && row.has_merged_members
+      ? {
+          // ADR-F09 (A0): the legacy merges are Overture rows, so an enriched OSM place credits both.
+          text: "© OpenStreetMap contributors, © Overture Maps Foundation",
+          url: "https://www.openstreetmap.org/copyright",
+          license: `${row.source_license}; CDLA-Permissive-2.0`,
+        }
+      : {
+          text: osm ? "© OpenStreetMap contributors" : "© Overture Maps Foundation",
+          url: osm ? "https://www.openstreetmap.org/copyright" : "https://overturemaps.org/",
+          license: row.source_license,
+        },
     ...toReviewStats(row),
     view_count: row.view_count,
     updated_at: row.updated_at,
