@@ -42,6 +42,7 @@ export const MAP_COPY = {
   'controls.zoomIn': { en: 'Zoom in', bn: 'জুম ইন' },
   'controls.zoomOut': { en: 'Zoom out', bn: 'জুম আউট' },
   'controls.resetView': { en: 'Reset map view', bn: 'মানচিত্র রিসেট করুন' },
+  'controls.currentLocation': { en: 'Current location', bn: 'বর্তমান অবস্থান' },
   'controls.switchToLight': { en: 'Switch to light theme', bn: 'লাইট থিম চালু করুন' },
   'controls.switchToDark': { en: 'Switch to dark theme', bn: 'ডার্ক থিম চালু করুন' },
 

@@ -105,7 +105,7 @@ export default function LayersMenu({
     <Popover
       open={open}
       onOpenChange={onOpenChange}
-      side="left"
+      side="right"
       align="start"
       disableEscapeKey
       aria-label={t('hud.layers', language)}
@@ -115,7 +115,7 @@ export default function LayersMenu({
           {...triggerProps}
           data-testid="layers-menu-toggle"
           aria-label={t('hud.layers', language)}
-          tooltipSide="left"
+          tooltipSide="right"
           active={open || overlays.alerts}
           className="relative"
         >

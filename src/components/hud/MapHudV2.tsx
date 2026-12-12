@@ -711,26 +711,16 @@ export default function MapHudV2({
         )}
       </div>
 
-      {/* Map controls zone (right edge: LayersMenu, +, −, reset; shifts left of open desktop panel; hides on mobile half/full) */}
+      {/* Map controls zone (left edge: LayersMenu, +, −, reset, current location; hides on mobile half/full) */}
       {showMobileControls && (
         <div
           data-hud-zone="map-controls"
           className={cn(
-            'pointer-events-auto fixed',
-            layersOpen ? 'z-30' : 'z-20',
-            !isMobile && 'top-1/2 -translate-y-1/2'
+            'pointer-events-auto fixed top-1/2 -translate-y-1/2',
+            layersOpen ? 'z-30' : 'z-20'
           )}
           style={{
-            right: isMobile
-              ? `max(${gutterPx}px, env(safe-area-inset-right, 0px))`
-              : `${insets.panelInsetRightPx + gutterPx}px`,
-            ...(isMobile
-              ? {
-                  bottom: isPanelOpen
-                    ? 'calc(var(--sheet-inset-bottom, 0px) + 12px + env(safe-area-inset-bottom, 0px))'
-                    : 'calc(96px + env(safe-area-inset-bottom, 0px))',
-                }
-              : {}),
+            left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
           }}
         >
           <MapControls
@@ -778,7 +768,7 @@ export default function MapHudV2({
             isMobile
               ? {
                   left: 'max(12px, env(safe-area-inset-left, 0px))',
-                  right: '76px',
+                  right: 'max(12px, env(safe-area-inset-right, 0px))',
                   bottom: 'calc(96px + env(safe-area-inset-bottom, 0px))',
                 }
               : {

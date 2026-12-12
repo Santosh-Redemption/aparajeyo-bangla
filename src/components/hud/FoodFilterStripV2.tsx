@@ -82,10 +82,10 @@ export default function FoodFilterStripV2({
 
   return (
     <div data-testid="food-filter-bar" className="relative flex w-full min-w-0 flex-col gap-2">
-      <HudSurface className="flex min-h-[44px] w-full min-w-0 items-center gap-1.5 px-2.5 py-1">
+      <HudSurface className="flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-1">
         {/* Horizontally scrollable chip rail with right-edge fade */}
         <div
-          className="relative flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 pr-3"
+          className="relative flex min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 pr-3"
           style={{
             maskImage: 'linear-gradient(to right, black calc(100% - 16px), transparent 100%)',
             WebkitMaskImage:

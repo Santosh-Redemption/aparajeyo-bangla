@@ -120,8 +120,8 @@ function buildFullV2RelativeUrl(
 
 /**
  * Two-way Map UI v2 URL & browser-history synchronization on `/`:
- * - Pushes a history entry when opening/switching a selection/panel/drawer
- * - Replaces current entry on lens, overlay, filter, section, or close-without-pushed-entry changes
+ * - Pushes a history entry when opening a selection/panel/drawer from closed state
+ * - Replaces current entry when switching selections or changing lens, overlay, filter, section, or closing without a pushed entry
  * - Debounces viewport (`ll`, `z`) updates by 500ms on map `moveend`
  * - Listens to `popstate` to restore panel/drawer/lens/filter/camera state without remounting MapLibre
  */
@@ -140,7 +140,7 @@ export function useMapUrlSync(enabled: boolean): void {
       const prevSelKey = getDrawerSelectionKey(prev);
       const nextSelKey = getDrawerSelectionKey(state);
       const selectionChanged = prevSelKey !== nextSelKey;
-      const openingOrSwitchingSelection = selectionChanged && nextSelKey !== null;
+      const openingSelection = selectionChanged && prevSelKey === null && nextSelKey !== null;
 
       const lensChanged = state.lens !== prev.lens;
       const alertsChanged = state.overlays.alerts !== prev.overlays.alerts;
@@ -177,9 +177,9 @@ export function useMapUrlSync(enabled: boolean): void {
 
       const nextUrl = buildFullV2RelativeUrl();
       const currentUrl = `${window.location.pathname}${window.location.search}`;
-      if (nextUrl === currentUrl && !openingOrSwitchingSelection) return;
+      if (nextUrl === currentUrl && !openingSelection) return;
 
-      if (openingOrSwitchingSelection) {
+      if (openingSelection) {
         const existingState =
           window.history.state && typeof window.history.state === 'object'
             ? (window.history.state as Record<string, unknown>)

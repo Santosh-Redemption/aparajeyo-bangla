@@ -1,7 +1,7 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import { ZoomIn, ZoomOut, Maximize2 } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { ZoomIn, ZoomOut, Maximize2, LocateFixed, Loader2 } from 'lucide-react';
 import { useMapStore } from '@/store/useMapStore';
 import { t } from '@/i18n/map';
 import { HudSurface, IconButton } from '@/components/hud/primitives';
@@ -23,6 +23,7 @@ export default function MapControls({
 }: MapControlsProps) {
   const map = useMapInstance();
   const language = useMapStore((s) => s.language);
+  const [locating, setLocating] = useState(false);
 
   const handleZoomIn = () => {
     map?.zoomIn({ duration: 300 });
@@ -34,6 +35,26 @@ export default function MapControls({
 
   const handleReset = () => {
     map?.flyTo({ center: BANGLADESH_CENTER, zoom: DEFAULT_ZOOM, duration: 1000 });
+  };
+
+  const handleLocate = () => {
+    if (locating || typeof navigator === 'undefined' || !navigator.geolocation) return;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false);
+        const targetZoom = map ? Math.max(map.getZoom(), 14) : 14;
+        map?.flyTo({
+          center: [pos.coords.longitude, pos.coords.latitude],
+          zoom: targetZoom,
+          duration: 1000,
+        });
+      },
+      () => {
+        setLocating(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
   };
 
   return (
@@ -57,7 +78,7 @@ export default function MapControls({
           <IconButton
             onClick={handleZoomIn}
             aria-label={t('controls.zoomIn', language)}
-            tooltipSide="left"
+            tooltipSide="right"
           >
             <ZoomIn size={18} />
           </IconButton>
@@ -65,7 +86,7 @@ export default function MapControls({
           <IconButton
             onClick={handleZoomOut}
             aria-label={t('controls.zoomOut', language)}
-            tooltipSide="left"
+            tooltipSide="right"
           >
             <ZoomOut size={18} />
           </IconButton>
@@ -75,9 +96,19 @@ export default function MapControls({
       <IconButton
         onClick={handleReset}
         aria-label={t('controls.resetView', language)}
-        tooltipSide="left"
+        tooltipSide="right"
       >
         <Maximize2 size={17} />
+      </IconButton>
+
+      <IconButton
+        data-testid="map-locate-btn"
+        onClick={handleLocate}
+        disabled={locating}
+        aria-label={t('controls.currentLocation', language)}
+        tooltipSide="right"
+      >
+        {locating ? <Loader2 size={17} className="animate-spin" /> : <LocateFixed size={17} />}
       </IconButton>
     </HudSurface>
   );
