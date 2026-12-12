@@ -1,6 +1,10 @@
 import type { LayerSpecification } from 'maplibre-gl';
 import { buildLayersFromRegistry } from '@/features/map/registry';
 import { buildAlertPinLayers } from './alerts';
+import {
+  buildDevelopingEventDistrictLayers,
+  buildDevelopingEventLayers,
+} from './developingEvent';
 import type { MapLayerContext } from './types';
 
 export * from './types';
@@ -8,31 +12,50 @@ export * from './districts';
 export * from './news';
 export * from './priority';
 export * from './alerts';
+export * from './developingEvent';
 export * from './labels';
 export * from './food';
 
 /**
  * Returns every custom map layer in canonical stacking order driven by `MAP_REGISTRY`:
- * districts-hit -> outlines -> selection -> news -> alerts (district + pins) -> place labels -> food.
+ * districts-hit -> outlines -> selection -> event-affected-districts -> news -> alerts (district + pins) -> event story trajectory/markers -> place labels -> food.
  */
 export function buildAllMapLayers(ctx: MapLayerContext): LayerSpecification[] {
   const registryLayers = buildLayersFromRegistry(ctx);
   const alertPinLayers = buildAlertPinLayers(ctx);
-  const badgeIdx = registryLayers.findIndex((l) => l.id === 'districts-alert-badge');
+  const eventDistrictLayers = buildDevelopingEventDistrictLayers(ctx);
+  const eventStoryLayers = buildDevelopingEventLayers(ctx);
+
+  // Insert affected district polygons right after districts-selected-outline
+  const selOutlineIdx = registryLayers.findIndex(
+    (l) => l.id === 'districts-selected-outline'
+  );
+  const withEventDistricts =
+    selOutlineIdx >= 0
+      ? [
+          ...registryLayers.slice(0, selOutlineIdx + 1),
+          ...eventDistrictLayers,
+          ...registryLayers.slice(selOutlineIdx + 1),
+        ]
+      : [...eventDistrictLayers, ...registryLayers];
+
+  const badgeIdx = withEventDistricts.findIndex((l) => l.id === 'districts-alert-badge');
   if (badgeIdx >= 0) {
     return [
-      ...registryLayers.slice(0, badgeIdx + 1),
+      ...withEventDistricts.slice(0, badgeIdx + 1),
       ...alertPinLayers,
-      ...registryLayers.slice(badgeIdx + 1),
+      ...eventStoryLayers,
+      ...withEventDistricts.slice(badgeIdx + 1),
     ];
   }
-  const labelIdx = registryLayers.findIndex((l) => l.id === 'civic-labels');
+  const labelIdx = withEventDistricts.findIndex((l) => l.id === 'civic-labels');
   if (labelIdx >= 0) {
     return [
-      ...registryLayers.slice(0, labelIdx),
+      ...withEventDistricts.slice(0, labelIdx),
       ...alertPinLayers,
-      ...registryLayers.slice(labelIdx),
+      ...eventStoryLayers,
+      ...withEventDistricts.slice(labelIdx),
     ];
   }
-  return [...registryLayers, ...alertPinLayers];
+  return [...withEventDistricts, ...alertPinLayers, ...eventStoryLayers];
 }

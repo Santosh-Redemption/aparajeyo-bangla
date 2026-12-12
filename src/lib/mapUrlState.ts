@@ -44,6 +44,8 @@ export interface ParsedV2UrlState {
   selectedAlertId: string | null;
   newsDate: string | null;
   newsScrubberMinute: number | null;
+  developingEventId: string | null;
+  developingEventDate: string | null;
   foodCategories: FoodCategory[];
   foodHasVideoOnly: boolean;
   foodDistrictPcode: string | null;
@@ -64,6 +66,8 @@ export interface SerializableV2UrlState {
   selectedAlertId?: string | null;
   newsDate?: string | null;
   newsScrubberMinute?: number | null;
+  developingEventId?: string | null;
+  developingEventDate?: string | null;
 }
 
 const VALID_LENSES = new Set<MapLens>(['map', 'food', 'news']);
@@ -90,6 +94,8 @@ const MANAGED_URL_KEYS = [
   'z',
   'date',
   'time',
+  'event',
+  'eday',
   // Legacy keys stripped on v2 serialization
   'overlay',
   'pin',
@@ -196,6 +202,15 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
   const newsDate = isValidBstDate(rawDate) ? rawDate : null;
   const newsScrubberMinute = parseBstTimeParam(params.get('time'));
 
+  const rawEvent = params.get('event')?.trim() || null;
+  const rawEday = params.get('eday')?.trim() ?? null;
+  const developingEventId = rawEvent;
+  const developingEventDate = developingEventId
+    ? isValidBstDate(rawEday)
+      ? rawEday
+      : newsDate
+    : null;
+
   // Selection parsing
   const rawPlace = params.get('place')?.trim() || null;
   const rawStory = params.get('story')?.trim() || null;
@@ -214,9 +229,10 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
     rawPlace || (legacyOverlay !== 'news' && legacyOverlay !== 'alerts' ? rawPin : null);
   const storyId = rawStory || (legacyOverlay === 'news' ? rawPin : null);
   const alertId = rawAlert || (legacyOverlay === 'alerts' ? rawPin : null);
-  if (placeId) lens = 'food';
+  if (developingEventId) lens = 'news';
+  else if (placeId) lens = 'food';
   else if (storyId) lens = 'news';
-  if (alertId) alertsOn = true;
+  if (alertId && !developingEventId) alertsOn = true;
 
   // Food filters parsing
   const parsedGroups: FoodGroupId[] = [];
@@ -262,7 +278,10 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
   let selectedNewsPinId: string | null = null;
   let selectedAlertId: string | null = null;
 
-  if (placeId) {
+  if (developingEventId) {
+    panelOpen = false;
+    panelSection = 'news';
+  } else if (placeId) {
     selection = { kind: 'place', id: placeId };
     panelOpen = true;
     panelSection = 'food';
@@ -330,6 +349,8 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
     selectedAlertId,
     newsDate,
     newsScrubberMinute,
+    developingEventId,
+    developingEventDate,
     foodCategories,
     foodHasVideoOnly,
     foodDistrictPcode,
@@ -363,7 +384,13 @@ export function serializeV2UrlSearch(
     state.selectedNewsPinId ??
     (state.panel.open && state.selection?.kind === 'story' ? state.selection.id : null);
 
-  if (state.selectedAlertId) {
+  if (state.developingEventId) {
+    params.set('lens', 'news');
+    params.set('event', state.developingEventId);
+    if (state.developingEventDate && isValidBstDate(state.developingEventDate)) {
+      params.set('eday', state.developingEventDate);
+    }
+  } else if (state.selectedAlertId) {
     params.set('alert', state.selectedAlertId);
   } else if (activeNewsPinId) {
     params.set('lens', 'news');
@@ -385,7 +412,7 @@ export function serializeV2UrlSearch(
     params.set('overlay', 'alerts');
   }
 
-  if (state.lens === 'news' || activeNewsPinId) {
+  if ((state.lens === 'news' || activeNewsPinId) && !state.developingEventId) {
     if (state.newsDate && isValidBstDate(state.newsDate)) {
       params.set('date', state.newsDate);
     }

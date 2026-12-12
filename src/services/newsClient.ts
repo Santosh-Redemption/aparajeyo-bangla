@@ -6,6 +6,7 @@ import {
   getNewsPortalBaseUrl,
   getPortalAlertsUrl,
   getPortalClusterUrl,
+  getPortalEventUrl,
   isAlertsUnsupportedError,
   NewsApiError,
   type NewsService,
@@ -16,6 +17,7 @@ export {
   getNewsPortalBaseUrl,
   getPortalAlertsUrl,
   getPortalClusterUrl,
+  getPortalEventUrl,
   isAlertsUnsupportedError,
 };
 

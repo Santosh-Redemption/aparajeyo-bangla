@@ -18,11 +18,16 @@ import {
   type AlertSeverity,
   type AlertUpsertedPayload,
   type ClusterRemovedPayload,
+  type DevelopingEventDetail,
+  type DevelopingEventRetiredPayload,
+  type DevelopingEventSummary,
   type NewsCategory as ContractNewsCategory,
   type NewsDaySliceFeatureCollection,
   type NewsPinDetail,
   type NewsPinFeature,
 } from '@/features/news';
+import { getMockDevelopingEventDetail } from '@/data/developingEventsMock';
+import { getNewsService, isNewsApiError } from '@/services/newsClient';
 import type { Theme, Language, NewsCategory } from '@/types';
 import {
   alertUpsertedToDetail,
@@ -195,6 +200,16 @@ export interface MapState {
   alertHighPriorityOnly: boolean;
   alertShowNational: boolean;
 
+  // Developing Events & Event Story Mode state (v2.5)
+  developingEvents: {
+    spotlight: DevelopingEventSummary | null;
+    others: DevelopingEventSummary[];
+  };
+  activeDevelopingEventId: string | null;
+  activeDevelopingEventDetail: DevelopingEventDetail | null;
+  selectedEventBstDate: string | null;
+  selectedEventStepId: string | null;
+
   // v2 actions
   setLens: (lens: MapLens) => void;
   setPreviewLens: (lens: MapLens | null) => void;
@@ -272,11 +287,44 @@ export interface MapState {
   setAlertHighPriorityOnly: (only: boolean) => void;
   setAlertShowNational: (show: boolean) => void;
   resetAlertFilters: () => void;
+
+  // Developing Events & Event Story Mode actions (v2.5)
+  setDevelopingEvents: (payload: {
+    spotlight: DevelopingEventSummary | null;
+    others: DevelopingEventSummary[];
+  }) => void;
+  upsertDevelopingEvent: (summary: DevelopingEventSummary) => void;
+  retireDevelopingEvent: (payload: DevelopingEventRetiredPayload) => void;
+  enterDevelopingEvent: (id: string, bstDate?: string | null) => void;
+  exitDevelopingEvent: () => void;
+  setEventDayFilter: (bstDate: string | null) => void;
+  selectEventStep: (clusterId: string | null) => void;
 }
 
 // Calm first-visit defaults (SPEC.md §2.1 & Chunk 4)
 const INITIAL_LENS: MapLens = 'map';
 const INITIAL_OVERLAYS: MapOverlays = { alerts: false, labels: 'auto' };
+
+let developingEventDetailSeq = 0;
+
+const CLEARED_DEVELOPING_EVENT_STATE = {
+  activeDevelopingEventId: null,
+  activeDevelopingEventDetail: null,
+  selectedEventBstDate: null,
+  selectedEventStepId: null,
+} as const;
+
+function sortDevelopingEventSummaries(
+  items: readonly DevelopingEventSummary[]
+): DevelopingEventSummary[] {
+  return [...items].sort((a, b) => {
+    const pinnedDiff = Number(b.is_pinned_spotlight) - Number(a.is_pinned_spotlight);
+    if (pinnedDiff !== 0) return pinnedDiff;
+    const scoreDiff = b.spotlight_score - a.spotlight_score;
+    if (scoreDiff !== 0) return scoreDiff;
+    return b.last_development_at_epoch - a.last_development_at_epoch;
+  });
+}
 
 function removeAlertFromState(state: MapState, alertId: string): Partial<MapState> {
   const nextList = state.alertsList.filter((a) => a.id !== alertId);
@@ -377,6 +425,15 @@ export const useMapStore = create<MapState>((set, get) => ({
   alertHighPriorityOnly: false,
   alertShowNational: true,
 
+  developingEvents: {
+    spotlight: null,
+    others: [],
+  },
+  activeDevelopingEventId: null,
+  activeDevelopingEventDetail: null,
+  selectedEventBstDate: null,
+  selectedEventStepId: null,
+
   // ── v2 Actions ──────────────────────────────────────────────────────────
 
   setPreviewLens: (previewLens) => set({ previewLens }),
@@ -394,12 +451,16 @@ export const useMapStore = create<MapState>((set, get) => ({
       const nextSection = sectionForLens(nextLens);
       const leavingFood = state.lens === 'food' && nextLens !== 'food';
       const leavingNews = state.lens === 'news' && nextLens !== 'news';
+      if (leavingNews && state.activeDevelopingEventId !== null) {
+        developingEventDetailSeq += 1;
+      }
       const newsCleanup = leavingNews
         ? {
             selectedNewsPinId: null,
             hoveredNewsPinId: null,
             newsFlyToCoordinates: null,
             newsStatus: { ...state.newsStatus, sseConnected: false },
+            ...CLEARED_DEVELOPING_EVENT_STATE,
           }
         : {};
 
@@ -472,6 +533,7 @@ export const useMapStore = create<MapState>((set, get) => ({
 
   selectDistrict: (slug, source) => {
     track('district_opened', { source: source ?? 'map' });
+    developingEventDetailSeq += 1;
     set((state) => {
       const section = sectionForDistrict(state.lens, source);
       return {
@@ -485,12 +547,14 @@ export const useMapStore = create<MapState>((set, get) => ({
         newsFlyToCoordinates: null,
         selectedAlertId: null,
         alertFlyToCoordinates: null,
+        ...CLEARED_DEVELOPING_EVENT_STATE,
       };
     });
   },
 
   selectPlace: (id, source, coords = null) => {
     track('place_opened', { source: source ?? 'map' });
+    developingEventDetailSeq += 1;
     set((state) => ({
       lens: 'food',
       selection: { kind: 'place', id },
@@ -501,6 +565,7 @@ export const useMapStore = create<MapState>((set, get) => ({
       newsFlyToCoordinates: null,
       selectedAlertId: null,
       alertFlyToCoordinates: null,
+      ...CLEARED_DEVELOPING_EVENT_STATE,
     }));
   },
 
@@ -650,7 +715,8 @@ export const useMapStore = create<MapState>((set, get) => ({
     set((state) => ({ foodReloadNonce: state.foodReloadNonce + 1 })),
   setFoodToastMessage: (foodToastMessage) => set({ foodToastMessage }),
 
-  openNewsPin: (pinId, coords = null) =>
+  openNewsPin: (pinId, coords = null) => {
+    developingEventDetailSeq += 1;
     set((state) => ({
       lens: 'news',
       selection: { kind: 'story', id: pinId },
@@ -663,7 +729,9 @@ export const useMapStore = create<MapState>((set, get) => ({
       foodFlyToCoordinates: null,
       selectedAlertId: null,
       alertFlyToCoordinates: null,
-    })),
+      ...CLEARED_DEVELOPING_EVENT_STATE,
+    }));
+  },
   closeNewsPin: () =>
     set((state) => ({
       selectedNewsPinId: null,
@@ -874,7 +942,8 @@ export const useMapStore = create<MapState>((set, get) => ({
       return removeAlertFromState(state, id);
     }),
 
-  openAlertDetail: (alertId, coords = null) =>
+  openAlertDetail: (alertId, coords = null) => {
+    developingEventDetailSeq += 1;
     set((state) => ({
       selectedAlertId: alertId,
       alertFlyToCoordinates: coords,
@@ -886,7 +955,9 @@ export const useMapStore = create<MapState>((set, get) => ({
       selectedDistrictPcode: null,
       selection: null,
       panel: { ...state.panel, open: false, detent: 'peek' },
-    })),
+      ...CLEARED_DEVELOPING_EVENT_STATE,
+    }));
+  },
 
   closeAlertDetail: () =>
     set({
@@ -930,4 +1001,176 @@ export const useMapStore = create<MapState>((set, get) => ({
       alertHighPriorityOnly: false,
       alertShowNational: true,
     }),
+
+  // ── Developing Events & Event Story Mode Actions (v2.5) ─────────────────
+
+  setDevelopingEvents: ({ spotlight, others }) =>
+    set({
+      developingEvents: {
+        spotlight,
+        others: [...others],
+      },
+    }),
+
+  upsertDevelopingEvent: (summary) =>
+    set((state) => {
+      if (summary.status === 'resolved' || summary.status === 'archived') {
+        const allRemaining = [
+          ...(state.developingEvents.spotlight ? [state.developingEvents.spotlight] : []),
+          ...state.developingEvents.others,
+        ].filter((ev) => ev.id !== summary.id);
+        const sorted = sortDevelopingEventSummaries(allRemaining);
+        return {
+          developingEvents: {
+            spotlight: sorted[0] ?? null,
+            others: sorted.slice(1),
+          },
+          activeDevelopingEventDetail:
+            state.activeDevelopingEventId === summary.id &&
+            state.activeDevelopingEventDetail
+              ? { ...state.activeDevelopingEventDetail, ...summary }
+              : state.activeDevelopingEventDetail,
+        };
+      }
+
+      const combined = [
+        ...(state.developingEvents.spotlight ? [state.developingEvents.spotlight] : []),
+        ...state.developingEvents.others,
+      ];
+      const existingIdx = combined.findIndex((ev) => ev.id === summary.id);
+      const nextList =
+        existingIdx >= 0
+          ? combined.map((ev, idx) => (idx === existingIdx ? summary : ev))
+          : [...combined, summary];
+      const sorted = sortDevelopingEventSummaries(nextList);
+
+      return {
+        developingEvents: {
+          spotlight: sorted[0] ?? null,
+          others: sorted.slice(1),
+        },
+        activeDevelopingEventDetail:
+          state.activeDevelopingEventId === summary.id && state.activeDevelopingEventDetail
+            ? { ...state.activeDevelopingEventDetail, ...summary }
+            : state.activeDevelopingEventDetail,
+      };
+    }),
+
+  retireDevelopingEvent: ({ id, status }) =>
+    set((state) => {
+      const remaining = [
+        ...(state.developingEvents.spotlight ? [state.developingEvents.spotlight] : []),
+        ...state.developingEvents.others,
+      ].filter((ev) => ev.id !== id);
+      const sorted = sortDevelopingEventSummaries(remaining);
+
+      return {
+        developingEvents: {
+          spotlight: sorted[0] ?? null,
+          others: sorted.slice(1),
+        },
+        activeDevelopingEventDetail:
+          state.activeDevelopingEventId === id && state.activeDevelopingEventDetail
+            ? { ...state.activeDevelopingEventDetail, status }
+            : state.activeDevelopingEventDetail,
+      };
+    }),
+
+  enterDevelopingEvent: (id, bstDate = null) => {
+    const reqSeq = ++developingEventDetailSeq;
+    const prev = get();
+    const sameEvent = prev.activeDevelopingEventId === id;
+
+    set((state) => ({
+      lens: 'news',
+      previewLens: null,
+      selection: null,
+      panel: { ...state.panel, open: false, detent: 'peek' },
+      selectedDistrictCode: null,
+      selectedDistrictPcode: null,
+      selectedFoodPinId: null,
+      foodFlyToCoordinates: null,
+      selectedNewsPinId: null,
+      hoveredNewsPinId: null,
+      newsFlyToCoordinates: null,
+      selectedAlertId: null,
+      alertFlyToCoordinates: null,
+      activeDevelopingEventId: id,
+      activeDevelopingEventDetail: sameEvent ? state.activeDevelopingEventDetail : null,
+      selectedEventBstDate: bstDate ?? null,
+      selectedEventStepId: sameEvent ? state.selectedEventStepId : null,
+    }));
+
+    const newsService = getNewsService();
+    if (!newsService) {
+      const mockDetail = getMockDevelopingEventDetail(id);
+      if (
+        mockDetail &&
+        reqSeq === developingEventDetailSeq &&
+        get().activeDevelopingEventId === id
+      ) {
+        set({ activeDevelopingEventDetail: mockDetail });
+      }
+      return;
+    }
+
+    newsService
+      .getDevelopingEventDetail(id)
+      .then((detail) => {
+        if (reqSeq !== developingEventDetailSeq || get().activeDevelopingEventId !== id) {
+          return;
+        }
+        set((state) => {
+          const filteredStepId =
+            state.selectedEventStepId &&
+            detail.developments.some(
+              (d) =>
+                d.cluster.id === state.selectedEventStepId &&
+                (state.selectedEventBstDate === null ||
+                  d.bst_date === state.selectedEventBstDate)
+            )
+              ? state.selectedEventStepId
+              : null;
+          return {
+            activeDevelopingEventDetail: detail,
+            selectedEventStepId: filteredStepId,
+          };
+        });
+      })
+      .catch((err: unknown) => {
+        if (reqSeq !== developingEventDetailSeq || get().activeDevelopingEventId !== id) {
+          return;
+        }
+        if (isNewsApiError(err) && (err.code === 'EVENT_NOT_FOUND' || err.code === 'INVALID_ID')) {
+          return;
+        }
+        const mockFallback = getMockDevelopingEventDetail(id);
+        if (mockFallback) {
+          set({ activeDevelopingEventDetail: mockFallback });
+        }
+      });
+  },
+
+  exitDevelopingEvent: () => {
+    developingEventDetailSeq += 1;
+    set(CLEARED_DEVELOPING_EVENT_STATE);
+  },
+
+  setEventDayFilter: (bstDate) =>
+    set((state) => {
+      const keepStep =
+        bstDate === null ||
+        !state.selectedEventStepId ||
+        Boolean(
+          state.activeDevelopingEventDetail?.developments.some(
+            (d) => d.cluster.id === state.selectedEventStepId && d.bst_date === bstDate
+          )
+        );
+      return {
+        selectedEventBstDate: bstDate,
+        selectedEventStepId: keepStep ? state.selectedEventStepId : null,
+      };
+    }),
+
+  selectEventStep: (clusterId) => set({ selectedEventStepId: clusterId }),
 }));

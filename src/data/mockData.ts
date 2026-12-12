@@ -1,6 +1,12 @@
 import type {
   District, PriorityIssue, NewsCluster, CivicInfo,
 } from '@/types';
+export {
+  MOCK_DEVELOPING_EVENTS_LIST,
+  MOCK_DEVELOPING_EVENT_DETAIL,
+  MOCK_DEVELOPING_EVENT_DETAILS_BY_ID,
+  getMockDevelopingEventDetail,
+} from './developingEventsMock';
 
 // ─── Districts ────────────────────────────────────────────────
 export const districts: District[] = [

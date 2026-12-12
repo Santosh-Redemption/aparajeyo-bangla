@@ -27,10 +27,16 @@ import { getDataStatus } from '@/config/dataStatus';
 import { computeV2MapPadding } from '@/lib/mapPadding';
 import { useMapStore } from '@/store/useMapStore';
 import { useRegisterFitDistrictBounds } from '../MapContext';
-import { computeFeatureBounds } from '../layers';
+import {
+  DEVELOPING_EVENT_PINS_SOURCE_ID,
+  computeFeatureBounds,
+  getAffectedDistrictSlugs,
+  getDevelopingEventAccentColor,
+} from '../layers';
 import { syncMapLayerState } from '../installMapLayers';
 import {
   renderAlertPinTooltip,
+  renderDevelopingEventStepTooltip,
   renderDistrictTooltip,
   renderFoodClusterTooltip,
   renderFoodPinTooltip,
@@ -51,6 +57,7 @@ export interface UseDistrictInteractionsParams {
   selectedNewsIdRef: React.MutableRefObject<string | null>;
   hoveredAlertIdRef: React.MutableRefObject<string | null>;
   selectedAlertIdRef: React.MutableRefObject<string | null>;
+  hoveredEventStepIdRef: React.MutableRefObject<string | null>;
 }
 
 /**
@@ -70,6 +77,7 @@ export function useDistrictInteractions({
   selectedNewsIdRef,
   hoveredAlertIdRef,
   selectedAlertIdRef,
+  hoveredEventStepIdRef,
 }: UseDistrictInteractionsParams) {
   const theme = useMapStore((s) => s.theme);
   const language = useMapStore((s) => s.language);
@@ -83,6 +91,9 @@ export function useDistrictInteractions({
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
   const newsCategories = useMapStore((s) => s.newsCategories);
+  const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
+  const activeDevelopingEventDetail = useMapStore((s) => s.activeDevelopingEventDetail);
+  const selectedEventStepId = useMapStore((s) => s.selectedEventStepId);
   const registerFitDistrictBounds = useRegisterFitDistrictBounds();
 
   const newsTimeWindow = useMemo(
@@ -99,20 +110,33 @@ export function useDistrictInteractions({
   const setHoveredNewsPinId = useMapStore((s) => s.setHoveredNewsPinId);
   const openAlertDetail = useMapStore((s) => s.openAlertDetail);
   const setHoveredAlertPinId = useMapStore((s) => s.setHoveredAlertPinId);
+  const selectEventStep = useMapStore((s) => s.selectEventStep);
 
+  const themeRef = useRef(theme);
   const languageRef = useRef(language);
   const lensRef = useRef(effectiveLens);
   const overlaysRef = useRef(overlays);
   const panelOpenRef = useRef(panelOpen);
   const panelDetentRef = useRef(panelDetent);
+  const activeDevelopingEventIdRef = useRef(activeDevelopingEventId);
 
   useLayoutEffect(() => {
+    themeRef.current = theme;
     languageRef.current = language;
     lensRef.current = effectiveLens;
     overlaysRef.current = overlays;
     panelOpenRef.current = panelOpen;
     panelDetentRef.current = panelDetent;
-  }, [language, effectiveLens, overlays, panelOpen, panelDetent]);
+    activeDevelopingEventIdRef.current = activeDevelopingEventId;
+  }, [
+    theme,
+    language,
+    effectiveLens,
+    overlays,
+    panelOpen,
+    panelDetent,
+    activeDevelopingEventId,
+  ]);
 
   const flyToDistrict = useCallback(
     (code: string) => {
@@ -270,6 +294,32 @@ export function useDistrictInteractions({
       }
     };
 
+    const setEventStepHoverState = (stepClusterId: string | null) => {
+      const prevId = hoveredEventStepIdRef.current;
+      if (prevId === stepClusterId) return;
+      if (prevId && map.getSource(DEVELOPING_EVENT_PINS_SOURCE_ID)) {
+        try {
+          map.setFeatureState(
+            { source: DEVELOPING_EVENT_PINS_SOURCE_ID, id: prevId },
+            { hover: false }
+          );
+        } catch {
+          // Ignore transient source transition
+        }
+      }
+      hoveredEventStepIdRef.current = stepClusterId;
+      if (stepClusterId && map.getSource(DEVELOPING_EVENT_PINS_SOURCE_ID)) {
+        try {
+          map.setFeatureState(
+            { source: DEVELOPING_EVENT_PINS_SOURCE_ID, id: stepClusterId },
+            { hover: true }
+          );
+        } catch {
+          // Ignore transient source transition
+        }
+      }
+    };
+
     const clearDistrictHover = () => {
       if (hoveredDistrictRef.current !== null) {
         hoveredDistrictRef.current = null;
@@ -297,6 +347,7 @@ export function useDistrictInteractions({
       setFoodHoverState(null);
       setNewsHoverState(null);
       setAlertHoverState(null);
+      setEventStepHoverState(null);
       clearDistrictHover();
       hideTooltip();
     };
@@ -393,8 +444,60 @@ export function useDistrictInteractions({
 
       setFoodHoverState(null);
 
-      // 2. Check active News pin / cluster layers
-      if (lensRef.current === 'news') {
+      // 2a. Check Event Story Mode numbered step markers first (disables regular news-pins hover)
+      if (activeDevelopingEventIdRef.current !== null) {
+        const eventLayers = ['developing-event-pins-number', 'developing-event-pins-circle'].filter(
+          (id) => map.getLayer(id)
+        );
+        if (eventLayers.length > 0) {
+          const queryGeometry: [[number, number], [number, number]] = [
+            [e.point.x - 10, e.point.y - 10],
+            [e.point.x + 10, e.point.y + 10],
+          ];
+          const eventHits = map.queryRenderedFeatures(queryGeometry, { layers: eventLayers });
+          if (eventHits.length > 0) {
+            const hit = eventHits[0];
+            setNewsHoverState(null);
+            clearDistrictHover();
+            canvas.style.cursor = 'pointer';
+            const clusterId = String(hit.properties?.cluster_id ?? hit.id ?? '');
+            setEventStepHoverState(clusterId || null);
+
+            if (tooltipRef.current) {
+              const currentLang = languageRef.current;
+              const headlineEn = (hit.properties?.headline_en as string | undefined) ?? '';
+              const headlineBn = (hit.properties?.headline_bn as string | undefined) ?? '';
+              const headline =
+                currentLang === 'bn' ? headlineBn || headlineEn : headlineEn || headlineBn;
+              const precision =
+                (hit.properties?.location_precision as LocationPrecision | undefined) ?? 'Exact';
+              const precMeta =
+                NEWS_LOCATION_PRECISION_META[precision] ?? NEWS_LOCATION_PRECISION_META.Exact;
+              const precisionLabel =
+                currentLang === 'bn' ? precMeta.label_bn : precMeta.label_en;
+              const tier = hit.properties?.tier === 'trending' ? 'trending' : 'crisis';
+              const accentColor = getDevelopingEventAccentColor(tier, themeRef.current);
+
+              renderDevelopingEventStepTooltip(tooltipRef.current, {
+                stepNo: Number(hit.properties?.step_no ?? 1),
+                dayNumber: Number(hit.properties?.day_number ?? 1),
+                headline,
+                precisionLabel,
+                trustScore: Math.round(Number(hit.properties?.trust_score ?? 0)),
+                accentColor,
+                language: currentLang,
+              });
+              showClampedTooltip(tooltipRef.current, e.point);
+            }
+            return;
+          }
+        }
+      }
+
+      setEventStepHoverState(null);
+
+      // 2b. Check active News pin / cluster layers (disabled while Event Story Mode is active)
+      if (lensRef.current === 'news' && activeDevelopingEventIdRef.current === null) {
         const newsLayers = [
           'news-pins-exact',
           'news-pins-upazila',
@@ -669,8 +772,34 @@ export function useDistrictInteractions({
         }
       }
 
-      // 2. Check News clusters & News pins when News lens is active
-      if (lensRef.current === 'news') {
+      // 2a. Check Event Story Mode numbered step markers first (inspects inline; never opens NewsPinDrawer)
+      if (activeDevelopingEventIdRef.current !== null) {
+        const eventInteractiveLayers = [
+          'developing-event-pins-number',
+          'developing-event-pins-circle',
+        ].filter((id) => map.getLayer(id));
+
+        if (eventInteractiveLayers.length > 0) {
+          const queryGeometry: [[number, number], [number, number]] = [
+            [e.point.x - 10, e.point.y - 10],
+            [e.point.x + 10, e.point.y + 10],
+          ];
+          const eventHits = map.queryRenderedFeatures(queryGeometry, {
+            layers: eventInteractiveLayers,
+          });
+          if (eventHits.length > 0) {
+            const hit = eventHits[0];
+            const clusterId = String(hit.properties?.cluster_id ?? hit.id ?? '');
+            if (clusterId) {
+              selectEventStep(clusterId);
+            }
+            return;
+          }
+        }
+      }
+
+      // 2b. Check News clusters & News pins when News lens is active (disabled during Event Story Mode)
+      if (lensRef.current === 'news' && activeDevelopingEventIdRef.current === null) {
         const newsInteractiveLayers = [
           'news-pins-exact',
           'news-pins-upazila',
@@ -803,11 +932,13 @@ export function useDistrictInteractions({
     hoveredFoodIdRef,
     hoveredNewsIdRef,
     hoveredAlertIdRef,
+    hoveredEventStepIdRef,
     selectDistrict,
     setOverlay,
     openFoodPin,
     openNewsPin,
     openAlertDetail,
+    selectEventStep,
     setHoveredDistrict,
     setHoveredFoodPinId,
     setHoveredNewsPinId,
@@ -843,6 +974,11 @@ export function useDistrictInteractions({
   useEffect(() => {
     if (!map || !map.getStyle()) return;
 
+    const developingEventActive = activeDevelopingEventId !== null;
+    const developingEventAffectedSlugs = developingEventActive
+      ? getAffectedDistrictSlugs(activeDevelopingEventDetail)
+      : [];
+
     syncMapLayerState(map, {
       theme,
       language,
@@ -859,6 +995,11 @@ export function useDistrictInteractions({
       selectedNewsPinId: selectedNewsIdRef.current,
       hoveredAlertPinId: hoveredAlertIdRef.current,
       selectedAlertPinId: selectedAlertIdRef.current,
+      developingEventActive,
+      developingEventTier: activeDevelopingEventDetail?.sensitivity_tier,
+      developingEventAffectedSlugs,
+      hoveredEventStepId: hoveredEventStepIdRef.current,
+      selectedEventStepId,
     });
 
     if (!overlays.alerts && tooltipRef.current && hoveredAlertIdRef.current !== null) {
@@ -887,6 +1028,9 @@ export function useDistrictInteractions({
     selectedDistrictCode,
     newsCategories,
     newsTimeWindow,
+    activeDevelopingEventId,
+    activeDevelopingEventDetail,
+    selectedEventStepId,
     hoveredDistrictRef,
     hoveredFoodIdRef,
     selectedFoodIdRef,
@@ -894,6 +1038,7 @@ export function useDistrictInteractions({
     selectedNewsIdRef,
     hoveredAlertIdRef,
     selectedAlertIdRef,
+    hoveredEventStepIdRef,
     tooltipRef,
     setHoveredFoodPinId,
     setHoveredNewsPinId,

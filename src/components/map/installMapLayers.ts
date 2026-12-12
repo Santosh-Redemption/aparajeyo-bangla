@@ -2,11 +2,17 @@ import type { GeoJSONSource, Map as MapLibreMap, StyleSpecification } from 'mapl
 import {
   ALERT_PIN_LAYER_IDS,
   ALERT_PIN_SOURCE_OPTIONS,
+  DEVELOPING_EVENT_DISTRICT_LAYER_IDS,
+  DEVELOPING_EVENT_LAYER_IDS,
+  DEVELOPING_EVENT_PINS_SOURCE_ID,
+  DEVELOPING_EVENT_PINS_SOURCE_OPTIONS,
+  DEVELOPING_EVENT_TRAJECTORY_SOURCE_ID,
   EMPTY_GEOJSON,
   FOOD_CLUSTER_SOURCE_OPTIONS,
   NEWS_CLUSTER_SOURCE_OPTIONS,
   NEWS_PIN_LAYER_IDS,
   buildAllMapLayers,
+  getDevelopingEventAccentColor,
   getNewsLayerFilters,
   getNewsPinOpacity,
   resolveV2AlertOutlineState,
@@ -33,11 +39,13 @@ export const CUSTOM_MAP_LAYER_IDS = [
   'districts-hover-outline',
   'districts-selected-fill',
   'districts-selected-outline',
+  ...DEVELOPING_EVENT_DISTRICT_LAYER_IDS,
   'districts-alert-outline',
   'districts-alert-badge',
   ...ALERT_PIN_LAYER_IDS,
   'news-density-circles',
   ...NEWS_PIN_LAYER_IDS,
+  ...DEVELOPING_EVENT_LAYER_IDS,
   'civic-labels',
   ...FOOD_LAYER_IDS,
 ] as const;
@@ -81,6 +89,14 @@ export function buildTransformedStyle(
         'alert-pins': {
           ...ALERT_PIN_SOURCE_OPTIONS,
           data: data.alertPins || EMPTY_GEOJSON,
+        },
+        [DEVELOPING_EVENT_PINS_SOURCE_ID]: {
+          ...DEVELOPING_EVENT_PINS_SOURCE_OPTIONS,
+          data: data.developingEventPins || EMPTY_GEOJSON,
+        },
+        [DEVELOPING_EVENT_TRAJECTORY_SOURCE_ID]: {
+          type: 'geojson',
+          data: data.developingEventTrajectory || EMPTY_GEOJSON,
         },
       },
       layers: [...nextStyle.layers, ...buildAllMapLayers(ctx)],
@@ -199,8 +215,32 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     );
   }
 
-  const newsPinOpacity = getNewsPinOpacity(newsTimeWindow, 0.95);
-  const newsHaloOpacity = getNewsPinOpacity(newsTimeWindow, 0.22);
+  const eventDimFactor = ctx.developingEventActive ? 0.2 : 1;
+  const newsPinOpacity = getNewsPinOpacity(newsTimeWindow, 0.95) * eventDimFactor;
+  const newsHaloOpacity = getNewsPinOpacity(newsTimeWindow, 0.22) * eventDimFactor;
+  if (map.getLayer('news-density-circles')) {
+    map.setPaintProperty(
+      'news-density-circles',
+      'circle-opacity',
+      (ctx.developingEventActive ? 0.16 : 1) as never
+    );
+    map.setPaintProperty(
+      'news-density-circles',
+      'circle-stroke-opacity',
+      (ctx.developingEventActive ? 0.2 : 1) as never
+    );
+  }
+  if (map.getLayer('news-clusters')) {
+    map.setPaintProperty('news-clusters', 'circle-opacity', (0.9 * eventDimFactor) as never);
+    map.setPaintProperty(
+      'news-clusters',
+      'circle-stroke-opacity',
+      eventDimFactor as never
+    );
+  }
+  if (map.getLayer('news-cluster-count')) {
+    map.setPaintProperty('news-cluster-count', 'text-opacity', eventDimFactor as never);
+  }
   for (const id of ['news-pins-exact', 'news-pins-upazila', 'news-pins-district'] as const) {
     if (map.getLayer(id)) {
       map.setPaintProperty(id, 'circle-opacity', newsPinOpacity as never);
@@ -213,6 +253,50 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
   }
   if (map.getLayer('news-pins-label')) {
     map.setPaintProperty('news-pins-label', 'text-opacity', newsPinOpacity as never);
+  }
+
+  // Event Story Mode (v2.5) layers & affected district highlight
+  const eventActive = Boolean(ctx.developingEventActive);
+  const eventVis = eventActive ? 'visible' : 'none';
+  const eventAccent = getDevelopingEventAccentColor(ctx.developingEventTier, ctx.theme);
+  const affectedFilter = [
+    'in',
+    ['get', 'district_code'],
+    ['literal', ctx.developingEventAffectedSlugs ?? []],
+  ];
+
+  if (map.getLayer('districts-event-affected-fill')) {
+    map.setLayoutProperty('districts-event-affected-fill', 'visibility', eventVis);
+    map.setFilter('districts-event-affected-fill', affectedFilter as never);
+    map.setPaintProperty('districts-event-affected-fill', 'fill-color', eventAccent);
+  }
+  if (map.getLayer('districts-event-affected-outline')) {
+    map.setLayoutProperty('districts-event-affected-outline', 'visibility', eventVis);
+    map.setFilter('districts-event-affected-outline', affectedFilter as never);
+    map.setPaintProperty('districts-event-affected-outline', 'line-color', eventAccent);
+  }
+  for (const id of DEVELOPING_EVENT_LAYER_IDS) {
+    if (map.getLayer(id)) {
+      map.setLayoutProperty(id, 'visibility', eventVis);
+    }
+  }
+  if (map.getLayer('developing-event-trajectory-line')) {
+    map.setPaintProperty('developing-event-trajectory-line', 'line-color', eventAccent);
+  }
+  if (map.getLayer('developing-event-pins-halo')) {
+    map.setPaintProperty('developing-event-pins-halo', 'circle-color', eventAccent);
+  }
+  if (map.getLayer('developing-event-pins-circle')) {
+    map.setPaintProperty('developing-event-pins-circle', 'circle-color', eventAccent);
+  }
+  if (map.getLayer('developing-event-pins-label')) {
+    map.setLayoutProperty(
+      'developing-event-pins-label',
+      'text-field',
+      ctx.language === 'bn'
+        ? ['coalesce', ['get', 'headline_bn'], ['get', 'headline_en'], '']
+        : ['coalesce', ['get', 'headline_en'], ['get', 'headline_bn'], '']
+    );
   }
 
   if (map.getLayer('civic-labels')) {
@@ -337,6 +421,28 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
       // Ignore transient source update
     }
   }
+
+  if (ctx.selectedEventStepId && map.getSource(DEVELOPING_EVENT_PINS_SOURCE_ID)) {
+    try {
+      map.setFeatureState(
+        { source: DEVELOPING_EVENT_PINS_SOURCE_ID, id: ctx.selectedEventStepId },
+        { selected: true }
+      );
+    } catch {
+      // Ignore transient source update
+    }
+  }
+
+  if (ctx.hoveredEventStepId && map.getSource(DEVELOPING_EVENT_PINS_SOURCE_ID)) {
+    try {
+      map.setFeatureState(
+        { source: DEVELOPING_EVENT_PINS_SOURCE_ID, id: ctx.hoveredEventStepId },
+        { hover: true }
+      );
+    } catch {
+      // Ignore transient source update
+    }
+  }
 }
 
 /**
@@ -401,6 +507,20 @@ export function installMapLayers(
     map.addSource('alert-pins', {
       ...ALERT_PIN_SOURCE_OPTIONS,
       data: data.alertPins || EMPTY_GEOJSON,
+    });
+  }
+
+  if (!map.getSource(DEVELOPING_EVENT_PINS_SOURCE_ID)) {
+    map.addSource(DEVELOPING_EVENT_PINS_SOURCE_ID, {
+      ...DEVELOPING_EVENT_PINS_SOURCE_OPTIONS,
+      data: data.developingEventPins || EMPTY_GEOJSON,
+    });
+  }
+
+  if (!map.getSource(DEVELOPING_EVENT_TRAJECTORY_SOURCE_ID)) {
+    map.addSource(DEVELOPING_EVENT_TRAJECTORY_SOURCE_ID, {
+      type: 'geojson',
+      data: data.developingEventTrajectory || EMPTY_GEOJSON,
     });
   }
 

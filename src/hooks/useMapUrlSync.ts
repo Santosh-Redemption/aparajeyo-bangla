@@ -34,6 +34,16 @@ function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
  * `selectedNewsPinId`, `selectedAlertId`) on top of `applyParsedV2UrlToStore`.
  */
 export function applyV2NewsAndAlertsUrlState(parsed: ParsedV2UrlState): void {
+  const store = useMapStore.getState();
+  if (parsed.developingEventId) {
+    store.enterDevelopingEvent(parsed.developingEventId, parsed.developingEventDate);
+    return;
+  }
+
+  if (store.activeDevelopingEventId !== null) {
+    store.exitDevelopingEvent();
+  }
+
   useMapStore.setState((state) => {
     const patch: Partial<MapState> = {};
 
@@ -74,6 +84,7 @@ export function applyV2NewsAndAlertsUrlState(parsed: ParsedV2UrlState): void {
 }
 
 function getDrawerSelectionKey(state: MapState): string | null {
+  if (state.activeDevelopingEventId) return `event:${state.activeDevelopingEventId}`;
   if (state.selectedAlertId) return `alert:${state.selectedAlertId}`;
   if (state.selectedNewsPinId) return `story:${state.selectedNewsPinId}`;
   return getSelectionKey(state.panel.open, state.selection);
@@ -98,6 +109,8 @@ function buildFullV2RelativeUrl(
       selectedAlertId: s.selectedAlertId,
       newsDate: s.newsDate,
       newsScrubberMinute: s.newsScrubberMinute,
+      developingEventId: s.activeDevelopingEventId,
+      developingEventDate: s.selectedEventBstDate,
     },
     window.location.search,
     cameraOverride !== undefined ? cameraOverride : getV2TrackedCamera()
@@ -133,8 +146,13 @@ export function useMapUrlSync(enabled: boolean): void {
       const alertsChanged = state.overlays.alerts !== prev.overlays.alerts;
       const newsParamsChanged =
         (state.lens === 'news' || state.selectedNewsPinId !== null) &&
+        state.activeDevelopingEventId === null &&
         (state.newsDate !== prev.newsDate ||
           state.newsScrubberMinute !== prev.newsScrubberMinute);
+      const eventParamsChanged =
+        state.activeDevelopingEventId !== prev.activeDevelopingEventId ||
+        (state.activeDevelopingEventId !== null &&
+          state.selectedEventBstDate !== prev.selectedEventBstDate);
       const sectionChanged =
         state.panel.open && prev.panel.open && state.panel.section !== prev.panel.section;
       const filtersChanged =
@@ -149,6 +167,7 @@ export function useMapUrlSync(enabled: boolean): void {
         !lensChanged &&
         !alertsChanged &&
         !newsParamsChanged &&
+        !eventParamsChanged &&
         !sectionChanged &&
         !filtersChanged &&
         !districtChangedInPanel

@@ -8,9 +8,11 @@ import { track } from '@/lib/analytics';
 import {
   SEVERITY_GLYPH,
   dismissAlertId,
+  extractEventIdFromAlert,
   getEscalatedCriticalAlert,
   getEscalatedOfficialAlert,
   readDismissedAlertIds,
+  shouldSuppressCriticalAlertForSpotlight,
 } from '@/lib/alerts';
 import { t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
@@ -33,11 +35,15 @@ export default function CriticalAlertBanner({
   alertsStatus,
 }: CriticalAlertBannerProps) {
   const language = useMapStore((s) => s.language);
+  const lens = useMapStore((s) => s.lens);
   const setOverlay = useMapStore((s) => s.setOverlay);
   const selectDistrict = useMapStore((s) => s.selectDistrict);
   const alertsList = useMapStore((s) => s.alertsList);
   const alertsStoreStatus = useMapStore((s) => s.alertsStatus);
   const openAlertDetail = useMapStore((s) => s.openAlertDetail);
+  const developingEvents = useMapStore((s) => s.developingEvents);
+  const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
+  const enterDevelopingEvent = useMapStore((s) => s.enterDevelopingEvent);
 
   const hasLiveNewsApi = getNewsService() !== null && alertsStatus === 'live';
 
@@ -59,10 +65,18 @@ export default function CriticalAlertBanner({
   );
 
   const lastShownAlertIdRef = useRef<string | null>(null);
+  const suppressedByDevelopingSpotlight = shouldSuppressCriticalAlertForSpotlight({
+    lens,
+    spotlightEventId: developingEvents.spotlight?.id ?? null,
+    activeDevelopingEventId,
+    leadAlert: escalatedOfficial?.leadAlert ?? null,
+  });
   const leadId = hasLiveNewsApi
     ? escalatedOfficial?.leadAlert.id ?? null
     : escalatedLegacy?.leadAlert.id ?? null;
-  const isVisible = Boolean(leadId && !dismissedIds.has(leadId));
+  const isVisible = Boolean(
+    leadId && !dismissedIds.has(leadId) && !suppressedByDevelopingSpotlight
+  );
 
   useEffect(() => {
     if (!isVisible || !leadId) return;
@@ -71,7 +85,7 @@ export default function CriticalAlertBanner({
     track('alert_banner_shown', { severity: 'Critical' });
   }, [isVisible, leadId]);
 
-  if (!leadId || dismissedIds.has(leadId)) return null;
+  if (!leadId || dismissedIds.has(leadId) || suppressedByDevelopingSpotlight) return null;
 
   const isBn = language === 'bn';
   const title = escalatedOfficial
@@ -100,6 +114,11 @@ export default function CriticalAlertBanner({
   const handleView = () => {
     track('alert_banner_clicked', { severity: 'Critical' });
     if (escalatedOfficial) {
+      const linkedEventId = extractEventIdFromAlert(escalatedOfficial.leadAlert);
+      if (linkedEventId) {
+        enterDevelopingEvent(linkedEventId);
+        return;
+      }
       if (escalatedOfficial.leadAlert.location_precision !== 'National') {
         setOverlay('alerts', true);
       }

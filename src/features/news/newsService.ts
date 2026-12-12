@@ -8,6 +8,10 @@ import type {
   AlertUpsertedPayload,
   ApiErrorResponse,
   ClusterRemovedPayload,
+  DevelopingEventDetail,
+  DevelopingEventListResponse,
+  DevelopingEventRetiredPayload,
+  DevelopingEventSummary,
   NewsClusterListResponse,
   NewsDaySliceFeatureCollection,
   NewsPinDetail,
@@ -23,6 +27,7 @@ export type NewsClientErrorCode =
   | 'INVALID_PARAMETER'
   | 'CLUSTER_NOT_FOUND'
   | 'ALERT_NOT_FOUND'
+  | 'EVENT_NOT_FOUND'
   | 'INTERNAL_ERROR'
   | 'UPSTREAM_UNAVAILABLE';
 
@@ -63,6 +68,7 @@ export interface NewsServiceDeps {
 
 export type NewsStreamChannel =
   | 'news:breaking'
+  | 'events:developing'
   | 'alerts:high'
   | 'alerts:all'
   | `district:${string}`;
@@ -74,6 +80,8 @@ export interface NewsStreamCallbacks {
   onRemoved?: (payload: ClusterRemovedPayload) => void;
   onAlertUpserted?: (payload: AlertUpsertedPayload) => void;
   onAlertExpired?: (payload: AlertExpiredPayload) => void;
+  onDevelopingEventUpserted?: (summary: DevelopingEventSummary) => void;
+  onDevelopingEventRetired?: (payload: DevelopingEventRetiredPayload) => void;
   onStatusChange?: (connected: boolean) => void;
   onError?: (err: Event) => void;
 }
@@ -123,6 +131,11 @@ export function getPortalAlertsUrl(): string {
 /** Canonical News Portal cluster page URL (`{NEWS_PORTAL_BASE_URL}/cluster/:id`). */
 export function getPortalClusterUrl(id: string): string {
   return `${getNewsPortalBaseUrl()}/cluster/${encodeURIComponent(id)}`;
+}
+
+/** Canonical News Portal developing event dossier URL (`{NEWS_PORTAL_BASE_URL}/events/:id`). */
+export function getPortalEventUrl(id: string): string {
+  return `${getNewsPortalBaseUrl()}/events/${encodeURIComponent(id)}`;
 }
 
 const BODILESS_STATUSES: ReadonlySet<number> = new Set([101, 103, 204, 205, 304]);
@@ -260,6 +273,8 @@ const STREAM_EVENT_TYPES = [
   'cluster_removed',
   'alert_upserted',
   'alert_expired',
+  'developing_event_upserted',
+  'developing_event_retired',
 ] as const;
 
 /**
@@ -308,6 +323,22 @@ export function dispatchNewsStreamEvent(
       const parsed = safeParseJson<AlertExpiredPayload>(rawData);
       if (parsed && typeof parsed.id === 'string') {
         callbacks.onAlertExpired?.(parsed);
+        return true;
+      }
+      return false;
+    }
+    case 'developing_event_upserted': {
+      const parsed = safeParseJson<DevelopingEventSummary>(rawData);
+      if (parsed && typeof parsed.id === 'string') {
+        callbacks.onDevelopingEventUpserted?.(parsed);
+        return true;
+      }
+      return false;
+    }
+    case 'developing_event_retired': {
+      const parsed = safeParseJson<DevelopingEventRetiredPayload>(rawData);
+      if (parsed && typeof parsed.id === 'string') {
+        callbacks.onDevelopingEventRetired?.(parsed);
         return true;
       }
       return false;
@@ -425,6 +456,31 @@ export function createNewsService({
     async getAlertDetail(id: string): Promise<AlertDetail> {
       return getJson<AlertDetail>(
         `${normalizedBase}/api/v1/alerts/${encodeURIComponent(id)}`
+      );
+    },
+
+    /** Active & Spotlight Developing Events list (`GET /api/v1/news/events`). */
+    async getDevelopingEvents(opts?: {
+      includeRecent?: boolean;
+      limit?: number;
+    }): Promise<DevelopingEventListResponse> {
+      const params = new URLSearchParams();
+      if (opts?.includeRecent !== undefined) {
+        params.set('include_recent', String(opts.includeRecent));
+      }
+      if (opts?.limit !== undefined) {
+        params.set('limit', String(opts.limit));
+      }
+      const qs = params.toString();
+      return getJson<DevelopingEventListResponse>(
+        `${normalizedBase}/api/v1/news/events${qs ? `?${qs}` : ''}`
+      );
+    },
+
+    /** Full Developing Event timeline detail (`GET /api/v1/news/events/:id`). */
+    async getDevelopingEventDetail(eventId: string): Promise<DevelopingEventDetail> {
+      return getJson<DevelopingEventDetail>(
+        `${normalizedBase}/api/v1/news/events/${encodeURIComponent(eventId)}`
       );
     },
 

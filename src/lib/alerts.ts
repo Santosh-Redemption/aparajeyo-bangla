@@ -568,3 +568,42 @@ export function hasActiveAlertFilters(filters: AlertOverlayFilters): boolean {
     !filters.showNational
   );
 }
+
+const PORTAL_EVENT_URL_RE = /\/events\/([0-9a-f-]{36})$/i;
+
+/**
+ * Extracts the Developing Event UUID from an event-scoped official alert
+ * (`external_id = "event:<uuid>"` or `source_url` ending in `/events/<uuid>`).
+ */
+export function extractEventIdFromAlert(
+  alert: Pick<AlertDetail, 'external_id' | 'source_url'>
+): string | null {
+  if (typeof alert.external_id === 'string' && alert.external_id.startsWith('event:')) {
+    const id = alert.external_id.slice('event:'.length).trim();
+    return id || null;
+  }
+  if (typeof alert.source_url === 'string') {
+    const match = PORTAL_EVENT_URL_RE.exec(alert.source_url.trim());
+    if (match?.[1]) {
+      return match[1];
+    }
+  }
+  return null;
+}
+
+/**
+ * Suppresses `CriticalAlertBanner` on `map` & `news` lenses when the escalated
+ * alert belongs to the currently visible `DevelopingEventBanner` spotlight.
+ */
+export function shouldSuppressCriticalAlertForSpotlight(params: {
+  lens: 'map' | 'food' | 'news';
+  spotlightEventId: string | null;
+  activeDevelopingEventId: string | null;
+  leadAlert: Pick<AlertDetail, 'external_id' | 'source_url'> | null;
+}): boolean {
+  if (params.lens === 'food') return false;
+  if (!params.spotlightEventId || params.activeDevelopingEventId !== null || !params.leadAlert) {
+    return false;
+  }
+  return extractEventIdFromAlert(params.leadAlert) === params.spotlightEventId;
+}

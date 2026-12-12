@@ -18,6 +18,7 @@ import { effectiveSheetDetent } from '@/lib/mapSheet';
 import { HudSurface, IconButton, Popover } from '@/components/hud/primitives';
 import AlertBell from '@/components/hud/AlertBell';
 import CriticalAlertBanner from '@/components/hud/CriticalAlertBanner';
+import DevelopingEventBanner from '@/components/hud/DevelopingEventBanner';
 import FirstRunHint from '@/components/hud/FirstRunHint';
 import LensDock from '@/components/hud/LensDock';
 import LayersMenu from '@/components/hud/LayersMenu';
@@ -81,6 +82,16 @@ const NewsTimeBar = dynamic(
 
 const NationalNewsBanner = dynamic(
   () => import('@/components/hud/NationalNewsBanner').then((m) => m.NationalNewsBanner),
+  { ssr: false }
+);
+
+const DevelopingEventStepper = dynamic(
+  () => import('@/components/map/DevelopingEventStepper').then((m) => m.DevelopingEventStepper),
+  { ssr: false }
+);
+
+const DevelopingEventDrawer = dynamic(
+  () => import('@/components/drawer/DevelopingEventDrawer').then((m) => m.DevelopingEventDrawer),
   { ssr: false }
 );
 
@@ -161,8 +172,10 @@ export default function MapHudV2({
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
   const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
   const selectedAlertId = useMapStore((s) => s.selectedAlertId);
+  const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
   const closeNewsPin = useMapStore((s) => s.closeNewsPin);
   const closeAlertDetail = useMapStore((s) => s.closeAlertDetail);
+  const exitDevelopingEvent = useMapStore((s) => s.exitDevelopingEvent);
   const isFoodListOpen = useMapStore((s) => s.isFoodListOpen);
   const panelDetent = useMapStore((s) => s.panel.detent);
   const setPanelDetent = useMapStore((s) => s.setPanelDetent);
@@ -178,6 +191,7 @@ export default function MapHudV2({
   const [bellOpen, setBellOpen] = useState(false);
   const [foodMoreOpen, setFoodMoreOpen] = useState(false);
   const [alertsMoreOpen, setAlertsMoreOpen] = useState(false);
+  const [developingOthersOpen, setDevelopingOthersOpen] = useState(false);
   const [searchDropdownOpen, setSearchDropdownOpen] = useState(false);
   const [isSheetFullModal, setIsSheetFullModal] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
@@ -249,6 +263,7 @@ export default function MapHudV2({
       setBellOpen(false);
       setFoodMoreOpen(false);
       setAlertsMoreOpen(false);
+      setDevelopingOthersOpen(false);
     }
   };
 
@@ -259,6 +274,7 @@ export default function MapHudV2({
       setBellOpen(false);
       setFoodMoreOpen(false);
       setAlertsMoreOpen(false);
+      setDevelopingOthersOpen(false);
     }
   };
 
@@ -269,6 +285,7 @@ export default function MapHudV2({
       setLayersOpen(false);
       setFoodMoreOpen(false);
       setAlertsMoreOpen(false);
+      setDevelopingOthersOpen(false);
     }
   };
 
@@ -279,6 +296,7 @@ export default function MapHudV2({
       setLayersOpen(false);
       setBellOpen(false);
       setAlertsMoreOpen(false);
+      setDevelopingOthersOpen(false);
     }
   };
 
@@ -289,6 +307,18 @@ export default function MapHudV2({
       setLayersOpen(false);
       setBellOpen(false);
       setFoodMoreOpen(false);
+      setDevelopingOthersOpen(false);
+    }
+  };
+
+  const handleDevelopingOthersChange = (next: boolean) => {
+    setDevelopingOthersOpen(next);
+    if (next) {
+      setOverflowOpen(false);
+      setLayersOpen(false);
+      setBellOpen(false);
+      setFoodMoreOpen(false);
+      setAlertsMoreOpen(false);
     }
   };
 
@@ -298,6 +328,7 @@ export default function MapHudV2({
     setBellOpen(false);
     setFoodMoreOpen(false);
     setAlertsMoreOpen(false);
+    setDevelopingOthersOpen(false);
   };
 
   const isDark = theme === 'dark';
@@ -307,10 +338,16 @@ export default function MapHudV2({
   const isPlaceOpen = selectedFoodPinId !== null;
   const isNewsOpen = selectedNewsPinId !== null;
   const isAlertOpen = selectedAlertId !== null;
+  const isDevelopingEventOpen = activeDevelopingEventId !== null;
   const isDistrictOpen =
-    panelOpen && selectedDistrictCode !== null && !isPlaceOpen && !isNewsOpen && !isAlertOpen;
+    panelOpen &&
+    selectedDistrictCode !== null &&
+    !isPlaceOpen &&
+    !isNewsOpen &&
+    !isAlertOpen &&
+    !isDevelopingEventOpen;
   const isPanelOpen = isDistrictOpen || isPlaceOpen;
-  const isAnyDrawerOpen = isPanelOpen || isNewsOpen || isAlertOpen;
+  const isAnyDrawerOpen = isPanelOpen || isNewsOpen || isAlertOpen || isDevelopingEventOpen;
   const effectiveDetent = effectiveSheetDetent(panelDetent, isShortViewport);
   const hasFilters = lens === 'food';
   const showAlertsFilters = overlays.alerts && alertsStatus !== 'hidden';
@@ -352,14 +389,28 @@ export default function MapHudV2({
       closeAlertDetail();
       return;
     }
+    if (st.activeDevelopingEventId !== null) {
+      if (typeof window !== 'undefined' && hasPushedPanelHistoryEntry()) {
+        window.history.back();
+        return;
+      }
+      exitDevelopingEvent();
+      return;
+    }
     if (st.panel.open || st.selectedFoodPinId !== null) {
       requestCloseV2Panel();
       return;
     }
     setChatOpen(false);
-  }, [closeNewsPin, closeAlertDetail]);
+  }, [closeNewsPin, closeAlertDetail, exitDevelopingEvent]);
 
-  const hasOpenPopover = overflowOpen || layersOpen || bellOpen || foodMoreOpen || alertsMoreOpen;
+  const hasOpenPopover =
+    overflowOpen ||
+    layersOpen ||
+    bellOpen ||
+    foodMoreOpen ||
+    alertsMoreOpen ||
+    developingOthersOpen;
 
   // Single page-level Escape handler for v2: popover → search results → panel/drawer → chat (never changes lens)
   useMapKeyboard({
@@ -373,6 +424,7 @@ export default function MapHudV2({
       setBellOpen(false);
       setFoodMoreOpen(false);
       setAlertsMoreOpen(false);
+      setDevelopingOthersOpen(false);
     },
     onCloseSearch: () => {
       closeSearchRef.current?.();
@@ -384,7 +436,7 @@ export default function MapHudV2({
     panelOpen: isAnyDrawerOpen,
     viewportWidth: viewport.width,
     viewportHeight: viewport.height,
-    detent: isNewsOpen || isAlertOpen ? 'full' : panelDetent,
+    detent: isNewsOpen || isAlertOpen || isDevelopingEventOpen ? 'full' : panelDetent,
   });
 
   // Sync MapLibre padding when a panel/drawer opens, closes, changes detent, or resizes while open.
@@ -406,7 +458,7 @@ export default function MapHudV2({
       panelOpen: isAnyDrawerOpen,
       viewportWidth: viewport.width,
       viewportHeight: viewport.height,
-      detent: isNewsOpen || isAlertOpen ? 'full' : panelDetent,
+      detent: isNewsOpen || isAlertOpen || isDevelopingEventOpen ? 'full' : panelDetent,
     });
 
     const closingOrDetentShift =
@@ -423,7 +475,16 @@ export default function MapHudV2({
     } catch {
       // Ignore if map instance is tearing down
     }
-  }, [map, isAnyDrawerOpen, isNewsOpen, isAlertOpen, panelDetent, viewport.width, viewport.height]);
+  }, [
+    map,
+    isAnyDrawerOpen,
+    isNewsOpen,
+    isAlertOpen,
+    isDevelopingEventOpen,
+    panelDetent,
+    viewport.width,
+    viewport.height,
+  ]);
 
   const rootStyle = {
     '--panel-inset-right': insets.panelInsetRightCss,
@@ -436,7 +497,10 @@ export default function MapHudV2({
   const keyAboveDock = !isDesktopWide || (isAnyDrawerOpen && viewport.width < 1280);
   const showMobileControls = !(
     isMobile &&
-    (isNewsOpen || isAlertOpen || (isPanelOpen && effectiveDetent !== 'peek'))
+    (isNewsOpen ||
+      isAlertOpen ||
+      isDevelopingEventOpen ||
+      (isPanelOpen && effectiveDetent !== 'peek'))
   );
   const showKey = isLegendVisible && !(isMobile && isAnyDrawerOpen);
   const selectionKey = isPlaceOpen
@@ -611,6 +675,12 @@ export default function MapHudV2({
         {/* Static critical escalation banner (only for live critical alerts, SPEC.md §2.4) */}
         <CriticalAlertBanner issues={alertIssues} alertsStatus={alertsStatus} />
 
+        {/* Spotlight Developing Event banner (Contract v2.5) */}
+        <DevelopingEventBanner
+          othersOpen={developingOthersOpen}
+          onOthersOpenChange={handleDevelopingOthersChange}
+        />
+
         {/* Filters zone (<1024px: stacked directly below search; food lens only) */}
         {!isDesktopWide && hasFilters && (
           <div
@@ -751,11 +821,11 @@ export default function MapHudV2({
         </div>
       )}
 
-      {/* Live News National Banner & Time-Bar Scrubber (when News lens is active) */}
+      {/* Live News National Banner & Time-Bar / Event Story Stepper (when News lens is active) */}
       {lens === 'news' && (
         <>
-          <NationalNewsBanner />
-          <NewsTimeBar />
+          {!isDevelopingEventOpen && <NationalNewsBanner />}
+          {isDevelopingEventOpen ? <DevelopingEventStepper /> : <NewsTimeBar />}
         </>
       )}
 
@@ -763,7 +833,8 @@ export default function MapHudV2({
       {isFoodListOpen && <FoodRankedList />}
 
       {/* Aparajeyo Assistant launcher & panel (Ticket 0019; z-[35] stays below z-[39]/z-40 drawers) */}
-      {!chatOpen && !(isMobile && (isSheetFullModal || isNewsOpen || isAlertOpen)) && (
+      {!chatOpen &&
+        !(isMobile && (isSheetFullModal || isNewsOpen || isAlertOpen || isDevelopingEventOpen)) && (
         <button
           type="button"
           data-testid="chat-launcher"
@@ -771,7 +842,7 @@ export default function MapHudV2({
           aria-label={language === 'bn' ? 'জিজ্ঞাসা করুন' : 'Ask'}
           title={language === 'bn' ? 'জিজ্ঞাসা করুন' : 'Ask'}
           className={cn(
-            'pointer-events-auto fixed z-[35] inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-emerald-700/20 bg-emerald-600 text-sm font-semibold text-white shadow-md transition-colors duration-[var(--motion-fast)] hover:bg-emerald-700 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
+            'pointer-events-auto fixed z-[35] inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-emerald-800/30 bg-emerald-700 text-sm font-semibold text-white shadow-md transition-colors duration-[var(--motion-fast)] hover:bg-emerald-800 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
             isMobile || (!isDesktopWide && isAnyDrawerOpen) ? 'h-11 w-11 px-0' : 'px-4 py-2'
           )}
           style={
@@ -827,9 +898,12 @@ export default function MapHudV2({
       )}
       </div>
 
-      {/* News Rich Pin Drawer & Official Public-Safety Alert Detail Drawer */}
+      {/* News Rich Pin Drawer, Developing Event Story Drawer & Official Alert Drawer */}
       {isNewsOpen && <NewsPinDrawer onRequestClose={handleCloseActiveDrawer} />}
       {isAlertOpen && <AlertDetailDrawer onRequestClose={handleCloseActiveDrawer} />}
+      {isDevelopingEventOpen && (
+        <DevelopingEventDrawer onRequestClose={handleCloseActiveDrawer} />
+      )}
 
       {/* Responsive Panel / Mobile Sheet Container (Chunk 12) */}
       <MapPanel

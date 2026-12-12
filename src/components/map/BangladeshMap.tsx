@@ -32,6 +32,7 @@ import {
   buildCentroidsCollection,
   buildCountryBorderCollection,
   colorizeDistrictFeatures,
+  getAffectedDistrictSlugs,
   type MapDataSnapshot,
   type MapLayerContext,
 } from './layers';
@@ -40,6 +41,8 @@ import { useDistrictInteractions } from './hooks/useDistrictInteractions';
 import { useFoodPinsSync } from './hooks/useFoodPinsSync';
 import { useNewsPinsSync } from './hooks/useNewsPinsSync';
 import { useAlertsSync } from './hooks/useAlertsSync';
+import { useDevelopingEventsSync } from './hooks/useDevelopingEventsSync';
+import { useDevelopingEventLayer } from './hooks/useDevelopingEventLayer';
 
 // Explicit Worker URL for Next.js 16 Turbopack
 if (typeof window !== 'undefined') {
@@ -65,6 +68,8 @@ export default function BangladeshMap() {
   const foodGeoJsonRef = useRef<FoodPinsFeatureCollection | null>(null);
   const newsGeoJsonRef = useRef<NewsDaySliceFeatureCollection | null>(null);
   const alertGeoJsonRef = useRef<AlertOverlayFeatureCollection | null>(null);
+  const developingEventPinsRef = useRef<GeoJSON.FeatureCollection | null>(null);
+  const developingEventTrajectoryRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const summariesRef = useRef<Map<string, DistrictSummary>>(new Map());
   const hoveredDistrictRef = useRef<string | null>(null);
   const hoveredFoodIdRef = useRef<string | null>(null);
@@ -73,6 +78,8 @@ export default function BangladeshMap() {
   const selectedNewsIdRef = useRef<string | null>(null);
   const hoveredAlertIdRef = useRef<string | null>(null);
   const selectedAlertIdRef = useRef<string | null>(null);
+  const hoveredEventStepIdRef = useRef<string | null>(null);
+  const selectedEventStepIdRef = useRef<string | null>(null);
 
   const theme = useMapStore((s) => s.theme);
   const language = useMapStore((s) => s.language);
@@ -84,6 +91,9 @@ export default function BangladeshMap() {
   const newsCategories = useMapStore((s) => s.newsCategories);
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
+  const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
+  const activeDevelopingEventDetail = useMapStore((s) => s.activeDevelopingEventDetail);
+  const selectedEventStepId = useMapStore((s) => s.selectedEventStepId);
   const newsTimeWindow = useMemo(
     () => getNewsTimeWindow(newsDate, newsScrubberMinute),
     [newsDate, newsScrubberMinute]
@@ -97,6 +107,9 @@ export default function BangladeshMap() {
   const overlaysRef = useRef(overlays);
   const newsCategoriesRef = useRef(newsCategories);
   const newsTimeWindowRef = useRef<NewsTimeWindow>(newsTimeWindow);
+  const activeDevelopingEventIdRef = useRef(activeDevelopingEventId);
+  const activeDevelopingEventDetailRef = useRef(activeDevelopingEventDetail);
+  const selectedEventStepRef = useRef(selectedEventStepId);
 
   useLayoutEffect(() => {
     currentThemeRef.current = theme;
@@ -106,7 +119,21 @@ export default function BangladeshMap() {
     overlaysRef.current = overlays;
     newsCategoriesRef.current = newsCategories;
     newsTimeWindowRef.current = newsTimeWindow;
-  }, [theme, language, selectedDistrictCode, effectiveLens, overlays, newsCategories, newsTimeWindow]);
+    activeDevelopingEventIdRef.current = activeDevelopingEventId;
+    activeDevelopingEventDetailRef.current = activeDevelopingEventDetail;
+    selectedEventStepRef.current = selectedEventStepId;
+  }, [
+    theme,
+    language,
+    selectedDistrictCode,
+    effectiveLens,
+    overlays,
+    newsCategories,
+    newsTimeWindow,
+    activeDevelopingEventId,
+    activeDevelopingEventDetail,
+    selectedEventStepId,
+  ]);
 
   const getLayerContext = useCallback(
     (overrideTheme?: Theme): MapLayerContext => ({
@@ -125,6 +152,14 @@ export default function BangladeshMap() {
       selectedNewsPinId: selectedNewsIdRef.current,
       hoveredAlertPinId: hoveredAlertIdRef.current,
       selectedAlertPinId: selectedAlertIdRef.current,
+      developingEventActive: activeDevelopingEventIdRef.current !== null,
+      developingEventTier: activeDevelopingEventDetailRef.current?.sensitivity_tier,
+      developingEventAffectedSlugs:
+        activeDevelopingEventIdRef.current !== null
+          ? getAffectedDistrictSlugs(activeDevelopingEventDetailRef.current)
+          : [],
+      hoveredEventStepId: hoveredEventStepIdRef.current,
+      selectedEventStepId: selectedEventStepRef.current,
     }),
     []
   );
@@ -137,6 +172,8 @@ export default function BangladeshMap() {
       foodPins: foodGeoJsonRef.current,
       newsPins: newsGeoJsonRef.current,
       alertPins: alertGeoJsonRef.current,
+      developingEventPins: developingEventPinsRef.current,
+      developingEventTrajectory: developingEventTrajectoryRef.current,
     }),
     []
   );
@@ -153,6 +190,7 @@ export default function BangladeshMap() {
     selectedNewsIdRef,
     hoveredAlertIdRef,
     selectedAlertIdRef,
+    hoveredEventStepIdRef,
   });
   const flyToDistrictRef = useRef(flyToDistrict);
   useLayoutEffect(() => {
@@ -182,6 +220,17 @@ export default function BangladeshMap() {
     alertGeoJsonRef,
     selectedAlertIdRef,
     districtsReady,
+  });
+
+  useDevelopingEventsSync();
+
+  useDevelopingEventLayer({
+    map: mapInstance,
+    containerRef,
+    enrichedGeoJsonRef,
+    developingEventPinsRef,
+    developingEventTrajectoryRef,
+    selectedEventStepIdRef,
   });
 
   // Initialise MapLibre canvas once

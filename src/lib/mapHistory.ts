@@ -111,6 +111,8 @@ export function buildCurrentV2RelativeUrl(
       foodCategories: s.foodCategories,
       foodHasVideoOnly: s.foodHasVideoOnly,
       foodDistrictPcode: s.foodDistrictPcode,
+      developingEventId: s.activeDevelopingEventId,
+      developingEventDate: s.selectedEventBstDate,
     },
     window.location.search,
     cameraOverride !== undefined ? cameraOverride : lastKnownCamera

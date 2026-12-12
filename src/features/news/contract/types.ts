@@ -1,5 +1,5 @@
 /**
- * Aparajeyo: News <-> Map Integration Contract Types (v2.3)
+ * Aparajeyo: News <-> Map Integration Contract Types (v2.5)
  *
  * Zero-dependency TypeScript types shared across Product A (News API)
  * and Product B (Interactive Map). All JSON payloads use snake_case.
@@ -193,6 +193,8 @@ export interface ApiErrorResponse {
       | "INVALID_PARAMETER"
       | "CLUSTER_NOT_FOUND"
       | "ALERT_NOT_FOUND"
+      | "EVENT_NOT_FOUND"
+      | "RATE_LIMITED"
       | "INTERNAL_ERROR"
       | string;
     message: string;
@@ -409,4 +411,109 @@ export type AlertSseEvent =
   | { event: "alert_upserted"; data: AlertUpsertedPayload }
   | { event: "alert_expired"; data: AlertExpiredPayload };
 
-export type PlatformSseEvent = NewsSseEvent | AlertSseEvent;
+export type PlatformSseEvent =
+  | NewsSseEvent
+  | AlertSseEvent
+  | DevelopingEventSseEvent;
+
+/* -------------------------------------------------------------------------- */
+/* 8. Developing Events (v2.5 — Additive)                                     */
+/* -------------------------------------------------------------------------- */
+
+export type DevelopingEventStatus =
+  | "developing"
+  | "monitoring"
+  | "resolved"
+  | "archived";
+
+export type DevelopingEventTier = "crisis" | "trending";
+
+export interface DevelopingEventStepPreview {
+  cluster_id: string;
+  step_no: number;
+  day_number: number;
+  /** YYYY-MM-DD in Asia/Dhaka (+06:00). */
+  bst_date: string;
+  headline_en: string;
+  headline_bn: string;
+  location_precision: LocationPrecision;
+  district_name_en: string | null;
+  district_name_bn: string | null;
+  original_sources_count: number;
+  trust_score: number;
+}
+
+export interface DevelopingEventSummary {
+  id: string;
+  status: DevelopingEventStatus;
+  sensitivity_tier: DevelopingEventTier;
+  is_pinned_spotlight: boolean;
+  primary_category: NewsCategory;
+  alert_category: AlertCategory | null;
+  title_en: string;
+  title_bn: string;
+  situation_summary_en: string;
+  situation_summary_bn: string;
+  primary_district_id: string | null;
+  primary_district_name_en: string | null;
+  primary_district_name_bn: string | null;
+  affected_district_ids: string[];
+  cluster_count: number;
+  distinct_bst_days: number;
+  unique_original_sources_count: number;
+  source_tier_breakdown: SourceTierBreakdown;
+  max_trust_score: number;
+  spotlight_score: number;
+  /** ISO 8601 timestamp in Asia/Dhaka (+06:00). */
+  started_at: string;
+  started_at_epoch: number;
+  /** ISO 8601 timestamp in Asia/Dhaka (+06:00). */
+  last_development_at: string;
+  last_development_at_epoch: number;
+  /** Up to 3 ordered milestone/latest steps. */
+  recent_steps: DevelopingEventStepPreview[];
+  /** Deduplicated top original sources referenced by [Outlet] tags in situation_summary_*. */
+  sources: ArticleSource[];
+  portal_url: string;
+}
+
+export interface DevelopingEventListResponse {
+  timezone: "Asia/Dhaka";
+  /** ISO 8601 timestamp in Asia/Dhaka (+06:00). */
+  generated_at: string;
+  spotlight_event: DevelopingEventSummary | null;
+  other_active_events: DevelopingEventSummary[];
+  recent_events: DevelopingEventSummary[];
+}
+
+export interface DevelopingEventDevelopmentItem {
+  step_no: number;
+  day_number: number;
+  /** YYYY-MM-DD in Asia/Dhaka (+06:00). */
+  bst_date: string;
+  cluster: NewsPinDetail;
+}
+
+export interface DevelopingEventDetail extends DevelopingEventSummary {
+  fact_attributions: FactAttribution[];
+  developments: DevelopingEventDevelopmentItem[];
+}
+
+export interface RelatedDevelopingEventSummary {
+  id: string;
+  status: DevelopingEventStatus;
+  sensitivity_tier: DevelopingEventTier;
+  title_en: string;
+  title_bn: string;
+  cluster_count: number;
+  distinct_bst_days: number;
+}
+
+export interface DevelopingEventRetiredPayload {
+  id: string;
+  status: "resolved" | "archived";
+}
+
+export type DevelopingEventSseEvent =
+  | { event: "developing_event_upserted"; data: DevelopingEventSummary }
+  | { event: "developing_event_retired"; data: DevelopingEventRetiredPayload };

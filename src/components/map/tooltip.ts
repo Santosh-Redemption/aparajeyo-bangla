@@ -1,4 +1,5 @@
 import type { Language } from '@/types';
+import { formatNumber } from '@/i18n/map';
 
 export {
   computeClampedTooltipPosition,
@@ -63,6 +64,54 @@ export function renderAlertPinTooltip(
   metaEl.textContent = data.agency
     ? `${data.agency} · ${data.precisionLabel}`
     : data.precisionLabel;
+
+  container.replaceChildren(headerRow, headlineEl, metaEl);
+}
+
+export interface DevelopingEventStepTooltipData {
+  stepNo: number;
+  dayNumber: number;
+  headline: string;
+  precisionLabel: string;
+  trustScore: number;
+  accentColor: string;
+  language: Language;
+}
+
+/**
+ * Renders the Event Story Mode numbered step marker tooltip strictly via `textContent`.
+ */
+export function renderDevelopingEventStepTooltip(
+  container: HTMLElement,
+  data: DevelopingEventStepTooltipData
+): void {
+  const isBn = data.language === 'bn';
+  const headerRow = document.createElement('div');
+  headerRow.className = 'flex items-center justify-between gap-2 mb-1';
+
+  const stepBadge = document.createElement('span');
+  stepBadge.className =
+    'inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums';
+  stepBadge.style.backgroundColor = data.accentColor;
+  stepBadge.textContent = isBn
+    ? `ধাপ ${formatNumber(data.stepNo, 'bn')} · দিন ${formatNumber(data.dayNumber, 'bn')}`
+    : `Step ${data.stepNo} · Day ${data.dayNumber}`;
+  headerRow.appendChild(stepBadge);
+
+  const trustEl = document.createElement('span');
+  trustEl.className = 'text-[10px] font-semibold text-slate-300 tabular-nums';
+  trustEl.textContent = isBn
+    ? `বিশ্বাসযোগ্যতা ${formatNumber(data.trustScore, 'bn')}`
+    : `Trust ${data.trustScore}`;
+  headerRow.appendChild(trustEl);
+
+  const headlineEl = document.createElement('div');
+  headlineEl.className = 'font-semibold text-xs leading-snug text-slate-100 line-clamp-2';
+  headlineEl.textContent = data.headline;
+
+  const metaEl = document.createElement('div');
+  metaEl.className = 'text-[10px] text-slate-400 mt-1 truncate';
+  metaEl.textContent = data.precisionLabel;
 
   container.replaceChildren(headerRow, headlineEl, metaEl);
 }

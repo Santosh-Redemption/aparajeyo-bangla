@@ -3,6 +3,7 @@ import {
   ALERT_OVERLAY_SPEC,
   NEWS_OVERLAY_SPEC,
   type AlertOverlayFeatureCollection,
+  type DevelopingEventTier,
   type NewsCategory as ContractNewsCategory,
   type NewsDaySliceFeatureCollection,
   type NewsTimeWindow,
@@ -70,6 +71,11 @@ export interface MapLayerContext {
   selectedNewsPinId?: string | null;
   hoveredAlertPinId?: string | null;
   selectedAlertPinId?: string | null;
+  developingEventActive?: boolean;
+  developingEventTier?: DevelopingEventTier;
+  developingEventAffectedSlugs?: string[];
+  hoveredEventStepId?: string | null;
+  selectedEventStepId?: string | null;
 }
 
 export interface MapDataSnapshot {
@@ -79,4 +85,6 @@ export interface MapDataSnapshot {
   foodPins: FoodPinsFeatureCollection | null;
   newsPins?: NewsDaySliceFeatureCollection | null;
   alertPins?: AlertOverlayFeatureCollection | null;
+  developingEventPins?: GeoJSON.FeatureCollection | null;
+  developingEventTrajectory?: GeoJSON.FeatureCollection | null;
 }

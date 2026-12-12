@@ -1,0 +1,202 @@
+'use client';
+
+import React from 'react';
+import { ChevronDown, Radio } from 'lucide-react';
+import type { DevelopingEventSummary } from '@/features/news';
+import { HudSurface, Popover } from '@/components/hud/primitives';
+import { formatNumber } from '@/i18n/map';
+import { useMapStore } from '@/store/useMapStore';
+import { cn } from '@/lib/utils';
+
+export interface DevelopingEventBannerProps {
+  othersOpen?: boolean;
+  onOthersOpenChange?: (open: boolean) => void;
+}
+
+function getTierBadgeLabel(
+  event: DevelopingEventSummary,
+  isBn: boolean
+): string {
+  if (event.sensitivity_tier === 'crisis') {
+    if (event.status === 'monitoring') {
+      return isBn ? 'নজরদারি' : 'Monitoring';
+    }
+    return isBn ? 'চলমান সংকট' : 'Developing';
+  }
+  return isBn ? 'আলোচিত' : 'Trending';
+}
+
+/**
+ * Contract v2.5 Spotlight Developing Event Banner placed under `CriticalAlertBanner`
+ * in `MapHudV2`. Visible on `map` and `news` lenses when not already in Event Story Mode.
+ */
+export default function DevelopingEventBanner({
+  othersOpen,
+  onOthersOpenChange,
+}: DevelopingEventBannerProps) {
+  const language = useMapStore((s) => s.language);
+  const lens = useMapStore((s) => s.lens);
+  const developingEvents = useMapStore((s) => s.developingEvents);
+  const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
+  const enterDevelopingEvent = useMapStore((s) => s.enterDevelopingEvent);
+
+  const spotlight = developingEvents.spotlight;
+  if (
+    !spotlight ||
+    activeDevelopingEventId !== null ||
+    (lens !== 'map' && lens !== 'news')
+  ) {
+    return null;
+  }
+
+  const isBn = language === 'bn';
+  const isCrisis = spotlight.sensitivity_tier === 'crisis';
+  const accentColor = isCrisis ? 'var(--alert-critical)' : '#2563eb';
+  const title = isBn
+    ? spotlight.title_bn || spotlight.title_en
+    : spotlight.title_en || spotlight.title_bn;
+  const daysText = isBn
+    ? `দিন ${formatNumber(spotlight.distinct_bst_days, 'bn')}`
+    : `Day ${spotlight.distinct_bst_days}`;
+  const updatesText = isBn
+    ? `${formatNumber(spotlight.cluster_count, 'bn')} আপডেট`
+    : `${spotlight.cluster_count} Updates`;
+
+  return (
+    <div
+      data-hud-zone="developing-event-banner"
+      data-testid="developing-event-banner"
+      className="pointer-events-auto max-w-[228px] sm:max-w-[660px]"
+    >
+      <HudSurface
+        className="flex min-h-[34px] sm:min-h-[44px] items-center gap-1.5 sm:gap-2 border-l-4 pl-2 sm:pl-3 pr-1 sm:pr-1.5 py-0.5 sm:py-1"
+        style={{ borderLeftColor: accentColor }}
+      >
+        <span
+          className={cn(
+            'inline-flex shrink-0 items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-[10px] sm:text-[11px] font-semibold text-white',
+            isCrisis ? 'bg-[#b91c1c]' : 'bg-[#1d4ed8]'
+          )}
+        >
+          <Radio size={11} className="hidden sm:inline shrink-0" aria-hidden="true" />
+          <span>{getTierBadgeLabel(spotlight, isBn)}</span>
+        </span>
+
+        <div className="min-w-0 flex-1 flex items-center gap-1.5 text-xs sm:text-sm">
+          <span className="min-w-0 truncate font-semibold text-[var(--hud-text)]">
+            {title}
+          </span>
+          <span
+            className="hidden sm:inline shrink-0 text-xs text-[var(--hud-text-muted)] tabular-nums"
+          >
+            · {daysText} · {updatesText}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          data-testid="developing-event-track"
+          onClick={() => enterDevelopingEvent(spotlight.id)}
+          className={cn(
+            'inline-flex h-7 sm:h-8 shrink-0 items-center justify-center rounded-[7px] sm:rounded-[8px] px-2 sm:px-2.5 text-[11px] sm:text-xs font-semibold text-white',
+            'transition-colors duration-[var(--motion-fast)] cursor-pointer',
+            isCrisis
+              ? 'bg-[#b91c1c] hover:bg-[#991b1b]'
+              : 'bg-[#1d4ed8] hover:bg-[#1e40af]',
+            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
+          )}
+        >
+          <span className="sm:hidden">{isBn ? 'দেখুন' : 'Track'}</span>
+          <span className="hidden sm:inline">{isBn ? 'ইভেন্ট দেখুন' : 'Track Event'}</span>
+        </button>
+
+        {developingEvents.others.length > 0 && (
+          <Popover
+            open={othersOpen}
+            onOpenChange={onOthersOpenChange}
+            align="end"
+            side="bottom"
+            disableEscapeKey
+            aria-label={isBn ? 'অন্যান্য চলমান ঘটনা' : 'Other developing events'}
+            trigger={(triggerProps) => (
+              <button
+                {...triggerProps}
+                type="button"
+                data-testid="developing-event-others-toggle"
+                className={cn(
+                  'inline-flex h-7 sm:h-8 shrink-0 items-center gap-1 rounded-[7px] sm:rounded-[8px] border px-1.5 sm:px-2 text-[11px] sm:text-xs font-medium',
+                  'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/6 dark:hover:bg-white/10',
+                  'transition-colors duration-[var(--motion-fast)] cursor-pointer tabular-nums',
+                  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
+                )}
+              >
+                <span className="sm:hidden">
+                  {isBn
+                    ? `+${formatNumber(developingEvents.others.length, 'bn')}`
+                    : `+${developingEvents.others.length}`}
+                </span>
+                <span className="hidden sm:inline">
+                  {isBn
+                    ? `অন্যান্য (${formatNumber(developingEvents.others.length, 'bn')})`
+                    : `Other (${developingEvents.others.length})`}
+                </span>
+                <ChevronDown size={13} aria-hidden="true" />
+              </button>
+            )}
+          >
+            <div className="flex w-[290px] max-w-[82vw] flex-col gap-1">
+              {developingEvents.others.map((ev) => {
+                const evTitle = isBn
+                  ? ev.title_bn || ev.title_en
+                  : ev.title_en || ev.title_bn;
+                const evDays = isBn
+                  ? `দিন ${formatNumber(ev.distinct_bst_days, 'bn')}`
+                  : `Day ${ev.distinct_bst_days}`;
+                const evUpdates = isBn
+                  ? `${formatNumber(ev.cluster_count, 'bn')} আপডেট`
+                  : `${ev.cluster_count} Updates`;
+                const evCrisis = ev.sensitivity_tier === 'crisis';
+
+                return (
+                  <button
+                    key={ev.id}
+                    type="button"
+                    data-testid={`developing-event-other-${ev.id}`}
+                    onClick={() => {
+                      onOthersOpenChange?.(false);
+                      enterDevelopingEvent(ev.id);
+                    }}
+                    className={cn(
+                      'flex w-full flex-col gap-0.5 rounded-[8px] px-2.5 py-2 text-left',
+                      'hover:bg-slate-900/6 dark:hover:bg-white/10 transition-colors duration-[var(--motion-fast)] cursor-pointer',
+                      'focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]'
+                    )}
+                  >
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold">
+                      <span
+                        className={cn(
+                          'inline-block h-2 w-2 rounded-full shrink-0',
+                          evCrisis ? 'bg-[#d93829]' : 'bg-[#2563eb]'
+                        )}
+                        aria-hidden="true"
+                      />
+                      <span className="text-[var(--hud-text-muted)]">
+                        {getTierBadgeLabel(ev, isBn)}
+                      </span>
+                      <span className="text-[var(--hud-text-muted)] tabular-nums">
+                        · {evDays} · {evUpdates}
+                      </span>
+                    </div>
+                    <span className="line-clamp-2 text-xs font-medium text-[var(--hud-text)]">
+                      {evTitle}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </Popover>
+        )}
+      </HudSurface>
+    </div>
+  );
+}
