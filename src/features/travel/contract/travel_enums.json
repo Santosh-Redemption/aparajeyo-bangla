@@ -1,0 +1,54 @@
+{
+  "categories": [
+    "beach_coast",
+    "hill_nature",
+    "heritage_historical",
+    "forest_wildlife",
+    "river_haor",
+    "island",
+    "religious_cultural",
+    "park_resort",
+    "museum_landmark",
+    "other"
+  ],
+  "seasons": [
+    "winter",
+    "monsoon",
+    "summer",
+    "year_round"
+  ],
+  "place_sources": [
+    "osm",
+    "overture"
+  ],
+  "photo_sources": [
+    "wikimedia",
+    "ugc"
+  ],
+  "pin_sorts": [
+    "default",
+    "most_popular",
+    "most_viewed",
+    "top_rated"
+  ],
+  "search_sorts": [
+    "relevance",
+    "default",
+    "most_popular",
+    "most_viewed",
+    "top_rated"
+  ],
+  "error_codes": [
+    "INVALID_ID",
+    "INVALID_DISTRICT",
+    "INVALID_UPAZILA",
+    "INVALID_BBOX",
+    "INVALID_CATEGORY",
+    "INVALID_SEASON",
+    "INVALID_QUERY",
+    "TRAVEL_PLACE_NOT_FOUND",
+    "NOT_FOUND",
+    "RATE_LIMITED",
+    "INTERNAL_ERROR"
+  ]
+}
