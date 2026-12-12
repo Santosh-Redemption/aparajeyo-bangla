@@ -211,6 +211,19 @@ describe("HTTP 500 error leak prevention & Cache-Control: no-store on errors", (
       },
     },
     {
+      seamName: "repo.searchPlaces",
+      method: "GET",
+      path: "/api/v1/travel/search?q=Lalbagh",
+      override: {
+        repo: {
+          ...baseRepo,
+          searchPlaces: async () => {
+            throw new Error(SENSITIVE_ERROR_MESSAGE);
+          },
+        } satisfies TravelRepository,
+      },
+    },
+    {
       seamName: "rateLimiter.consume",
       method: "POST",
       path: `/api/v1/pins/travel/${TEST_PLACE_ID}/view`,

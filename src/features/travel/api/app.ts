@@ -3,11 +3,17 @@ import { cors } from "hono/cors";
 import {
   TravelPinDetailSchema,
   TravelPinsFeatureCollectionSchema,
+  TravelSearchResponseSchema,
 } from "../contract/schemas";
-import type { TravelPinDetail, TravelPinsFeatureCollection } from "../types";
+import type {
+  TravelPinDetail,
+  TravelPinsFeatureCollection,
+  TravelSearchResponse,
+} from "../types";
 import {
   buildDetailCacheKey,
   buildPinsCacheKey,
+  buildSearchCacheKey,
   computeWeakEtag,
   matchesIfNoneMatch,
   type TravelCache,
@@ -16,7 +22,11 @@ import type { Clock } from "./clock";
 import { TravelApiError, toErrorResponse } from "./errors";
 import type { GeoDirectory } from "./geo";
 import type { ImgproxySigner } from "./imgproxy";
-import { mapDetailRowToDto, mapPinsToFeatureCollection } from "./mappers";
+import {
+  mapDetailRowToDto,
+  mapPinsToFeatureCollection,
+  mapSearchResultToResponse,
+} from "./mappers";
 import {
   assertValidHmacSecretHex,
   createVisitorHash,
@@ -25,10 +35,15 @@ import {
   type TravelRateLimiter,
 } from "./ratelimit";
 import type { TravelRepository } from "./repository";
-import { parseTravelPinsQuery, parseTravelPlaceId } from "./validation";
+import {
+  parseTravelPinsQuery,
+  parseTravelPlaceId,
+  parseTravelSearchQuery,
+} from "./validation";
 
 const DEFAULT_PINS_CACHE_TTL_SECONDS = 3600;
 const DEFAULT_DETAIL_CACHE_TTL_SECONDS = 3600;
+const DEFAULT_SEARCH_CACHE_TTL_SECONDS = 3600;
 const DEFAULT_VIEW_RATE_LIMIT_MAX = 120;
 const DEFAULT_VIEW_RATE_LIMIT_WINDOW_SECONDS = 600;
 
@@ -37,6 +52,7 @@ export interface TravelAppConfig {
   readonly viewHmacSecretHex: string;
   readonly pinsCacheTtlSeconds?: number;
   readonly detailCacheTtlSeconds?: number;
+  readonly searchCacheTtlSeconds?: number;
   readonly viewRateLimitMax?: number;
   readonly viewRateLimitWindowSeconds?: number;
 }
@@ -71,6 +87,16 @@ function readCachedDetail(raw: string): TravelPinDetail | null {
   }
 }
 
+function readCachedSearch(raw: string): TravelSearchResponse | null {
+  try {
+    const parsedJson: unknown = JSON.parse(raw);
+    const checked = TravelSearchResponseSchema.safeParse(parsedJson);
+    return checked.success ? checked.data : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Creates the Travel Hono application with chained routes so `hc<TravelApiApp>` stays strongly typed. */
 export function createTravelApp(deps: TravelAppDeps) {
   // Fail-fast on missing or weak HMAC secret at app composition time.
@@ -80,6 +106,8 @@ export function createTravelApp(deps: TravelAppDeps) {
     deps.config.pinsCacheTtlSeconds ?? DEFAULT_PINS_CACHE_TTL_SECONDS;
   const detailTtlSeconds =
     deps.config.detailCacheTtlSeconds ?? DEFAULT_DETAIL_CACHE_TTL_SECONDS;
+  const searchTtlSeconds =
+    deps.config.searchCacheTtlSeconds ?? DEFAULT_SEARCH_CACHE_TTL_SECONDS;
   const viewRateLimitMax =
     deps.config.viewRateLimitMax ?? DEFAULT_VIEW_RATE_LIMIT_MAX;
   const viewRateLimitWindowSeconds =
@@ -199,6 +227,40 @@ export function createTravelApp(deps: TravelAppDeps) {
 
       c.header("Cache-Control", "no-store");
       return c.body(null, 204);
+    })
+    .get("/api/v1/travel/search", async (c) => {
+      const query = parseTravelSearchQuery(c.req.query(), deps.geo);
+      const [epoch, datasetVersion] = await Promise.all([
+        deps.cache.getEpoch(),
+        deps.repo.getDatasetVersion(),
+      ]);
+      const cacheKey = buildSearchCacheKey({ datasetVersion, epoch, query });
+
+      const cachedRaw = await deps.cache.get(cacheKey);
+      let payload = cachedRaw !== null ? readCachedSearch(cachedRaw) : null;
+      const cacheHit = payload !== null;
+
+      if (payload === null) {
+        const result = await deps.repo.searchPlaces(query);
+        const mapped = mapSearchResultToResponse(result, query, deps.signer);
+        payload = TravelSearchResponseSchema.parse(mapped);
+        await deps.cache.set(cacheKey, JSON.stringify(payload), searchTtlSeconds);
+      }
+
+      const serialized = JSON.stringify(payload);
+      const etag = computeWeakEtag(serialized);
+
+      c.header("ETag", etag);
+      c.header("Cache-Control", "public, max-age=60");
+      c.header("Access-Control-Expose-Headers", "ETag");
+      c.header("Vary", "Origin");
+      c.header("X-Cache", cacheHit ? "HIT" : "MISS");
+
+      if (matchesIfNoneMatch(c.req.header("if-none-match"), etag)) {
+        return c.body(null, 304);
+      }
+
+      return c.json(payload, 200);
     });
 
   app.notFound((c) => {

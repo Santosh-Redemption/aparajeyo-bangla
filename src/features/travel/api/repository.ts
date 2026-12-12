@@ -3,9 +3,14 @@ import type {
   TravelCategory,
   TravelPhotoSource,
   TravelPinSort,
+  TravelSearchSort,
   TravelSeason,
 } from "../types";
-import type { ParsedTravelPinsQuery, TravelPinScope } from "./validation";
+import type {
+  ParsedTravelPinsQuery,
+  ParsedTravelSearchQuery,
+  TravelPinScope,
+} from "./validation";
 
 export const NATIONAL_PINS_CAP = 2000;
 export const SCOPED_PINS_CAP = 5000;
@@ -17,6 +22,8 @@ export interface TravelPinRow {
   readonly upazila_id: string | null;
   readonly name_en: string | null;
   readonly name_bn: string | null;
+  readonly name_norm?: string | null;
+  readonly name_roman?: string | null;
   readonly category: TravelCategory;
   readonly best_seasons: readonly TravelSeason[];
   readonly source: PlaceSource;
@@ -86,11 +93,22 @@ export interface TravelPinsRepoResult {
   readonly dataset_version: string;
 }
 
+export interface TravelSearchRow extends TravelPinRow {
+  readonly score: number | null;
+}
+
+export interface TravelSearchRepoResult {
+  readonly rows: readonly TravelSearchRow[];
+  readonly truncated: boolean;
+  readonly dataset_version: string;
+}
+
 /** Persistence seam for Travel HTTP handlers (implemented in-memory in Phase 1, Postgres in Phase 2). */
 export interface TravelRepository {
   listPins(query: ParsedTravelPinsQuery): Promise<TravelPinsRepoResult>;
   getPinDetail(id: string): Promise<TravelPinDetailRow | null>;
   recordView(input: RecordViewInput): Promise<void>;
+  searchPlaces(query: ParsedTravelSearchQuery): Promise<TravelSearchRepoResult>;
   getDatasetVersion(): Promise<string>;
 }
 
@@ -161,60 +179,82 @@ function compareDesc(a: number, b: number): number {
   return 0;
 }
 
+function comparePinsForSort(
+  a: TravelPinRow,
+  b: TravelPinRow,
+  sort: TravelPinSort,
+  scopeKind: TravelPinScope["kind"],
+): number {
+  if (sort === "default") {
+    if (scopeKind === "national") {
+      const featDiff = Number(b.is_featured) - Number(a.is_featured);
+      if (featDiff !== 0) return featDiff;
+      const vidDiff = compareDesc(a.video_count, b.video_count);
+      if (vidDiff !== 0) return vidDiff;
+    }
+    return compareTieBreakers(a, b);
+  }
+
+  if (sort === "most_viewed") {
+    const viewDiff = compareDesc(a.view_count, b.view_count);
+    if (viewDiff !== 0) return viewDiff;
+    const popDiff = compareDesc(
+      computePopularityScore(a),
+      computePopularityScore(b),
+    );
+    if (popDiff !== 0) return popDiff;
+    return compareTieBreakers(a, b);
+  }
+
+  if (sort === "most_popular") {
+    const popDiff = compareDesc(
+      computePopularityScore(a),
+      computePopularityScore(b),
+    );
+    if (popDiff !== 0) return popDiff;
+    const viewDiff = compareDesc(a.view_count, b.view_count);
+    if (viewDiff !== 0) return viewDiff;
+    const revDiff = compareDesc(a.review_count, b.review_count);
+    if (revDiff !== 0) return revDiff;
+    return compareTieBreakers(a, b);
+  }
+
+  // "top_rated": unreviewed places (null Bayesian rating) always sort last.
+  const bayesA = computeBayesianRating(a.review_count, a.review_sum);
+  const bayesB = computeBayesianRating(b.review_count, b.review_sum);
+  if (bayesA === null && bayesB !== null) return 1;
+  if (bayesA !== null && bayesB === null) return -1;
+  if (bayesA !== null && bayesB !== null) {
+    const bayesDiff = compareDesc(bayesA, bayesB);
+    if (bayesDiff !== 0) return bayesDiff;
+  }
+  const revDiff = compareDesc(a.review_count, b.review_count);
+  if (revDiff !== 0) return revDiff;
+  const viewDiff = compareDesc(a.view_count, b.view_count);
+  if (viewDiff !== 0) return viewDiff;
+  return compareTieBreakers(a, b);
+}
+
 /** Sorts travel pin rows deterministically according to Contract §2.1. */
 export function sortTravelPinRows(
   rows: readonly TravelPinRow[],
   sort: TravelPinSort,
   scopeKind: TravelPinScope["kind"],
 ): TravelPinRow[] {
+  return [...rows].sort((a, b) => comparePinsForSort(a, b, sort, scopeKind));
+}
+
+/** Sorts travel search rows deterministically according to Contract §2.4. */
+export function sortTravelSearchRows(
+  rows: readonly TravelSearchRow[],
+  sort: TravelSearchSort,
+): TravelSearchRow[] {
   return [...rows].sort((a, b) => {
-    if (sort === "default") {
-      if (scopeKind === "national") {
-        const featDiff = Number(b.is_featured) - Number(a.is_featured);
-        if (featDiff !== 0) return featDiff;
-        const vidDiff = compareDesc(a.video_count, b.video_count);
-        if (vidDiff !== 0) return vidDiff;
-      }
-      return compareTieBreakers(a, b);
+    if (sort === "relevance") {
+      const scoreDiff = compareDesc(a.score ?? -1, b.score ?? -1);
+      if (scoreDiff !== 0) return scoreDiff;
+      return comparePinsForSort(a, b, "most_popular", "district");
     }
-
-    if (sort === "most_viewed") {
-      const viewDiff = compareDesc(a.view_count, b.view_count);
-      if (viewDiff !== 0) return viewDiff;
-      const popDiff = compareDesc(
-        computePopularityScore(a),
-        computePopularityScore(b),
-      );
-      if (popDiff !== 0) return popDiff;
-      return compareTieBreakers(a, b);
-    }
-
-    if (sort === "most_popular") {
-      const popDiff = compareDesc(
-        computePopularityScore(a),
-        computePopularityScore(b),
-      );
-      if (popDiff !== 0) return popDiff;
-      const viewDiff = compareDesc(a.view_count, b.view_count);
-      if (viewDiff !== 0) return viewDiff;
-      const revDiff = compareDesc(a.review_count, b.review_count);
-      if (revDiff !== 0) return revDiff;
-      return compareTieBreakers(a, b);
-    }
-
-    // "top_rated": unreviewed places (null Bayesian rating) always sort last.
-    const bayesA = computeBayesianRating(a.review_count, a.review_sum);
-    const bayesB = computeBayesianRating(b.review_count, b.review_sum);
-    if (bayesA === null && bayesB !== null) return 1;
-    if (bayesA !== null && bayesB === null) return -1;
-    if (bayesA !== null && bayesB !== null) {
-      const bayesDiff = compareDesc(bayesA, bayesB);
-      if (bayesDiff !== 0) return bayesDiff;
-    }
-    const revDiff = compareDesc(a.review_count, b.review_count);
-    if (revDiff !== 0) return revDiff;
-    const viewDiff = compareDesc(a.view_count, b.view_count);
-    if (viewDiff !== 0) return viewDiff;
-    return compareTieBreakers(a, b);
+    return comparePinsForSort(a, b, sort, "district");
   });
 }

@@ -5,6 +5,7 @@ import {
   ApiErrorResponseSchema,
   TravelPinDetailSchema,
   TravelPinsFeatureCollectionSchema,
+  TravelSearchResponseSchema,
 } from "../../../contract/schemas";
 import {
   IMPLEMENTED_CONTRACT_MATRIX,
@@ -73,6 +74,9 @@ function makeApp(repoDown: boolean) {
           throw new Error("DB_CONNECTION_REFUSED");
         },
         recordView: async () => {
+          throw new Error("DB_CONNECTION_REFUSED");
+        },
+        searchPlaces: async () => {
           throw new Error("DB_CONNECTION_REFUSED");
         },
       }
@@ -164,6 +168,9 @@ describe("travel contract error parity matrix", () => {
         } else if (row.route === "detail") {
           const parsed = TravelPinDetailSchema.parse(json);
           assert.equal(parsed.id, MATRIX_SEEDED_PLACE_ID);
+        } else if (row.route === "search") {
+          const parsed = TravelSearchResponseSchema.parse(json);
+          assert.ok(parsed.items.length > 0);
         } else {
           assert.deepEqual(json, { status: "ok", overlay: "travel" });
         }

@@ -2,7 +2,7 @@ import type { TravelErrorCode } from "../types";
 
 export interface ImplementedMatrixCase {
   readonly name: string;
-  readonly route: "pins" | "detail" | "view" | "health" | "any";
+  readonly route: "pins" | "detail" | "view" | "search" | "health" | "any";
   readonly method: "GET" | "POST" | "DELETE";
   readonly path: string;
   readonly revalidate?: true;
@@ -563,6 +563,103 @@ export const IMPLEMENTED_CONTRACT_MATRIX: readonly ImplementedMatrixCase[] = [
     code: "RATE_LIMITED",
   },
 
+  // search (Slice 1.7)
+  {
+    name: "search q=Lalbagh 200",
+    route: "search",
+    method: "GET",
+    path: "/api/v1/travel/search?q=Lalbagh",
+    status: 200,
+  },
+  {
+    name: "search conditional 304 revalidation",
+    route: "search",
+    method: "GET",
+    path: "/api/v1/travel/search?q=Lalbagh",
+    revalidate: true,
+    status: 304,
+  },
+  {
+    name: "search no filters 400 INVALID_QUERY",
+    route: "search",
+    method: "GET",
+    path: "/api/v1/travel/search",
+    status: 400,
+    code: "INVALID_QUERY",
+  },
+  {
+    name: "search unknown district_id 400 INVALID_DISTRICT",
+    route: "search",
+    method: "GET",
+    path: "/api/v1/travel/search?district_id=BD9999",
+    status: 400,
+    code: "INVALID_DISTRICT",
+  },
+  {
+    name: "search unknown upazila_id 400 INVALID_UPAZILA",
+    route: "search",
+    method: "GET",
+    path: "/api/v1/travel/search?upazila_id=BD99999999",
+    status: 400,
+    code: "INVALID_UPAZILA",
+  },
+  {
+    name: "search invalid-format upazila_id 400 INVALID_UPAZILA",
+    route: "search",
+    method: "GET",
+    path: "/api/v1/travel/search?upazila_id=dhaka",
+    status: 400,
+    code: "INVALID_UPAZILA",
+  },
+  {
+    name: "search upazila outside district 400 INVALID_QUERY",
+    route: "search",
+    method: "GET",
+    path: "/api/v1/travel/search?district_id=BD6091&upazila_id=BD30262000",
+    status: 400,
+    code: "INVALID_QUERY",
+  },
+  {
+    name: "search sort=relevance without q 400 INVALID_QUERY",
+    route: "search",
+    method: "GET",
+    path: "/api/v1/travel/search?district_id=BD3026&sort=relevance",
+    status: 400,
+    code: "INVALID_QUERY",
+  },
+  {
+    name: "search limit=21 exceeds max 20",
+    route: "search",
+    method: "GET",
+    path: "/api/v1/travel/search?q=Lalbagh&limit=21",
+    status: 400,
+    code: "INVALID_QUERY",
+  },
+  {
+    name: "search q exceeding 100 chars",
+    route: "search",
+    method: "GET",
+    path: `/api/v1/travel/search?q=${"a".repeat(101)}`,
+    status: 400,
+    code: "INVALID_QUERY",
+  },
+  {
+    name: "search invalid category 400 INVALID_CATEGORY",
+    route: "search",
+    method: "GET",
+    path: "/api/v1/travel/search?category=restaurant",
+    status: 400,
+    code: "INVALID_CATEGORY",
+  },
+  {
+    name: "search invalid season 400 INVALID_SEASON",
+    route: "search",
+    method: "GET",
+    path: "/api/v1/travel/search?season=autumn",
+    status: 400,
+    code: "INVALID_SEASON",
+  },
+
   // 500 INTERNAL_ERROR on backing failure
   {
     name: "repository error becomes 500 INTERNAL_ERROR",
@@ -573,17 +670,18 @@ export const IMPLEMENTED_CONTRACT_MATRIX: readonly ImplementedMatrixCase[] = [
     status: 500,
     code: "INTERNAL_ERROR",
   },
+  {
+    name: "search repository error becomes 500 INTERNAL_ERROR",
+    route: "search",
+    method: "GET",
+    path: "/api/v1/travel/search?q=Lalbagh",
+    repoDown: true,
+    status: 500,
+    code: "INTERNAL_ERROR",
+  },
 ];
 
 /**
- * Planned route error-code ownership for upcoming Phase 1 slice (1.7)
- * so every server TravelErrorCode is explicitly accounted for without drift.
+ * Planned route error-code ownership (all 11/11 TravelErrorCodes are now implemented in Phase 1).
  */
-export const PLANNED_ERROR_CODE_OWNERSHIP: readonly PlannedErrorOwnership[] = [
-  {
-    code: "INVALID_UPAZILA",
-    slice: "Slice 1.7",
-    status: 400,
-    routes: ["GET /api/v1/travel/search"],
-  },
-];
+export const PLANNED_ERROR_CODE_OWNERSHIP: readonly PlannedErrorOwnership[] = [];

@@ -4,7 +4,10 @@ import type {
   TravelPhoto,
   TravelPinDetail,
   TravelPinFeature,
+  TravelPinProperties,
   TravelPinsFeatureCollection,
+  TravelSearchItem,
+  TravelSearchResponse,
   TravelVideo,
 } from "../types";
 import { formatDhakaIso } from "./clock";
@@ -15,11 +18,29 @@ import type {
   TravelPinDetailRow,
   TravelPinRow,
   TravelPinsRepoResult,
+  TravelSearchRepoResult,
   TravelVideoRecord,
 } from "./repository";
-import type { ParsedTravelPinsQuery } from "./validation";
+import type {
+  ParsedTravelPinsQuery,
+  ParsedTravelSearchQuery,
+} from "./validation";
 
 const ATTRIBUTION_TEXT = "© OpenStreetMap contributors, Overture Maps Foundation";
+
+/**
+ * Formats an aggregate place rating consistently across pins, search items, and pin detail DTOs:
+ * returns `null` when there are zero approved reviews, otherwise rounds to 1 decimal place.
+ */
+export function formatRoundedRating(
+  reviewCount: number,
+  rating: number | null,
+): number | null {
+  if (reviewCount <= 0 || rating === null) {
+    return null;
+  }
+  return Math.round(rating * 10) / 10;
+}
 
 function toDhakaIso(value: Date | string): string {
   const date = value instanceof Date ? value : new Date(value);
@@ -73,6 +94,27 @@ function mapVideoToDto(video: TravelVideoRecord): TravelVideo {
   };
 }
 
+function mapPinProperties(
+  row: TravelPinRow,
+  signer: ImgproxySigner,
+): TravelPinProperties {
+  return {
+    id: row.id,
+    pin_type: "travel_poi",
+    district_id: row.district_id,
+    upazila_id: row.upazila_id,
+    name_en: row.name_en,
+    name_bn: row.name_bn,
+    category: row.category,
+    has_video: row.has_video,
+    thumbnail_url:
+      row.thumbnail_s3_key === null ? null : signer.sign(row.thumbnail_s3_key, 320),
+    source: row.source,
+    view_count: row.view_count,
+    rating: formatRoundedRating(row.review_count, row.rating),
+  };
+}
+
 function mapPinToFeature(
   row: TravelPinRow,
   signer: ImgproxySigner,
@@ -84,21 +126,7 @@ function mapPinToFeature(
       type: "Point",
       coordinates: [row.lng, row.lat],
     },
-    properties: {
-      id: row.id,
-      pin_type: "travel_poi",
-      district_id: row.district_id,
-      upazila_id: row.upazila_id,
-      name_en: row.name_en,
-      name_bn: row.name_bn,
-      category: row.category,
-      has_video: row.has_video,
-      thumbnail_url:
-        row.thumbnail_s3_key === null ? null : signer.sign(row.thumbnail_s3_key, 320),
-      source: row.source,
-      view_count: row.view_count,
-      rating: row.review_count <= 0 ? null : row.rating,
-    },
+    properties: mapPinProperties(row, signer),
   };
 }
 
@@ -144,10 +172,7 @@ export function mapDetailRowToDto(
   const videos = row.videos.map(mapVideoToDto);
   const youtubeVideoIds = videos.map((video) => video.video_id);
 
-  const hasApprovedReviews = row.review_count > 0 && row.rating !== null;
-  const roundedRating = hasApprovedReviews
-    ? Math.round((row.rating ?? 0) * 10) / 10
-    : null;
+  const roundedRating = formatRoundedRating(row.review_count, row.rating);
 
   return {
     id: row.id,
@@ -178,8 +203,39 @@ export function mapDetailRowToDto(
     source_id: row.source_id,
     osm_attribution: buildOsmAttribution(row.source),
     rating: roundedRating,
-    review_count: hasApprovedReviews ? row.review_count : null,
+    review_count: roundedRating === null ? null : row.review_count,
     view_count: row.view_count,
     updated_at: toDhakaIso(row.updated_at),
+  };
+}
+
+/** Maps persisted/repository Travel search rows into the strict v0.1 `TravelSearchResponse` DTO. */
+export function mapSearchResultToResponse(
+  result: TravelSearchRepoResult,
+  query: ParsedTravelSearchQuery,
+  signer: ImgproxySigner,
+): TravelSearchResponse {
+  const items: TravelSearchItem[] = result.rows.map((row) => ({
+    ...mapPinProperties(row, signer),
+    coordinates: [row.lng, row.lat],
+    best_seasons: [...row.best_seasons],
+    score: row.score,
+  }));
+
+  return {
+    query: {
+      q: query.q,
+      district_id: query.districtId,
+      upazila_id: query.upazilaId,
+      category: [...query.categories],
+      season: [...query.seasons],
+      sort: query.sort,
+      limit: query.limit,
+    },
+    total_count: items.length,
+    truncated: result.truncated,
+    dataset_version: result.dataset_version,
+    attribution_text: ATTRIBUTION_TEXT,
+    items,
   };
 }

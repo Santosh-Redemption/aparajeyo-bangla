@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import { type Clock, systemClock } from "./clock";
-import type { ParsedTravelPinsQuery } from "./validation";
+import type {
+  ParsedTravelPinsQuery,
+  ParsedTravelSearchQuery,
+} from "./validation";
 
 /** Backing cache seam shared between Phase 1 in-memory cache and Phase 2 Valkey adapter. */
 export interface TravelCache {
@@ -87,6 +90,29 @@ export function buildDetailCacheKey(parts: {
   readonly id: string;
 }): string {
   return `travel:v1:${parts.datasetVersion}:${parts.epoch}:detail:${parts.id}`;
+}
+
+/** Builds bounded canonical cache keys for `GET /api/v1/travel/search`. */
+export function buildSearchCacheKey(parts: {
+  readonly datasetVersion: string;
+  readonly epoch: number;
+  readonly query: ParsedTravelSearchQuery;
+}): string {
+  const payload = JSON.stringify({
+    q: parts.query.q,
+    districtId: parts.query.districtId,
+    upazilaId: parts.query.upazilaId,
+    categories: parts.query.categories,
+    seasons: parts.query.seasons,
+    sort: parts.query.sort,
+    limit: parts.query.limit,
+  });
+  const digest = createHash("sha256")
+    .update(payload)
+    .digest("hex")
+    .slice(0, 16);
+
+  return `travel:v1:${parts.datasetVersion}:${parts.epoch}:search:${digest}`;
 }
 
 /** Computes an HTTP weak ETag (`W/"..."`) over a serialized response body. */
