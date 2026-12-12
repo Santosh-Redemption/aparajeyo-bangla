@@ -1,0 +1,50 @@
+[
+  {
+    "note": "Non-secret deterministic test vector (RFC/test-only hex key & salt): 320px Lalbagh Fort thumbnail",
+    "key_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+    "salt_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+    "base_url": "https://img.example.test",
+    "bucket": "travel-media",
+    "s3_key": "photos/travel/7a7e1001-0000-4000-8000-000000000001/a1b2c3d4.webp",
+    "width": 320,
+    "expected_path": "/rs:fit:320:0/plain/s3://travel-media/photos/travel/7a7e1001-0000-4000-8000-000000000001/a1b2c3d4.webp",
+    "expected_signature": "MwOh7qoZ6fnCH0stjeku6U0Ezadr3s_489-szKFkzmM",
+    "expected_url": "https://img.example.test/MwOh7qoZ6fnCH0stjeku6U0Ezadr3s_489-szKFkzmM/rs:fit:320:0/plain/s3://travel-media/photos/travel/7a7e1001-0000-4000-8000-000000000001/a1b2c3d4.webp"
+  },
+  {
+    "note": "Non-secret deterministic test vector (RFC/test-only hex key & salt): 1280px Lalbagh Fort gallery",
+    "key_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+    "salt_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+    "base_url": "https://img.example.test",
+    "bucket": "travel-media",
+    "s3_key": "photos/travel/7a7e1001-0000-4000-8000-000000000001/a1b2c3d4.webp",
+    "width": 1280,
+    "expected_path": "/rs:fit:1280:0/plain/s3://travel-media/photos/travel/7a7e1001-0000-4000-8000-000000000001/a1b2c3d4.webp",
+    "expected_signature": "iJQnbZjiz31VnPxmA6_5adPQ2YqVz_9S7o9STB3Bfcw",
+    "expected_url": "https://img.example.test/iJQnbZjiz31VnPxmA6_5adPQ2YqVz_9S7o9STB3Bfcw/rs:fit:1280:0/plain/s3://travel-media/photos/travel/7a7e1001-0000-4000-8000-000000000001/a1b2c3d4.webp"
+  },
+  {
+    "note": "Non-secret deterministic test vector (RFC/test-only hex key & salt): 320px Inani Beach alternate key",
+    "key_hex": "a1b2a1b2a1b2a1b2a1b2a1b2a1b2a1b2a1b2a1b2a1b2a1b2a1b2a1b2a1b2a1b2",
+    "salt_hex": "c3d4c3d4c3d4c3d4c3d4c3d4c3d4c3d4c3d4c3d4c3d4c3d4c3d4c3d4c3d4c3d4",
+    "base_url": "https://img.example.test",
+    "bucket": "travel-media",
+    "s3_key": "photos/travel/7a7e1001-0000-4000-8000-000000000002/b2c3d4e5.webp",
+    "width": 320,
+    "expected_path": "/rs:fit:320:0/plain/s3://travel-media/photos/travel/7a7e1001-0000-4000-8000-000000000002/b2c3d4e5.webp",
+    "expected_signature": "pXxmPOYfDO-kc2DmKUolZwcvUlsRZiX32cCNHNkB6_k",
+    "expected_url": "https://img.example.test/pXxmPOYfDO-kc2DmKUolZwcvUlsRZiX32cCNHNkB6_k/rs:fit:320:0/plain/s3://travel-media/photos/travel/7a7e1001-0000-4000-8000-000000000002/b2c3d4e5.webp"
+  },
+  {
+    "note": "Non-secret deterministic test vector (RFC/test-only hex key & salt): 1280px Ratargul alternate key",
+    "key_hex": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+    "salt_hex": "f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0",
+    "base_url": "https://img.example.test",
+    "bucket": "travel-media",
+    "s3_key": "photos/travel/7a7e1001-0000-4000-8000-000000000003/c3d4e5f6.jpg",
+    "width": 1280,
+    "expected_path": "/rs:fit:1280:0/plain/s3://travel-media/photos/travel/7a7e1001-0000-4000-8000-000000000003/c3d4e5f6.jpg",
+    "expected_signature": "lwDYhHEfeXH3UPmm-hjcYcDcVxppY3KxGkqQmdPfXFM",
+    "expected_url": "https://img.example.test/lwDYhHEfeXH3UPmm-hjcYcDcVxppY3KxGkqQmdPfXFM/rs:fit:1280:0/plain/s3://travel-media/photos/travel/7a7e1001-0000-4000-8000-000000000003/c3d4e5f6.jpg"
+  }
+]

@@ -1,0 +1,51 @@
+{
+  "query": {
+    "q": "forest",
+    "district_id": "BD6091",
+    "upazila_id": null,
+    "category": [],
+    "season": ["monsoon", "winter"],
+    "sort": "relevance",
+    "limit": 10
+  },
+  "total_count": 2,
+  "truncated": false,
+  "dataset_version": "2026-12-01",
+  "attribution_text": "© OpenStreetMap contributors, Overture Maps Foundation",
+  "items": [
+    {
+      "id": "7a7e1001-0000-4000-8000-000000000003",
+      "pin_type": "travel_poi",
+      "district_id": "BD6091",
+      "upazila_id": "BD60910041",
+      "name_en": "Ratargul Swamp Forest",
+      "name_bn": "রাতারগুল সোয়াম্প ফরেস্ট",
+      "category": "forest_wildlife",
+      "has_video": true,
+      "thumbnail_url": "https://img.aparajeyo.com/demo_hmac_sig_t03/rs:fit:320:0/plain/s3://travel-media/photos/travel/7a7e1001-0000-4000-8000-000000000003/c3d4e5f6.webp",
+      "source": "osm",
+      "view_count": 11240,
+      "rating": null,
+      "coordinates": [91.9219, 25.0086],
+      "best_seasons": ["monsoon", "winter"],
+      "score": 1
+    },
+    {
+      "id": "7a7e5001-0000-4000-8000-000000000002",
+      "pin_type": "travel_poi",
+      "district_id": "BD6091",
+      "upazila_id": "BD60910062",
+      "name_en": "Khadimnagar National Park",
+      "name_bn": "খাদিমনগর জাতীয় উদ্যান",
+      "category": "forest_wildlife",
+      "has_video": false,
+      "thumbnail_url": null,
+      "source": "osm",
+      "view_count": 3180,
+      "rating": null,
+      "coordinates": [91.9384, 24.9312],
+      "best_seasons": ["winter", "year_round"],
+      "score": 0.68
+    }
+  ]
+}

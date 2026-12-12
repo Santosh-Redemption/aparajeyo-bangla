@@ -1,0 +1,20 @@
+data/*
+!data/geo_codes.v03.json
+!data/geo_codes.v03.json.sha256
+node_modules/
+api/node_modules/
+workers/.venv/
+**/__pycache__/
+*.pyc
+*.osm.pbf
+*.parquet
+.env
+.env.local
+.env.local.tmp
+!.env.example
+!.env.ci
+.env.ci.local
+CLAUDE.md
+
+# Importer test fixtures are committed.
+!workers/tests/fixtures/overture/*.parquet
