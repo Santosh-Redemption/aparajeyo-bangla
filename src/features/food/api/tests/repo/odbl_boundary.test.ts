@@ -49,7 +49,10 @@ test("R13: user-generated content points one way only, from ugc to public.places
 
   // Not vacuous: the reviews table does reference the places it reviews.
   expect(keys).toContainEqual(expect.objectContaining({ from_table: "ugc.place_reviews", to_table: "public.places" }));
-  const violations = keys.filter((k) => !k.from_table.startsWith("ugc.") || k.to_table !== "public.places");
+  // v0.6 A1-1 (ADR-F05): the merge audit also points within ugc (place_review_moves -> place_reviews,
+  // place_merges). Nothing in public points into ugc, and ugc points to no other public table.
+  const allowed = (to: string) => to === "public.places" || to.startsWith("ugc.");
+  const violations = keys.filter((k) => !k.from_table.startsWith("ugc.") || !allowed(k.to_table));
   expect(violations).toEqual([]);
 });
 

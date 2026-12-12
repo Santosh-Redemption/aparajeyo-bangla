@@ -41,7 +41,7 @@ def places(db) -> dict[str, dict]:
 
 def osm_variant(directory: Path, *, drop: tuple[str, ...] = (), add: tuple[dict, ...] = ()) -> Path:
     """The OSM fixture without the `drop` elements ("node/4") and with extra restaurant nodes,
-    each with optional extra `tags`."""
+    each with optional extra `tags`. `"name": None` and `"amenity": None` leave those tags out."""
     tree = ET.parse(OSM_FIXTURE)  # noqa: S314  (the committed fixture)
     root = tree.getroot()
     for element in list(root):
@@ -55,8 +55,12 @@ def osm_variant(directory: Path, *, drop: tuple[str, ...] = (), add: tuple[dict,
             lat=f"{node['lat']:.7f}",
             lon=f"{node['lng']:.7f}",
         )
-        ET.SubElement(element, "tag", k="amenity", v="restaurant")
-        ET.SubElement(element, "tag", k="name", v=node.get("name", f"Test Kitchen {node['id']}"))
+        amenity = node.get("amenity", "restaurant")
+        if amenity is not None:
+            ET.SubElement(element, "tag", k="amenity", v=amenity)
+        name = node.get("name", f"Test Kitchen {node['id']}")
+        if name is not None:
+            ET.SubElement(element, "tag", k="name", v=name)
         for key, value in node.get("tags", {}).items():
             ET.SubElement(element, "tag", k=key, v=value)
         # osm2pgsql needs nodes before ways, in ascending id order.
@@ -69,7 +73,8 @@ def osm_variant(directory: Path, *, drop: tuple[str, ...] = (), add: tuple[dict,
 def overture_variant(
     directory: Path, *, drop: tuple[str, ...] = (), add: tuple[dict, ...] = ()
 ) -> Path:
-    """The Overture fixture without the `drop` ids and with extra restaurant rows."""
+    """The Overture fixture without the `drop` ids and with extra restaurant rows, each with an
+    optional operating `status` (default "open")."""
     table = pq.read_table(OVERTURE_FIXTURE)
     table = table.filter(pc.invert(pc.is_in(table["id"], pa.array(list(drop), pa.string()))))
     extra = [
@@ -79,6 +84,7 @@ def overture_variant(
             "confidence": 0.9,
             "names": {"primary": row.get("name", row["id"]), "common": []},
             "basic_category": "restaurant",
+            "operating_status": row.get("status", "open"),
         }
         for row in add
     ]

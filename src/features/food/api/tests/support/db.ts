@@ -47,6 +47,24 @@ export async function createTestDb() {
   const url = withDatabase(base, name);
   const sql = connect(url);
 
+  /** Runs the `down` section of the latest applied migration. */
+  async function rollback(): Promise<void> {
+    await dbmate("rollback");
+  }
+
+  async function dbmate(...args: string[]): Promise<void> {
+    const proc = Bun.spawn(
+      [resolveBinary(), "--url", url, "--migrations-dir", MIGRATIONS_DIR, "--no-dump-schema", ...args],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    const [out, err, code] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    if (code !== 0) throw new Error(`dbmate ${args.join(" ")} failed (${code}):\n${out}${err}`);
+  }
+
   /** Applies pending migrations, optionally stopping after version `upTo` (for example "0006"). */
   async function migrate(upTo?: string): Promise<void> {
     let dir = MIGRATIONS_DIR;
@@ -75,7 +93,7 @@ export async function createTestDb() {
     await admin.end();
   }
 
-  return { name, url, sql, migrate, drop };
+  return { name, url, sql, migrate, rollback, drop };
 }
 
 export type TestDb = Awaited<ReturnType<typeof createTestDb>>;

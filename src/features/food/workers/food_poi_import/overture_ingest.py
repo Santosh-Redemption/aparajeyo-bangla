@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import sys
+from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +21,15 @@ from food_shared.config import DATA_DIR
 OVERTURE_CACHE_PATH = DATA_DIR / "bd_overture_food.parquet"
 BANGLADESH_BBOX = (88.0, 20.5, 92.7, 26.7)
 MIN_CONFIDENCE = 0.6
+# How many unmapped taxonomy primaries the run notes list (v0.6 A1-2).
+UNMAPPED_REPORT_SIZE = 50
+# Overture operating_status -> food_import_rejects reason.
+# B-2 moves temporarily_closed to quarantine.
+CLOSED_REASONS = {
+    "permanently_closed": "closed",
+    "closed": "closed",
+    "temporarily_closed": "temporarily_closed",
+}
 # Only the columns needed for Food filtering and attribution.
 COLUMNS = (
     "id",
@@ -38,10 +49,23 @@ COLUMNS = (
 def download_overture_if_needed(use_cache: bool = True) -> Path:
     if use_cache and OVERTURE_CACHE_PATH.exists():
         return OVERTURE_CACHE_PATH
+    return _download(release=None)
 
+
+def refresh_overture() -> tuple[Path, str]:
+    """Downloads the latest release even when a cached file exists (`--refresh-overture`).
+
+    Returns the file and the STAC release ID it was read from, for the run notes.
+    """
+    release = str(overture_core.get_latest_release())
+    return _download(release=release), release
+
+
+def _download(release: str | None) -> Path:
+    """`release=None` reads the release the overturemaps client considers latest."""
     print("[overture] Streaming Bangladesh places from Overture S3 GeoParquet...", file=sys.stderr)
     reader = overture_core.record_batch_reader(
-        "place", bbox=BANGLADESH_BBOX, connect_timeout=15, request_timeout=60
+        "place", bbox=BANGLADESH_BBOX, release=release, connect_timeout=15, request_timeout=60
     )
     if reader is None:
         raise RuntimeError("Overture returned no reader for the Bangladesh bbox")
@@ -78,17 +102,27 @@ def _names(names_obj: dict[str, Any] | None) -> tuple[str | None, str | None]:
     return resolve_bilingual_names(names_obj.get("primary"), common.get("en"), common.get("bn"))
 
 
-def read_candidates(path: Path, cmap: dict[str, Any]) -> list[Candidate]:
+@dataclass(frozen=True)
+class OvertureRead:
+    candidates: list[Candidate]
+    # Food rows whose taxonomy.primary is not in overture_category_map, most frequent first:
+    # [{"primary": ..., "count": ...}], so that the map can be extended.
+    unmapped: list[dict[str, Any]]
+
+
+def read_candidates(path: Path, cmap: dict[str, Any]) -> OvertureRead:
     candidates: list[Candidate] = []
+    unmapped: Counter[str] = Counter()
     for row in pq.read_table(path).to_pylist():
         confidence = float(row.get("confidence") or 0.0)
         if confidence < MIN_CONFIDENCE:
             continue
-        if row.get("operating_status") in ("permanently_closed", "closed"):
-            continue
         category, cuisines = classify_overture_row(row, cmap)
         if not category:
             continue
+        primary = ((row.get("taxonomy") or {}).get("primary") or "").lower()
+        if primary and primary not in cmap["overture_category_map"]:
+            unmapped[primary] += 1
         name_en, name_bn = _names(row.get("names"))
         if not name_en and not name_bn:
             continue
@@ -125,6 +159,11 @@ def read_candidates(path: Path, cmap: dict[str, Any]) -> list[Candidate]:
                 source_confidence=round(confidence, 2),
                 lng=round(float(point.x), 6),
                 lat=round(float(point.y), 6),
+                reject_reason=CLOSED_REASONS.get(row.get("operating_status") or ""),
             )
         )
-    return candidates
+    report = [
+        {"primary": primary, "count": count}
+        for primary, count in sorted(unmapped.items(), key=lambda item: (-item[1], item[0]))
+    ]
+    return OvertureRead(candidates, report[:UNMAPPED_REPORT_SIZE])

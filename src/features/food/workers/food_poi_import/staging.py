@@ -37,6 +37,8 @@ class Candidate:
     source_confidence: float | None
     lng: float
     lat: float
+    # Set for a candidate that is logged to food_import_rejects instead of being staged.
+    reject_reason: str | None = None
 
 
 def create_candidates(cur: psycopg.Cursor[DictRow], candidates: list[Candidate]) -> None:
@@ -66,7 +68,8 @@ def create_candidates(cur: psycopg.Cursor[DictRow], candidates: list[Candidate])
     )
     with cur.copy(
         "COPY tmp_food_candidates (id, source, source_id, name_en, name_bn, name_norm, name_roman,"
-        " category, cuisines, tags, source_license, source_confidence, geom) FROM STDIN"
+        " category, cuisines, tags, source_license, source_confidence, geom, reject_reason)"
+        " FROM STDIN"
     ) as copy:
         for c in candidates:
             copy.write_row(
@@ -83,6 +86,7 @@ def create_candidates(cur: psycopg.Cursor[DictRow], candidates: list[Candidate])
                     c.source_license,
                     c.source_confidence,
                     f"SRID=4326;POINT({c.lng!r} {c.lat!r})",
+                    c.reject_reason,
                 )
             )
 
@@ -170,12 +174,14 @@ def assign_admin_areas(cur: psycopg.Cursor[DictRow]) -> None:
 
 
 def reject_unassigned(cur: psycopg.Cursor[DictRow], run_id: int) -> int:
-    """Records, then drops, the candidates with a foreign marker and those no district claimed."""
+    """Records, then drops, the candidates a source already rejected (a closed venue), those with a
+    foreign marker and those no district claimed."""
     cur.execute(
         f"""
         UPDATE tmp_food_candidates c SET reject_reason = 'foreign_country'
-        WHERE COALESCE({_FOREIGN_COUNTRY_SQL}, false)
-           OR (c.district_id IS NULL AND {_INDIAN_PHONE_SQL});
+        WHERE c.reject_reason IS NULL
+          AND (COALESCE({_FOREIGN_COUNTRY_SQL}, false)
+               OR (c.district_id IS NULL AND {_INDIAN_PHONE_SQL}));
         UPDATE tmp_food_candidates SET reject_reason = 'outside_admin_polygons'
         WHERE reject_reason IS NULL AND district_id IS NULL
         """  # noqa: S608  (constant SQL fragments only)
@@ -192,7 +198,7 @@ def reject_unassigned(cur: psycopg.Cursor[DictRow], run_id: int) -> int:
     cur.execute("DELETE FROM tmp_food_candidates WHERE reject_reason IS NOT NULL")
     if rejected:
         log.warning(
-            "dropped %d candidates outside the admin polygons or foreign (run %d)", rejected, run_id
+            "dropped %d closed, foreign or out-of-polygon candidates (run %d)", rejected, run_id
         )
     return rejected
 

@@ -43,11 +43,13 @@ def run_import(
     clock: Clock,
     *,
     valkey: Valkey,
+    overture_release: str | None = None,
 ) -> dict[str, Any]:
     """Imports both sources in one transaction and commits it, then invalidates the API cache if any
     place changed. `conn` must have no transaction open.
 
-    `overture_path=None` leaves Overture rows untouched.
+    `overture_path=None` leaves Overture rows untouched. `overture_release` is the STAC release ID
+    of a freshly downloaded Overture file; it goes into the run notes.
     """
     cmap = yaml.safe_load(CATEGORY_MAP_PATH.read_text(encoding="utf-8"))
     started_at = clock.now()
@@ -69,8 +71,13 @@ def run_import(
         run_id = run["id"]
 
         sources = {"osm": osm_ingest.read_candidates(cur, cmap)}
+        overture_notes: dict[str, Any] = {}
         if overture_path is not None:
-            sources["overture"] = overture_ingest.read_candidates(overture_path, cmap)
+            overture = overture_ingest.read_candidates(overture_path, cmap)
+            sources["overture"] = overture.candidates
+            overture_notes["overture_unmapped"] = overture.unmapped
+        if overture_release is not None:
+            overture_notes["overture_release"] = overture_release
         counts = {source: len(rows) for source, rows in sources.items()}
 
         staging.create_candidates(cur, [c for rows in sources.values() for c in rows])
@@ -104,6 +111,7 @@ def run_import(
                         "rejected": rejected,
                         "conflation": conflation,
                         "rows_changed": rows_changed,
+                        **overture_notes,
                     }
                 ),
                 run_id,
@@ -131,6 +139,11 @@ def main() -> None:
         "--skip-download", action="store_true", help="reuse the downloaded OSM file"
     )
     parser.add_argument("--skip-overture", action="store_true")
+    parser.add_argument(
+        "--refresh-overture",
+        action="store_true",
+        help="download the latest Overture release even when a cached file exists",
+    )
     parser.add_argument("--backfill-merged-into", action="store_true")
     args = parser.parse_args()
     load_env_files()
@@ -146,21 +159,38 @@ def main() -> None:
         load_worker_config(os.environ),
         skip_download=args.skip_download,
         skip_overture=args.skip_overture,
+        refresh_overture=args.refresh_overture,
     )
     print(json.dumps(result))
 
 
 def run_configured_import(
-    config: WorkerConfig, *, skip_download: bool = False, skip_overture: bool = False
+    config: WorkerConfig,
+    *,
+    skip_download: bool = False,
+    skip_overture: bool = False,
+    refresh_overture: bool = False,
 ) -> dict[str, Any]:
     """Downloads what is needed and imports it."""
     with get_pg_connection(config.database_url) as conn:
         seed_cod_ab_boundaries(conn, config.geo_codes)
         reuse = skip_download and osm_ingest.PBF_PATH.exists()
         osm_path = osm_ingest.PBF_PATH if reuse else osm_ingest.download_pbf_if_needed()
-        overture_path = None if skip_overture else overture_ingest.download_overture_if_needed()
+        overture_path: Path | None = None
+        overture_release: str | None = None
+        if refresh_overture and not skip_overture:
+            overture_path, overture_release = overture_ingest.refresh_overture()
+        elif not skip_overture:
+            overture_path = overture_ingest.download_overture_if_needed()
         with from_url(config.valkey_url) as valkey:
-            return run_import(osm_path, overture_path, conn, SystemClock(), valkey=valkey)
+            return run_import(
+                osm_path,
+                overture_path,
+                conn,
+                SystemClock(),
+                valkey=valkey,
+                overture_release=overture_release,
+            )
 
 
 if __name__ == "__main__":

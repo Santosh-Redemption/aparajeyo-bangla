@@ -50,7 +50,7 @@ def test_c3_classify_osm_tags_returns_only_enum_members():
 
 def test_c3_classify_overture_row_returns_only_enum_members():
     rows = [{"taxonomy": {"primary": primary}} for primary in CMAP["overture_category_map"]]
-    unmapped = {"taxonomy": {"primary": "diner", "hierarchy": ["eat_and_drink", "diner"]}}
+    unmapped = {"taxonomy": {"primary": "diner", "hierarchy": ["food_and_drink", "diner"]}}
 
     results = [classify_overture_row(row, CMAP) for row in [*rows, unmapped]]
 

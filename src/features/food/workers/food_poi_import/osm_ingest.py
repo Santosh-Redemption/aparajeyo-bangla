@@ -119,9 +119,9 @@ def read_candidates(cur: psycopg.Cursor[DictRow], cmap: dict[str, Any]) -> list[
         category, cuisines = classify_osm_tags(tags, cmap)
         if not category:
             continue
-        name_en, name_bn = resolve_bilingual_names(
-            tags.get("name"), tags.get("name:en"), tags.get("name:bn")
-        )
+        # A place without a name tag is known by its registered name, else by its brand.
+        name = tags.get("name") or tags.get("official_name") or tags.get("brand")
+        name_en, name_bn = resolve_bilingual_names(name, tags.get("name:en"), tags.get("name:bn"))
         if not name_en and not name_bn:
             continue
         kind = {"N": "node", "W": "way"}.get(row["osm_type"], "relation")

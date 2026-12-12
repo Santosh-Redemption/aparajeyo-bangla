@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Any
 
 
@@ -32,12 +33,18 @@ def classify_osm_tags(tags: dict[str, str], cmap: dict[str, Any]) -> tuple[str |
             else "cafe"
         )
     elif amenity in cmap["osm_amenity_map"]:
-        if amenity == "street_vendor" and not cuisine_raw and "food" not in name_blob:
+        if (
+            amenity == "street_vendor"
+            and not cuisine_raw
+            and not _sells_street_food(name_blob, cmap)
+        ):
             category = None
         else:
             category = cmap["osm_amenity_map"][amenity]
     elif shop in cmap["osm_shop_map"]:
-        category = cmap["osm_shop_map"][shop]
+        # A drinks shop is food only when it says what it serves.
+        if shop != "beverages" or cuisine_raw:
+            category = cmap["osm_shop_map"][shop]
     elif (amenity == "vending_machine" and vending == "food") or (shop == "kiosk" and cuisine_raw):
         category = "street_food"
 
@@ -49,6 +56,13 @@ def classify_osm_tags(tags: dict[str, str], cmap: dict[str, Any]) -> tuple[str |
         category = "dessert"
 
     return category, extract_cuisines(f"{cuisine_raw} {name_blob}", category, cmap)
+
+
+def _sells_street_food(name_blob: str, cmap: dict[str, Any]) -> bool:
+    """NFC on both sides: Bangla letters such as ড় have more than one encoding."""
+    name = unicodedata.normalize("NFC", name_blob)
+    keywords = ["food", *cmap["street_vendor_keywords"]]
+    return any(unicodedata.normalize("NFC", keyword) in name for keyword in keywords)
 
 
 def classify_overture_row(

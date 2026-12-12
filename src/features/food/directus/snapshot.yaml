@@ -424,6 +424,8 @@ fields:
             value: rejected
           - text: merged
             value: merged
+          - text: dismissed
+            value: dismissed
       readonly: false
       required: false
       searchable: true

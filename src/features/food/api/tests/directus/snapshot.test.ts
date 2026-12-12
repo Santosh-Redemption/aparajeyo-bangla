@@ -2,10 +2,15 @@
 // Slice 2.11: what directus/snapshot.yaml declares, read back after `schema apply`.
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, inject, test } from "vitest";
+import { z } from "zod";
 import { adminClient, type DirectusClient } from "../support/directus-api";
 import { directusStack } from "../support/directus-stack";
 
 const SNAPSHOT = new URL("../../../directus/snapshot.yaml", import.meta.url);
+
+const ChoicesFieldSchema = z.object({
+  meta: z.object({ options: z.object({ choices: z.array(z.object({ value: z.string() })) }) }),
+});
 
 let admin: DirectusClient;
 
@@ -38,6 +43,12 @@ describe("the Directus snapshot", () => {
     const collection = await admin.get(`/collections/${name}`);
 
     expect(collection).toMatchObject({ status: 200, data: { meta: { collection: name, note: expect.any(String) } } });
+  });
+
+  test("c5 offers every review-queue status, dismissed included (v0.6 A1-1)", async () => {
+    const field = ChoicesFieldSchema.parse((await admin.get("/fields/conflation_review_queue/status")).data);
+
+    expect(field.meta.options.choices.map((c) => c.value)).toEqual(["pending", "approved", "rejected", "merged", "dismissed"]);
   });
 
   // §8.3 review item.

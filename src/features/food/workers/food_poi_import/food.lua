@@ -26,11 +26,16 @@ local FOOD_SHOPS = {
   ice_cream = true,
   tea = true,
   kiosk = true,
+  coffee = true,
+  deli = true,
+  dairy = true,
+  beverages = true,
 }
 
 local KEEP_PREFIXES = { 'addr:', 'diet:' }
 local KEEP_KEYS = {
   name = true,
+  official_name = true,
   ['name:bn'] = true,
   ['name:en'] = true,
   amenity = true,
@@ -45,6 +50,8 @@ local KEEP_KEYS = {
   wikimedia_commons = true,
   image = true,
   brand = true,
+  ['brand:wikidata'] = true,
+  check_date = true,
   takeaway = true,
   vending = true,
 }
@@ -58,10 +65,12 @@ local function filter_tags(raw)
   if amenity == 'vending_machine' and raw.vending ~= 'food' then
     return nil
   end
-  if shop == 'kiosk' and not raw.cuisine then
+  -- A kiosk or a drinks shop is food only when it says what it serves.
+  if (shop == 'kiosk' or shop == 'beverages') and not raw.cuisine then
     return nil
   end
-  if not (raw.name or raw['name:en'] or raw['name:bn']) then
+  -- An unnamed branch of a chain, or a venue tagged only with its registered name, still counts.
+  if not (raw.name or raw['name:en'] or raw['name:bn'] or raw.official_name or raw.brand) then
     return nil
   end
 
@@ -99,6 +108,21 @@ function osm2pgsql.process_way(object)
   else
     geom = object:as_linestring():centroid()
   end
+  if geom then
+    food_table:insert({
+      tags = kept,
+      geom = geom,
+    })
+  end
+end
+
+-- v0.6 A1-4: a venue mapped as a multipolygon (a food court or a large restaurant with a
+-- courtyard) is staged at its centroid. Other relation types carry no food venue.
+function osm2pgsql.process_relation(object)
+  if object.tags.type ~= 'multipolygon' then return end
+  local kept = filter_tags(object.tags)
+  if not kept then return end
+  local geom = object:as_multipolygon():centroid()
   if geom then
     food_table:insert({
       tags = kept,

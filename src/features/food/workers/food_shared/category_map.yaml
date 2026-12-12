@@ -14,6 +14,11 @@ osm_shop_map:
   bakery: sweets_bakery
   ice_cream: dessert
   tea: tea_stall
+  coffee: cafe
+  deli: fast_food
+  dairy: sweets_bakery
+  # Staged only with a cuisine tag (food.lua and classify_osm_tags).
+  beverages: other
 
 overture_category_map:
   restaurant: restaurant
@@ -49,8 +54,18 @@ overture_category_map:
   street_food: street_food
 
 # Applied to the taxonomy hierarchy only when nothing in overture_category_map matched.
+# food_and_drink is the food root of the Overture taxonomy in release 2026-11-18.0 (v0.6 A1-2).
 overture_fallback_map:
-  eat_and_drink: other
+  food_and_drink: other
+
+# A street_vendor without a cuisine tag is food when its name has one of these words (v0.6 A1-4):
+# fuchka, chotpoti, jhalmuri, cha (tea) and khabar (food).
+street_vendor_keywords:
+  - ফুচকা
+  - চটপটি
+  - ঝালমুড়ি
+  - চা
+  - খাবার
 
 tea_keywords:
   - tea
