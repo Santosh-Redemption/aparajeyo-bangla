@@ -3,8 +3,10 @@ import { describe, it } from "node:test";
 import { ApiErrorResponseSchema } from "../../../contract/schemas";
 import { createTravelApp, type TravelAppDeps } from "../../app";
 import { createMemoryTravelCache, type TravelCache } from "../../cache";
+import { systemClock } from "../../clock";
 import { loadGeoDirectory } from "../../geo";
 import { createImgproxySigner, type ImgproxySigner } from "../../imgproxy";
+import { createMemoryRateLimiter, type TravelRateLimiter } from "../../ratelimit";
 import type { TravelPinRow, TravelRepository } from "../../repository";
 import { createInMemoryTravelRepository } from "../support/memory_repo";
 
@@ -17,9 +19,11 @@ const CLEAN_SIGNER = createImgproxySigner({
   bucket: "travel-media",
 });
 
+const TEST_PLACE_ID = "7a7e1001-0000-4000-8000-000000000001";
+
 const SAMPLE_ROWS: readonly TravelPinRow[] = [
   {
-    id: "7a7e1001-0000-4000-8000-000000000001",
+    id: TEST_PLACE_ID,
     district_id: "BD3026",
     upazila_id: "BD30262000",
     name_en: "Lalbagh Fort",
@@ -56,11 +60,16 @@ const SENSITIVE_ERROR_MESSAGE = `${CANARIES.join(" | ")}`;
 
 function makeDeps(overrides: Partial<TravelAppDeps>): TravelAppDeps {
   return {
-    config: { corsOrigins: ["https://aparajeyo.com"] },
+    config: {
+      corsOrigins: ["https://aparajeyo.com"],
+      viewHmacSecretHex: "404142434445464748494a4b4c4d4e4f",
+    },
     geo: GEO,
     repo: createInMemoryTravelRepository(SAMPLE_ROWS, "2026-12-01"),
     cache: createMemoryTravelCache(),
     signer: CLEAN_SIGNER,
+    clock: systemClock,
+    rateLimiter: createMemoryRateLimiter(systemClock),
     ...overrides,
   };
 }
@@ -104,32 +113,43 @@ describe("HTTP 500 error leak prevention & Cache-Control: no-store on errors", (
   const baseRepo = createInMemoryTravelRepository(SAMPLE_ROWS, "2026-12-01");
   const baseCache = createMemoryTravelCache();
 
-  const failingSeams: readonly [string, Partial<TravelAppDeps>][] = [
-    [
-      "repo.listPins",
-      {
+  const failingCases: readonly {
+    readonly seamName: string;
+    readonly method: "GET" | "POST";
+    readonly path: string;
+    readonly override: Partial<TravelAppDeps>;
+  }[] = [
+    {
+      seamName: "repo.listPins",
+      method: "GET",
+      path: "/api/v1/pins?overlay=travel",
+      override: {
         repo: {
-          getDatasetVersion: () => baseRepo.getDatasetVersion(),
+          ...baseRepo,
           listPins: async () => {
             throw new Error(SENSITIVE_ERROR_MESSAGE);
           },
         } satisfies TravelRepository,
       },
-    ],
-    [
-      "repo.getDatasetVersion",
-      {
+    },
+    {
+      seamName: "repo.getDatasetVersion",
+      method: "GET",
+      path: "/api/v1/pins?overlay=travel",
+      override: {
         repo: {
-          listPins: (q) => baseRepo.listPins(q),
+          ...baseRepo,
           getDatasetVersion: async () => {
             throw new Error(SENSITIVE_ERROR_MESSAGE);
           },
         } satisfies TravelRepository,
       },
-    ],
-    [
-      "cache.get",
-      {
+    },
+    {
+      seamName: "cache.get",
+      method: "GET",
+      path: "/api/v1/pins?overlay=travel",
+      override: {
         cache: {
           ...baseCache,
           get: async () => {
@@ -137,10 +157,12 @@ describe("HTTP 500 error leak prevention & Cache-Control: no-store on errors", (
           },
         } satisfies TravelCache,
       },
-    ],
-    [
-      "cache.getEpoch",
-      {
+    },
+    {
+      seamName: "cache.getEpoch",
+      method: "GET",
+      path: "/api/v1/pins?overlay=travel",
+      override: {
         cache: {
           ...baseCache,
           getEpoch: async () => {
@@ -148,10 +170,12 @@ describe("HTTP 500 error leak prevention & Cache-Control: no-store on errors", (
           },
         } satisfies TravelCache,
       },
-    ],
-    [
-      "signer.sign",
-      {
+    },
+    {
+      seamName: "signer.sign",
+      method: "GET",
+      path: "/api/v1/pins?overlay=travel",
+      override: {
         signer: {
           ...CLEAN_SIGNER,
           sign: () => {
@@ -159,16 +183,55 @@ describe("HTTP 500 error leak prevention & Cache-Control: no-store on errors", (
           },
         } satisfies ImgproxySigner,
       },
-    ],
+    },
+    {
+      seamName: "repo.getPinDetail",
+      method: "GET",
+      path: `/api/v1/pins/travel/${TEST_PLACE_ID}`,
+      override: {
+        repo: {
+          ...baseRepo,
+          getPinDetail: async () => {
+            throw new Error(SENSITIVE_ERROR_MESSAGE);
+          },
+        } satisfies TravelRepository,
+      },
+    },
+    {
+      seamName: "repo.recordView",
+      method: "POST",
+      path: `/api/v1/pins/travel/${TEST_PLACE_ID}/view`,
+      override: {
+        repo: {
+          ...baseRepo,
+          recordView: async () => {
+            throw new Error(SENSITIVE_ERROR_MESSAGE);
+          },
+        } satisfies TravelRepository,
+      },
+    },
+    {
+      seamName: "rateLimiter.consume",
+      method: "POST",
+      path: `/api/v1/pins/travel/${TEST_PLACE_ID}/view`,
+      override: {
+        rateLimiter: {
+          consume: async () => {
+            throw new Error(SENSITIVE_ERROR_MESSAGE);
+          },
+        } satisfies TravelRateLimiter,
+      },
+    },
   ];
 
-  for (const [seamName, override] of failingSeams) {
-    it(`never leaks internals when ${seamName} throws`, async () => {
-      const app = createTravelApp(makeDeps(override));
-      const res = await app.request("/api/v1/pins?overlay=travel", {
+  for (const entry of failingCases) {
+    it(`never leaks internals when ${entry.seamName} throws`, async () => {
+      const app = createTravelApp(makeDeps(entry.override));
+      const res = await app.request(entry.path, {
+        method: entry.method,
         headers: { Origin: "https://aparajeyo.com" },
       });
-      await assertSanitized500(res, seamName);
+      await assertSanitized500(res, entry.seamName);
     });
   }
 

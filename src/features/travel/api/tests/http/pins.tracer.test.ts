@@ -4,8 +4,10 @@ import { ApiErrorResponseSchema, TravelPinsFeatureCollectionSchema } from "../..
 import type { TravelCategory, TravelPinsFeatureCollection } from "../../../types";
 import { createTravelApp, type TravelAppDeps } from "../../app";
 import { createMemoryTravelCache } from "../../cache";
+import { systemClock } from "../../clock";
 import { loadGeoDirectory } from "../../geo";
 import { createImgproxySigner } from "../../imgproxy";
+import { createMemoryRateLimiter } from "../../ratelimit";
 import type { TravelPinRow, TravelRepository } from "../../repository";
 import { snapBboxToZ12 } from "../../tiles";
 import { createInMemoryTravelRepository } from "../support/memory_repo";
@@ -187,11 +189,14 @@ function buildTestApp(
   const deps: TravelAppDeps = {
     config: {
       corsOrigins: ["https://aparajeyobangla.com"],
+      viewHmacSecretHex: "404142434445464748494a4b4c4d4e4f",
     },
     geo: GEO,
     repo: baseRepo,
     cache,
     signer: TEST_SIGNER,
+    clock: systemClock,
+    rateLimiter: createMemoryRateLimiter(systemClock),
     ...overrides,
   };
   return { app: createTravelApp(deps), deps };
@@ -445,7 +450,7 @@ describe("GET /api/v1/pins?overlay=travel", () => {
     const baseRepo = createInMemoryTravelRepository(SAMPLE_ROWS, "2026-12-01");
     let listCalls = 0;
     const countingRepo: TravelRepository = {
-      getDatasetVersion: () => baseRepo.getDatasetVersion(),
+      ...baseRepo,
       async listPins(query) {
         listCalls += 1;
         return baseRepo.listPins(query);
@@ -551,8 +556,9 @@ describe("GET /api/v1/pins?overlay=travel", () => {
     assert.equal(ApiErrorResponseSchema.parse(await notFoundRes.json()).error.code, "NOT_FOUND");
 
     // Repository failure -> 500 INTERNAL_ERROR without leaking SQL/secret text
+    const baseFailingRepo = createInMemoryTravelRepository(SAMPLE_ROWS, "2026-12-01");
     const failingRepo: TravelRepository = {
-      getDatasetVersion: async () => "2026-12-01",
+      ...baseFailingRepo,
       listPins: async () => {
         throw new Error("SELECT * FROM secret_table FAILED: postgres://user:pass@host/db");
       },

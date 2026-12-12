@@ -80,6 +80,15 @@ export function buildPinsCacheKey(parts: {
   return `travel:v1:${parts.datasetVersion}:${parts.epoch}:pins:${scopeCacheSegment(parts.query)}:${filterDigest}`;
 }
 
+/** Builds the canonical cache key for `GET /api/v1/pins/travel/:id`. */
+export function buildDetailCacheKey(parts: {
+  readonly datasetVersion: string;
+  readonly epoch: number;
+  readonly id: string;
+}): string {
+  return `travel:v1:${parts.datasetVersion}:${parts.epoch}:detail:${parts.id}`;
+}
+
 /** Computes an HTTP weak ETag (`W/"..."`) over a serialized response body. */
 export function computeWeakEtag(body: string): string {
   const digest = createHash("sha256").update(body, "utf8").digest("hex").slice(0, 32);

@@ -3,10 +3,12 @@ import { describe, it } from "node:test";
 import { TRAVEL_ERROR_CODES } from "../../../contract/enums";
 import {
   ApiErrorResponseSchema,
+  TravelPinDetailSchema,
   TravelPinsFeatureCollectionSchema,
 } from "../../../contract/schemas";
 import {
   IMPLEMENTED_CONTRACT_MATRIX,
+  MATRIX_SEEDED_PLACE_ID,
   PLANNED_ERROR_CODE_OWNERSHIP,
 } from "../../../testdata/contract_matrix";
 import type { TravelErrorCode } from "../../../types";
@@ -14,6 +16,7 @@ import { createTravelApp } from "../../app";
 import { createMemoryTravelCache } from "../../cache";
 import { loadGeoDirectory } from "../../geo";
 import { createImgproxySigner } from "../../imgproxy";
+import { createMemoryRateLimiter } from "../../ratelimit";
 import type { TravelPinRow, TravelRepository } from "../../repository";
 import { createInMemoryTravelRepository } from "../support/memory_repo";
 
@@ -26,9 +29,11 @@ const SIGNER = createImgproxySigner({
   bucket: "travel-media",
 });
 
+const TEST_VIEW_HMAC_SECRET = "404142434445464748494a4b4c4d4e4f";
+
 const SEED_ROWS: readonly TravelPinRow[] = [
   {
-    id: "7a7e1001-0000-4000-8000-000000000001",
+    id: MATRIX_SEEDED_PLACE_ID,
     district_id: "BD3026",
     upazila_id: "BD30262000",
     name_en: "Lalbagh Fort",
@@ -54,6 +59,7 @@ const SEED_ROWS: readonly TravelPinRow[] = [
 ];
 
 function makeApp(repoDown: boolean) {
+  const fixedClock = { now: () => new Date("2026-12-01T12:00:00.000Z") };
   const baseRepo = createInMemoryTravelRepository(SEED_ROWS, "2026-12-01");
   const repo: TravelRepository = repoDown
     ? {
@@ -63,15 +69,26 @@ function makeApp(repoDown: boolean) {
         listPins: async () => {
           throw new Error("DB_CONNECTION_REFUSED");
         },
+        getPinDetail: async () => {
+          throw new Error("DB_CONNECTION_REFUSED");
+        },
+        recordView: async () => {
+          throw new Error("DB_CONNECTION_REFUSED");
+        },
       }
     : baseRepo;
 
   return createTravelApp({
-    config: { corsOrigins: ["https://aparajeyo.com"] },
+    config: {
+      corsOrigins: ["https://aparajeyo.com"],
+      viewHmacSecretHex: TEST_VIEW_HMAC_SECRET,
+    },
     geo: GEO,
     repo,
-    cache: createMemoryTravelCache(),
+    cache: createMemoryTravelCache(fixedClock),
     signer: SIGNER,
+    clock: fixedClock,
+    rateLimiter: createMemoryRateLimiter(fixedClock),
   });
 }
 
@@ -111,7 +128,16 @@ describe("travel contract error parity matrix", () => {
   for (const row of IMPLEMENTED_CONTRACT_MATRIX) {
     it(`${row.method} ${row.path} -> ${row.status}${row.code ? ` ${row.code}` : ""} (${row.name})`, async () => {
       const app = row.repoDown ? downApp : upApp;
-      let res = await app.request(row.path, { method: row.method });
+      const headers: Record<string, string> = {};
+      if (row.repeatFirst !== undefined) {
+        headers["x-forwarded-for"] = "203.0.113.250";
+      }
+      for (let i = 0; i < (row.repeatFirst ?? 0); i += 1) {
+        const warmup = await app.request(row.path, { method: row.method, headers });
+        assert.equal(warmup.status, 204);
+      }
+
+      let res = await app.request(row.path, { method: row.method, headers });
 
       if (row.revalidate) {
         assert.equal(res.status, 200);
@@ -119,13 +145,13 @@ describe("travel contract error parity matrix", () => {
         assert.ok(etag !== null);
         res = await app.request(row.path, {
           method: row.method,
-          headers: { "If-None-Match": etag },
+          headers: { ...headers, "If-None-Match": etag },
         });
       }
 
       assert.equal(res.status, row.status);
 
-      if (row.status === 304) {
+      if (row.status === 204 || row.status === 304) {
         assert.equal(await res.text(), "");
         return;
       }
@@ -135,6 +161,9 @@ describe("travel contract error parity matrix", () => {
         if (row.route === "pins") {
           const parsed = TravelPinsFeatureCollectionSchema.parse(json);
           assert.ok(parsed.features.length > 0);
+        } else if (row.route === "detail") {
+          const parsed = TravelPinDetailSchema.parse(json);
+          assert.equal(parsed.id, MATRIX_SEEDED_PLACE_ID);
         } else {
           assert.deepEqual(json, { status: "ok", overlay: "travel" });
         }
@@ -143,6 +172,10 @@ describe("travel contract error parity matrix", () => {
 
       const err = ApiErrorResponseSchema.parse(json);
       assert.equal(err.error.code, row.code);
+      if (row.status === 429) {
+        const retryAfter = Number(res.headers.get("Retry-After"));
+        assert.ok(Number.isInteger(retryAfter) && retryAfter > 0);
+      }
     });
   }
 });

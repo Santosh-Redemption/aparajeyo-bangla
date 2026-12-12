@@ -3,8 +3,10 @@ import { describe, it } from "node:test";
 import { ApiErrorResponseSchema } from "../../../contract/schemas";
 import { createTravelApp } from "../../app";
 import { createMemoryTravelCache } from "../../cache";
+import { systemClock } from "../../clock";
 import { loadGeoDirectory } from "../../geo";
 import { createImgproxySigner } from "../../imgproxy";
+import { createMemoryRateLimiter } from "../../ratelimit";
 import { createInMemoryTravelRepository } from "../support/memory_repo";
 
 const GEO = loadGeoDirectory();
@@ -18,11 +20,16 @@ const SIGNER = createImgproxySigner({
 
 describe("404 NOT_FOUND hardening", () => {
   const app = createTravelApp({
-    config: { corsOrigins: ["https://aparajeyo.com"] },
+    config: {
+      corsOrigins: ["https://aparajeyo.com"],
+      viewHmacSecretHex: "404142434445464748494a4b4c4d4e4f",
+    },
     geo: GEO,
     repo: createInMemoryTravelRepository([], "2026-12-01"),
     cache: createMemoryTravelCache(),
     signer: SIGNER,
+    clock: systemClock,
+    rateLimiter: createMemoryRateLimiter(systemClock),
   });
 
   const methods: readonly ("GET" | "POST" | "DELETE")[] = ["GET", "POST", "DELETE"];

@@ -1,4 +1,10 @@
-import type { PlaceSource, TravelCategory, TravelPinSort, TravelSeason } from "../types";
+import type {
+  PlaceSource,
+  TravelCategory,
+  TravelPhotoSource,
+  TravelPinSort,
+  TravelSeason,
+} from "../types";
 import type { ParsedTravelPinsQuery, TravelPinScope } from "./validation";
 
 export const NATIONAL_PINS_CAP = 2000;
@@ -19,6 +25,8 @@ export interface TravelPinRow {
   readonly is_featured: boolean;
   readonly is_active: boolean;
   readonly is_hidden: boolean;
+  readonly merged_into_id?: string | null;
+  readonly overlay_type?: "travel" | "food";
   readonly has_video: boolean;
   readonly video_count: number;
   readonly thumbnail_s3_key: string | null;
@@ -27,6 +35,49 @@ export interface TravelPinRow {
   readonly rating: number | null;
   readonly review_count: number;
   readonly review_sum: number;
+}
+
+export interface TravelPhotoRecord {
+  readonly s3_key: string;
+  readonly width: number;
+  readonly height: number;
+  readonly source: TravelPhotoSource;
+  readonly author: string;
+  readonly license: string;
+  readonly license_url: string;
+  readonly source_page_url: string;
+}
+
+export interface TravelVideoRecord {
+  readonly video_id: string;
+  readonly title: string;
+  readonly channel_id: string;
+  readonly channel_title: string;
+  readonly published_at: Date | string;
+  readonly duration_seconds: number;
+  readonly start_seconds: number | null;
+}
+
+/** Hydrated detail row returned by `TravelRepository.getPinDetail`. */
+export interface TravelPinDetailRow extends TravelPinRow {
+  readonly source_id: string;
+  readonly description_en: string | null;
+  readonly description_bn: string | null;
+  readonly address_en: string | null;
+  readonly address_bn: string | null;
+  readonly opening_hours: string | null;
+  readonly entry_fee_note: string | null;
+  readonly phone: string | null;
+  readonly website: string | null;
+  readonly photos: readonly TravelPhotoRecord[];
+  readonly videos: readonly TravelVideoRecord[];
+  readonly updated_at: Date | string;
+}
+
+export interface RecordViewInput {
+  readonly placeId: string;
+  readonly visitorHash: string;
+  readonly hourBucket: string;
 }
 
 export interface TravelPinsRepoResult {
@@ -38,6 +89,8 @@ export interface TravelPinsRepoResult {
 /** Persistence seam for Travel HTTP handlers (implemented in-memory in Phase 1, Postgres in Phase 2). */
 export interface TravelRepository {
   listPins(query: ParsedTravelPinsQuery): Promise<TravelPinsRepoResult>;
+  getPinDetail(id: string): Promise<TravelPinDetailRow | null>;
+  recordView(input: RecordViewInput): Promise<void>;
   getDatasetVersion(): Promise<string>;
 }
 

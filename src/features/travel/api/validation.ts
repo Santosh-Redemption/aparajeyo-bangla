@@ -9,6 +9,7 @@ import {
   TRAVEL_PIN_SORTS,
   TRAVEL_SEASONS,
 } from "../contract/enums";
+import { UuidV4Schema } from "../contract/schemas";
 import type { TravelCategory, TravelPinSort, TravelSeason } from "../types";
 import { TravelApiError } from "./errors";
 import type { GeoDirectory } from "./geo";
@@ -212,4 +213,16 @@ export function parseTravelPinsQuery(
     sort,
     limit,
   };
+}
+
+/**
+ * Validates `:id` path parameter as a strict UUID v4 and normalizes it to lowercase
+ * so cache keys and view deduplication keys treat both cases identically.
+ */
+export function parseTravelPlaceId(rawId: string): string {
+  const checked = UuidV4Schema.safeParse(rawId);
+  if (!checked.success) {
+    throw new TravelApiError(400, "INVALID_ID");
+  }
+  return checked.data.toLowerCase();
 }

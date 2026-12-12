@@ -2,12 +2,13 @@ import type { TravelErrorCode } from "../types";
 
 export interface ImplementedMatrixCase {
   readonly name: string;
-  readonly route: "pins" | "health" | "any";
+  readonly route: "pins" | "detail" | "view" | "health" | "any";
   readonly method: "GET" | "POST" | "DELETE";
   readonly path: string;
   readonly revalidate?: true;
   readonly repoDown?: true;
-  readonly status: 200 | 304 | 400 | 404 | 500;
+  readonly repeatFirst?: number;
+  readonly status: 200 | 204 | 304 | 400 | 404 | 429 | 500;
   readonly code?: TravelErrorCode;
 }
 
@@ -19,6 +20,9 @@ export interface PlannedErrorOwnership {
 }
 
 const PINS = "/api/v1/pins?overlay=travel";
+export const MATRIX_SEEDED_PLACE_ID = "7a7e1001-0000-4000-8000-000000000001";
+const UNKNOWN_PLACE_ID = "7a7e1001-0000-4000-8000-00000000ffff";
+const DETAIL = `/api/v1/pins/travel/${MATRIX_SEEDED_PLACE_ID}`;
 
 export const IMPLEMENTED_CONTRACT_MATRIX: readonly ImplementedMatrixCase[] = [
   // Success & conditional revalidation cases
@@ -495,6 +499,70 @@ export const IMPLEMENTED_CONTRACT_MATRIX: readonly ImplementedMatrixCase[] = [
     code: "NOT_FOUND",
   },
 
+  // detail hydration & view beacon (Slice 1.6)
+  {
+    name: "detail hydrated 200",
+    route: "detail",
+    method: "GET",
+    path: DETAIL,
+    status: 200,
+  },
+  {
+    name: "detail conditional 304 revalidation",
+    route: "detail",
+    method: "GET",
+    path: DETAIL,
+    revalidate: true,
+    status: 304,
+  },
+  {
+    name: "detail invalid id",
+    route: "detail",
+    method: "GET",
+    path: "/api/v1/pins/travel/not-a-uuid",
+    status: 400,
+    code: "INVALID_ID",
+  },
+  {
+    name: "detail unknown id 404",
+    route: "detail",
+    method: "GET",
+    path: `/api/v1/pins/travel/${UNKNOWN_PLACE_ID}`,
+    status: 404,
+    code: "TRAVEL_PLACE_NOT_FOUND",
+  },
+  {
+    name: "view beacon seeded place",
+    route: "view",
+    method: "POST",
+    path: `${DETAIL}/view`,
+    status: 204,
+  },
+  {
+    name: "view beacon unknown id still 204",
+    route: "view",
+    method: "POST",
+    path: `/api/v1/pins/travel/${UNKNOWN_PLACE_ID}/view`,
+    status: 204,
+  },
+  {
+    name: "view beacon invalid id 400",
+    route: "view",
+    method: "POST",
+    path: "/api/v1/pins/travel/not-a-uuid/view",
+    status: 400,
+    code: "INVALID_ID",
+  },
+  {
+    name: "view beacon rate limited 429",
+    route: "view",
+    method: "POST",
+    path: `${DETAIL}/view`,
+    repeatFirst: 120,
+    status: 429,
+    code: "RATE_LIMITED",
+  },
+
   // 500 INTERNAL_ERROR on backing failure
   {
     name: "repository error becomes 500 INTERNAL_ERROR",
@@ -508,31 +576,10 @@ export const IMPLEMENTED_CONTRACT_MATRIX: readonly ImplementedMatrixCase[] = [
 ];
 
 /**
- * Planned route error-code ownership for upcoming Phase 1 slices (1.6 & 1.7)
+ * Planned route error-code ownership for upcoming Phase 1 slice (1.7)
  * so every server TravelErrorCode is explicitly accounted for without drift.
  */
 export const PLANNED_ERROR_CODE_OWNERSHIP: readonly PlannedErrorOwnership[] = [
-  {
-    code: "INVALID_ID",
-    slice: "Slice 1.6",
-    status: 400,
-    routes: [
-      "GET /api/v1/pins/travel/:id",
-      "POST /api/v1/pins/travel/:id/view",
-    ],
-  },
-  {
-    code: "TRAVEL_PLACE_NOT_FOUND",
-    slice: "Slice 1.6",
-    status: 404,
-    routes: ["GET /api/v1/pins/travel/:id"],
-  },
-  {
-    code: "RATE_LIMITED",
-    slice: "Slice 1.6",
-    status: 429,
-    routes: ["POST /api/v1/pins/travel/:id/view"],
-  },
   {
     code: "INVALID_UPAZILA",
     slice: "Slice 1.7",

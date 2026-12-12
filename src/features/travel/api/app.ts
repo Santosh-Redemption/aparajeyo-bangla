@@ -1,25 +1,44 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { TravelPinsFeatureCollectionSchema } from "../contract/schemas";
-import type { TravelPinsFeatureCollection } from "../types";
 import {
+  TravelPinDetailSchema,
+  TravelPinsFeatureCollectionSchema,
+} from "../contract/schemas";
+import type { TravelPinDetail, TravelPinsFeatureCollection } from "../types";
+import {
+  buildDetailCacheKey,
   buildPinsCacheKey,
   computeWeakEtag,
   matchesIfNoneMatch,
   type TravelCache,
 } from "./cache";
+import type { Clock } from "./clock";
 import { TravelApiError, toErrorResponse } from "./errors";
 import type { GeoDirectory } from "./geo";
 import type { ImgproxySigner } from "./imgproxy";
-import { mapPinsToFeatureCollection } from "./mappers";
+import { mapDetailRowToDto, mapPinsToFeatureCollection } from "./mappers";
+import {
+  assertValidHmacSecretHex,
+  createVisitorHash,
+  extractClientIp,
+  formatHourBucket,
+  type TravelRateLimiter,
+} from "./ratelimit";
 import type { TravelRepository } from "./repository";
-import { parseTravelPinsQuery } from "./validation";
+import { parseTravelPinsQuery, parseTravelPlaceId } from "./validation";
 
 const DEFAULT_PINS_CACHE_TTL_SECONDS = 3600;
+const DEFAULT_DETAIL_CACHE_TTL_SECONDS = 3600;
+const DEFAULT_VIEW_RATE_LIMIT_MAX = 120;
+const DEFAULT_VIEW_RATE_LIMIT_WINDOW_SECONDS = 600;
 
 export interface TravelAppConfig {
   readonly corsOrigins: readonly string[];
+  readonly viewHmacSecretHex: string;
   readonly pinsCacheTtlSeconds?: number;
+  readonly detailCacheTtlSeconds?: number;
+  readonly viewRateLimitMax?: number;
+  readonly viewRateLimitWindowSeconds?: number;
 }
 
 export interface TravelAppDeps {
@@ -28,6 +47,8 @@ export interface TravelAppDeps {
   readonly repo: TravelRepository;
   readonly cache: TravelCache;
   readonly signer: ImgproxySigner;
+  readonly clock: Clock;
+  readonly rateLimiter: TravelRateLimiter;
 }
 
 function readCachedCollection(raw: string): TravelPinsFeatureCollection | null {
@@ -40,10 +61,30 @@ function readCachedCollection(raw: string): TravelPinsFeatureCollection | null {
   }
 }
 
+function readCachedDetail(raw: string): TravelPinDetail | null {
+  try {
+    const parsedJson: unknown = JSON.parse(raw);
+    const checked = TravelPinDetailSchema.safeParse(parsedJson);
+    return checked.success ? checked.data : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Creates the Travel Hono application with chained routes so `hc<TravelApiApp>` stays strongly typed. */
 export function createTravelApp(deps: TravelAppDeps) {
+  // Fail-fast on missing or weak HMAC secret at app composition time.
+  assertValidHmacSecretHex(deps.config.viewHmacSecretHex);
+
   const pinsTtlSeconds =
     deps.config.pinsCacheTtlSeconds ?? DEFAULT_PINS_CACHE_TTL_SECONDS;
+  const detailTtlSeconds =
+    deps.config.detailCacheTtlSeconds ?? DEFAULT_DETAIL_CACHE_TTL_SECONDS;
+  const viewRateLimitMax =
+    deps.config.viewRateLimitMax ?? DEFAULT_VIEW_RATE_LIMIT_MAX;
+  const viewRateLimitWindowSeconds =
+    deps.config.viewRateLimitWindowSeconds ??
+    DEFAULT_VIEW_RATE_LIMIT_WINDOW_SECONDS;
   const { corsOrigins } = deps.config;
 
   const app = new Hono()
@@ -94,6 +135,70 @@ export function createTravelApp(deps: TravelAppDeps) {
       }
 
       return c.json(collection, 200);
+    })
+    .get("/api/v1/pins/travel/:id", async (c) => {
+      const id = parseTravelPlaceId(c.req.param("id"));
+      const [epoch, datasetVersion] = await Promise.all([
+        deps.cache.getEpoch(),
+        deps.repo.getDatasetVersion(),
+      ]);
+      const cacheKey = buildDetailCacheKey({ datasetVersion, epoch, id });
+
+      const cachedRaw = await deps.cache.get(cacheKey);
+      let detail = cachedRaw !== null ? readCachedDetail(cachedRaw) : null;
+      const cacheHit = detail !== null;
+
+      if (detail === null) {
+        const row = await deps.repo.getPinDetail(id);
+        if (row === null) {
+          throw new TravelApiError(404, "TRAVEL_PLACE_NOT_FOUND");
+        }
+        const mapped = mapDetailRowToDto(row, deps.geo, deps.signer);
+        detail = TravelPinDetailSchema.parse(mapped);
+        await deps.cache.set(cacheKey, JSON.stringify(detail), detailTtlSeconds);
+      }
+
+      const serialized = JSON.stringify(detail);
+      const etag = computeWeakEtag(serialized);
+
+      c.header("ETag", etag);
+      c.header("Cache-Control", "public, max-age=300");
+      c.header("Access-Control-Expose-Headers", "ETag");
+      c.header("Vary", "Origin");
+      c.header("X-Cache", cacheHit ? "HIT" : "MISS");
+
+      if (matchesIfNoneMatch(c.req.header("if-none-match"), etag)) {
+        return c.body(null, 304);
+      }
+
+      return c.json(detail, 200);
+    })
+    .post("/api/v1/pins/travel/:id/view", async (c) => {
+      const id = parseTravelPlaceId(c.req.param("id"));
+      const visitorHash = createVisitorHash(
+        extractClientIp(c.req.raw.headers),
+        deps.config.viewHmacSecretHex,
+      );
+
+      const decision = await deps.rateLimiter.consume(
+        `travel:view:${visitorHash}`,
+        viewRateLimitMax,
+        viewRateLimitWindowSeconds,
+      );
+      if (!decision.allowed) {
+        throw new TravelApiError(429, "RATE_LIMITED", undefined, {
+          retryAfterSeconds: decision.retryAfterSeconds,
+        });
+      }
+
+      await deps.repo.recordView({
+        placeId: id,
+        visitorHash,
+        hourBucket: formatHourBucket(deps.clock.now()),
+      });
+
+      c.header("Cache-Control", "no-store");
+      return c.body(null, 204);
     });
 
   app.notFound((c) => {

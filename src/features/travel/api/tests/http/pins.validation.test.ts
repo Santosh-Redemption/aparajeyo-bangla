@@ -6,8 +6,10 @@ import {
 } from "../../../contract/schemas";
 import { createTravelApp } from "../../app";
 import { createMemoryTravelCache } from "../../cache";
+import { systemClock } from "../../clock";
 import { loadGeoDirectory } from "../../geo";
 import { createImgproxySigner } from "../../imgproxy";
+import { createMemoryRateLimiter } from "../../ratelimit";
 import type { TravelPinRow, TravelRepository } from "../../repository";
 import { createInMemoryTravelRepository } from "../support/memory_repo";
 
@@ -96,18 +98,23 @@ function createAppWithCounter() {
   const baseRepo = createInMemoryTravelRepository(SAMPLE_ROWS, "2026-12-01");
   let listPinsCalls = 0;
   const repo: TravelRepository = {
-    getDatasetVersion: () => baseRepo.getDatasetVersion(),
+    ...baseRepo,
     async listPins(query) {
       listPinsCalls += 1;
       return baseRepo.listPins(query);
     },
   };
   const app = createTravelApp({
-    config: { corsOrigins: ["https://aparajeyo.com"] },
+    config: {
+      corsOrigins: ["https://aparajeyo.com"],
+      viewHmacSecretHex: "404142434445464748494a4b4c4d4e4f",
+    },
     geo: GEO,
     repo,
     cache: createMemoryTravelCache(),
     signer: SIGNER,
+    clock: systemClock,
+    rateLimiter: createMemoryRateLimiter(systemClock),
   });
   return { app, getListPinsCalls: () => listPinsCalls };
 }

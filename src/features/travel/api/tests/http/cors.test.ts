@@ -3,8 +3,10 @@ import { describe, it } from "node:test";
 import { ApiErrorResponseSchema } from "../../../contract/schemas";
 import { createTravelApp } from "../../app";
 import { createMemoryTravelCache } from "../../cache";
+import { systemClock } from "../../clock";
 import { loadGeoDirectory } from "../../geo";
 import { createImgproxySigner } from "../../imgproxy";
+import { createMemoryRateLimiter } from "../../ratelimit";
 import type { TravelPinRow, TravelRepository } from "../../repository";
 import { createInMemoryTravelRepository } from "../support/memory_repo";
 
@@ -47,13 +49,18 @@ const ALLOWLIST = ["https://aparajeyo.com", "http://localhost:3000"] as const;
 
 function makeCorsApp(repoOverride?: TravelRepository) {
   return createTravelApp({
-    config: { corsOrigins: ALLOWLIST },
+    config: {
+      corsOrigins: ALLOWLIST,
+      viewHmacSecretHex: "404142434445464748494a4b4c4d4e4f",
+    },
     geo: GEO,
     repo:
       repoOverride ??
       createInMemoryTravelRepository(SAMPLE_ROWS, "2026-12-01"),
     cache: createMemoryTravelCache(),
     signer: SIGNER,
+    clock: systemClock,
+    rateLimiter: createMemoryRateLimiter(systemClock),
   });
 }
 
@@ -132,8 +139,9 @@ describe("CORS allowlist, preflight, and error-path headers", () => {
       "INVALID_QUERY",
     );
 
+    const baseFailingRepo = createInMemoryTravelRepository(SAMPLE_ROWS, "2026-12-01");
     const failingApp = makeCorsApp({
-      getDatasetVersion: async () => "2026-12-01",
+      ...baseFailingRepo,
       listPins: async () => {
         throw new Error("boom");
       },
