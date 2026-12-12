@@ -324,9 +324,9 @@ export function CompanionDock({
 
   const liveAlertsStatus = getDataStatus('alerts');
   const hasCriticalAlert = useMemo(() => {
-    if (liveAlertsStatus !== 'live' || alertsUnsupported) return false;
+    if (!alertsOverlayOn || liveAlertsStatus !== 'live' || alertsUnsupported) return false;
     return getEscalatedOfficialAlert(alertsList, liveAlertsStatus) !== null;
-  }, [liveAlertsStatus, alertsUnsupported, alertsList]);
+  }, [alertsOverlayOn, liveAlertsStatus, alertsUnsupported, alertsList]);
 
   const effectiveState = resolveCompanionState({
     debugOverride: debugMode ? debugOverride : null,
