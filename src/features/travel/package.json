@@ -6,9 +6,10 @@
     "contract:check": "bash scripts/sync-contract.sh --check",
     "validate:mocks": "bun run scripts/validate-mocks.ts",
     "test:contract": "bun test api/tests/types api/tests/contract",
+    "test:media": "bun test api/tests/media",
     "check:boundary": "bash scripts/check-boundary.sh",
     "check:compliance": "bash scripts/compliance-grep.sh",
     "test:scripts": "bash scripts/tests/sync-contract.test.sh && bash scripts/tests/check-boundary.test.sh && bash scripts/tests/compliance-grep.test.sh",
-    "verify:slice": "bun run contract:check && bun run validate:mocks && bun run test:contract && bun run test:scripts && bun run check:compliance && bun run check:boundary"
+    "verify:slice": "bun run contract:check && bun run validate:mocks && bun run test:contract && bun run test:media && bun run test:scripts && bun run check:compliance && bun run check:boundary"
   }
 }
