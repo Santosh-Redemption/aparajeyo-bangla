@@ -1,0 +1,145 @@
+{
+  "type": "FeatureCollection",
+  "metadata": {
+    "overlay": "travel",
+    "district_id": null,
+    "total_count": 6,
+    "truncated": false,
+    "dataset_version": "2026-12-01",
+    "attribution_text": "© OpenStreetMap contributors, Overture Maps Foundation"
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "id": "7a7e1001-0000-4000-8000-000000000001",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [90.3882, 23.7189]
+      },
+      "properties": {
+        "id": "7a7e1001-0000-4000-8000-000000000001",
+        "pin_type": "travel_poi",
+        "district_id": "BD3026",
+        "upazila_id": "BD30262000",
+        "name_en": "Lalbagh Fort",
+        "name_bn": "লালবাগ কেল্লা",
+        "category": "heritage_historical",
+        "has_video": true,
+        "thumbnail_url": "https://img.aparajeyo.com/demo_hmac_sig_t01/rs:fit:320:0/plain/s3://travel-media/photos/travel/7a7e1001-0000-4000-8000-000000000001/a1b2c3d4.webp",
+        "source": "osm",
+        "view_count": 18450,
+        "rating": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "7a7e1001-0000-4000-8000-000000000002",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [92.0478, 21.2294]
+      },
+      "properties": {
+        "id": "7a7e1001-0000-4000-8000-000000000002",
+        "pin_type": "travel_poi",
+        "district_id": "BD2022",
+        "upazila_id": "BD20220094",
+        "name_en": "Inani Sea Beach",
+        "name_bn": "ইনানী সমুদ্র সৈকত",
+        "category": "beach_coast",
+        "has_video": true,
+        "thumbnail_url": "https://img.aparajeyo.com/demo_hmac_sig_t02/rs:fit:320:0/plain/s3://travel-media/photos/travel/7a7e1001-0000-4000-8000-000000000002/b2c3d4e5.webp",
+        "source": "osm",
+        "view_count": 24310,
+        "rating": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "7a7e1001-0000-4000-8000-000000000003",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [91.9219, 25.0086]
+      },
+      "properties": {
+        "id": "7a7e1001-0000-4000-8000-000000000003",
+        "pin_type": "travel_poi",
+        "district_id": "BD6091",
+        "upazila_id": "BD60910041",
+        "name_en": "Ratargul Swamp Forest",
+        "name_bn": "রাতারগুল সোয়াম্প ফরেস্ট",
+        "category": "forest_wildlife",
+        "has_video": true,
+        "thumbnail_url": "https://img.aparajeyo.com/demo_hmac_sig_t03/rs:fit:320:0/plain/s3://travel-media/photos/travel/7a7e1001-0000-4000-8000-000000000003/c3d4e5f6.webp",
+        "source": "osm",
+        "view_count": 11240,
+        "rating": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "7a7e1001-0000-4000-8000-000000000004",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [92.2158, 22.1669]
+      },
+      "properties": {
+        "id": "7a7e1001-0000-4000-8000-000000000004",
+        "pin_type": "travel_poi",
+        "district_id": "BD2003",
+        "upazila_id": "BD20030014",
+        "name_en": "Nilachal Viewpoint",
+        "name_bn": "নীলাচল ভিউপয়েন্ট",
+        "category": "hill_nature",
+        "has_video": true,
+        "thumbnail_url": null,
+        "source": "overture",
+        "view_count": 9630,
+        "rating": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "7a7e1001-0000-4000-8000-000000000005",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [89.7419, 22.6744]
+      },
+      "properties": {
+        "id": "7a7e1001-0000-4000-8000-000000000005",
+        "pin_type": "travel_poi",
+        "district_id": "BD4001",
+        "upazila_id": "BD40010008",
+        "name_en": "Sixty Dome Mosque",
+        "name_bn": "ষাট গম্বুজ মসজিদ",
+        "category": "religious_cultural",
+        "has_video": true,
+        "thumbnail_url": "https://img.aparajeyo.com/demo_hmac_sig_t05/rs:fit:320:0/plain/s3://travel-media/photos/travel/7a7e1001-0000-4000-8000-000000000005/e5f6a7b8.webp",
+        "source": "osm",
+        "view_count": 7410,
+        "rating": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "7a7e1001-0000-4000-8000-000000000006",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [92.1985, 22.6324]
+      },
+      "properties": {
+        "id": "7a7e1001-0000-4000-8000-000000000006",
+        "pin_type": "travel_poi",
+        "district_id": "BD2084",
+        "upazila_id": "BD20840087",
+        "name_en": null,
+        "name_bn": "কাপ্তাই হ্রদ ঝুলন্ত সেতু ঘাট",
+        "category": "river_haor",
+        "has_video": false,
+        "thumbnail_url": null,
+        "source": "overture",
+        "view_count": 0,
+        "rating": null
+      }
+    }
+  ]
+}

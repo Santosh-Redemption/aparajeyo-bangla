@@ -1,0 +1,83 @@
+{
+  "id": "7a7e1001-0000-4000-8000-000000000001",
+  "pin_type": "travel_poi",
+  "district_id": "BD3026",
+  "district_name_en": "Dhaka",
+  "district_name_bn": "ঢাকা",
+  "upazila_id": "BD30262000",
+  "upazila_name_en": "Dhaka South City Corporation",
+  "upazila_name_bn": "ঢাকা দক্ষিণ সিটি কর্পোরেশন",
+  "coordinates": [90.3882, 23.7189],
+  "name_en": "Lalbagh Fort",
+  "name_bn": "লালবাগ কেল্লা",
+  "category": "heritage_historical",
+  "best_seasons": ["winter", "year_round"],
+  "description_en": "Seventeenth-century Mughal fort complex in Old Dhaka featuring the Tomb of Pari Bibi, Diwan-i-Aam audience hall, mosque, and formal gardens.",
+  "description_bn": "পুরান ঢাকায় অবস্থিত সপ্তদশ শতাব্দীর মুঘল দুর্গ কমপ্লেক্স, যেখানে পরীবিবির মাজার, দেওয়ান-ই-আম, মসজিদ ও বাগান রয়েছে।",
+  "address_en": "Lalbagh Road, Old Dhaka, Dhaka 1211",
+  "address_bn": "লালবাগ রোড, পুরান ঢাকা, ঢাকা ১২১১",
+  "opening_hours": "Tu-Sa 09:00-17:00; Mo 13:30-17:00; Su off",
+  "entry_fee_note": "BDT 30 (domestic), BDT 200 (SAARC), BDT 400 (foreign); verify on site",
+  "phone": "+88029673018",
+  "website": "https://archaeology.gov.bd/",
+  "photos": [
+    {
+      "thumb_url": "https://img.aparajeyo.com/demo_hmac_sig_t01/rs:fit:320:0/plain/s3://travel-media/photos/travel/7a7e1001-0000-4000-8000-000000000001/a1b2c3d4.webp",
+      "url": "https://img.aparajeyo.com/demo_hmac_sig_t01_lg/rs:fit:1280:0/plain/s3://travel-media/photos/travel/7a7e1001-0000-4000-8000-000000000001/a1b2c3d4.webp",
+      "width": 1600,
+      "height": 1067,
+      "source": "wikimedia",
+      "credit": {
+        "author": "Example Heritage Photographer",
+        "license": "CC BY-SA 4.0",
+        "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "source_page_url": "https://commons.wikimedia.org/wiki/File:Example_Lalbagh_Fort_Pari_Bibi_Tomb.jpg"
+      }
+    },
+    {
+      "thumb_url": "https://img.aparajeyo.com/demo_hmac_sig_t01b/rs:fit:320:0/plain/s3://travel-media/photos/travel/7a7e1001-0000-4000-8000-000000000001/b9c8d7e6.webp",
+      "url": "https://img.aparajeyo.com/demo_hmac_sig_t01b_lg/rs:fit:1280:0/plain/s3://travel-media/photos/travel/7a7e1001-0000-4000-8000-000000000001/b9c8d7e6.webp",
+      "width": 1440,
+      "height": 960,
+      "source": "wikimedia",
+      "credit": {
+        "author": "Example Bengal Archivist",
+        "license": "CC0 1.0",
+        "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "source_page_url": "https://commons.wikimedia.org/wiki/File:Example_Lalbagh_Fort_South_Gate_Dhaka.jpg"
+      }
+    }
+  ],
+  "youtube_video_ids": ["9bZkp7q19f0", "aqz-KE-bpKQ"],
+  "videos": [
+    {
+      "video_id": "9bZkp7q19f0",
+      "title": "পুরান ঢাকার ঐতিহ্য ভ্রমণ: লালবাগ কেল্লা ও আহসান মঞ্জিল | Old Dhaka Heritage Walk",
+      "channel_id": "UC_EXAMPLE_TRVL_VLOG_001",
+      "channel_title": "Bengal Trails (Sample)",
+      "published_at": "2026-11-05T18:00:00+06:00",
+      "duration_seconds": 915,
+      "start_seconds": 180
+    },
+    {
+      "video_id": "aqz-KE-bpKQ",
+      "title": "Lalbagh Fort Complete Visitor Guide & Mughal History",
+      "channel_id": "UC_EXAMPLE_TRVL_VLOG_002",
+      "channel_title": "Explore Bangladesh (Sample)",
+      "published_at": "2026-11-19T20:30:00+06:00",
+      "duration_seconds": 604,
+      "start_seconds": null
+    }
+  ],
+  "source": "osm",
+  "source_id": "way/482910001",
+  "osm_attribution": {
+    "text": "© OpenStreetMap contributors",
+    "url": "https://www.openstreetmap.org/copyright",
+    "license": "ODbL-1.0"
+  },
+  "rating": null,
+  "review_count": null,
+  "view_count": 18450,
+  "updated_at": "2026-12-01T12:00:00+06:00"
+}

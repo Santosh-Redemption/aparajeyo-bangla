@@ -1,0 +1,13 @@
+# Enforce LF line endings on text files so Windows CRLF never breaks Linux CI or SHA-256 locks.
+*.sh text eol=lf
+*.ts text eol=lf
+*.json text eol=lf
+*.sql text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+.env.ci text eol=lf
+contract.lock text eol=lf
+*.sha256 text eol=lf
+
+# Keep vendored geo_codes binary-exact for SHA-256 verification across platforms.
+data/geo_codes.v03.json -text

@@ -1,0 +1,11 @@
+{
+  "name": "aparajeyo-travel",
+  "private": true,
+  "scripts": {
+    "contract:sync": "bash scripts/sync-contract.sh",
+    "contract:check": "bash scripts/sync-contract.sh --check",
+    "check:boundary": "bash scripts/check-boundary.sh",
+    "check:compliance": "bash scripts/compliance-grep.sh",
+    "test:scripts": "bash scripts/tests/sync-contract.test.sh && bash scripts/tests/check-boundary.test.sh && bash scripts/tests/compliance-grep.test.sh"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "query": {
+    "q": "glacier",
+    "district_id": "BD4047",
+    "upazila_id": null,
+    "category": ["hill_nature"],
+    "season": [],
+    "sort": "relevance",
+    "limit": 10
+  },
+  "total_count": 0,
+  "truncated": false,
+  "dataset_version": "2026-12-01",
+  "attribution_text": "© OpenStreetMap contributors, Overture Maps Foundation",
+  "items": []
+}
