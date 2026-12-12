@@ -16,7 +16,7 @@ import { type SnappedBbox, snapBboxToZ12 } from "./tiles";
 
 const MAX_BBOX_SPAN_DEG = 2.0;
 const SPAN_EPSILON = 1e-12;
-const NUMBER_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
+const NUMBER_RE = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/;
 const PLAIN_INT_RE = /^[1-9][0-9]*$/;
 
 const CATEGORY_SET: ReadonlySet<string> = new Set(TRAVEL_CATEGORIES);

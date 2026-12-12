@@ -100,11 +100,13 @@ export function createTravelApp(deps: TravelAppDeps) {
     const errRes = toErrorResponse(
       new TravelApiError(404, "NOT_FOUND", "Route not found."),
     );
+    c.header("Cache-Control", "no-store");
     return c.json(errRes.body, errRes.status);
   });
 
   app.onError((err, c) => {
     const errRes = toErrorResponse(err);
+    c.header("Cache-Control", "no-store");
     if (errRes.retryAfterSeconds !== undefined) {
       c.header("Retry-After", String(errRes.retryAfterSeconds));
     }
