@@ -80,6 +80,30 @@ function severityBadgeStyle(sev: SeverityLevel): React.CSSProperties {
   return { borderColor: 'var(--alert-advisory)', color: 'var(--alert-advisory)' };
 }
 
+const CARD_SURFACE_CLASS =
+  'rounded-xl border border-[var(--hud-border)] bg-slate-50/75 dark:bg-slate-900/55';
+
+function CardSectionHeader({
+  icon: Icon,
+  iconClassName,
+  title,
+}: {
+  icon: React.ElementType;
+  iconClassName?: string;
+  title: string;
+}) {
+  return (
+    <h3 className="flex items-center gap-2 border-b border-[var(--hud-border)] pb-2.5 text-xs font-semibold tracking-[0.01em] text-[var(--hud-text-muted)]">
+      <Icon
+        size={14}
+        className={cn('shrink-0', iconClassName)}
+        aria-hidden="true"
+      />
+      <span>{title}</span>
+    </h3>
+  );
+}
+
 interface DistrictFoodSummary {
   pcode: string;
   totalCount: number;
@@ -379,9 +403,9 @@ export function DistrictPanelV2({
                 data-testid="district-summary-alerts"
                 onClick={() => setPanelSection('alerts')}
                 className={cn(
-                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold cursor-pointer transition-colors',
+                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
                   activeSection === 'alerts'
-                    ? 'border-[var(--alert-critical)] text-[var(--alert-critical)]'
+                    ? 'border-[var(--alert-critical)] bg-[var(--alert-critical)]/8 text-[var(--alert-critical)]'
                     : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
                 )}
               >
@@ -402,9 +426,9 @@ export function DistrictPanelV2({
                 data-testid="district-summary-news"
                 onClick={() => setPanelSection('news')}
                 className={cn(
-                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold cursor-pointer transition-colors',
+                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
                   activeSection === 'news'
-                    ? 'border-[var(--lens-news)] text-[var(--lens-news)]'
+                    ? 'border-[var(--lens-news)] bg-[var(--lens-news)]/8 text-[var(--lens-news)]'
                     : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
                 )}
               >
@@ -425,9 +449,9 @@ export function DistrictPanelV2({
                 data-testid="district-summary-food"
                 onClick={() => setPanelSection('food')}
                 className={cn(
-                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold cursor-pointer transition-colors',
+                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
                   activeSection === 'food'
-                    ? 'border-[var(--lens-food)] text-[var(--lens-food)]'
+                    ? 'border-[var(--lens-food)] bg-[var(--lens-food)]/8 text-[var(--lens-food)]'
                     : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
                 )}
               >
@@ -508,55 +532,53 @@ export function DistrictPanelV2({
 
           {/* Overview Tab */}
           {!loading && detail && activeSection === 'overview' && (
-            <div data-testid="district-section-overview" className="space-y-4 pb-4">
+            <div data-testid="district-section-overview" className="space-y-3 pb-4">
               {factsStatus === 'sample' && (
                 <span
                   data-testid="overview-sample-tag"
-                  className="inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-medium text-[var(--hud-text-muted)]"
-                  style={{ borderColor: 'var(--hud-border)' }}
+                  className="inline-block rounded-full border border-[var(--hud-border)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--hud-text-muted)]"
                 >
                   {t('hud.sampleData', language)}
                 </span>
               )}
 
               {isPresentValue(overviewText) && (
-                <section
-                  className="rounded-xl border p-4 space-y-2"
-                  style={{ borderColor: 'var(--hud-border)' }}
-                >
-                  <h3 className="flex items-center gap-1.5 text-xs font-bold text-[var(--hud-text-muted)]">
-                    <Building size={14} aria-hidden="true" />
-                    <span>{t('overview.districtOverview', language)}</span>
-                  </h3>
-                  <p className="text-sm leading-relaxed text-[var(--hud-text)]">
+                <section className={cn(CARD_SURFACE_CLASS, 'p-4 space-y-3')}>
+                  <CardSectionHeader
+                    icon={Building}
+                    title={t('overview.districtOverview', language)}
+                  />
+                  <p
+                    className={cn(
+                      'text-sm leading-relaxed text-[var(--hud-text)]',
+                      isBangla && 'leading-[1.7]'
+                    )}
+                  >
                     {overviewText}
                   </p>
                 </section>
               )}
 
               {detail.civic.emergencyNumbers.length > 0 && (
-                <section
-                  className="rounded-xl border p-4 space-y-2.5"
-                  style={{ borderColor: 'var(--hud-border)' }}
-                >
-                  <h3 className="flex items-center gap-1.5 text-xs font-bold text-[var(--hud-text-muted)]">
-                    <Phone size={14} className="text-[var(--alert-critical)]" aria-hidden="true" />
-                    <span>{t('overview.emergencyHotlines', language)}</span>
-                  </h3>
-                  <div className="grid grid-cols-1 gap-2">
+                <section className={cn(CARD_SURFACE_CLASS, 'p-4 space-y-2')}>
+                  <CardSectionHeader
+                    icon={Phone}
+                    iconClassName="text-[var(--alert-critical)]"
+                    title={t('overview.emergencyHotlines', language)}
+                  />
+                  <div className="divide-y divide-[var(--hud-border)]">
                     {detail.civic.emergencyNumbers
                       .filter((entry) => isPresentValue(entry.number))
                       .map((entry) => (
                         <a
                           key={entry.number}
                           href={`tel:${entry.number}`}
-                          className="flex min-h-[44px] items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-slate-900/5 dark:hover:bg-white/8 transition-colors"
-                          style={{ borderColor: 'var(--hud-border)' }}
+                          className="-mx-2 flex min-h-[44px] items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm transition-colors duration-150 hover:bg-slate-900/5 dark:hover:bg-white/8 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
                         >
                           <span className="font-medium text-[var(--hud-text)] truncate">
                             {language === 'bn' ? entry.labelBn : entry.label}
                           </span>
-                          <span className="font-mono text-xs font-bold text-[var(--map-brand)] shrink-0">
+                          <span className="font-mono text-xs font-semibold tabular-nums text-[var(--map-brand)] shrink-0">
                             {entry.number}
                           </span>
                         </a>
@@ -566,32 +588,22 @@ export function DistrictPanelV2({
               )}
 
               {detail.civic.notices.length > 0 && (
-                <section
-                  className="rounded-xl border p-4 space-y-2"
-                  style={{ borderColor: 'var(--hud-border)' }}
-                >
-                  <h3 className="flex items-center gap-1.5 text-xs font-bold text-[var(--hud-text-muted)]">
-                    <AlertCircle size={14} aria-hidden="true" />
-                    <span>{t('overview.civicNotices', language)}</span>
-                  </h3>
-                  <ul className="divide-y divide-slate-200 dark:divide-slate-800/60">
+                <section className={cn(CARD_SURFACE_CLASS, 'p-4 space-y-2')}>
+                  <CardSectionHeader
+                    icon={AlertCircle}
+                    title={t('overview.civicNotices', language)}
+                  />
+                  <ul className="divide-y divide-[var(--hud-border)]">
                     {detail.civic.notices.map((notice, idx) => (
-                      <li key={idx} className="py-2 first:pt-0 last:pb-0 flex items-start gap-2">
-                        <ChevronRight
-                          size={14}
-                          className="mt-0.5 shrink-0 text-[var(--hud-text-muted)]"
-                          aria-hidden="true"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium text-[var(--hud-text)]">
-                            {language === 'bn' ? notice.titleBn : notice.titleEn}
-                          </p>
-                          {isPresentValue(notice.date) && (
-                            <span className="text-xs text-[var(--hud-text-muted)]">
-                              {notice.date}
-                            </span>
-                          )}
-                        </div>
+                      <li key={idx} className="py-2.5 first:pt-1 last:pb-0">
+                        <p className="text-sm font-medium leading-snug text-[var(--hud-text)]">
+                          {language === 'bn' ? notice.titleBn : notice.titleEn}
+                        </p>
+                        {isPresentValue(notice.date) && (
+                          <span className="mt-1 block text-xs tabular-nums text-[var(--hud-text-muted)]">
+                            {notice.date}
+                          </span>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -599,24 +611,21 @@ export function DistrictPanelV2({
               )}
 
               {adminFacts.length > 0 && (
-                <section
-                  className="rounded-xl border p-4 space-y-2"
-                  style={{ borderColor: 'var(--hud-border)' }}
-                >
-                  <h3 className="flex items-center gap-1.5 text-xs font-bold text-[var(--hud-text-muted)]">
-                    <Shield size={14} aria-hidden="true" />
-                    <span>{t('overview.adminDetails', language)}</span>
-                  </h3>
-                  <dl className="divide-y divide-slate-200 dark:divide-slate-800/60">
+                <section className={cn(CARD_SURFACE_CLASS, 'p-4 space-y-2')}>
+                  <CardSectionHeader
+                    icon={Shield}
+                    title={t('overview.adminDetails', language)}
+                  />
+                  <dl className="divide-y divide-[var(--hud-border)]">
                     {adminFacts.map((item) => (
                       <div
                         key={item.label}
-                        className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0 text-sm"
+                        className="flex items-baseline justify-between gap-4 py-2.5 first:pt-1 last:pb-0 text-sm"
                       >
                         <dt className="text-[var(--hud-text-muted)] shrink-0">
                           {item.label}
                         </dt>
-                        <dd className="font-semibold text-[var(--hud-text)] text-right truncate">
+                        <dd className="min-w-0 break-words text-right font-semibold tabular-nums text-[var(--hud-text)]">
                           {item.value}
                         </dd>
                       </div>
@@ -642,10 +651,7 @@ export function DistrictPanelV2({
               {hasLiveNewsApi ? (
                 <>
                   {alertsStoreStatus.unsupported ? (
-                    <div
-                      className="rounded-xl border p-5 text-center space-y-2"
-                      style={{ borderColor: 'var(--hud-border)' }}
-                    >
+                    <div className={cn(CARD_SURFACE_CLASS, 'p-5 text-center space-y-2')}>
                       <p className="text-sm font-semibold text-[var(--hud-text)]">
                         {isBangla
                           ? 'এই সার্ভারে সরকারি সতর্কতা এখনো সক্রিয় নয়'
@@ -664,10 +670,7 @@ export function DistrictPanelV2({
                       )}
                     </div>
                   ) : liveDistrictAlerts.length === 0 ? (
-                    <div
-                      className="rounded-xl border p-6 text-center space-y-2"
-                      style={{ borderColor: 'var(--hud-border)' }}
-                    >
+                    <div className={cn(CARD_SURFACE_CLASS, 'p-6 text-center space-y-2')}>
                       <p className="text-sm font-semibold text-[var(--hud-text)]">
                         {t('alertsTab.emptyTitle', language)}
                       </p>
@@ -697,8 +700,10 @@ export function DistrictPanelV2({
                             key={alert.id}
                             type="button"
                             onClick={() => openAlertDetail(alert.id, alert.coordinates)}
-                            className="w-full text-left rounded-xl border p-4 space-y-2 cursor-pointer transition-colors hover:bg-slate-900/5 dark:hover:bg-white/6"
-                            style={{ borderColor: 'var(--hud-border)' }}
+                            className={cn(
+                              CARD_SURFACE_CLASS,
+                              'w-full text-left p-4 space-y-2 cursor-pointer transition-colors duration-150 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]'
+                            )}
                           >
                             <div className="flex items-center justify-between gap-2 flex-wrap">
                               <div className="flex items-center gap-1.5 flex-wrap">
@@ -765,7 +770,7 @@ export function DistrictPanelV2({
                   )}
                 </>
               ) : activeAlerts.length === 0 ? (
-                <div className="rounded-xl border p-6 text-center space-y-1.5" style={{ borderColor: 'var(--hud-border)' }}>
+                <div className={cn(CARD_SURFACE_CLASS, 'p-6 text-center space-y-1.5')}>
                   <p className="text-sm font-semibold text-[var(--hud-text)]">
                     {t('alertsTab.emptyTitle', language)}
                   </p>
@@ -779,8 +784,7 @@ export function DistrictPanelV2({
                   return (
                     <article
                       key={issue.id}
-                      className="rounded-xl border p-4 space-y-2"
-                      style={{ borderColor: 'var(--hud-border)' }}
+                      className={cn(CARD_SURFACE_CLASS, 'p-4 space-y-2')}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span
@@ -870,10 +874,7 @@ export function DistrictPanelV2({
 
               {!foodLoading && foodSummary && !foodSummary.failed && (
                 <>
-                  <div
-                    className="flex items-center justify-between rounded-xl border p-4"
-                    style={{ borderColor: 'var(--hud-border)' }}
-                  >
+                  <div className={cn(CARD_SURFACE_CLASS, 'flex items-center justify-between p-4')}>
                     <span className="text-sm font-medium text-[var(--hud-text-muted)]">
                       {t('lens.food', language)}
                     </span>
@@ -883,11 +884,8 @@ export function DistrictPanelV2({
                   </div>
 
                   {foodSummary.topGroups.length > 0 ? (
-                    <section
-                      className="rounded-xl border p-4 space-y-2.5"
-                      style={{ borderColor: 'var(--hud-border)' }}
-                    >
-                      <h3 className="text-xs font-bold text-[var(--hud-text-muted)]">
+                    <section className={cn(CARD_SURFACE_CLASS, 'p-4 space-y-3')}>
+                      <h3 className="border-b border-[var(--hud-border)] pb-2.5 text-xs font-semibold tracking-[0.01em] text-[var(--hud-text-muted)]">
                         {t('panel.food.topCategories', language)}
                       </h3>
                       <div className="space-y-2">
