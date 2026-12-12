@@ -24,7 +24,7 @@ const bnDigits = (n: number) => String(n).replace(/\d/g, (d) => "০১২৩৪
 
 export const STRINGS: Record<ChatLang, ChatStrings> = {
   en: {
-    title: "Aparajeyo Assistant",
+    title: "Ora",
     close: "Close assistant",
     privacy: "Please don't share personal information. Questions may be processed by third-party AI providers.",
     waking: "Waking up the assistant (≈30–60 s)… Your message will stay here.",
@@ -59,7 +59,7 @@ export const STRINGS: Record<ChatLang, ChatStrings> = {
     },
   },
   bn: {
-    title: "অপরাজেয় সহকারী",
+    title: "অরা",
     close: "সহকারী বন্ধ করুন",
     privacy: "অনুগ্রহ করে ব্যক্তিগত তথ্য শেয়ার করবেন না। প্রশ্নগুলো তৃতীয় পক্ষের এআই সেবায় প্রক্রিয়া হতে পারে।",
     waking: "সহকারীকে জাগানো হচ্ছে (≈৩০–৬০ সেকেন্ড)… আপনার লেখা এখানেই থাকবে।",

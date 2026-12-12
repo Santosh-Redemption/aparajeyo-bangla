@@ -200,12 +200,14 @@ describe("ChatPanel failures", () => {
 });
 
 describe("ChatPanel chrome", () => {
-  it("follows the host's lang for its labels and shows the privacy notice", async () => {
+  it("follows the host's lang for its labels and omits the privacy notice", async () => {
     const c = await mount({ lang: "bn" });
-    assert.ok(q(c, '[data-testid="privacy-notice"]')?.textContent?.includes("ব্যক্তিগত তথ্য"));
+    assert.equal(q(c, "h2")?.textContent, "অরা");
+    assert.equal(q(c, '[data-testid="privacy-notice"]'), null);
     await mounted!.unmount();
     const c2 = await mount({ lang: "en" });
-    assert.ok(q(c2, '[data-testid="privacy-notice"]')?.textContent?.includes("personal information"));
+    assert.equal(q(c2, "h2")?.textContent, "Ora");
+    assert.equal(q(c2, '[data-testid="privacy-notice"]'), null);
   });
 
   it("shows the waking-up banner on a cold start, keeps the draft, and clears it once warm", async () => {
