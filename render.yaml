@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: aparajeyo-weather-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile.weather
+    region: singapore
+    plan: free
+    healthCheckPath: /api/v1/weather/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "8004"
+      - key: DATABASE_URL
+        sync: false
+      - key: VALKEY_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://aparajeyobangla.live,https://www.aparajeyobangla.live

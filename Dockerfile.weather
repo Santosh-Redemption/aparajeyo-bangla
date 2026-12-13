@@ -1,0 +1,13 @@
+FROM oven/bun:1-slim
+
+WORKDIR /app
+
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --ignore-scripts
+
+COPY src/features/weather ./src/features/weather
+
+ENV NODE_ENV=production
+EXPOSE 8004
+
+CMD ["bun", "run", "src/features/weather/api/server.ts"]
