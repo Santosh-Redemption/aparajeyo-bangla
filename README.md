@@ -11,7 +11,7 @@
 
 > **Bilingual (`bn` / `en`) civic intelligence, news aggregation, and interactive 64-district geospatial discovery platform for Bangladesh.**
 
-**Aparajeyo Bangla** unites Bangladesh's fragmented regional information ecosystem—civic alerts, verified local news, food spots, travel advisories, and weather warnings—onto a single, fast, vendor-lock-in-free vector map covering all **8 Divisions**, **64 Districts** (`ADM2_PCODE`), and **507 ADM3 units** (**495 Upazilas + 12 City Corporations**, `ADM3_PCODE`) standardized on **UN OCHA HDX COD-AB v03**.
+**Aparajeyo Bangla** unites Bangladesh's fragmented regional information ecosystem—civic alerts, verified local news, food spots, hourly weather forecasts & warnings, and planned travel advisories—onto a single, fast, vendor-lock-in-free vector map covering all **8 Divisions**, **64 Districts** (`ADM2_PCODE`), and **507 ADM3 units** (**495 Upazilas + 12 City Corporations**, `ADM3_PCODE`) standardized on **UN OCHA HDX COD-AB v03**.
 
 ---
 
