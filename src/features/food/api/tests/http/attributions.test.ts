@@ -87,3 +87,18 @@ test("/licenses lists every source and ships the Apache-2.0 text for Foursquare"
   expect(foursquare.notice_text).toBeNull();
   expect(body.licenses.find((l) => l.source === "osm")!.license_text).toBeNull();
 });
+
+test("/licenses serves the Foursquare NOTICE that the latest import that read one recorded (B-4)", async () => {
+  const notice = "Foursquare OS Places\nCopyright 2024 Foursquare Labs, Inc.\n";
+  await db.sql`INSERT INTO sync_runs (source, dataset_version, imported_count, status, finished_at, notes)
+    VALUES ('food_poi_import', 'unused', 0, 'succeeded', '2026-11-21T04:00:00Z',
+            ${db.sql.json({ foursquare_release: "2026-11-17", foursquare_notice: notice })}),
+           ('food_poi_import', 'unused', 0, 'succeeded', '2026-11-22T04:00:00Z', ${db.sql.json({ candidates: {} })}),
+           ('food_poi_import', 'unused', 0, 'failed', '2026-11-23T04:00:00Z',
+            ${db.sql.json({ foursquare_notice: "from a failed run" })})`;
+
+  const body = FoodLicensesResponseSchema.parse(await (await t.app.request("/api/v1/food/licenses")).json());
+
+  expect(body.licenses.find((l) => l.source === "foursquare")!.notice_text).toBe(notice);
+  expect(body.licenses.find((l) => l.source === "overture")!.notice_text).toBeNull();
+});

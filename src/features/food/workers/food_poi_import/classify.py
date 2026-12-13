@@ -99,3 +99,31 @@ def classify_overture_row(
 
     blob = " ".join(candidates)
     return category, extract_cuisines(blob, category, cmap)
+
+
+# The root of Foursquare's food categories (v0.6 B-4).
+FOURSQUARE_FOOD_ROOT = "Dining and Drinking"
+_FSQ_LEVEL = " > "
+
+
+def foursquare_food_label(label: str, cmap: dict[str, Any]) -> str | None:
+    """The category of one fsq_category_labels entry: its longest whole-level prefix in
+    foursquare_category_map, or None."""
+    levels = label.split(_FSQ_LEVEL)
+    for depth in range(len(levels), 0, -1):
+        category = cmap["foursquare_category_map"].get(_FSQ_LEVEL.join(levels[:depth]))
+        if category:
+            return str(category)
+    return None
+
+
+def classify_foursquare_row(
+    labels: list[str], name: str | None, cmap: dict[str, Any]
+) -> tuple[str | None, list[str]]:
+    """The category of the first label that maps, and the cuisines its labels and name suggest."""
+    for label in labels:
+        category = foursquare_food_label(label, cmap)
+        if category:
+            blob = " ".join([*labels, name or ""]).lower()
+            return category, extract_cuisines(blob, category, cmap)
+    return None, []

@@ -209,9 +209,25 @@ def reject_unassigned(cur: psycopg.Cursor[DictRow], run_id: int) -> int:
     return rejected
 
 
-def require_complete_source(cur: psycopg.Cursor[DictRow], source: str) -> None:
+def present_per_feed(cur: psycopg.Cursor[DictRow], source: str) -> dict[str, int]:
+    """The present rows of each feed of a source whose source_id is '<feed>:<id>' (ADR-F08)."""
+    cur.execute(
+        """
+        SELECT split_part(source_id, ':', 1) AS feed, COUNT(*) AS present
+        FROM places
+        WHERE overlay_type = 'food' AND source = %s
+          AND merged_into IS NULL AND missed_imports < 2
+        GROUP BY 1
+        """,
+        (source,),
+    )
+    return {row["feed"]: int(row["present"]) for row in cur.fetchall()}
+
+
+def require_complete_source(cur: psycopg.Cursor[DictRow], source: str) -> dict[str, int]:
     """Raises unless the source has candidates for at least 80 % of its present rows: not merged and
-    not missed twice, published or quarantined (ADR-F06), so that a gate rule never trips it."""
+    not missed twice, published or quarantined (ADR-F06), so that a gate rule never trips it.
+    Returns both counts, for the run notes."""
     cur.execute(
         """
         SELECT
@@ -228,6 +244,7 @@ def require_complete_source(cur: psycopg.Cursor[DictRow], source: str) -> None:
             f"{source}: {row['candidates']} candidates for {row['present']} present rows"
             " (below 80 %)"
         )
+    return {"staged": int(row["candidates"]), "present": int(row["present"])}
 
 
 def require_no_orphaned_merges(cur: psycopg.Cursor[DictRow]) -> None:
@@ -307,7 +324,7 @@ def upsert_places(cur: psycopg.Cursor[DictRow]) -> None:
 
 
 # Reasons that confirmation lifts: by a merge with an independent source, or a confident video.
-CONFIRMABLE_REASONS = ("low_confidence_unconfirmed", "home_kitchen")
+CONFIRMABLE_REASONS = ("low_confidence_unconfirmed", "home_kitchen", "fsq_stale")
 INDEPENDENT_SOURCES = ("osm", "foursquare", "alltheplaces", "chain_scraper")
 # An approved video match confirms, and so does a machine match at or above this (Guide §13 item 5).
 CONFIRMING_MATCH = 0.85
@@ -362,9 +379,11 @@ def apply_reality_gate(cur: psycopg.Cursor[DictRow]) -> None:
     )
 
 
-def deactivate_missing(cur: psycopg.Cursor[DictRow], source: str) -> None:
+def deactivate_missing(
+    cur: psycopg.Cursor[DictRow], source: str, feeds: list[str] | None = None
+) -> None:
     """Counts a missed import for each of the source's rows absent from staging; the second miss
-    deactivates the row."""
+    deactivates the row. With `feeds`, only the rows of those feeds ('<feed>:<id>', ADR-F08)."""
     cur.execute(
         """
         UPDATE places p
@@ -373,12 +392,13 @@ def deactivate_missing(cur: psycopg.Cursor[DictRow], source: str) -> None:
             updated_at     = CASE WHEN p.missed_imports + 1 >= 2 AND p.is_active THEN now()
                                   ELSE p.updated_at END
         WHERE p.overlay_type = 'food'
-          AND p.source = %s
+          AND p.source = %(source)s
           AND p.merged_into IS NULL
+          AND (%(feeds)s::text[] IS NULL OR split_part(p.source_id, ':', 1) = ANY (%(feeds)s))
           AND NOT EXISTS (SELECT 1 FROM tmp_food_candidates c
                           WHERE c.source = p.source AND c.source_id = p.source_id)
         """,
-        (source,),
+        {"source": source, "feeds": feeds},
     )
 
 

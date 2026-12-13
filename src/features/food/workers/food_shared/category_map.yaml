@@ -58,6 +58,31 @@ overture_category_map:
 overture_fallback_map:
   food_and_drink: other
 
+# Foursquare OS Places fsq_category_labels (release dt=2026-11-17) under "Dining and Drinking"
+# (v0.6 B-4). A label maps through its longest key here that is a whole-level prefix of it, so
+# "... > Restaurant > Asian Restaurant > Bangladeshi Restaurant" is a restaurant. A label under
+# "Dining and Drinking" that no key covers (bars, nightlife) is not a candidate; the run notes list
+# it.
+foursquare_category_map:
+  Dining and Drinking > Restaurant: restaurant
+  Dining and Drinking > Restaurant > Fast Food Restaurant: fast_food
+  Dining and Drinking > Restaurant > Burger Joint: fast_food
+  Dining and Drinking > Restaurant > Fried Chicken Joint: fast_food
+  Dining and Drinking > Restaurant > Pizzeria: fast_food
+  Dining and Drinking > Restaurant > Sandwich Spot: fast_food
+  Dining and Drinking > Cafe, Coffee, and Tea House: cafe
+  Dining and Drinking > Cafe, Coffee, and Tea House > Tea Room: tea_stall
+  Dining and Drinking > Cafe, Coffee, and Tea House > Bubble Tea Shop: tea_stall
+  Dining and Drinking > Bakery: sweets_bakery
+  Dining and Drinking > Dessert Shop: dessert
+  Dining and Drinking > Juice Bar: dessert
+  Dining and Drinking > Smoothie Shop: dessert
+  Dining and Drinking > Donut Shop: sweets_bakery
+  Dining and Drinking > Food Court: food_court
+  Dining and Drinking > Food Stand: street_food
+  Dining and Drinking > Food Truck: street_food
+  Dining and Drinking > Street Food Gathering: street_food
+
 # A street_vendor without a cuisine tag is food when its name has one of these words (v0.6 A1-4):
 # fuchka, chotpoti, jhalmuri, cha (tea) and khabar (food).
 street_vendor_keywords:

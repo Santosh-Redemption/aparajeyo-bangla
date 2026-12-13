@@ -1,4 +1,4 @@
-"""The POI import: OSM and Overture -> staging -> admin areas -> places -> conflation.
+"""The POI import: OSM, Overture and Foursquare -> staging -> admin areas -> places -> conflation.
 
 `food-poi-import` runs it against the downloaded Bangladesh sources.
 """
@@ -17,13 +17,21 @@ import yaml
 from psycopg.rows import dict_row
 from valkey import Valkey, from_url
 
-from food_poi_import import osm_ingest, overture_ingest, staging
+from food_poi_import import (
+    alltheplaces_ingest,
+    foursquare_ingest,
+    osm_ingest,
+    overture_ingest,
+    staging,
+)
+from food_poi_import.alltheplaces_ingest import AllThePlacesInput
 from food_poi_import.boundaries import seed_cod_ab_boundaries
 from food_poi_import.conflate import (
     backfill_merged_into,
     conflate_osm_and_overture,
     keep_merged_details,
 )
+from food_poi_import.foursquare_ingest import FoursquareInput
 from food_poi_import.review_queue import apply_review_queue, rescore_review_queue
 from food_poi_import.staging import ImportSanityError
 from food_shared import telemetry
@@ -45,12 +53,15 @@ def run_import(
     *,
     valkey: Valkey,
     overture_release: str | None = None,
+    foursquare: FoursquareInput | None = None,
+    alltheplaces: AllThePlacesInput | None = None,
 ) -> dict[str, Any]:
     """Imports both sources in one transaction and commits it, then invalidates the API cache if any
     place changed. `conn` must have no transaction open.
 
     `overture_path=None` leaves Overture rows untouched. `overture_release` is the STAC release ID
-    of a freshly downloaded Overture file; it goes into the run notes.
+    of a freshly downloaded Overture file; it goes into the run notes. `foursquare=None` leaves
+    Foursquare rows untouched; otherwise its release and NOTICE text go into the run notes too.
     """
     cmap = yaml.safe_load(CATEGORY_MAP_PATH.read_text(encoding="utf-8"))
     started_at = clock.now()
@@ -79,19 +90,44 @@ def run_import(
             overture_notes["overture_unmapped"] = overture.unmapped
         if overture_release is not None:
             overture_notes["overture_release"] = overture_release
+        if foursquare is not None:
+            fsq = foursquare_ingest.read_candidates(
+                foursquare.path, cmap, started_at.astimezone(BST).date()
+            )
+            sources["foursquare"] = fsq.candidates
+            overture_notes["foursquare_unmapped"] = fsq.unmapped
+            if foursquare.release is not None:
+                overture_notes["foursquare_release"] = foursquare.release
+            if foursquare.notice is not None:
+                overture_notes["foursquare_notice"] = foursquare.notice
+        atp: alltheplaces_ingest.AllThePlacesRead | None = None
+        if alltheplaces is not None:
+            atp = alltheplaces_ingest.read_feeds(
+                alltheplaces, cmap, staging.present_per_feed(cur, "alltheplaces"), run_id
+            )
+            sources["alltheplaces"] = atp.candidates
+            if alltheplaces.release is not None:
+                overture_notes["alltheplaces_release"] = alltheplaces.release
         counts = {source: len(rows) for source, rows in sources.items()}
 
         staging.create_candidates(cur, [c for rows in sources.values() for c in rows])
         staging.assign_admin_areas(cur)
         rejected = staging.reject_unassigned(cur, run_id)
+        # ADR-F08: a national source under 80 % aborts the run; a spider only falls back.
+        feeds: dict[str, Any] = {}
         for source in sources:
-            staging.require_complete_source(cur, source)
+            if source != "alltheplaces":
+                feeds[source] = {"status": "ok", **staging.require_complete_source(cur, source)}
+        if atp is not None:
+            feeds |= {k: alltheplaces_ingest.report_json(v) for k, v in atp.feeds.items()}
         keep_merged_details(cur)
         staging.upsert_places(cur)
         conflation = conflate_osm_and_overture(cur)
         staging.apply_reality_gate(cur)
         for source in sources:
-            staging.deactivate_missing(cur, source)
+            staging.deactivate_missing(
+                cur, source, atp.healthy if source == "alltheplaces" and atp else None
+            )
         rows_changed = staging.count_changed_places(cur)
 
         finished_at = clock.now()
@@ -113,6 +149,7 @@ def run_import(
                         "rejected": rejected,
                         "conflation": conflation,
                         "rows_changed": rows_changed,
+                        "feeds": feeds,
                         **overture_notes,
                     }
                 ),
@@ -120,6 +157,8 @@ def run_import(
             ),
         )
     conn.commit()
+    if alltheplaces is not None and atp is not None:
+        alltheplaces_ingest.keep_snapshots(alltheplaces, atp, run_id)
     if rows_changed > 0:
         bump_epoch(valkey, "food_poi_import")
 
@@ -141,6 +180,16 @@ def main() -> None:
         "--skip-download", action="store_true", help="reuse the downloaded OSM file"
     )
     parser.add_argument("--skip-overture", action="store_true")
+    parser.add_argument(
+        "--skip-foursquare",
+        action="store_true",
+        help="leave Foursquare rows alone even when FOOD_FSQ_PARQUET or HF_TOKEN is set",
+    )
+    parser.add_argument(
+        "--skip-alltheplaces",
+        action="store_true",
+        help="leave AllThePlaces rows alone even when FOOD_ATP_DIR or FOOD_ATP_DOWNLOAD is set",
+    )
     parser.add_argument(
         "--refresh-overture",
         action="store_true",
@@ -179,6 +228,8 @@ def main() -> None:
         skip_download=args.skip_download,
         skip_overture=args.skip_overture,
         refresh_overture=args.refresh_overture,
+        skip_foursquare=args.skip_foursquare,
+        skip_alltheplaces=args.skip_alltheplaces,
     )
     print(json.dumps(result))
 
@@ -197,8 +248,12 @@ def run_configured_import(
     skip_download: bool = False,
     skip_overture: bool = False,
     refresh_overture: bool = False,
+    skip_foursquare: bool = False,
+    skip_alltheplaces: bool = False,
 ) -> dict[str, Any]:
-    """Downloads what is needed and imports it."""
+    """Downloads what is needed and imports it. Foursquare is read from FOOD_FSQ_PARQUET or, with
+    HF_TOKEN, downloaded; with neither it is skipped (v0.6 B-4). AllThePlaces is read from
+    FOOD_ATP_DIR or, with FOOD_ATP_DOWNLOAD=1, downloaded; otherwise it is skipped (v0.6 B-5)."""
     with get_pg_connection(config.database_url) as conn:
         seed_cod_ab_boundaries(conn, config.geo_codes)
         reuse = skip_download and osm_ingest.PBF_PATH.exists()
@@ -209,6 +264,10 @@ def run_configured_import(
             overture_path, overture_release = overture_ingest.refresh_overture()
         elif not skip_overture:
             overture_path = overture_ingest.download_overture_if_needed()
+        foursquare = None if skip_foursquare else foursquare_ingest.locate_foursquare(os.environ)
+        alltheplaces = (
+            None if skip_alltheplaces else alltheplaces_ingest.locate_alltheplaces(os.environ)
+        )
         with from_url(config.valkey_url) as valkey:
             return run_import(
                 osm_path,
@@ -217,6 +276,8 @@ def run_configured_import(
                 SystemClock(),
                 valkey=valkey,
                 overture_release=overture_release,
+                foursquare=foursquare,
+                alltheplaces=alltheplaces,
             )
 
 

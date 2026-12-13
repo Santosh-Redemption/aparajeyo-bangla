@@ -39,7 +39,10 @@ export function attributionText(credited: Iterable<PlaceSource>): string {
   return sources.map((source) => CREDITS[source].text).join(", ");
 }
 
-/** GET /api/v1/food/licenses. Foursquare ships no NOTICE with OS Places so far (B-4 checks each release). */
+/**
+ * GET /api/v1/food/licenses without the Foursquare NOTICE. Foursquare OS Places ships a NOTICE.txt with
+ * the dataset; the importer records the release's text and `licensesWith` serves it (v0.6 B-4).
+ */
 export const LICENSES: FoodLicensesResponse = {
   licenses: [
     {
@@ -89,3 +92,12 @@ export const LICENSES: FoodLicensesResponse = {
     },
   ],
 };
+
+/** LICENSES with the NOTICE text of the Foursquare release the data came from, when an import recorded one. */
+export function licensesWith(foursquareNotice: string | null): FoodLicensesResponse {
+  return {
+    licenses: LICENSES.licenses.map((license) =>
+      license.source === "foursquare" ? { ...license, notice_text: foursquareNotice } : license,
+    ),
+  };
+}

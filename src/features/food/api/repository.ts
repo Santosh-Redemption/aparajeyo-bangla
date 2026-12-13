@@ -203,6 +203,20 @@ export function createFoodRepository(sql: PgPool) {
   return {
     readDatasetVersion,
 
+    /**
+     * The NOTICE text of the Foursquare release that the latest successful import read, or null when
+     * no import recorded one (v0.6 B-4, ADR-F09).
+     */
+    async findFoursquareNotice(): Promise<string | null> {
+      const [row] = await sql<{ notice: string | null }[]>`
+        SELECT notes->>'foursquare_notice' AS notice
+        FROM sync_runs
+        WHERE source = 'food_poi_import' AND status = 'succeeded' AND notes ? 'foursquare_notice'
+        ORDER BY finished_at DESC NULLS LAST, id DESC
+        LIMIT 1`;
+      return row?.notice ?? null;
+    },
+
     /** `readDatasetVersion`, memoized per epoch value. */
     async getDatasetVersion(epoch: number): Promise<string | null> {
       if (datasetMemo?.epoch === epoch) return datasetMemo.value;

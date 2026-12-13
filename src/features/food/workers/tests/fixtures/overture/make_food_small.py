@@ -23,7 +23,19 @@ SCHEMA = pa.schema(
         ("basic_category", pa.string()),
         ("operating_status", pa.string()),
         ("phones", pa.list_(pa.string())),
-        ("sources", pa.list_(pa.struct([("dataset", pa.string()), ("license", pa.string())]))),
+        (
+            "sources",
+            pa.list_(
+                pa.struct(
+                    [
+                        ("dataset", pa.string()),
+                        ("license", pa.string()),
+                        # v0.6 B-4: a Foursquare record_id is an fsq_place_id.
+                        ("record_id", pa.string()),
+                    ]
+                )
+            ),
+        ),
         # v0.6 B-2: what the home-kitchen check reads.
         ("addresses", pa.list_(pa.struct([("freeform", pa.string()), ("country", pa.string())]))),
         ("websites", pa.list_(pa.string())),
@@ -41,7 +53,9 @@ def row(source_id, lng, lat, name, category, *, confidence=0.9, status="open", p
         "basic_category": category,
         "operating_status": status,
         "phones": [phone] if phone else [],
-        "sources": [{"dataset": "meta", "license": "CDLA-Permissive-2.0"}],
+        "sources": [
+            {"dataset": "meta", "license": "CDLA-Permissive-2.0", "record_id": f"meta-{source_id}"}
+        ],
         "addresses": [],
         "websites": [],
         "socials": [],

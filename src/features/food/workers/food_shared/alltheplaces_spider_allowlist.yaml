@@ -1,0 +1,11 @@
+# AllThePlaces spiders whose coordinates are first-party and not from Google (ADR-F07, spec B-5).
+# A row from a spider listed here is published on its own coordinates; a row from any other spider
+# is published only when it merges with an OSM, Overture or Foursquare place within 150 m on brand,
+# and is otherwise quarantined as coords_unverified.
+#
+# Add an entry only after an audit of the spider's code and its source, as:
+#   - spider: <spider name, the GeoJSON file name without .geojson>
+#     audited_by: <who>
+#     audited_on: <YYYY-MM-DD>
+#     evidence: <URL of the first-party store API or JSON-LD the spider reads>
+spiders: []

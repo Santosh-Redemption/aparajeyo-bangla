@@ -4,6 +4,7 @@ own name keys (ADR-F04) by pg_trgm similarity, with thresholds that depend on th
 from __future__ import annotations
 
 import psycopg
+from psycopg import sql
 from psycopg.rows import DictRow
 
 from food_poi_import.match_keys import name_keys, phone_e164
@@ -23,6 +24,17 @@ CATEGORY_GROUPS = (
 # Neighbouring groups: compatible only with this similarity or a unique phone.
 CROSS_GROUP_PAIRS = (("cafe", "restaurant"), ("sweets_bakery", "fast_food"))
 CROSS_GROUP_SIMILARITY = 0.65
+# An Overture row built from a Foursquare record names its fsq_place_id; the two merge with no
+# other check within this distance (spec A1-6, exact ID link, v0.6 B-4).
+FOURSQUARE_LINK_M = 500
+# ADR-F07: an AllThePlaces or chain row merges with a national place within this distance when the
+# brand matches (a name key or brand:wikidata). Its own coordinate is never shown: while it is
+# unverified it ranks below every other place, so the national place survives with its geometry.
+BRAND_MATCH_M = 150
+NATIONAL_SOURCES = ("osm", "overture", "foursquare")
+BRAND_FEED_SOURCES = ("alltheplaces", "chain_scraper")
+COORDS_UNVERIFIED = "coords_unverified"
+UNVERIFIED_RANK_PENALTY = 1000
 
 
 def _category_pairs(groups: tuple[tuple[str, ...], ...]) -> list[str]:
@@ -80,19 +92,42 @@ def keep_merged_details(cur: psycopg.Cursor[DictRow]) -> None:
 
 def build_match_keys(cur: psycopg.Cursor[DictRow]) -> None:
     """tmp_food_match_keys: conflation's keys for every present food place (ADR-F04, ADR-F06)."""
-    cur.execute(
+    # A staged row's quarantine reasons are still in staging: the gate writes them after conflation.
+    cur.execute("SELECT to_regclass('pg_temp.tmp_food_candidates') IS NOT NULL AS staged")
+    (staging,) = cur.fetchall()
+    reasons = (
+        "COALESCE((SELECT c.quarantine_reasons FROM tmp_food_candidates c"
+        " WHERE c.source = places.source AND c.source_id = places.source_id),"
+        " places.quarantine_reasons)"
+        if staging["staged"]
+        else "places.quarantine_reasons"
+    )
+    query = sql.SQL(
         """
         SELECT id, source, source_license, name_en, name_bn, category, geom, first_seen_at,
                food_survivor_rank(source_license, source)
                  -- Stability: a place that already has merged rows keeps its ID in its tier.
                  * 2 + CASE WHEN EXISTS (SELECT 1 FROM places m WHERE m.merged_into = places.id)
-                            THEN 0 ELSE 1 END AS survivor_rank,
-               tags->>'phone' AS phone, tags->>'contact:phone' AS contact_phone
+                            THEN 0 ELSE 1 END
+                 -- ADR-F07: a row whose coordinate is unverified never survives a merge.
+                 + CASE WHEN %(unverified)s = ANY ({reasons}) THEN %(penalty)s ELSE 0 END
+                 AS survivor_rank,
+               tags->>'brand' AS brand, NULLIF(tags->>'brand:wikidata', '') AS brand_wikidata,
+               tags->>'phone' AS phone, tags->>'contact:phone' AS contact_phone,
+               -- The Foursquare place this row is: its own ID, or an Overture source record's.
+               CASE WHEN source = 'foursquare' THEN source_id
+                    WHEN source = 'overture' AND jsonb_typeof(tags->'overture_sources') = 'array'
+                    THEN (SELECT split_part(s->>'record_id', '@', 1)
+                          FROM jsonb_array_elements(tags->'overture_sources') AS s
+                          WHERE lower(s->>'dataset') = 'foursquare' AND s->>'record_id' <> ''
+                          LIMIT 1)
+               END AS fsq_link
         -- Present places, published or not: a quarantined place is matched and merged like any
         -- other (ADR-F06).
         FROM places WHERE overlay_type = 'food' AND merged_into IS NULL AND missed_imports < 2
         """
-    )
+    ).format(reasons=sql.SQL(reasons))
+    cur.execute(query, {"unverified": COORDS_UNVERIFIED, "penalty": UNVERIFIED_RANK_PENALTY})
     rows = cur.fetchall()
     cur.execute(
         """
@@ -102,14 +137,15 @@ def build_match_keys(cur: psycopg.Cursor[DictRow]) -> None:
           phone_e164 text, phone_unique_in_source boolean NOT NULL DEFAULT false,
           phone_can_be_unique boolean NOT NULL DEFAULT false,
           category text NOT NULL, geom geometry(Point, 4326) NOT NULL,
-          survivor_rank integer NOT NULL, first_seen_at timestamptz NOT NULL
+          survivor_rank integer NOT NULL, first_seen_at timestamptz NOT NULL, fsq_link text,
+          brand_key text, brand_wikidata text
         ) ON COMMIT DROP
         """
     )
     with cur.copy(
         "COPY tmp_food_match_keys (place_id, source, source_license, key_en, key_bn, roman_en,"
         " roman_bn, phone_e164, phone_can_be_unique, category, geom, survivor_rank,"
-        " first_seen_at) FROM STDIN"
+        " first_seen_at, fsq_link, brand_key, brand_wikidata) FROM STDIN"
     ) as copy:
         for row in rows:
             keys = name_keys(row["name_en"], row["name_bn"])
@@ -129,6 +165,9 @@ def build_match_keys(cur: psycopg.Cursor[DictRow]) -> None:
                     row["geom"],
                     row["survivor_rank"],
                     row["first_seen_at"],
+                    row["fsq_link"],
+                    name_keys(row["brand"], None).roman_en,
+                    row["brand_wikidata"],
                 )
             )
     # A number on two active places of one source is a chain's, not a place's.
@@ -242,6 +281,8 @@ def conflate_osm_and_overture(cur: psycopg.Cursor[DictRow]) -> dict[str, int]:
     build_match_keys(cur)
     score_pairs(cur, "tmp_food_pairs", NEARBY_PAIRS)
     cur.execute("DELETE FROM tmp_food_pairs WHERE NOT (auto_merge OR reviewable)")
+    _add_foursquare_links(cur)
+    _add_brand_matches(cur)
     merges = _group_merges(cur)
     cur.execute(
         "CREATE TEMP TABLE tmp_food_merges (survivor_id uuid NOT NULL, loser_id uuid PRIMARY KEY,"
@@ -312,6 +353,64 @@ def conflate_osm_and_overture(cur: psycopg.Cursor[DictRow]) -> dict[str, int]:
     )
     (counts,) = cur.fetchall()
     return dict(counts)
+
+
+def _add_foursquare_links(cur: psycopg.Cursor[DictRow]) -> None:
+    """Adds a merging pair for each Overture row and Foursquare place with the same fsq_place_id
+    within FOURSQUARE_LINK_M, unless a human rejected it. Its similarity counts as 1, so that it
+    is joined before any other pair."""
+    cur.execute(
+        """
+        INSERT INTO tmp_food_pairs
+          (queue_id, survivor_id, loser_id, dist_m, name_sim, auto_merge, both_osm, reviewable)
+        SELECT NULL, o.place_id, v.place_id, ST_Distance(o.geom::geography, v.geom::geography),
+               1, true, false, true
+        FROM tmp_food_match_keys o
+        JOIN tmp_food_match_keys v
+          ON o.fsq_link = v.fsq_link AND o.source <> v.source
+         AND (o.survivor_rank, o.first_seen_at, o.place_id)
+             < (v.survivor_rank, v.first_seen_at, v.place_id)
+         AND ST_DWithin(o.geom::geography, v.geom::geography, %(link_m)s)
+        WHERE NOT EXISTS (
+          SELECT 1 FROM conflation_review_queue q
+          WHERE q.status = 'rejected'
+            AND ((q.primary_place_id, q.candidate_place_id) = (o.place_id, v.place_id)
+                 OR (q.primary_place_id, q.candidate_place_id) = (v.place_id, o.place_id)))
+        """,
+        {"link_m": FOURSQUARE_LINK_M},
+    )
+
+
+def _add_brand_matches(cur: psycopg.Cursor[DictRow]) -> None:
+    """Adds a merging pair for each AllThePlaces or chain row and national place within
+    BRAND_MATCH_M whose brand matches: the same brand:wikidata, or a name key of one equal to a name
+    or brand key of the other (ADR-F07). Unless a human rejected it."""
+    cur.execute(
+        """
+        INSERT INTO tmp_food_pairs
+          (queue_id, survivor_id, loser_id, dist_m, name_sim, auto_merge, both_osm, reviewable)
+        SELECT NULL, o.place_id, v.place_id, ST_Distance(o.geom::geography, v.geom::geography),
+               1, true, false, true
+        FROM tmp_food_match_keys o
+        JOIN tmp_food_match_keys v
+          ON o.source = ANY (%(national)s) AND v.source = ANY (%(feeds)s)
+         AND o.geom && ST_Expand(v.geom, 0.0015)
+         AND ST_DWithin(o.geom::geography, v.geom::geography, %(brand_m)s)
+         AND (o.brand_wikidata = v.brand_wikidata
+              OR ARRAY[o.roman_en, o.roman_bn, o.brand_key]
+                 && ARRAY[v.roman_en, v.roman_bn, v.brand_key])
+        WHERE NOT EXISTS (
+          SELECT 1 FROM conflation_review_queue q
+          WHERE q.status = 'rejected'
+            AND ((q.primary_place_id, q.candidate_place_id) = (o.place_id, v.place_id)
+                 OR (q.primary_place_id, q.candidate_place_id) = (v.place_id, o.place_id)))
+        """,
+        {
+            "national": list(NATIONAL_SOURCES),
+            "feeds": list(BRAND_FEED_SOURCES),
+            "brand_m": BRAND_MATCH_M,
+        },
+    )
 
 
 def _group_merges(cur: psycopg.Cursor[DictRow]) -> list[tuple[str, str, int]]:
