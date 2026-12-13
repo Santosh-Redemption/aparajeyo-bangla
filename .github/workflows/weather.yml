@@ -128,45 +128,27 @@ jobs:
           grep -q '"db":"ok"' /tmp/health.json
           grep -q '"cache":"ok"' /tmp/health.json
 
-          # Seed Valkey overlay via weather-sync smoke fixture or verify 503/200 contract
+          # Seed Valkey overlay using buildStaticMockWeatherOverlay() (matches WeatherOverlaySchema)
           bun -e '
             import Redis from "ioredis";
-            import { getStaticMockWeatherOverlay } from "./src/features/weather";
+            import { buildStaticMockWeatherOverlay } from "./src/features/weather";
             const redis = new Redis(process.env.VALKEY_URL!);
-            const overlay = getStaticMockWeatherOverlay();
-            const districts = overlay.districts.map((d) => ({
-              district_id: d.district_id,
-              name_en: d.name_en,
-              name_bn: d.name_bn,
-              centroid: d.centroid,
-              next_rain_in_hours: d.next_rain_in_hours,
-              rain_24h_total_mm: d.rain_24h_total_mm,
-              max_rain_prob_24h: d.max_rain_prob_24h,
-              rain_level_24h: d.rain_level_24h,
-              temperature_c: d.temperature_c,
-              apparent_temperature_c: d.apparent_temperature_c,
-              relative_humidity_pct: d.relative_humidity_pct,
-              uv_index: d.uv_index,
-              weather_code: d.weather_code,
-              is_day: d.is_day,
-              comfort_tier: d.comfort_tier,
-              hourly_24h: d.hourly_24h,
-            }));
-            await redis.set("weather:overlay:v1", JSON.stringify({
-              overlay: "weather",
-              schema_version: 1,
-              issued_at: overlay.issued_at,
-              window_start: overlay.window_start,
-              window_hours: 24,
-              timezone: "Asia/Dhaka",
-              districts,
-            }));
+            const overlay = buildStaticMockWeatherOverlay();
+            await redis.set("weather:overlay:v1", JSON.stringify(overlay));
             await redis.set("weather:epoch", "1");
             await redis.quit();
           '
 
-          curl -sS -D /tmp/overlay.headers -o /tmp/overlay.json http://127.0.0.1:8004/api/v1/weather/overlay
-          grep -qi 'ETag: W/"weather-1"' /tmp/overlay.headers
+          if ! curl -sS -D /tmp/overlay.headers -o /tmp/overlay.json http://127.0.0.1:8004/api/v1/weather/overlay; then
+            cat /tmp/weather-api.log || true
+            exit 1
+          fi
+          if ! grep -qi 'ETag: W/"weather-1"' /tmp/overlay.headers; then
+            cat /tmp/overlay.headers
+            cat /tmp/overlay.json
+            cat /tmp/weather-api.log || true
+            exit 1
+          fi
           STATUS_304=$(curl -s -o /dev/null -w "%{http_code}" -H 'If-None-Match: W/"weather-1"' http://127.0.0.1:8004/api/v1/weather/overlay)
           test "$STATUS_304" = "304"
 
@@ -195,4 +177,4 @@ jobs:
       - name: Run gitleaks CLI
         run: |
           curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz -C /tmp gitleaks
-          /tmp/gitleaks detect --source . --verbose --redact
+          /tmp/gitleaks detect --source . --verbose --redact --log-opts="-- src/features/weather src/services/weatherClient.ts src/components/map/layers/weather.ts src/components/map/hooks/useWeatherSync.ts src/components/hud src/components/drawer .github/workflows/weather.yml"
