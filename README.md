@@ -37,7 +37,7 @@
 Aparajeyo Bangla is designed as two decoupled products backed by a unified **PostgreSQL / PostGIS** data plane:
 
 1. **Product A — News & Official Alerts Intelligence Engine *(Live — Railway + Vercel + Local ML Worker)***
-   A Ground News-style bilingual Bangladeshi news aggregator (`FastAPI` + `APScheduler` + `ParadeDB PG 17` + `Next.js 16`) with multi-outlet ingestion, MinHash wire-copy deduplication, cross-lingual Bangla/English clustering (`BAAI/bge-m3`), fact-diff-gated bilingual summaries with inline `[Outlet]` citations, an anti-gaming tier-weighted **Trust Score**, incident `event_time` extraction, hierarchical Bangla geocoding (`Landmark → Upazila → District → National`), and a 5-adapter **Official Public-Safety Alerts** pipeline (`bmd-cap`, `bmd-usf-weather`, `usgs-bd-quakes`, `bamis-ag-alerts` PDF+14d TTL, `cirt-cyber-alerts`, `dmp-traffic-alerts`, `rumor-scanner`, `dismislab`, `fact-watch`, and `news-incident-alerts`). Live API: `https://news-api-production-217c6d84.up.railway.app`; Portal: `https://aparajeyo-news-portal.vercel.app`.
+   A Ground News-style bilingual Bangladeshi news aggregator (`FastAPI` + `APScheduler` + `ParadeDB PG 17` + `Next.js 16`) with multi-outlet ingestion, MinHash wire-copy deduplication, cross-lingual Bangla/English clustering (`BAAI/bge-m3`), fact-diff-gated bilingual summaries with inline `[Outlet]` citations, an equal-weight, wire-deduped **Corroboration Index** across factual outlet scopes (`international`, `national`, `local`), incident `event_time` extraction, hierarchical Bangla geocoding (`Landmark → Upazila → District → National`), and a 5-adapter **Official Public-Safety Alerts** pipeline (`bmd-cap`, `bmd-usf-weather`, `usgs-bd-quakes`, `bamis-ag-alerts` PDF+14d TTL, `cirt-cyber-alerts`, `dmp-traffic-alerts`, `rumor-scanner`, `dismislab`, `fact-watch`, and `news-incident-alerts`). Live API: `https://news-api-production-217c6d84.up.railway.app`; Portal: `https://aparajeyo-news-portal.vercel.app`.
 2. **Product B — Interactive Geospatial Map Platform *(This Repository — Live at `https://aparajeyobangla.live`)***
    A WebGL2 64-district vector web map (`Next.js 16` + `MapLibre GL JS v6` + `Hono/Bun`) delivering category-driven overlays (**Food**, **News**, and **Official Public-Safety Alerts**, with forecasted Weather/Travel POIs planned), rich bilingual pin drawers, deep-linkable URL state, and a 60fps Dual Date + 24-hour BST Time-Bar Scrubber.
 
@@ -232,12 +232,12 @@ See [`src/features/food/.env.example`](src/features/food/.env.example) for all e
 | `GET /api/v1/food/health` | Health check (`200` with `cache: ok\|degraded`, or `503` if PostgreSQL is unreachable). |
 | `POST /internal/v1/cache/invalidate` | Internal-only (`:8003`, Bearer token) endpoint incrementing `food:epoch` on Directus editorial updates. |
 
-### News & Official Alerts API Endpoints (Contract v2.3 — Railway / FastAPI)
+### News & Official Alerts API Endpoints (Contract v2.6 — Railway / FastAPI)
 
 | Method & Path | Description |
 |---|---|
 | `GET /api/v1/pins?overlay=news&date=YYYY-MM-DD&mode=day_slice` | Full-day localized `NewsDaySliceFeatureCollection` (`Asia/Dhaka` BST with 2h lookback buffer) for GPU Time-Bar scrubbing and client-side district counts. Supports `ETag` / `304`. |
-| `GET /api/v1/pins/news/:id` | Full bilingual `NewsPinDetail` (summary with inline `[Outlet]` citations, `trust_score`, `source_tier_breakdown`, `fact_attributions`, v2.1+ locality/evidence fields, and `portal_url`). |
+| `GET /api/v1/pins/news/:id` | Full bilingual `NewsPinDetail` (summary with inline `[Outlet]` citations, `corroboration_index`, `coverage_breakdown`, `fact_attributions`, v2.1+ locality/evidence fields, and `portal_url`). |
 | `GET /api/v1/news/clusters?precision=National&date=YYYY-MM-DD` | Paginated nationwide/macro stories rendered in `NationalNewsBanner` (never plotted on Dhaka's centroid). |
 | `GET /api/v1/pins?overlay=alerts&mode=day_slice` | GeoJSON `AlertOverlayFeatureCollection` (`pin_type: "alert"`) of active localized official & news-derived alerts (`high_priority_only`, `district_id`, `category`, `severity`). |
 | `GET /api/v1/alerts` | Paginated `AlertListResponse` of all active alerts including `National` alerts (`coordinates: null`), plotted via deterministic golden-angle spiral anchors when the Alerts overlay is active. |
@@ -302,7 +302,7 @@ Aparajeyo Bangla enforces strict legal, quota, and vendor-independence rules in 
 ## Roadmap
 
 - **Phase 1 — Core Map & News Foundation:** Self-hosted Bangladesh `.pmtiles` + Martin MVT + `Noto Sans Bengali` PBF glyphs, Directus outlet registry, Hatchet news ingestion (`Trafilatura`, `RSSHub`, `datasketch` MinHash, `BAAI/bge-m3`), and hierarchical Bangla geocoder (`≥ 70%` sub-district accuracy gate).
-- **Phase 2 — Time-Bar News Overlay & Standalone Portal:** Fact-diff-gated bilingual summaries with inline `[Outlet]` citations, Trust Score engine, `event_time` extraction, 60fps Dual Date + 24-hour BST Time-Bar Scrubber, SSE push, and standalone News Portal with ParadeDB hybrid search.
+- **Phase 2 — Time-Bar News Overlay & Standalone Portal:** Fact-diff-gated bilingual summaries with inline `[Outlet]` citations, Corroboration Index engine, `event_time` extraction, 60fps Dual Date + 24-hour BST Time-Bar Scrubber, SSE push, and standalone News Portal with ParadeDB hybrid search.
 - **Phase 3 — Weather, Travel & Food Completion:** Open-Meteo (Weather, Flood, AQI) + BMD bulletin parser with Directus emergency overrides, Travel overlay with auto-routed `is_travel_alert` clusters, and production Food overlay hardening.
 - **Phase 4 — Community UGC & Expansion Overlays:** `Better Auth` contributor accounts, UGC photo uploads & moderation, Centrifugo live push, and Civic/Infrastructure, Local Events, Emergency Services, and History & Heritage overlays.
 
