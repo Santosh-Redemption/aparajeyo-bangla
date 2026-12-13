@@ -36,6 +36,14 @@ export interface PinRow {
   thumb_s3_key: string | null;
   view_count: number;
   rating: number | null;
+  /** Whose credits the place carries: its own source and every source merged into it (ADR-F09). */
+  credits: PlaceSource[];
+}
+
+/** A source and license that contributed to a place, other than its own (place_source_records, ADR-F03). */
+export interface ContributorRow {
+  source: PlaceSource;
+  license: string;
 }
 
 /** A search result row: a pin, plus its cuisines and text-match score (null without q). */
@@ -70,8 +78,8 @@ export interface PlaceRow {
   source: PlaceSource;
   source_id: string;
   source_license: string;
-  /** Other rows were merged into this one (merged_source_ids is not empty). */
-  has_merged_members: boolean;
+  /** The other sources and licenses merged into this place, each once (ADR-F03). */
+  contributors: ContributorRow[];
   youtube_video_ids: string[];
   updated_at: string;
   view_count: number;
@@ -153,6 +161,13 @@ export function createFoodRepository(sql: PgPool) {
   const placeStatsJoin = () => sql`LEFT JOIN ugc.place_stats ps ON ps.place_id = p.id`;
   /** One expression for pins and detail, so that a badge and its card show the same number. */
   const viewCountColumn = () => sql`coalesce(ps.view_count, 0)::float8 AS view_count`;
+  /** PinRow.credits of `p`: its own row and its place_source_records, an ODbL one credited to OSM (ADR-F02). */
+  const creditsColumn = () => sql`ARRAY(
+      SELECT DISTINCT CASE WHEN c.license = 'ODbL-1.0' THEN 'osm' ELSE c.source END
+      FROM (SELECT p.source, p.source_license AS license
+            UNION ALL
+            SELECT r.source, r.license FROM place_source_records r WHERE r.place_id = p.id) c
+    ) AS credits`;
   /** The ReviewStatsRow columns of `ps`; 0 and null without a row. */
   const reviewStatsColumns = () => sql`ps.rating::float8 AS review_avg, coalesce(ps.review_count, 0) AS review_count`;
 
@@ -211,7 +226,8 @@ export function createFoodRepository(sql: PgPool) {
                cardinality(p.youtube_video_ids) > 0 AS has_video,
                p.wikimedia_s3_keys ->> 0 AS thumb_s3_key,
                ${viewCountColumn()},
-               ps.rating::float8 AS rating
+               ps.rating::float8 AS rating,
+               ${creditsColumn()}
         FROM places p
         ${placeStatsJoin()}
         WHERE p.overlay_type = 'food' AND p.is_active AND NOT p.is_hidden
@@ -262,6 +278,7 @@ export function createFoodRepository(sql: PgPool) {
                p.wikimedia_s3_keys ->> 0 AS thumb_s3_key,
                ${viewCountColumn()},
                ps.rating::float8 AS rating,
+               ${creditsColumn()},
                ${score} AS score
         FROM places p
         ${placeStatsJoin()}
@@ -296,7 +313,11 @@ export function createFoodRepository(sql: PgPool) {
                ST_X(p.eff_geom) AS lng, ST_Y(p.eff_geom) AS lat,
                p.eff_name_en AS name_en, p.eff_name_bn AS name_bn, p.category, p.cuisines, p.tags,
                p.source, p.source_id, p.source_license, p.youtube_video_ids,
-               jsonb_array_length(p.merged_source_ids) > 0 AS has_merged_members,
+               COALESCE((
+                 SELECT jsonb_agg(DISTINCT jsonb_build_object('source', r.source, 'license', r.license))
+                 FROM place_source_records r
+                 WHERE r.place_id = p.id AND (r.source, r.source_id) <> (p.source, p.source_id)
+               ), '[]'::jsonb) AS contributors,
                to_char(p.updated_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD"T"HH24:MI:SS"+06:00"') AS updated_at,
                ${reviewStatsColumns()},
                ${viewCountColumn()}

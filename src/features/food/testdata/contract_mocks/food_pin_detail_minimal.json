@@ -29,6 +29,14 @@
     "url": "https://www.openstreetmap.org/copyright",
     "license": "ODbL-1.0"
   },
+  "attributions": [
+    {
+      "source": "osm",
+      "text": "© OpenStreetMap contributors",
+      "url": "https://www.openstreetmap.org/copyright",
+      "license": "ODbL-1.0"
+    }
+  ],
   "rating": null,
   "review_count": null,
   "view_count": 0,

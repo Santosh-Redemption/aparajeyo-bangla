@@ -119,8 +119,11 @@ def match_video(
 def _places(conn: psycopg.Connection[Any]) -> dict[str, list[Candidate]]:
     with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
+            # Present places, quarantined ones included: a confident match confirms a place that
+            # the Reality Gate holds back (v0.6 B-2, ADR-F06). Its videos show once it is published.
             "SELECT id::text AS id, district_id, name_norm, name_roman FROM places"
-            " WHERE overlay_type = 'food' AND is_active AND NOT is_hidden"
+            " WHERE overlay_type = 'food' AND merged_into IS NULL AND missed_imports < 2"
+            " AND NOT is_hidden"
         )
         places: dict[str, list[Candidate]] = {}
         for row in cur.fetchall():

@@ -66,7 +66,10 @@ test.each([
 
 test("c6 an OSM place enriched by merged Overture members credits both sources (v0.6 A0-3)", async () => {
   const enriched = await insertPlace(db.sql);
-  await db.sql`UPDATE places SET merged_source_ids = '["ovt-merged"]'::jsonb WHERE id = ${enriched}`;
+  // Since v0.6 B-1 a merged member is a place_source_records row on its survivor (ADR-F03), as 0024 backfills
+  // it from merged_source_ids.
+  await db.sql`INSERT INTO place_source_records (place_id, source, source_id, license, last_seen_at)
+               VALUES (${enriched}, 'overture', 'ovt-merged', 'CDLA-Permissive-2.0', now())`;
 
   const res = await getDetail(enriched);
 

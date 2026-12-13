@@ -8,7 +8,8 @@ export const FOOD_CUISINES = [
   "mishti", "chinese_thai", "indian", "western", "other",
 ] as const;
 
-export const PLACE_SOURCES = ["osm", "overture"] as const;
+// v0.6 B-1 (contract §11 M5).
+export const PLACE_SOURCES = ["osm", "overture", "foursquare", "alltheplaces", "chain_scraper"] as const;
 
 /** "ugc" is reserved for Phase 4. The SQL CHECK accepts only 'wikimedia' (R13, contract C11). */
 export const FOOD_PHOTO_SOURCES = ["wikimedia", "ugc"] as const;

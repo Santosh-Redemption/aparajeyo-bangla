@@ -40,6 +40,8 @@ class Candidate:
     lat: float
     # Set for a candidate that is logged to food_import_rejects instead of being staged.
     reject_reason: str | None = None
+    # Why the Reality Gate holds it back (ADR-F06); empty for a place to publish.
+    quarantine_reasons: tuple[str, ...] = ()
 
 
 def create_candidates(cur: psycopg.Cursor[DictRow], candidates: list[Candidate]) -> None:
@@ -63,13 +65,15 @@ def create_candidates(cur: psycopg.Cursor[DictRow], candidates: list[Candidate])
           district_id       text,
           upazila_id        text,
           reject_reason     text,
+          quarantine_reasons text[] NOT NULL DEFAULT '{}',
           UNIQUE (source, source_id)
         ) ON COMMIT DROP
         """
     )
     with cur.copy(
         "COPY tmp_food_candidates (id, source, source_id, name_en, name_bn, name_norm, name_roman,"
-        " category, cuisines, tags, source_license, source_confidence, geom, reject_reason)"
+        " category, cuisines, tags, source_license, source_confidence, geom, reject_reason,"
+        " quarantine_reasons)"
         " FROM STDIN"
     ) as copy:
         for c in candidates:
@@ -88,6 +92,7 @@ def create_candidates(cur: psycopg.Cursor[DictRow], candidates: list[Candidate])
                     c.source_confidence,
                     f"SRID=4326;POINT({c.lng!r} {c.lat!r})",
                     c.reject_reason,
+                    list(c.quarantine_reasons),
                 )
             )
 
@@ -205,35 +210,43 @@ def reject_unassigned(cur: psycopg.Cursor[DictRow], run_id: int) -> int:
 
 
 def require_complete_source(cur: psycopg.Cursor[DictRow], source: str) -> None:
-    """Raises unless the source has candidates for at least 80 % of its currently active rows."""
+    """Raises unless the source has candidates for at least 80 % of its present rows: not merged and
+    not missed twice, published or quarantined (ADR-F06), so that a gate rule never trips it."""
     cur.execute(
         """
         SELECT
           (SELECT COUNT(*) FROM tmp_food_candidates WHERE source = %(source)s) AS candidates,
           (SELECT COUNT(*) FROM places
-           WHERE overlay_type = 'food' AND source = %(source)s AND is_active) AS active
+           WHERE overlay_type = 'food' AND source = %(source)s
+             AND merged_into IS NULL AND missed_imports < 2) AS present
         """,
         {"source": source},
     )
     (row,) = cur.fetchall()
-    if row["candidates"] * 5 < row["active"] * 4:
+    if row["candidates"] * 5 < row["present"] * 4:
         raise ImportSanityError(
-            f"{source}: {row['candidates']} candidates for {row['active']} active rows (below 80 %)"
+            f"{source}: {row['candidates']} candidates for {row['present']} present rows"
+            " (below 80 %)"
         )
 
 
 def require_no_orphaned_merges(cur: psycopg.Cursor[DictRow]) -> None:
     """Raises while an inactive row that another row lists in merged_source_ids has no merged_into
     (ADR-F01): upsert_places would reactivate it. `food-poi-import --backfill-merged-into` repairs
-    them."""
+    them. A place_source_records row on a merged place counts too (ADR-F03)."""
     cur.execute(
         """
-        SELECT COUNT(DISTINCT m.id) AS orphans
-        FROM places s
-        CROSS JOIN LATERAL jsonb_array_elements_text(s.merged_source_ids) AS member (source_id)
-        JOIN places m ON m.source_id = member.source_id AND m.id <> s.id
-        WHERE s.overlay_type = 'food' AND m.overlay_type = 'food'
-          AND NOT m.is_active AND m.merged_into IS NULL
+        SELECT
+          (SELECT COUNT(DISTINCT m.id)
+           FROM places s
+           CROSS JOIN LATERAL jsonb_array_elements_text(s.merged_source_ids) AS member (source_id)
+           JOIN places m ON m.source_id = member.source_id AND m.id <> s.id
+           WHERE s.overlay_type = 'food' AND m.overlay_type = 'food'
+             AND NOT m.is_active AND m.merged_into IS NULL)
+          -- ADR-F03: a record must sit on the place it belongs to now, never on a merged one.
+          + (SELECT COUNT(*) FROM place_source_records r
+             JOIN places p ON p.id = r.place_id
+             WHERE p.merged_into IS NOT NULL) AS orphans
         """
     )
     (row,) = cur.fetchall()
@@ -249,11 +262,10 @@ def upsert_places(cur: psycopg.Cursor[DictRow]) -> None:
         """
         INSERT INTO places AS p (id, overlay_type, source, source_id, district_id, upazila_id, geom,
                                  name_en, name_bn, name_norm, name_roman, category, cuisines, tags,
-                                 source_license, source_confidence, is_active, missed_imports,
-                                 last_seen_at)
+                                 source_license, source_confidence, missed_imports, last_seen_at)
         SELECT c.id, 'food', c.source, c.source_id, c.district_id, c.upazila_id, c.geom,
                c.name_en, c.name_bn, c.name_norm, c.name_roman, c.category, c.cuisines, c.tags,
-               c.source_license, c.source_confidence, true, 0, now()
+               c.source_license, c.source_confidence, 0, now()
         FROM tmp_food_candidates c
         ON CONFLICT (source, source_id) DO UPDATE SET
           district_id       = EXCLUDED.district_id,
@@ -270,16 +282,83 @@ def upsert_places(cur: psycopg.Cursor[DictRow]) -> None:
           source_confidence = EXCLUDED.source_confidence,
           missed_imports    = 0,
           last_seen_at      = EXCLUDED.last_seen_at,
-          is_active         = (p.merged_into IS NULL),
+          -- is_active is derived (ADR-F06); a row that comes back after missing imports changes.
           updated_at        = CASE
             WHEN (p.district_id, p.upazila_id, p.geom, p.name_en, p.name_bn, p.category, p.cuisines,
-                  p.tags, p.source_license, p.is_active)
+                  p.tags, p.source_license, p.missed_imports >= 2)
                  IS DISTINCT FROM
                  (EXCLUDED.district_id, EXCLUDED.upazila_id, EXCLUDED.geom, EXCLUDED.name_en,
                   EXCLUDED.name_bn, EXCLUDED.category, EXCLUDED.cuisines, EXCLUDED.tags,
-                  EXCLUDED.source_license, (p.merged_into IS NULL))
+                  EXCLUDED.source_license, false)
             THEN now() ELSE p.updated_at END
         """
+    )
+    # Each staged row's own record (ADR-F03). A merged row's record stays on its survivor.
+    cur.execute(
+        """
+        INSERT INTO place_source_records AS r (place_id, source, source_id, license, last_seen_at)
+        SELECT COALESCE(p.merged_into, p.id), c.source, c.source_id, c.source_license, now()
+        FROM tmp_food_candidates c
+        JOIN places p ON p.source = c.source AND p.source_id = c.source_id
+        ON CONFLICT (source, source_id) DO UPDATE
+          SET license = EXCLUDED.license, last_seen_at = EXCLUDED.last_seen_at
+        """
+    )
+
+
+# Reasons that confirmation lifts: by a merge with an independent source, or a confident video.
+CONFIRMABLE_REASONS = ("low_confidence_unconfirmed", "home_kitchen")
+INDEPENDENT_SOURCES = ("osm", "foursquare", "alltheplaces", "chain_scraper")
+# An approved video match confirms, and so does a machine match at or above this (Guide §13 item 5).
+CONFIRMING_MATCH = 0.85
+
+
+def apply_reality_gate(cur: psycopg.Cursor[DictRow]) -> None:
+    """Publishes or quarantines every staged place that is not merged (ADR-F06): publish_state and
+    quarantine_reasons, which only this step writes. An editor's publish_state_override still
+    wins. A place whose state does not change is not touched, so a re-import changes nothing.
+
+    Confirmation lifts the CONFIRMABLE_REASONS: a record of an independent source on the place (it
+    merged into it), or a video match that is approved or at least CONFIRMING_MATCH. A brand-name
+    text match is never confirmation."""
+    cur.execute(
+        """
+        WITH decided AS (
+          SELECT p.id,
+                 CASE WHEN EXISTS (
+                        SELECT 1 FROM place_source_records r
+                        WHERE r.place_id = p.id AND r.source = ANY (%(independent)s)
+                          AND r.source <> p.source)
+                      OR EXISTS (
+                        SELECT 1 FROM video_place_matches m
+                        WHERE m.place_id = p.id
+                          AND (m.status = 'approved'
+                               OR (m.status IN ('auto_approved', 'pending')
+                                   AND m.confidence >= %(confirming)s)))
+                   THEN ARRAY(SELECT reason FROM unnest(c.quarantine_reasons) AS reason
+                              WHERE reason <> ALL (%(confirmable)s))
+                   ELSE c.quarantine_reasons
+                 END AS reasons
+          FROM tmp_food_candidates c
+          JOIN places p ON p.source = c.source AND p.source_id = c.source_id
+          WHERE p.merged_into IS NULL
+        ),
+        stated AS (
+          SELECT id, reasons,
+                 CASE WHEN cardinality(reasons) = 0 THEN 'published' ELSE 'quarantined' END AS state
+          FROM decided
+        )
+        UPDATE places p
+        SET quarantine_reasons = s.reasons, publish_state = s.state, updated_at = now()
+        FROM stated s
+        WHERE p.id = s.id
+          AND (p.quarantine_reasons, p.publish_state) IS DISTINCT FROM (s.reasons, s.state)
+        """,
+        {
+            "independent": list(INDEPENDENT_SOURCES),
+            "confirming": CONFIRMING_MATCH,
+            "confirmable": list(CONFIRMABLE_REASONS),
+        },
     )
 
 
@@ -290,7 +369,7 @@ def deactivate_missing(cur: psycopg.Cursor[DictRow], source: str) -> None:
         """
         UPDATE places p
         SET missed_imports = p.missed_imports + 1,
-            is_active      = CASE WHEN p.missed_imports + 1 >= 2 THEN false ELSE p.is_active END,
+            -- The second miss deactivates it: is_active is derived from missed_imports (ADR-F06).
             updated_at     = CASE WHEN p.missed_imports + 1 >= 2 AND p.is_active THEN now()
                                   ELSE p.updated_at END
         WHERE p.overlay_type = 'food'

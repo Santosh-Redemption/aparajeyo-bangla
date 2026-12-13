@@ -88,3 +88,23 @@ cuisine_keywords:
   chinese_thai: [chinese, thai, asian, noodles, momo, wonton, চাইনিজ, থাই]
   indian: [indian, tandoori, dosa, north_indian, south_indian, ইন্ডিয়ান]
   western: [burger, pizza, pasta, steak, sandwich, american, italian, mexican, বার্গার, পিজ্জা]
+
+# v0.6 B-2 (ADR-F06): a name with one of these is a home kitchen, quarantined until confirmed.
+# "by <person>" ("Cakes by Nusrat") is a rule of its own in reality_gate.py.
+home_kitchen_keywords:
+  - home made
+  - homemade
+  - home kitchen
+  - cloud kitchen
+  - ghorer
+  - ঘরের
+# Ghoroa (homely) is a home kitchen too, except in a hotel or restaurant with a street address.
+ghoroa_keywords:
+  - ghoroa
+  - ঘরোয়া
+establishment_keywords:
+  - hotel
+  - restaurant
+  - হোটেল
+  - রেস্টুরেন্ট
+  - রেস্তোরাঁ

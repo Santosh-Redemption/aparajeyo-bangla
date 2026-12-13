@@ -111,7 +111,8 @@ const PERMISSIONS: Permission[] = [
   {
     collection: "places",
     action: "update",
-    fields: ["name_en_override", "name_bn_override", "geom_override", "is_hidden", "is_featured"],
+    // publish_state_override: an editor promotes or holds a place (v0.6 B-1, ADR-F06). is_active is derived.
+    fields: ["name_en_override", "name_bn_override", "geom_override", "is_hidden", "is_featured", "publish_state_override"],
     permissions: FOOD_ONLY,
   },
   { collection: "video_place_matches", action: "read", fields: ["*"] },
@@ -164,6 +165,20 @@ const PRESETS = [
   { collection: "youtube_channels", ...table(["title", "channel_id", "overlay_type", "is_active"], ["title"]) },
 ];
 
+// Named views on top of a collection's default one.
+const BOOKMARKS = [
+  {
+    // v0.6 B-1 (ADR-F06): the Reality Gate queue. Promoting a place sets publish_state_override.
+    bookmark: "Reality Gate",
+    collection: "places",
+    filter: { _and: [FOOD_ONLY, { publish_state: { _eq: "quarantined" } }] },
+    ...table(
+      ["eff_name_en", "eff_name_bn", "source", "source_confidence", "quarantine_reasons", "publish_state_override"],
+      ["eff_name_en"],
+    ),
+  },
+];
+
 async function grantEditorAccess(request: Request): Promise<void> {
   const policy = String(
     await upsert(request, "/policies", { name: "food-editor" }, {
@@ -198,7 +213,16 @@ async function grantEditorAccess(request: Request): Promise<void> {
   }
 
   for (const preset of PRESETS) {
-    await upsert(request, "/presets", { collection: preset.collection, role }, { ...preset, role, user: null });
+    // The default view of the collection: the one that is not a bookmark.
+    const found = RecordsSchema.parse(await request(
+      "GET",
+      `/presets?${matching({ collection: preset.collection, role })}&filter[bookmark][_null]=true&fields=id`,
+    ));
+    if (found[0]) await request("PATCH", `/presets/${found[0].id}`, { ...preset, role, user: null });
+    else await request("POST", "/presets", { ...preset, role, user: null });
+  }
+  for (const bookmark of BOOKMARKS) {
+    await upsert(request, "/presets", { bookmark: bookmark.bookmark, role }, { ...bookmark, role, user: null });
   }
   console.log(`directus-bootstrap: role "Food Editor" holds ${PERMISSIONS.length} permissions`);
 }

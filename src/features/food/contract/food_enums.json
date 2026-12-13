@@ -24,7 +24,10 @@
   ],
   "place_sources": [
     "osm",
-    "overture"
+    "overture",
+    "foursquare",
+    "alltheplaces",
+    "chain_scraper"
   ],
   "photo_sources": [
     "wikimedia",

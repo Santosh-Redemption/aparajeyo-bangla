@@ -75,7 +75,8 @@ def overture_variant(
 ) -> Path:
     """The Overture fixture without the `drop` ids and with extra restaurant rows, each with an
     optional operating `status` (default "open"), `confidence` (default 0.9), `name` (default
-    the id; None for a row without names), `category` (default "restaurant") and `phone`."""
+    the id; None for a row without names), `category` (default "restaurant"), `phone`, and the
+    `address` (a freeform string), `websites` and `socials` that the home-kitchen check reads."""
     table = pq.read_table(OVERTURE_FIXTURE)
     table = table.filter(pc.invert(pc.is_in(table["id"], pa.array(list(drop), pa.string()))))
     extra = [
@@ -91,6 +92,11 @@ def overture_variant(
             "basic_category": row.get("category", "restaurant"),
             "operating_status": row.get("status", "open"),
             "phones": [row["phone"]] if "phone" in row else [],
+            "addresses": [{"freeform": row["address"], "country": "BD"}]
+            if "address" in row
+            else [],
+            "websites": row.get("websites", []),
+            "socials": row.get("socials", []),
         }
         for row in add
     ]

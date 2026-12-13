@@ -5,9 +5,19 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { toAttribution } from "../api/attribution";
 import { FoodPinDetailSchema, FoodPinsFeatureCollectionSchema } from "../contract/schemas";
-import type { FoodPhoto, FoodPinDetail, FoodPinFeature, FoodVideo } from "../types";
+import type { FoodPhoto, FoodPinDetail, FoodPinFeature, FoodVideo, PlaceSource } from "../types";
 import { mockKind } from "./mock-kind";
+
+/** Each source's usual license (ADR-F09). */
+const SOURCE_LICENSE: Record<PlaceSource, string> = {
+  osm: "ODbL-1.0",
+  overture: "CDLA-Permissive-2.0",
+  foursquare: "Apache-2.0",
+  alltheplaces: "CC0-1.0",
+  chain_scraper: "first-party-facts",
+};
 
 const MOCKS = fileURLToPath(new URL("../testdata/contract_mocks", import.meta.url));
 const SEED = fileURLToPath(new URL("../db/seeds/from_mocks.sql", import.meta.url));
@@ -92,7 +102,7 @@ function placeOfPin({ geometry, properties: pin }: FoodPinFeature): FoodPinDetai
     source: "wikimedia",
     credit: { author: "Placeholder", license: "CC0 1.0", license_url: placeholder, source_page_url: placeholder },
   });
-  const license = pin.source === "osm" ? "ODbL-1.0" : "CDLA-Permissive-2.0";
+  const license = SOURCE_LICENSE[pin.source];
   return {
     ...pin,
     district_name_en: pin.district_id,
@@ -113,6 +123,7 @@ function placeOfPin({ geometry, properties: pin }: FoodPinFeature): FoodPinDetai
     videos: pin.has_video ? [video] : [],
     source_id: `mock/${pin.id}`,
     osm_attribution: { text: license, url: placeholder, license },
+    attributions: [toAttribution(pin.source, license)],
     // A pin shows only the average, so the seed invents the count behind it.
     rating: pin.rating,
     review_count: pin.rating === null ? null : REVIEWS_PER_RATED_PIN,

@@ -24,6 +24,10 @@ SCHEMA = pa.schema(
         ("operating_status", pa.string()),
         ("phones", pa.list_(pa.string())),
         ("sources", pa.list_(pa.struct([("dataset", pa.string()), ("license", pa.string())]))),
+        # v0.6 B-2: what the home-kitchen check reads.
+        ("addresses", pa.list_(pa.struct([("freeform", pa.string()), ("country", pa.string())]))),
+        ("websites", pa.list_(pa.string())),
+        ("socials", pa.list_(pa.string())),
     ]
 )
 
@@ -38,6 +42,9 @@ def row(source_id, lng, lat, name, category, *, confidence=0.9, status="open", p
         "operating_status": status,
         "phones": [phone] if phone else [],
         "sources": [{"dataset": "meta", "license": "CDLA-Permissive-2.0"}],
+        "addresses": [],
+        "websites": [],
+        "socials": [],
     }
 
 

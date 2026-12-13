@@ -50,36 +50,54 @@ def merge_places(
             f" {rows[survivor_id]['source_license']} place"
         )
 
-    # The survivor fills what it lacks from the loser: the first merge to supply a value wins. It
-    # lists the loser, and what the loser had merged, in merged_source_ids.
+    # Provenance moves with the loser (ADR-F03): its records, and those of the places merged into
+    # it, now belong to the survivor. Only the loser's own record says what the survivor took.
+    cur.execute(
+        "UPDATE place_source_records SET place_id = %s, contributed_fields = '{}'::jsonb"
+        " WHERE place_id = %s",
+        (survivor_id, loser_id),
+    )
+    # The survivor fills what it lacks from the loser: the first merge to supply a value wins.
     cur.execute(
         """
-        UPDATE places s
-        SET name_en = COALESCE(s.name_en, l.name_en),
-            name_bn = COALESCE(s.name_bn, l.name_bn),
-            tags = COALESCE(
-                     (SELECT jsonb_object_agg(key, value) FROM jsonb_each(l.tags)
-                      WHERE key = ANY (%(contact)s) AND value <> 'null'::jsonb),
-                     '{}'::jsonb) || s.tags,
-            merged_source_ids = s.merged_source_ids || COALESCE(
-              (SELECT jsonb_agg(added.source_id ORDER BY added.position)
-               FROM jsonb_array_elements_text(jsonb_build_array(l.source_id) || l.merged_source_ids)
-                    WITH ORDINALITY AS added (source_id, position)
-               WHERE NOT s.merged_source_ids ? added.source_id),
-              '[]'::jsonb),
-            updated_at = now()
-        FROM places l
-        WHERE s.id = %(survivor)s AND l.id = %(loser)s
+        WITH copied AS (
+          SELECT l.source, l.source_id, l.source_license, l.last_seen_at,
+                 jsonb_strip_nulls(jsonb_build_object(
+                   'name_en', CASE WHEN s.name_en IS NULL THEN l.name_en END,
+                   'name_bn', CASE WHEN s.name_bn IS NULL THEN l.name_bn END))
+                 || COALESCE(
+                      (SELECT jsonb_object_agg(key, value) FROM jsonb_each(l.tags)
+                       WHERE key = ANY (%(contact)s) AND value <> 'null'::jsonb
+                         AND NOT s.tags ? key),
+                      '{}'::jsonb) AS fields
+          FROM places s, places l
+          WHERE s.id = %(survivor)s AND l.id = %(loser)s
+        ),
+        filled AS (
+          UPDATE places p
+          SET name_en = COALESCE(p.name_en, c.fields ->> 'name_en'),
+              name_bn = COALESCE(p.name_bn, c.fields ->> 'name_bn'),
+              tags = (c.fields - 'name_en' - 'name_bn') || p.tags,
+              updated_at = now()
+          FROM copied c
+          WHERE p.id = %(survivor)s
+        )
+        INSERT INTO place_source_records
+          (place_id, source, source_id, license, contributed_fields, last_seen_at)
+        SELECT %(survivor)s, source, source_id, source_license, fields, last_seen_at FROM copied
+        ON CONFLICT (source, source_id) DO UPDATE
+          SET place_id = EXCLUDED.place_id, contributed_fields = EXCLUDED.contributed_fields
         """,
         {"survivor": survivor_id, "loser": loser_id, "contact": list(CONTACT_KEYS)},
     )
-    # Places merged into the loser follow it: every merged_into stays one step deep.
+    # Places merged into the loser follow it: every merged_into stays one step deep. is_active is
+    # derived from merged_into (ADR-F06).
     cur.execute(
         "UPDATE places SET merged_into = %s, updated_at = now() WHERE merged_into = %s",
         (survivor_id, loser_id),
     )
     cur.execute(
-        "UPDATE places SET merged_into = %s, is_active = false, updated_at = now() WHERE id = %s",
+        "UPDATE places SET merged_into = %s, updated_at = now() WHERE id = %s",
         (survivor_id, loser_id),
     )
     cur.execute(

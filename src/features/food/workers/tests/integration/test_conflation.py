@@ -22,6 +22,8 @@ SEARCH_KEYS = {
     "ovt-kacchi": ("kacchi bhai", "kacchi bhai"),
     "ovt-pizza": ("pizza roma", "pizza roma"),
     "ovt-star": ("star kabab", "star kabab"),
+    # Stored since v0.6 B-2, quarantined (confidence 0.40).
+    "ovt-lowconf": ("maybe diner", "maybe diner"),
 }
 
 
@@ -30,6 +32,15 @@ def test_the_search_keys_of_every_place_are_unchanged(import_db):
 
     rows = places(import_db)
     assert {sid: (r["name_norm"], r["name_roman"]) for sid, r in rows.items()} == SEARCH_KEYS
+
+
+def record_holders(db, place_id: str) -> list[str]:
+    """The source IDs whose place_source_records belong to the place (ADR-F03)."""
+    rows = db.conn.execute(
+        "SELECT source_id FROM place_source_records WHERE place_id = %s ORDER BY source_id",
+        (place_id,),
+    ).fetchall()
+    return [r["source_id"] for r in rows]
 
 
 def merged_into(db, source_id: str) -> str | None:
@@ -281,9 +292,10 @@ def test_a_survivor_takes_what_it_lacks_from_its_loser_and_keeps_it_on_reimport(
     second = import_sources(import_db, osm=osm, overture=overture)
 
     survivor = places(import_db)["node/212"]
-    assert (survivor["tags"]["phone"], survivor["merged_source_ids"]) == (
+    # Since v0.6 B-1 provenance is in place_source_records, not merged_source_ids.
+    assert (survivor["tags"]["phone"], record_holders(import_db, survivor["id"])) == (
         "+8801711000212",
-        ["ovt-212"],
+        ["node/212", "ovt-212"],
     )
     assert (survivor["updated_at"], second["rows_changed"]) == (first["updated_at"], 0)
 
@@ -306,7 +318,7 @@ def test_an_earlier_survivor_that_meets_an_osm_place_brings_its_loser_along(impo
     rows = places(import_db)
     survivor = rows["node/213"]
     assert [rows[d["id"]]["merged_into"] for d in dupes] == [survivor["id"]] * 2
-    assert sorted(survivor["merged_source_ids"]) == ["ovt-later-1", "ovt-later-2"]
+    assert record_holders(import_db, survivor["id"]) == ["node/213", "ovt-later-1", "ovt-later-2"]
     merges = import_db.conn.execute(
         "SELECT loser_place_id::text AS loser, actor FROM ugc.place_merges"
         " WHERE survivor_place_id = %s",

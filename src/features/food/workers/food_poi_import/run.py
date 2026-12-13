@@ -89,6 +89,7 @@ def run_import(
         keep_merged_details(cur)
         staging.upsert_places(cur)
         conflation = conflate_osm_and_overture(cur)
+        staging.apply_reality_gate(cur)
         for source in sources:
             staging.deactivate_missing(cur, source)
         rows_changed = staging.count_changed_places(cur)

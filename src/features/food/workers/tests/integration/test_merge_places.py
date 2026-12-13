@@ -242,3 +242,18 @@ def test_an_odbl_place_never_merges_into_a_place_under_another_license(db, worke
 
     assert (merged_into(db), reviews(db)) == before
     assert db.conn.execute("SELECT count(*) AS n FROM ugc.place_merges").fetchone()["n"] == 0
+
+
+def test_a_superseded_survivor_review_keeps_its_guests_original_hash(db, worker):
+    """The hash is set aside only while the guest's slot on the survivor is freed."""
+    loser, survivor = osm_and_overture(db)
+    add_review(db, loser, "guest-a", age="1 day")
+    older = add_review(db, survivor, "guest-a", age="3 days")
+
+    merge(worker, loser, survivor)
+
+    rows = db.conn.execute(
+        "SELECT id::text AS id, place_id::text AS place, reviewer_hash FROM ugc.place_reviews"
+    ).fetchall()
+    assert {r["id"]: (r["place"], r["reviewer_hash"]) for r in rows}[older] == (loser, "guest-a")
+    assert sorted(r["reviewer_hash"] for r in rows) == ["guest-a", "guest-a"]

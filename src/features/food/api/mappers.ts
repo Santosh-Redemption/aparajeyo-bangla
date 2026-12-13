@@ -3,13 +3,14 @@ import type {
   FoodPhoto, FoodPinDetail, FoodPinFeature, FoodPinsFeatureCollection, FoodReview, FoodReviewsResponse,
   FoodSearchEcho, FoodSearchItem, FoodSearchResponse,
 } from "../types";
+import { PLACE_SOURCES } from "../contract/enums";
+import { attributionText, toAttribution } from "./attribution";
 import type { ImgproxySigner } from "./imgproxy";
 import {
   pinLimit, type PhotoRow, type PinRow, type PinScope, type PlaceRow, type ReviewRow, type ReviewStatsRow,
   type SearchRow, type VideoRow,
 } from "./repository";
 
-const ATTRIBUTION_TEXT = "© OpenStreetMap contributors, Overture Maps Foundation";
 
 function formatOsmAddress(tags: Record<string, unknown>): string | null {
   if (typeof tags["addr:full"] === "string" && tags["addr:full"].trim()) {
@@ -85,6 +86,13 @@ export function toPinDetail(
   signer: ImgproxySigner,
 ): FoodPinDetail {
   const osm = row.source === "osm";
+  const own = toAttribution(row.source, row.source_license);
+  // One credit per contributing source and license, in PLACE_SOURCES order, never repeating the place's own.
+  const contributed = [...row.contributors]
+    .sort((a, b) => PLACE_SOURCES.indexOf(a.source) - PLACE_SOURCES.indexOf(b.source) || a.license.localeCompare(b.license))
+    .filter((c) => c.source !== row.source || c.license !== row.source_license)
+    .map((c) => toAttribution(c.source, c.license));
+  const enrichedByOverture = osm && row.contributors.some((c) => c.source === "overture");
   return {
     id: row.id,
     pin_type: "food_poi",
@@ -112,9 +120,9 @@ export function toPinDetail(
     videos,
     source: row.source,
     source_id: row.source_id,
-    osm_attribution: osm && row.has_merged_members
+    osm_attribution: enrichedByOverture
       ? {
-          // ADR-F09 (A0): the legacy merges are Overture rows, so an enriched OSM place credits both.
+          // ADR-F09 (A0): an OSM place that took Overture values credits both.
           text: "© OpenStreetMap contributors, © Overture Maps Foundation",
           url: "https://www.openstreetmap.org/copyright",
           license: `${row.source_license}; CDLA-Permissive-2.0`,
@@ -124,6 +132,7 @@ export function toPinDetail(
           url: osm ? "https://www.openstreetmap.org/copyright" : "https://overturemaps.org/",
           license: row.source_license,
         },
+    attributions: [own, ...contributed],
     ...toReviewStats(row),
     view_count: row.view_count,
     updated_at: row.updated_at,
@@ -159,7 +168,8 @@ export function toCollection(
   // Truncated: more pins matched than the response may hold, because of the scope's cap or the limit.
   const cap = pinLimit(context.scope, context.limit);
   const truncated = rows.length > cap;
-  const features = rows.slice(0, cap).map((row) => toPinFeature(row, context.signer));
+  const kept = rows.slice(0, cap);
+  const features = kept.map((row) => toPinFeature(row, context.signer));
   return {
     type: "FeatureCollection",
     metadata: {
@@ -168,7 +178,7 @@ export function toCollection(
       total_count: features.length,
       truncated,
       dataset_version: context.datasetVersion,
-      attribution_text: ATTRIBUTION_TEXT,
+      attribution_text: attributionText(kept.flatMap((row) => row.credits)),
     },
     features,
   };
@@ -179,7 +189,8 @@ export function toSearchResponse(
   rows: SearchRow[],
   context: { query: FoodSearchEcho; datasetVersion: string; signer: ImgproxySigner },
 ): FoodSearchResponse {
-  const items = rows.slice(0, context.query.limit).map((row): FoodSearchItem => {
+  const kept = rows.slice(0, context.query.limit);
+  const items = kept.map((row): FoodSearchItem => {
     const { geometry, properties } = toPinFeature(row, context.signer);
     return { ...properties, coordinates: geometry.coordinates, cuisines: row.cuisines, score: row.score };
   });
@@ -188,7 +199,7 @@ export function toSearchResponse(
     total_count: items.length,
     truncated: rows.length > context.query.limit,
     dataset_version: context.datasetVersion,
-    attribution_text: ATTRIBUTION_TEXT,
+    attribution_text: attributionText(kept.flatMap((row) => row.credits)),
     items,
   };
 }

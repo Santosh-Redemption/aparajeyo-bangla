@@ -35,38 +35,34 @@ IMPORTER = "importer"
 
 
 def keep_merged_details(cur: psycopg.Cursor[DictRow]) -> None:
-    """Reapplies to staged survivors what they took from their merged duplicates, so that the upsert
-    neither discards it nor reports a change. As in conflation, the earlier merge wins."""
+    """Reapplies to staged survivors what they took from the places merged into them
+    (place_source_records.contributed_fields, ADR-F03), so that the upsert neither discards it nor
+    reports a change. As in a merge, the earlier merge wins."""
     cur.execute(
         """
-        WITH merged AS (
-          SELECT s.cand_id, m.position,
-                 CASE WHEN c.cand_id IS NULL THEN loser.name_en ELSE c.name_en END AS name_en,
-                 CASE WHEN c.cand_id IS NULL THEN loser.name_bn ELSE c.name_bn END AS name_bn,
-                 CASE WHEN c.cand_id IS NULL THEN loser.tags ELSE c.tags END AS tags
+        WITH contributed AS (
+          SELECT s.cand_id, r.id AS position, r.contributed_fields AS fields
           FROM tmp_food_candidates s
           JOIN places survivor ON survivor.source = s.source AND survivor.source_id = s.source_id
-          CROSS JOIN LATERAL jsonb_array_elements_text(survivor.merged_source_ids)
-                             WITH ORDINALITY AS m (source_id, position)
-          -- Any source: a loser is known by its survivor and its source ID.
-          JOIN places loser ON loser.merged_into = survivor.id AND loser.source_id = m.source_id
-          LEFT JOIN tmp_food_candidates c
-                 ON c.source = loser.source AND c.source_id = loser.source_id
+          JOIN place_source_records r
+            ON r.place_id = survivor.id
+           AND (r.source, r.source_id) <> (survivor.source, survivor.source_id)
+          WHERE r.contributed_fields <> '{}'::jsonb
         ),
         names AS (
           SELECT cand_id,
-                 (array_agg(name_en ORDER BY position)
-                    FILTER (WHERE name_en IS NOT NULL))[1] AS name_en,
-                 (array_agg(name_bn ORDER BY position)
-                    FILTER (WHERE name_bn IS NOT NULL))[1] AS name_bn
-          FROM merged GROUP BY cand_id
+                 (array_agg(fields ->> 'name_en' ORDER BY position)
+                    FILTER (WHERE fields ? 'name_en'))[1] AS name_en,
+                 (array_agg(fields ->> 'name_bn' ORDER BY position)
+                    FILTER (WHERE fields ? 'name_bn'))[1] AS name_bn
+          FROM contributed GROUP BY cand_id
         ),
         contact AS (
           SELECT cand_id, jsonb_object_agg(key, value) AS tags
           FROM (
             SELECT DISTINCT ON (cand_id, key) cand_id, key, value
-            FROM merged CROSS JOIN LATERAL jsonb_each(merged.tags)
-            WHERE key = ANY (%s) AND value <> 'null'::jsonb
+            FROM contributed CROSS JOIN LATERAL jsonb_each(contributed.fields)
+            WHERE key = ANY (%s)
             ORDER BY cand_id, key, position
           ) first_value
           GROUP BY cand_id
@@ -83,7 +79,7 @@ def keep_merged_details(cur: psycopg.Cursor[DictRow]) -> None:
 
 
 def build_match_keys(cur: psycopg.Cursor[DictRow]) -> None:
-    """tmp_food_match_keys: conflation's keys for every active food place (ADR-F04)."""
+    """tmp_food_match_keys: conflation's keys for every present food place (ADR-F04, ADR-F06)."""
     cur.execute(
         """
         SELECT id, source, source_license, name_en, name_bn, category, geom, first_seen_at,
@@ -92,7 +88,9 @@ def build_match_keys(cur: psycopg.Cursor[DictRow]) -> None:
                  * 2 + CASE WHEN EXISTS (SELECT 1 FROM places m WHERE m.merged_into = places.id)
                             THEN 0 ELSE 1 END AS survivor_rank,
                tags->>'phone' AS phone, tags->>'contact:phone' AS contact_phone
-        FROM places WHERE overlay_type = 'food' AND is_active
+        -- Present places, published or not: a quarantined place is matched and merged like any
+        -- other (ADR-F06).
+        FROM places WHERE overlay_type = 'food' AND merged_into IS NULL AND missed_imports < 2
         """
     )
     rows = cur.fetchall()
@@ -374,7 +372,7 @@ def backfill_merged_into(conn: psycopg.Connection[DictRow]) -> int:
         cur.execute(
             """
             UPDATE places loser
-            SET merged_into = pair.survivor_id, is_active = false, updated_at = now()
+            SET merged_into = pair.survivor_id, updated_at = now()
             FROM (
               SELECT DISTINCT ON (member.source_id) member.source_id, s.id AS survivor_id
               FROM places s
@@ -388,5 +386,13 @@ def backfill_merged_into(conn: psycopg.Connection[DictRow]) -> int:
             """
         )
         updated = cur.rowcount
+        # Their records follow them to the survivor (ADR-F03).
+        cur.execute(
+            """
+            UPDATE place_source_records r SET place_id = p.merged_into
+            FROM places p
+            WHERE r.place_id = p.id AND p.merged_into IS NOT NULL
+            """
+        )
     conn.commit()
     return updated

@@ -89,6 +89,14 @@ export const OsmAttributionSchema = z.object({
   license: z.string().min(1),
 });
 
+// v0.6 (§11 M6): one credit per source and license a place carries.
+export const AttributionSchema = z.object({
+  source: z.enum(PLACE_SOURCES),
+  text: z.string().min(1),
+  url: z.url(),
+  license: z.string().min(1),
+});
+
 export const FoodPinDetailSchema = z.object({
   id: z.uuidv4(),
   pin_type: z.literal("food_poi"),
@@ -116,6 +124,8 @@ export const FoodPinDetailSchema = z.object({
   source: z.enum(PLACE_SOURCES),
   source_id: z.string().min(1),
   osm_attribution: OsmAttributionSchema,
+  // v0.6 (§11 M6): the place's own credit first.
+  attributions: z.array(AttributionSchema).min(1),
   rating: z.number().nullable(),
   review_count: z.number().int().nonnegative().nullable(),
   view_count: ViewCountSchema,
@@ -215,4 +225,20 @@ export const ApiErrorResponseSchema = z.object({
     message: z.string().min(1),
     details: z.record(z.string(), z.unknown()).optional(),
   }),
+});
+
+// GET /api/v1/food/licenses (contract v0.6, §11 M8).
+
+export const SourceLicenseSchema = z.object({
+  source: z.enum(PLACE_SOURCES),
+  name: z.string().min(1),
+  spdx_id: z.string().min(1).nullable(),
+  url: z.url(),
+  credit: z.string().min(1),
+  license_text: z.string().min(1).nullable(),
+  notice_text: z.string().min(1).nullable(),
+});
+
+export const FoodLicensesResponseSchema = z.object({
+  licenses: z.array(SourceLicenseSchema),
 });

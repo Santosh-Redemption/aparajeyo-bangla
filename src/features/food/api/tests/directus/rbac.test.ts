@@ -108,6 +108,27 @@ describe("the Food Editor", () => {
     expect(response.status).toBe(200);
   });
 
+  test("c9 promotes a quarantined place, which makes it active (v0.6 B-1)", async () => {
+    const held = await insertPlace(owner);
+    await owner`UPDATE places SET publish_state = 'quarantined', quarantine_reasons = '{home_kitchen}'
+                WHERE id = ${held}`;
+
+    const response = await editor.patch(`/items/places/${held}`, { publish_state_override: "published" });
+
+    expect(response.status).toBe(200);
+    const [place] = await owner`SELECT is_active FROM places WHERE id = ${held}`;
+    expect(place!.is_active).toBe(true);
+  });
+
+  test.each([["publish_state", "published"], ["quarantine_reasons", []], ["is_active", false]])(
+    "c10 cannot write the gate's own field %s",
+    async (field, value) => {
+      const response = await editor.patch(`/items/places/${foodId}`, { [field]: value });
+
+      expect(response.status).toBe(403);
+    },
+  );
+
   test.each(["youtube_videos", "place_photos", "geo_districts", "geo_upazilas"])(
     "reads %s as context",
     async (collection) => {

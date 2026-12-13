@@ -14,22 +14,23 @@ from overturemaps import core as overture_core
 from shapely import wkb
 
 from food_poi_import.classify import classify_overture_row
+from food_poi_import.reality_gate import HOME_KITCHEN, is_home_kitchen
 from food_poi_import.staging import Candidate
 from food_shared.bangla_norm import resolve_bilingual_names
 from food_shared.config import DATA_DIR
 
 OVERTURE_CACHE_PATH = DATA_DIR / "bd_overture_food.parquet"
 BANGLADESH_BBOX = (88.0, 20.5, 92.7, 26.7)
-MIN_CONFIDENCE = 0.6
+# v0.6 B-2 (ADR-F06): below REJECT_BELOW (or with no confidence) a row is rejected; below
+# CONFIRM_BELOW it is quarantined until another source or a video confirms it.
+REJECT_BELOW = 0.40
+CONFIRM_BELOW = 0.60
 # How many unmapped taxonomy primaries the run notes list (v0.6 A1-2).
 UNMAPPED_REPORT_SIZE = 50
-# Overture operating_status -> food_import_rejects reason.
-# B-2 moves temporarily_closed to quarantine.
-CLOSED_REASONS = {
-    "permanently_closed": "closed",
-    "closed": "closed",
-    "temporarily_closed": "temporarily_closed",
-}
+# Overture operating_status -> food_import_rejects reason. A temporarily closed place is
+# quarantined instead (v0.6 B-2).
+CLOSED_REASONS = {"permanently_closed": "closed", "closed": "closed"}
+TEMPORARILY_CLOSED = "temporarily_closed"
 # Only the columns needed for Food filtering and attribution.
 COLUMNS = (
     "id",
@@ -42,6 +43,7 @@ COLUMNS = (
     "addresses",
     "phones",
     "websites",
+    "socials",
     "sources",
 )
 
@@ -102,6 +104,15 @@ def _names(names_obj: dict[str, Any] | None) -> tuple[str | None, str | None]:
     return resolve_bilingual_names(names_obj.get("primary"), common.get("en"), common.get("bn"))
 
 
+def _home_kitchen(
+    row: dict[str, Any], name_en: str | None, name_bn: str | None, cmap: dict[str, Any]
+) -> bool:
+    addresses = row.get("addresses") or []
+    address = addresses[0].get("freeform") if addresses and isinstance(addresses[0], dict) else None
+    links = [*(row.get("websites") or []), *(row.get("socials") or [])]
+    return is_home_kitchen([name_en, name_bn], links, address, cmap)
+
+
 @dataclass(frozen=True)
 class OvertureRead:
     candidates: list[Candidate]
@@ -120,12 +131,19 @@ def read_candidates(path: Path, cmap: dict[str, Any]) -> OvertureRead:
             continue
         confidence = float(row.get("confidence") or 0.0)
         name_en, name_bn = _names(row.get("names"))
-        if confidence < MIN_CONFIDENCE:
+        quarantine: list[str] = []
+        if confidence < REJECT_BELOW:
             reject_reason: str | None = "low_confidence"
         elif not name_en and not name_bn:
             reject_reason = "no_name"
         else:
             reject_reason = CLOSED_REASONS.get(row.get("operating_status") or "")
+            if row.get("operating_status") == TEMPORARILY_CLOSED:
+                quarantine.append(TEMPORARILY_CLOSED)
+            if confidence < CONFIRM_BELOW:
+                quarantine.append("low_confidence_unconfirmed")
+            if _home_kitchen(row, name_en, name_bn, cmap):
+                quarantine.append(HOME_KITCHEN)
             primary = ((row.get("taxonomy") or {}).get("primary") or "").lower()
             if primary and primary not in cmap["overture_category_map"]:
                 unmapped[primary] += 1
@@ -161,6 +179,7 @@ def read_candidates(path: Path, cmap: dict[str, Any]) -> OvertureRead:
                 lng=round(float(point.x), 6),
                 lat=round(float(point.y), 6),
                 reject_reason=reject_reason,
+                quarantine_reasons=tuple(quarantine),
             )
         )
     report = [

@@ -6,7 +6,7 @@
     "total_count": 12,
     "truncated": false,
     "dataset_version": "2026-11-01",
-    "attribution_text": "© OpenStreetMap contributors, Overture Maps Foundation"
+    "attribution_text": "© OpenStreetMap contributors, © Overture Maps Foundation, © Foursquare Labs, Inc., Data from All the Places, Branch data: chain websites"
   },
   "features": [
     {
@@ -158,7 +158,7 @@
         "category": "fast_food",
         "has_video": false,
         "thumbnail_url": null,
-        "source": "overture",
+        "source": "chain_scraper",
         "view_count": 0,
         "rating": null
       }
@@ -180,7 +180,7 @@
         "category": "cafe",
         "has_video": false,
         "thumbnail_url": "https://img.aparajeyo.com/demo_hmac_sig_05/rs:fit:320:0/plain/s3://food-media/photos/food/f00d1001-0000-4000-8000-000000000005/e5f6a7b8.webp",
-        "source": "overture",
+        "source": "foursquare",
         "view_count": 310,
         "rating": 4.1
       }
@@ -224,7 +224,7 @@
         "category": "street_food",
         "has_video": false,
         "thumbnail_url": null,
-        "source": "overture",
+        "source": "alltheplaces",
         "view_count": 0,
         "rating": null
       }

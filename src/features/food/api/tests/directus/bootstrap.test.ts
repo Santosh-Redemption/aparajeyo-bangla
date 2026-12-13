@@ -24,7 +24,7 @@ async function editorAccess() {
     roles: await list("/roles?fields=id,name"),
     access: await list("/access?fields=id,role,policy"),
     permissions: await list("/permissions?fields=id,policy,collection,action,fields,permissions,validation,presets"),
-    presets: await list("/presets?fields=id,role,user,collection,layout,layout_query,layout_options,filter"),
+    presets: await list("/presets?fields=id,role,user,collection,bookmark,layout,layout_query,layout_options,filter"),
     flows: await list("/flows?fields=id,name,status,trigger,options,operation"),
     operations: await list("/operations?fields=id,flow,key,type,options"),
   };
@@ -57,9 +57,22 @@ describe("directus-bootstrap", () => {
     ["conflation_review_queue", { layout: "tabular", filter: { status: { _eq: "pending" } } }],
     ["youtube_channels", { layout: "tabular" }],
   ])("opens %s for editors in the intended layout", async (collection, preset) => {
-    const presets = await list(`/presets?filter[collection][_eq]=${collection}`);
+    // The collection's default view; bookmarks are named views on top of it.
+    const presets = await list(`/presets?filter[collection][_eq]=${collection}&filter[bookmark][_null]=true`);
 
     expect(presets).toEqual([expect.objectContaining({ user: null })]);
     expect(presets[0]).toMatchObject(preset);
+  });
+
+  test("offers editors the Reality Gate queue: quarantined places with their reasons (v0.6 B-1)", async () => {
+    const [gate] = await list("/presets?filter[bookmark][_eq]=Reality Gate");
+
+    expect(gate).toMatchObject({
+      collection: "places",
+      user: null,
+      layout: "tabular",
+      filter: { _and: [{ overlay_type: { _eq: "food" } }, { publish_state: { _eq: "quarantined" } }] },
+      layout_query: { tabular: { fields: expect.arrayContaining(["quarantine_reasons", "publish_state_override"]) } },
+    });
   });
 });

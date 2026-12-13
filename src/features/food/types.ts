@@ -35,7 +35,11 @@ export type FoodCuisine =
   | "western"
   | "other";
 
-export type PlaceSource = "osm" | "overture";
+/**
+ * Where a place comes from. v0.6 (Proposed, §11 M5) adds "foursquare", "alltheplaces" and
+ * "chain_scraper": an exhaustive `switch` must handle them.
+ */
+export type PlaceSource = "osm" | "overture" | "foursquare" | "alltheplaces" | "chain_scraper";
 
 /**
  * Only "wikimedia" is stored and returned today. "ugc" is kept for Phase 4
@@ -199,6 +203,19 @@ export interface OsmAttribution {
   license: string;
 }
 
+/**
+ * v0.6 (Proposed, §11 M6): one credit. A place's `attributions` list one for its own source and one
+ * per other source and license that contributed values to it.
+ */
+export interface Attribution {
+  source: PlaceSource;
+  /** e.g. "© OpenStreetMap contributors". Render it on the card. */
+  text: string;
+  url: string;
+  /** e.g. "ODbL-1.0", "CDLA-Permissive-2.0", "Apache-2.0", "CC0-1.0", "first-party-facts". */
+  license: string;
+}
+
 export interface FoodPinDetail {
   /** Same value as the pin's id: hash-derived, shaped like a UUID v4. */
   id: string;
@@ -233,6 +250,11 @@ export interface FoodPinDetail {
   source_id: string;
   /** Required for both OSM and Overture rows. */
   osm_attribution: OsmAttribution;
+  /**
+   * v0.6 (Proposed, §11 M6): every credit the place carries, its own source first. Optional to
+   * render; `osm_attribution` stays mandatory to render.
+   */
+  attributions: Attribution[];
   /** v0.3 (Proposed): average of approved guest reviews, rounded to 1 decimal; null when there are none. */
   rating: number | null;
   /** v0.3 (Proposed): number of approved guest reviews; null (never 0) when there are none. */
@@ -383,6 +405,31 @@ export interface FoodSearchResponse {
   /** OSM/ODbL and Overture attribution. Show it whenever a result is cited. */
   attribution_text: string;
   items: FoodSearchItem[];
+}
+
+/* -------------------------------------------------------------------------- */
+/* 2d. GET /api/v1/food/licenses (v0.6, Proposed)                             */
+/* -------------------------------------------------------------------------- */
+
+/** v0.6 (Proposed, §11 M8): the license of one source, for an optional /licenses page. */
+export interface SourceLicense {
+  source: PlaceSource;
+  /** e.g. "Open Database License 1.0". */
+  name: string;
+  /** e.g. "ODbL-1.0"; null when the terms have no SPDX ID (first-party facts). */
+  spdx_id: string | null;
+  url: string;
+  /** The credit to show, as in `Attribution.text`. */
+  credit: string;
+  /** The full license text where the license requires it to be shipped (Apache-2.0), else null. */
+  license_text: string | null;
+  /** The upstream NOTICE text, or null when the upstream ships none. */
+  notice_text: string | null;
+}
+
+/** v0.6 (Proposed, §11 M8): GET /api/v1/food/licenses, one entry per source. */
+export interface FoodLicensesResponse {
+  licenses: SourceLicense[];
 }
 
 /* -------------------------------------------------------------------------- */

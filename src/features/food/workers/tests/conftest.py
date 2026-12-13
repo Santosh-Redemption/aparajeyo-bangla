@@ -161,6 +161,10 @@ class FoodDb:
             "cuisines": ["bangladeshi"],
             "source_license": "ODbL-1.0",
         } | overrides
+        # v0.6 B-1: is_active is derived (ADR-F06). An unmerged place asked to be inactive has
+        # missed two imports.
+        if overrides.get("is_active") is False and "merged_into" not in overrides:
+            row["missed_imports"] = 2
         return self._insert("places", row, returning="id::text")["id"]
 
     def insert_photo(self, place_id: str, license: str, sha256: str) -> str:

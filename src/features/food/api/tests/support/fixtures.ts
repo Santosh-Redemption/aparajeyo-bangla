@@ -39,6 +39,8 @@ export async function insertPlace(
     cuisines: ["bangladeshi"],
     source_license: "ODbL-1.0",
     ...overrides,
+    // v0.6 B-1: is_active is derived (ADR-F06). An unmerged place asked to be inactive has missed two imports.
+    ...(overrides.is_active === false && !("merged_into" in overrides) ? { missed_imports: 2 } : {}),
   };
   const [inserted] = await sql`INSERT INTO places ${sql(row)} RETURNING id`;
   return inserted!.id as string;

@@ -14,16 +14,16 @@ beforeAll(async () => {
 });
 afterAll(() => db?.drop());
 
+// v0.6 B-1 (ADR-F06): is_active is derived by a trigger, so asking for an active merged place succeeds and
+// still leaves it inactive.
 test("a merged place cannot be active", async () => {
   const survivor = await insertPlace(db.sql);
   const loser = await insertPlace(db.sql, { source: "overture" });
 
-  const merge = db.sql`UPDATE places SET merged_into = ${survivor}, is_active = true WHERE id = ${loser}`;
+  await db.sql`UPDATE places SET merged_into = ${survivor}, is_active = true WHERE id = ${loser}`;
 
-  await expect(merge.execute()).rejects.toMatchObject({
-    code: CHECK_VIOLATION,
-    constraint_name: "places_merged_inactive_chk",
-  });
+  const [row] = await db.sql`SELECT is_active FROM places WHERE id = ${loser}`;
+  expect(row!.is_active).toBe(false);
 });
 
 test("an import reject is recorded with a known reason only", async () => {

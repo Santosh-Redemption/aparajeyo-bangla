@@ -32,7 +32,8 @@ describe("the Directus snapshot", () => {
   });
 
   test.each(["name_en", "name_bn", "geom", "category", "source", "source_id", "tags", "wikimedia_s3_keys",
-    "youtube_video_ids"])("c3 keeps the importer-owned field %s read-only", async (name) => {
+    "youtube_video_ids", "is_active", "publish_state", "quarantine_reasons"])(
+    "c3 keeps the importer-owned field %s read-only", async (name) => {
     const field = await admin.get(`/fields/places/${name}`);
 
     expect(field.data).toMatchObject({ meta: { readonly: true } });
@@ -49,6 +50,15 @@ describe("the Directus snapshot", () => {
     const field = ChoicesFieldSchema.parse((await admin.get("/fields/conflation_review_queue/status")).data);
 
     expect(field.meta.options.choices.map((c) => c.value)).toEqual(["pending", "approved", "rejected", "merged", "dismissed"]);
+  });
+
+  test("c6 lets editors promote or hold a place through the Reality Gate override (v0.6 B-1)", async () => {
+    const field = ChoicesFieldSchema.parse((await admin.get("/fields/places/publish_state_override")).data);
+
+    expect(field.meta.options.choices.map((c) => c.value)).toEqual(["published", "quarantined"]);
+    expect((await admin.get("/fields/places/publish_state_override")).data).toMatchObject({
+      meta: { readonly: false, interface: "select-dropdown" },
+    });
   });
 
   // §8.3 review item.

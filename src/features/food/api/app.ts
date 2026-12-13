@@ -6,6 +6,7 @@ import {
   FoodPinDetailSchema, FoodPinsFeatureCollectionSchema, FoodReviewsResponseSchema, FoodSearchResponseSchema,
 } from "../contract/schemas";
 import type { SubmitFoodReviewResponse } from "../types";
+import { LICENSES } from "./attribution";
 import { systemClock } from "./clock";
 import type { Config } from "./config";
 import { cuisineNamedBy } from "./cuisine_synonyms";
@@ -251,6 +252,12 @@ export function createFoodApp(deps: FoodAppDeps) {
       ]);
       if (first.allowed) await deps.repo.recordView(placeId);
       return c.body(null, 204);
+    })
+    // The license of every source (contract v0.6 §11 M8). Static: it changes only with a deploy.
+    .get("/api/v1/food/licenses", (c) => {
+      c.header("Cache-Control", "public, max-age=86400");
+      c.header("Vary", "Origin");
+      return c.json(LICENSES, 200);
     })
     // Place search (contract v0.5).
     .get("/api/v1/food/search", searchQueryValidator(searchQuery), async (c) => {

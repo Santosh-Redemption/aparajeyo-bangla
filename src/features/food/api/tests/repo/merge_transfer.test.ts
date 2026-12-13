@@ -9,7 +9,8 @@ setDefaultTimeout(180_000);
 let db: TestDb;
 beforeEach(async () => {
   db = await createTestDb();
-  await db.migrate();
+  // Up to 0023 only, so that rollback runs 0023's down.
+  await db.migrate("0023");
   await seedGeo(db.sql);
 });
 afterEach(() => db?.drop());

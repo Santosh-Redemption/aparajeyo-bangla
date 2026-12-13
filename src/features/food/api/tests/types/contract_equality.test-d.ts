@@ -37,6 +37,18 @@ test("OsmAttribution", () => {
   expectTypeOf<z.infer<typeof schemas.OsmAttributionSchema>>().toEqualTypeOf<contract.OsmAttribution>();
 });
 
+test("Attribution (v0.6)", () => {
+  expectTypeOf<z.infer<typeof schemas.AttributionSchema>>().toEqualTypeOf<contract.Attribution>();
+});
+
+test("SourceLicense (v0.6)", () => {
+  expectTypeOf<z.infer<typeof schemas.SourceLicenseSchema>>().toEqualTypeOf<contract.SourceLicense>();
+});
+
+test("FoodLicensesResponse (v0.6)", () => {
+  expectTypeOf<z.infer<typeof schemas.FoodLicensesResponseSchema>>().toEqualTypeOf<contract.FoodLicensesResponse>();
+});
+
 test("FoodPinDetail", () => {
   expectTypeOf<z.infer<typeof schemas.FoodPinDetailSchema>>().toEqualTypeOf<contract.FoodPinDetail>();
 });

@@ -38,8 +38,11 @@ def test_c2_an_osm_row_is_deactivated_after_two_misses(import_db, tmp_path):
 def test_c3_a_truncated_source_aborts_the_run_and_changes_nothing(import_db, tmp_path):
     import_sources(import_db)
     before = snapshot(import_db)
-    # 4 Overture rows are active; 3 candidates is 75 % of that. The OSM file also changes.
-    truncated = overture_variant(tmp_path, drop=("ovt-star", "ovt-akboria", "ovt-kacchi"))
+    # 5 Overture rows are present (ovt-lowconf is quarantined since v0.6 B-2, and counts); 3
+    # candidates is 60 % of that. The OSM file also changes.
+    truncated = overture_variant(
+        tmp_path, drop=("ovt-star", "ovt-akboria", "ovt-kacchi", "ovt-pizza")
+    )
     changed_osm = osm_variant(
         tmp_path, drop=("node/4",), add=({"id": 60, "lng": 90.36, "lat": 23.78},)
     )

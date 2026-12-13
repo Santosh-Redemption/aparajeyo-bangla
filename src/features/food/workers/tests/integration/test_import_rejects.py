@@ -14,7 +14,8 @@ def test_a_nameless_an_unmapped_and_a_low_confidence_candidate_are_each_logged(i
         tmp_path,
         add=(
             {"id": "ovt-nameless", "lng": 90.406, "lat": 23.786, "name": None},
-            {"id": "ovt-unsure", "lng": 90.407, "lat": 23.787, "confidence": 0.41},
+            # Below 0.40 since v0.6 B-2; 0.40-0.59 is quarantined instead.
+            {"id": "ovt-unsure", "lng": 90.407, "lat": 23.787, "confidence": 0.35},
         ),
     )
 

@@ -1,6 +1,18 @@
-"""Slice 4.6: attribution is present and correct on every payload of the performance dataset."""
+"""Slice 4.6: attribution is present and correct on every payload of the performance dataset.
+
+v0.6 B-3 (ADR-F09): a collection credits every source present in it, and a detail lists one
+attribution per source and license it carries, its own first."""
 
 from sweep import active_places, all_details, all_pins
+
+# Each source's credit in a collection's attribution_text (api/attribution.ts).
+CREDITS = {
+    "osm": "© OpenStreetMap contributors",
+    "overture": "© Overture Maps Foundation",
+    "foursquare": "© Foursquare Labs, Inc.",
+    "alltheplaces": "Data from All the Places",
+    "chain_scraper": "Branch data: chain websites",
+}
 
 OSM_ATTRIBUTION = {
     "text": "© OpenStreetMap contributors",
@@ -9,13 +21,16 @@ OSM_ATTRIBUTION = {
 }
 
 
-def test_every_pins_response_credits_both_sources(perf_api):
+def test_every_pins_response_credits_every_source_present(perf_api):
     uncredited = []
     answered = 0
     for query, response in all_pins(perf_api):
         answered += 1
-        text = response.json()["metadata"]["attribution_text"]
-        if "OpenStreetMap contributors" not in text or "Overture Maps Foundation" not in text:
+        body = response.json()
+        text = body["metadata"]["attribution_text"]
+        sources = {feature["properties"]["source"] for feature in body["features"]}
+        # An ODbL row is credited to OpenStreetMap whatever its source; the perf dataset has none.
+        if not text or any(CREDITS[source] not in text for source in sources):
             uncredited.append((query, text))
 
     assert answered == 65  # the featured set and 64 districts
@@ -38,6 +53,11 @@ def test_every_detail_credits_the_source_of_its_place(perf_api, perf_database_ur
                 attribution["license"] == place["source_license"]
                 and "Overture Maps Foundation" in attribution["text"]
             )
+        own = detail["attributions"][0]
+        correct = correct and (own["source"], own["license"]) == (
+            place["source"],
+            place["source_license"],
+        )
         if detail["source"] != place["source"] or not correct:
             wrong.append((place["id"], place["source"], attribution))
 
