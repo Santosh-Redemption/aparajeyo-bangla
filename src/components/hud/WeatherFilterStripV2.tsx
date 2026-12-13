@@ -138,18 +138,33 @@ export default function WeatherFilterStripV2() {
           </div>
         </div>
 
-        {/* Right: BST update timestamp */}
-        {issuedTime && !weatherStatus.loading && (
-          <span
-            data-testid="weather-issued-time"
-            className={cn(
-              'hidden sm:inline-flex shrink-0 items-center text-[11px] font-mono tabular-nums',
-              isDark ? 'text-slate-400' : 'text-slate-500'
-            )}
-          >
-            {t('weather.issuedAt', language, { time: issuedTime })}
-          </span>
-        )}
+        {/* Right: Offline Demo badge (when fallback mock active) + BST update timestamp */}
+        <div className="hidden sm:flex shrink-0 items-center gap-2">
+          {weatherStatus.source === 'mock' && !weatherStatus.loading && (
+            <span
+              data-testid="weather-offline-badge"
+              className={cn(
+                'inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide',
+                isDark
+                  ? 'border-amber-500/40 bg-amber-950/70 text-amber-300'
+                  : 'border-amber-500/50 bg-amber-50 text-amber-800'
+              )}
+            >
+              {t('weather.offlineDemo', language)}
+            </span>
+          )}
+          {issuedTime && !weatherStatus.loading && (
+            <span
+              data-testid="weather-issued-time"
+              className={cn(
+                'inline-flex items-center text-[11px] font-mono tabular-nums',
+                isDark ? 'text-slate-400' : 'text-slate-500'
+              )}
+            >
+              {t('weather.issuedAt', language, { time: issuedTime })}
+            </span>
+          )}
+        </div>
       </div>
     </div>
   );

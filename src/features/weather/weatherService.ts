@@ -23,6 +23,17 @@ export type WeatherFetch = (request: Request) => Response | Promise<Response>;
 
 export type WeatherClientErrorCode = WeatherErrorCode | "UPSTREAM_UNAVAILABLE";
 
+export type WeatherDataSource = "live" | "stale" | "mock";
+
+function warnWeatherFallback(message: string, detail?: unknown): void {
+  if (typeof process !== "undefined" && process.env?.NODE_ENV === "production") return;
+  if (detail !== undefined) {
+    console.warn(`[weatherService] ${message}`, detail);
+  } else {
+    console.warn(`[weatherService] ${message}`);
+  }
+}
+
 export class WeatherApiError extends Error {
   readonly status: number;
   readonly code: WeatherClientErrorCode;
@@ -265,7 +276,11 @@ export function createWeatherService(options: WeatherServiceOptions = {}) {
   const sleepFn = options.sleep ?? defaultSleep;
   const randomFn = options.random ?? Math.random;
 
+  let currentSource: WeatherDataSource = "live";
+
   const notifyStale = (stale: { url: string; error: WeatherApiError }) => {
+    currentSource = "stale";
+    warnWeatherFallback(`Serving stale ETag cache for ${stale.url}:`, stale.error.message);
     options.onStale?.(stale);
     options.onFallback?.({ kind: "stale", url: stale.url, error: stale.error });
   };
@@ -303,10 +318,15 @@ export function createWeatherService(options: WeatherServiceOptions = {}) {
     const checked = schema.safeParse(raw);
     if (!checked.success) {
       etagCache.invalidate(urlForInvalidation);
+      const firstIssue = checked.error.issues[0];
+      const issueDetail = firstIssue
+        ? `${firstIssue.path.join(".") || "<root>"}: ${firstIssue.message}`
+        : checked.error.message;
+      warnWeatherFallback(`Contract validation failed for ${urlForInvalidation}: ${issueDetail}`, checked.error);
       throw new WeatherApiError(
         res.status,
         "INTERNAL_ERROR",
-        "Weather API response failed contract validation.",
+        `Weather API response failed contract validation (${issueDetail}).`,
       );
     }
     return checked.data;
@@ -316,6 +336,11 @@ export function createWeatherService(options: WeatherServiceOptions = {}) {
     /** Returns `true` when `NEXT_PUBLIC_WEATHER_API_BASE_URL` (or `baseUrl`) is configured. */
     isLiveConfigured(): boolean {
       return client !== null;
+    },
+
+    /** Returns `"live"`, `"stale"`, or `"mock"` reflecting the most recent overlay/district fetch. */
+    getSource(): WeatherDataSource {
+      return currentSource;
     },
 
     /** All 64 `ADM2_PCODE` district weather summaries + compact 24h `[precip, prob, temp, apparent, code]` tuples. */
@@ -328,17 +353,22 @@ export function createWeatherService(options: WeatherServiceOptions = {}) {
             "NEXT_PUBLIC_WEATHER_API_BASE_URL is not configured.",
           );
         }
+        currentSource = "mock";
+        warnWeatherFallback("NEXT_PUBLIC_WEATHER_API_BASE_URL is unset; serving offline demo mock overlay.");
         options.onFallback?.({ kind: "mock", reason: "unconfigured" });
         return getStaticMockWeatherOverlay(nowFn());
       }
 
       const targetUrl = `${resolvedBase}/api/v1/weather/overlay`;
       try {
+        currentSource = "live";
         const res = await client.api.v1.weather.overlay.$get();
         return await parseJson(res, targetUrl, WeatherOverlayResponseSchema);
       } catch (err) {
         const apiErr = unavailable(err);
         if (allowMockFallback && isUpstreamFailure(apiErr)) {
+          currentSource = "mock";
+          warnWeatherFallback(`Live API unreachable at ${targetUrl}; serving offline demo mock overlay:`, apiErr.message);
           options.onFallback?.({
             kind: "mock",
             reason: "unreachable",
@@ -377,6 +407,8 @@ export function createWeatherService(options: WeatherServiceOptions = {}) {
             `No Bangladesh district weather summary found for ${pcode}.`,
           );
         }
+        currentSource = "mock";
+        warnWeatherFallback(`NEXT_PUBLIC_WEATHER_API_BASE_URL is unset; serving offline demo mock for ${pcode}.`);
         options.onFallback?.({ kind: "mock", reason: "unconfigured" });
         return mock;
       }
@@ -384,6 +416,7 @@ export function createWeatherService(options: WeatherServiceOptions = {}) {
       const encoded = encodeURIComponent(pcode);
       const targetUrl = `${resolvedBase}/api/v1/weather/districts/${encoded}`;
       try {
+        currentSource = "live";
         const res = await client.api.v1.weather.districts[":pcode"].$get({
           param: { pcode: encoded },
         });
@@ -399,6 +432,8 @@ export function createWeatherService(options: WeatherServiceOptions = {}) {
               `No Bangladesh district weather summary found for ${pcode}.`,
             );
           }
+          currentSource = "mock";
+          warnWeatherFallback(`Live API unreachable at ${targetUrl}; serving offline demo mock for ${pcode}:`, apiErr.message);
           options.onFallback?.({
             kind: "mock",
             reason: "unreachable",

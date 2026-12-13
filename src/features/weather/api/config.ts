@@ -8,7 +8,7 @@ export interface WeatherConfig {
 
 export const DEFAULT_WEATHER_API_PORT = 8004;
 const DEFAULT_VALKEY_URL = "redis://127.0.0.1:6382/0";
-const DEFAULT_CORS_ORIGIN = "http://localhost:3000";
+const DEFAULT_CORS_ORIGIN = "http://localhost:3000,http://127.0.0.1:3000";
 
 export function loadWeatherConfig(
   env: Readonly<Record<string, string | undefined>>,

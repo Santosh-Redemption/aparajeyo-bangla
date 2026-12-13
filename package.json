@@ -5,6 +5,8 @@
   "scripts": {
     "predev": "node scripts/copy-maplibre-worker.mjs",
     "dev": "next dev",
+    "dev:weather": "bun --env-file=src/features/weather/.env.local run src/features/weather/api/server.ts",
+    "dev:all": "node scripts/dev-with-weather.mjs",
     "prebuild": "node scripts/copy-maplibre-worker.mjs",
     "build": "next build",
     "postinstall": "node scripts/copy-maplibre-worker.mjs",

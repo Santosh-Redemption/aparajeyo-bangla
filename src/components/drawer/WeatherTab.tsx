@@ -130,6 +130,7 @@ export function WeatherTab({ districtPcode }: WeatherTabProps) {
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
   const weatherHour = useMapStore((s) => s.weatherHour);
+  const weatherStatus = useMapStore((s) => s.weatherStatus);
   const setWeatherHour = useMapStore((s) => s.setWeatherHour);
   const alertsList = useMapStore((s) => s.alertsList);
   const alertsStatus = useMapStore((s) => s.alertsStatus);
@@ -318,6 +319,19 @@ export function WeatherTab({ districtPcode }: WeatherTabProps) {
               <p className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--hud-text-muted)]">
                 {t('weather.issuedAt', language, { time: issuedTime })}
               </p>
+            )}
+            {weatherStatus.source === 'mock' && (
+              <span
+                data-testid="weather-tab-offline-badge"
+                className={cn(
+                  'mt-1 inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide',
+                  isDark
+                    ? 'border-amber-500/40 bg-amber-950/70 text-amber-300'
+                    : 'border-amber-500/50 bg-amber-50 text-amber-800'
+                )}
+              >
+                {t('weather.offlineDemo', language)}
+              </span>
             )}
           </div>
         </div>

@@ -365,6 +365,10 @@ export const MAP_COPY = {
   'weather.humidity': { en: 'Humidity', bn: 'আর্দ্রতা' },
   'weather.uvIndex': { en: 'UV Index', bn: 'ইউভি সূচক' },
   'weather.issuedAt': { en: 'Updated {time} BST', bn: 'হালনাগাদ {time} BST' },
+  'weather.offlineDemo': {
+    en: 'Offline Demo Data',
+    bn: 'অফলাইন ডেমো ডেটা',
+  },
   'weather.unavailable': {
     en: 'District weather forecast could not be loaded.',
     bn: 'এই জেলার আবহাওয়ার পূর্বাভাস লোড করা যায়নি।',
