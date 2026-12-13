@@ -182,7 +182,10 @@ jobs:
         working-directory: .
         run: |
           curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz -C /tmp gitleaks
-          /tmp/gitleaks detect --source . --verbose --redact
+          # The whole history of this track's paths, not of the other feature tracks. A log
+          # option replaces gitleaks' default --full-history --all, so they are listed again here.
+          /tmp/gitleaks detect --source . --verbose --redact \
+            --log-opts="--full-history --all -- src/features/food .github/workflows/food.yml"
 
   # Slices 4.1 and 4.9: k6 against the API on the full-size dataset, with the p95 budget of Guide
   # §10.1, warm and cold. Slices 4.6 and 4.7: the attribution and media sweeps over the same stack.
