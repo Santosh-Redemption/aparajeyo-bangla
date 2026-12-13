@@ -111,7 +111,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f src/features/weather/db/migrations/0001_weather_tables.sql
+          sed '/^-- migrate:down$/,$d' src/features/weather/db/migrations/0001_weather_tables.sql |
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1
       - name: Verify live Hono Weather API health & overlay ETag against PostGIS + Valkey
         run: |
           bun run src/features/weather/api/server.ts > /tmp/weather-api.log 2>&1 &
