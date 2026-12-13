@@ -24,5 +24,8 @@ forbid 'search\.list|/youtube/v3/search|search\(\s*part=|\.search\('         wor
 forbid 'upload\.wikimedia\.org'                                              api     'Commons hotlink, R4' '**/tests/contract/mocks.test.ts'
 forbid '(IMGPROXY_KEY|IMGPROXY_SALT|S3_SECRET_KEY|ADMIN_PASSWORD|RPC_SECRET):-' .     'secret default, R10'
 # ADR-F07: a chain adapter never reads a coordinate from a Google map link, embed, place_id or cid.
-forbid 'goo\.gl|google\.[a-z.]+/maps|maps\.google|googleapis|place_id|[?&]cid=' workers/food_poi_import/chains 'Google map in a chain adapter, ADR-F07'
+# Skipped when the folder is absent, so a tree without chain adapters still passes.
+if [[ -d workers/food_poi_import/chains ]]; then
+  forbid 'goo\.gl|google\.[a-z.]+/maps|maps\.google|googleapis|place_id|[?&]cid=' workers/food_poi_import/chains 'Google map in a chain adapter, ADR-F07'
+fi
 exit "$fail"

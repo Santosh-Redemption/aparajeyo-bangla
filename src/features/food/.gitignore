@@ -22,3 +22,4 @@ CLAUDE.md
 
 # Importer test fixtures are committed.
 !workers/tests/fixtures/overture/*.parquet
+!workers/tests/fixtures/foursquare/*.parquet

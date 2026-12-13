@@ -69,6 +69,29 @@ for planted in "youtube.%s().list()" "URL = '/youtube/v3/%s'" "client.%s(q='biry
   fi
 done
 
+for planted in "url = 'https://maps.%s.com/?q=x'" "url = 'https://goo.%s/abc'"; do
+  fresh
+  mkdir -p "$work/food/workers/food_poi_import/chains"
+  # shellcheck disable=SC2059  # the format is the planted line
+  printf "$planted\n" "$([[ $planted == *goo* ]] && echo gl || echo google)" \
+    >"$work/food/workers/food_poi_import/chains/adapter.py"
+  check
+  if [[ $status -eq 1 && "$out" == *"ADR-F07"* ]]; then
+    pass "c6 a chain adapter may not contain: ${planted/\%s/...}"
+  else
+    fail "c6 expected exit 1 naming ADR-F07 for '$planted', got exit $status"
+  fi
+done
+fresh
+mkdir -p "$work/food/workers/food_poi_import/chains"
+echo "URL = 'https://example.invalid/menu'" >"$work/food/workers/food_poi_import/chains/adapter.py"
+check
+if [[ $status -eq 0 ]]; then
+  pass "c6 a clean chain adapter passes"
+else
+  fail "c6 expected exit 0 for a clean chain adapter, got exit $status"
+fi
+
 fresh
 out=$(RIPGREP=ripgrep-that-is-not-installed bash "$work/food/scripts/compliance-grep.sh" 2>&1)
 status=$?
