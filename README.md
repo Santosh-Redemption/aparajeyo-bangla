@@ -36,8 +36,8 @@
 
 Aparajeyo Bangla is designed as two decoupled products backed by a unified **PostgreSQL / PostGIS** data plane:
 
-1. **Product A — News & Official Alerts Intelligence Engine *(Live — Railway + Vercel + Local ML Worker)***
-   A Ground News-style bilingual Bangladeshi news aggregator (`FastAPI` + `APScheduler` + `ParadeDB PG 17` + `Next.js 16`) with multi-outlet ingestion, MinHash wire-copy deduplication, cross-lingual Bangla/English clustering (`BAAI/bge-m3`), fact-diff-gated bilingual summaries with inline `[Outlet]` citations, an equal-weight, wire-deduped **Corroboration Index** across factual outlet scopes (`international`, `national`, `local`), incident `event_time` extraction, hierarchical Bangla geocoding (`Landmark → Upazila → District → National`), and a 5-adapter **Official Public-Safety Alerts** pipeline (`bmd-cap`, `bmd-usf-weather`, `usgs-bd-quakes`, `bamis-ag-alerts` PDF+14d TTL, `cirt-cyber-alerts`, `dmp-traffic-alerts`, `rumor-scanner`, `dismislab`, `fact-watch`, and `news-incident-alerts`). Live API: `https://news-api-production-217c6d84.up.railway.app`; Portal: `https://aparajeyo-news-portal.vercel.app`.
+1. **Product A — News & Official Alerts Intelligence Engine *(Live — Azure + Vercel + Local ML Worker)***
+   A Ground News-style bilingual Bangladeshi news aggregator (`FastAPI` + `APScheduler` + `ParadeDB PG 17` + `Next.js 16`) with multi-outlet ingestion, MinHash wire-copy deduplication, cross-lingual Bangla/English clustering (`BAAI/bge-m3`), fact-diff-gated bilingual summaries with inline `[Outlet]` citations, an equal-weight, wire-deduped **Corroboration Index** across factual outlet scopes (`international`, `national`, `local`), incident `event_time` extraction, hierarchical Bangla geocoding (`Landmark → Upazila → District → National`), and a 5-adapter **Official Public-Safety Alerts** pipeline (`bmd-cap`, `bmd-usf-weather`, `usgs-bd-quakes`, `bamis-ag-alerts` PDF+14d TTL, `cirt-cyber-alerts`, `dmp-traffic-alerts`, `rumor-scanner`, `dismislab`, `fact-watch`, and `news-incident-alerts`). Live API: `https://api.aparajeyobangla.live`; Portal: `https://news.aparajeyobangla.live`.
 2. **Product B — Interactive Geospatial Map Platform *(This Repository — Live at `https://aparajeyobangla.live`)***
    A WebGL2 64-district vector web map (`Next.js 16` + `MapLibre GL JS v6` + `Hono/Bun`) delivering category-driven overlays (**Food**, **News**, and **Official Public-Safety Alerts**, with forecasted Weather/Travel POIs planned), rich bilingual pin drawers, deep-linkable URL state, and a 60fps Dual Date + 24-hour BST Time-Bar Scrubber.
 
@@ -201,8 +201,8 @@ To point the frontend at running Food and News/Alerts API instances (see [`.env.
 
 ```bash
 NEXT_PUBLIC_FOOD_API_BASE_URL=http://127.0.0.1:8002
-NEXT_PUBLIC_NEWS_API_BASE_URL=https://news-api-production-217c6d84.up.railway.app   # or http://localhost:8000 locally
-NEXT_PUBLIC_NEWS_PORTAL_BASE_URL=https://aparajeyo-news-portal.vercel.app          # or http://localhost:3001 locally
+NEXT_PUBLIC_NEWS_API_BASE_URL=https://api.aparajeyobangla.live              # or http://localhost:8000 locally
+NEXT_PUBLIC_NEWS_PORTAL_BASE_URL=https://news.aparajeyobangla.live               # or http://localhost:3001 locally
 ```
 
 ### 2. Run the Live Food Backend Stack (Optional)
@@ -232,7 +232,7 @@ See [`src/features/food/.env.example`](src/features/food/.env.example) for all e
 | `GET /api/v1/food/health` | Health check (`200` with `cache: ok\|degraded`, or `503` if PostgreSQL is unreachable). |
 | `POST /internal/v1/cache/invalidate` | Internal-only (`:8003`, Bearer token) endpoint incrementing `food:epoch` on Directus editorial updates. |
 
-### News & Official Alerts API Endpoints (Contract v2.6 — Railway / FastAPI)
+### News & Official Alerts API Endpoints (Contract v2.6 — Azure / FastAPI)
 
 | Method & Path | Description |
 |---|---|
