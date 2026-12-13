@@ -44,6 +44,8 @@ export interface PinRow {
 export interface ContributorRow {
   source: PlaceSource;
   license: string;
+  /** The chain of a chain_scraper record (its source_id's `<chain>:` prefix), else null (v0.6 B-6). */
+  chain: string | null;
 }
 
 /** A search result row: a pin, plus its cuisines and text-match score (null without q). */
@@ -328,7 +330,9 @@ export function createFoodRepository(sql: PgPool) {
                p.eff_name_en AS name_en, p.eff_name_bn AS name_bn, p.category, p.cuisines, p.tags,
                p.source, p.source_id, p.source_license, p.youtube_video_ids,
                COALESCE((
-                 SELECT jsonb_agg(DISTINCT jsonb_build_object('source', r.source, 'license', r.license))
+                 SELECT jsonb_agg(DISTINCT jsonb_build_object(
+                   'source', r.source, 'license', r.license,
+                   'chain', CASE WHEN r.source = 'chain_scraper' THEN split_part(r.source_id, ':', 1) END))
                  FROM place_source_records r
                  WHERE r.place_id = p.id AND (r.source, r.source_id) <> (p.source, p.source_id)
                ), '[]'::jsonb) AS contributors,

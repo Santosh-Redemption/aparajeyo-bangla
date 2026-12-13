@@ -10,6 +10,9 @@ import psycopg
 ODBL = "ODbL-1.0"
 # The tags a survivor takes from a merged place when it has none of its own.
 CONTACT_KEYS = ("phone", "website", "addr:full")
+# ADR-F02: the tags a chain's own website wins, over the survivor's values too.
+CHAIN_KEYS = ("phone", "website", "opening_hours")
+CHAIN_SOURCE = "chain_scraper"
 
 
 class MergeRefused(RuntimeError):
@@ -57,7 +60,8 @@ def merge_places(
         " WHERE place_id = %s",
         (survivor_id, loser_id),
     )
-    # The survivor fills what it lacks from the loser: the first merge to supply a value wins.
+    # The survivor fills what it lacks from the loser: the first merge to supply a value wins. A
+    # chain's phone, website and opening hours win over the survivor's own (ADR-F02).
     cur.execute(
         """
         WITH copied AS (
@@ -69,26 +73,37 @@ def merge_places(
                       (SELECT jsonb_object_agg(key, value) FROM jsonb_each(l.tags)
                        WHERE key = ANY (%(contact)s) AND value <> 'null'::jsonb
                          AND NOT s.tags ? key),
-                      '{}'::jsonb) AS fields
+                      '{}'::jsonb) AS filled,
+                 CASE WHEN l.source = %(chain)s THEN COALESCE(
+                   (SELECT jsonb_object_agg(key, value) FROM jsonb_each(l.tags)
+                    WHERE key = ANY (%(chain_keys)s) AND value <> 'null'::jsonb),
+                   '{}'::jsonb) ELSE '{}'::jsonb END AS wins
           FROM places s, places l
           WHERE s.id = %(survivor)s AND l.id = %(loser)s
         ),
         filled AS (
           UPDATE places p
-          SET name_en = COALESCE(p.name_en, c.fields ->> 'name_en'),
-              name_bn = COALESCE(p.name_bn, c.fields ->> 'name_bn'),
-              tags = (c.fields - 'name_en' - 'name_bn') || p.tags,
+          SET name_en = COALESCE(p.name_en, c.filled ->> 'name_en'),
+              name_bn = COALESCE(p.name_bn, c.filled ->> 'name_bn'),
+              tags = (c.filled - 'name_en' - 'name_bn') || p.tags || c.wins,
               updated_at = now()
           FROM copied c
           WHERE p.id = %(survivor)s
         )
         INSERT INTO place_source_records
           (place_id, source, source_id, license, contributed_fields, last_seen_at)
-        SELECT %(survivor)s, source, source_id, source_license, fields, last_seen_at FROM copied
+        SELECT %(survivor)s, source, source_id, source_license, filled || wins, last_seen_at
+        FROM copied
         ON CONFLICT (source, source_id) DO UPDATE
           SET place_id = EXCLUDED.place_id, contributed_fields = EXCLUDED.contributed_fields
         """,
-        {"survivor": survivor_id, "loser": loser_id, "contact": list(CONTACT_KEYS)},
+        {
+            "survivor": survivor_id,
+            "loser": loser_id,
+            "contact": list(CONTACT_KEYS),
+            "chain": CHAIN_SOURCE,
+            "chain_keys": list(CHAIN_KEYS),
+        },
     )
     # Places merged into the loser follow it: every merged_into stays one step deep. is_active is
     # derived from merged_into (ADR-F06).

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Mr. Baker Outlets | Find a Bakery Near You</title></head>
+<body>
+<!-- Recorded 2026-12-14 and trimmed to the branch markup. -->
+<div id="faqAccordion"><div class="row g-4">
+<div class="col-md-4 outlet-card" data-outlet-search="Joshimuddin Sector-3, Road-2, H-6, Joshimuddin Road, Uttara. 01955-578845">
+                            <button class="btn modern-btn w-100" type="button" data-bs-toggle="collapse" data-bs-target="#outlet-1" aria-expanded="false" aria-controls="outlet-1">
+                                Joshimuddin
+                            </button>
+                            <div class="collapse mt-2" id="outlet-1" data-bs-parent="#faqAccordion">
+                                <div class="card card-body">
+                                    Sector-3, Road-2, H-6, Joshimuddin Road, Uttara.
+                                                                            <div>Contact: <a href="tel:01955-578845">01955-578845</a></div>
+                                                                        <a class="mt-2" href="https://mrbakerbd.com/outlets/1">View outlet details &amp; directions</a>
+                                </div>
+                            </div>
+                        </div>
+<div class="col-md-4 outlet-card" data-outlet-search="House Building House: 18, Plot-18 Sonargaon Avenue Sector-9, Uttara, Dhaka. 01955-578802">
+                            <button class="btn modern-btn w-100" type="button" data-bs-toggle="collapse" data-bs-target="#outlet-2" aria-expanded="false" aria-controls="outlet-2">
+                                House Building
+                            </button>
+                            <div class="collapse mt-2" id="outlet-2" data-bs-parent="#faqAccordion">
+                                <div class="card card-body">
+                                    House: 18, Plot-18 Sonargaon Avenue Sector-9, Uttara, Dhaka.
+                                                                            <div>Contact: <a href="tel:01955-578802">01955-578802</a></div>
+                                                                        <a class="mt-2" href="https://mrbakerbd.com/outlets/2">View outlet details &amp; directions</a>
+                                </div>
+                            </div>
+                        </div>
+<div class="col-md-4 outlet-card" data-outlet-search="Ajompur House-20, Sector-7, Rabindro Sorani, Uttara, Dhaka-1230. 01955-578838">
+                            <button class="btn modern-btn w-100" type="button" data-bs-toggle="collapse" data-bs-target="#outlet-3" aria-expanded="false" aria-controls="outlet-3">
+                                Ajompur
+                            </button>
+                            <div class="collapse mt-2" id="outlet-3" data-bs-parent="#faqAccordion">
+                                <div class="card card-body">
+                                    House-20, Sector-7, Rabindro Sorani, Uttara, Dhaka-1230.
+                                                                            <div>Contact: <a href="tel:01955-578838">01955-578838</a></div>
+                                                                        <a class="mt-2" href="https://mrbakerbd.com/outlets/3">View outlet details &amp; directions</a>
+                                </div>
+                            </div>
+                        </div>
+<div class="col-md-4 outlet-card" data-outlet-search="Boshundhara Kazi Abdul Ltif Mansion, House: 86 KA-9/A Jagannathpur Badda, Dhaka. 01955-578806">
+                            <button class="btn modern-btn w-100" type="button" data-bs-toggle="collapse" data-bs-target="#outlet-4" aria-expanded="false" aria-controls="outlet-4">
+                                Boshundhara
+                            </button>
+                            <div class="collapse mt-2" id="outlet-4" data-bs-parent="#faqAccordion">
+                                <div class="card card-body">
+                                    Kazi Abdul Ltif Mansion, House: 86 KA-9/A Jagannathpur Badda, Dhaka.
+                                                                            <div>Contact: <a href="tel:01955-578806">01955-578806</a></div>
+                                                                        <a class="mt-2" href="https://mrbakerbd.com/outlets/4">View outlet details &amp; directions</a>
+                                </div>
+                            </div>
+                        </div>
+</div></div>
+</body></html>

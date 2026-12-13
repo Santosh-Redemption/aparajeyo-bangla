@@ -257,3 +257,69 @@ def test_a_superseded_survivor_review_keeps_its_guests_original_hash(db, worker)
     ).fetchall()
     assert {r["id"]: (r["place"], r["reviewer_hash"]) for r in rows}[older] == (loser, "guest-a")
     assert sorted(r["reviewer_hash"] for r in rows) == ["guest-a", "guest-a"]
+
+
+def place_row(db, place: str) -> dict:
+    (row,) = db.conn.execute(
+        "SELECT tags, name_bn, ST_AsText(geom) AS geom FROM places WHERE id = %s", (place,)
+    ).fetchall()
+    return row
+
+
+def contributed(db, source_id: str) -> dict:
+    (row,) = db.conn.execute(
+        "SELECT contributed_fields FROM place_source_records WHERE source_id = %s", (source_id,)
+    ).fetchall()
+    return row["contributed_fields"]
+
+
+SURVIVOR_TAGS = '{"phone": "+8801711111111", "website": "https://old.example/", "opening_hours": "Mo-Su 10:00-22:00"}'  # noqa: E501
+
+
+def test_a_chains_phone_website_and_hours_win_over_the_survivors_own(db, worker):
+    """ADR-F02: phone, opening_hours and website come from chain_scraper first. The survivor keeps
+    its geometry and Bangla name, and a field the chain does not state."""
+    survivor = db.insert_place(name_bn="কাচ্চি ভাই", tags=SURVIVOR_TAGS)
+    overture = db.insert_place(
+        source="overture", source_id="ovt-chain-wins", source_license="CDLA-Permissive-2.0",
+        name_bn="ওভারচার", tags=SURVIVOR_TAGS,
+    )  # fmt: skip
+    branch = db.insert_place(
+        source="chain_scraper", source_id="kacchi_bhai:a1", source_license="first-party-facts",
+        name_bn="কাচ্চি ভাই গুলশান", geom="SRID=4326;POINT(90.41 23.81)",
+        tags='{"phone": "+8801713698940", "website": "https://www.kacchibhai.com/",'
+             ' "opening_hours": "Mo-Su 11:30-23:30"}',
+    )  # fmt: skip
+    # A branch that states no opening hours.
+    no_hours = db.insert_place(
+        source="chain_scraper", source_id="kacchi_bhai:b2", source_license="first-party-facts",
+        tags='{"phone": "+8801713698941", "website": "https://www.kacchibhai.com/"}',
+    )  # fmt: skip
+    for source_id, place in (("kacchi_bhai:a1", branch), ("kacchi_bhai:b2", no_hours)):
+        db.conn.execute(
+            "INSERT INTO place_source_records (place_id, source, source_id, license, last_seen_at)"
+            " VALUES (%s, 'chain_scraper', %s, 'first-party-facts', now())",
+            (place, source_id),
+        )
+
+    merge(worker, branch, survivor)
+    merge(worker, no_hours, overture)
+
+    row = place_row(db, survivor)
+    assert {k: row["tags"][k] for k in ("phone", "website", "opening_hours")} == {
+        "phone": "+8801713698940",
+        "website": "https://www.kacchibhai.com/",
+        "opening_hours": "Mo-Su 11:30-23:30",
+    }
+    assert (row["name_bn"], row["geom"]) == ("কাচ্চি ভাই", "POINT(90.4 23.8)")
+    assert contributed(db, "kacchi_bhai:a1") == {
+        "phone": "+8801713698940",
+        "website": "https://www.kacchibhai.com/",
+        "opening_hours": "Mo-Su 11:30-23:30",
+    }
+    other = place_row(db, overture)["tags"]
+    assert (other["phone"], other["opening_hours"]) == ("+8801713698941", "Mo-Su 10:00-22:00")
+    assert contributed(db, "kacchi_bhai:b2") == {
+        "phone": "+8801713698941",
+        "website": "https://www.kacchibhai.com/",
+    }

@@ -23,4 +23,6 @@ forbid 'maps\.googleapis\.com|places\.googleapis\.com|maps\.google\.'       .   
 forbid 'search\.list|/youtube/v3/search|search\(\s*part=|\.search\('         workers 'YouTube search, R2' '**/tests/unit/test_harness_strict.py'
 forbid 'upload\.wikimedia\.org'                                              api     'Commons hotlink, R4' '**/tests/contract/mocks.test.ts'
 forbid '(IMGPROXY_KEY|IMGPROXY_SALT|S3_SECRET_KEY|ADMIN_PASSWORD|RPC_SECRET):-' .     'secret default, R10'
+# ADR-F07: a chain adapter never reads a coordinate from a Google map link, embed, place_id or cid.
+forbid 'goo\.gl|google\.[a-z.]+/maps|maps\.google|googleapis|place_id|[?&]cid=' workers/food_poi_import/chains 'Google map in a chain adapter, ADR-F07'
 exit "$fail"

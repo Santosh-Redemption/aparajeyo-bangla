@@ -1,4 +1,5 @@
-"""The POI import: OSM, Overture and Foursquare -> staging -> admin areas -> places -> conflation.
+"""The POI import: OSM, Overture, Foursquare, AllThePlaces and the chain websites -> staging ->
+admin areas -> places -> conflation.
 
 `food-poi-import` runs it against the downloaded Bangladesh sources.
 """
@@ -19,6 +20,7 @@ from valkey import Valkey, from_url
 
 from food_poi_import import (
     alltheplaces_ingest,
+    chain_scraper,
     foursquare_ingest,
     osm_ingest,
     overture_ingest,
@@ -26,6 +28,7 @@ from food_poi_import import (
 )
 from food_poi_import.alltheplaces_ingest import AllThePlacesInput
 from food_poi_import.boundaries import seed_cod_ab_boundaries
+from food_poi_import.chain_scraper import ChainInput
 from food_poi_import.conflate import (
     backfill_merged_into,
     conflate_osm_and_overture,
@@ -55,6 +58,7 @@ def run_import(
     overture_release: str | None = None,
     foursquare: FoursquareInput | None = None,
     alltheplaces: AllThePlacesInput | None = None,
+    chains: ChainInput | None = None,
 ) -> dict[str, Any]:
     """Imports both sources in one transaction and commits it, then invalidates the API cache if any
     place changed. `conn` must have no transaction open.
@@ -62,9 +66,12 @@ def run_import(
     `overture_path=None` leaves Overture rows untouched. `overture_release` is the STAC release ID
     of a freshly downloaded Overture file; it goes into the run notes. `foursquare=None` leaves
     Foursquare rows untouched; otherwise its release and NOTICE text go into the run notes too.
+    `chains=None` leaves chain rows untouched; the chain websites are read before the transaction
+    opens (v0.6 B-6).
     """
     cmap = yaml.safe_load(CATEGORY_MAP_PATH.read_text(encoding="utf-8"))
     started_at = clock.now()
+    fetched = chain_scraper.fetch_chains(chains) if chains is not None else None
     with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
         staging.require_no_orphaned_merges(cur)
     # A separate process, so the staging table is committed before this transaction reads it.
@@ -111,6 +118,17 @@ def run_import(
         counts = {source: len(rows) for source, rows in sources.items()}
 
         staging.create_candidates(cur, [c for rows in sources.values() for c in rows])
+        chains_read: chain_scraper.ChainRead | None = None
+        if chains is not None and fetched is not None:
+            chains_read = chain_scraper.read_feeds(
+                chains, fetched, staging.present_per_feed(cur, chain_scraper.SOURCE), run_id
+            )
+            # Placed against the national candidates just staged (ADR-F07).
+            branches, overture_notes["chains"] = chain_scraper.chain_candidates(
+                cur, chains_read, cmap
+            )
+            staging.append_candidates(cur, branches)
+            counts[chain_scraper.SOURCE] = len(branches)
         staging.assign_admin_areas(cur)
         rejected = staging.reject_unassigned(cur, run_id)
         # ADR-F08: a national source under 80 % aborts the run; a spider only falls back.
@@ -120,6 +138,8 @@ def run_import(
                 feeds[source] = {"status": "ok", **staging.require_complete_source(cur, source)}
         if atp is not None:
             feeds |= {k: alltheplaces_ingest.report_json(v) for k, v in atp.feeds.items()}
+        if chains_read is not None:
+            feeds |= {k: chain_scraper.report_json(v) for k, v in chains_read.feeds.items()}
         keep_merged_details(cur)
         staging.upsert_places(cur)
         conflation = conflate_osm_and_overture(cur)
@@ -128,6 +148,8 @@ def run_import(
             staging.deactivate_missing(
                 cur, source, atp.healthy if source == "alltheplaces" and atp else None
             )
+        if chains_read is not None:
+            staging.deactivate_missing(cur, chain_scraper.SOURCE, chains_read.healthy)
         rows_changed = staging.count_changed_places(cur)
 
         finished_at = clock.now()
@@ -159,6 +181,8 @@ def run_import(
     conn.commit()
     if alltheplaces is not None and atp is not None:
         alltheplaces_ingest.keep_snapshots(alltheplaces, atp, run_id)
+    if chains is not None and chains_read is not None:
+        chain_scraper.keep_snapshots(chains, chains_read, run_id)
     if rows_changed > 0:
         bump_epoch(valkey, "food_poi_import")
 
@@ -189,6 +213,11 @@ def main() -> None:
         "--skip-alltheplaces",
         action="store_true",
         help="leave AllThePlaces rows alone even when FOOD_ATP_DIR or FOOD_ATP_DOWNLOAD is set",
+    )
+    parser.add_argument(
+        "--skip-chains",
+        action="store_true",
+        help="leave chain rows alone even when FOOD_CHAINS_FIXTURES or FOOD_CHAINS_LIVE is set",
     )
     parser.add_argument(
         "--refresh-overture",
@@ -230,6 +259,7 @@ def main() -> None:
         refresh_overture=args.refresh_overture,
         skip_foursquare=args.skip_foursquare,
         skip_alltheplaces=args.skip_alltheplaces,
+        skip_chains=args.skip_chains,
     )
     print(json.dumps(result))
 
@@ -250,10 +280,13 @@ def run_configured_import(
     refresh_overture: bool = False,
     skip_foursquare: bool = False,
     skip_alltheplaces: bool = False,
+    skip_chains: bool = False,
 ) -> dict[str, Any]:
     """Downloads what is needed and imports it. Foursquare is read from FOOD_FSQ_PARQUET or, with
     HF_TOKEN, downloaded; with neither it is skipped (v0.6 B-4). AllThePlaces is read from
-    FOOD_ATP_DIR or, with FOOD_ATP_DOWNLOAD=1, downloaded; otherwise it is skipped (v0.6 B-5)."""
+    FOOD_ATP_DIR or, with FOOD_ATP_DOWNLOAD=1, downloaded; otherwise it is skipped (v0.6 B-5). The
+    chain websites are replayed from FOOD_CHAINS_FIXTURES or, with FOOD_CHAINS_LIVE=1, crawled;
+    otherwise they are skipped (v0.6 B-6)."""
     with get_pg_connection(config.database_url) as conn:
         seed_cod_ab_boundaries(conn, config.geo_codes)
         reuse = skip_download and osm_ingest.PBF_PATH.exists()
@@ -268,6 +301,7 @@ def run_configured_import(
         alltheplaces = (
             None if skip_alltheplaces else alltheplaces_ingest.locate_alltheplaces(os.environ)
         )
+        chains = None if skip_chains else chain_scraper.locate_chains(os.environ)
         with from_url(config.valkey_url) as valkey:
             return run_import(
                 osm_path,
@@ -278,6 +312,7 @@ def run_configured_import(
                 overture_release=overture_release,
                 foursquare=foursquare,
                 alltheplaces=alltheplaces,
+                chains=chains,
             )
 
 

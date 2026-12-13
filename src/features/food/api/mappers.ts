@@ -4,7 +4,7 @@ import type {
   FoodSearchEcho, FoodSearchItem, FoodSearchResponse,
 } from "../types";
 import { PLACE_SOURCES } from "../contract/enums";
-import { attributionText, toAttribution } from "./attribution";
+import { attributionText, chainOf, toAttribution } from "./attribution";
 import type { ImgproxySigner } from "./imgproxy";
 import {
   pinLimit, type PhotoRow, type PinRow, type PinScope, type PlaceRow, type ReviewRow, type ReviewStatsRow,
@@ -86,12 +86,18 @@ export function toPinDetail(
   signer: ImgproxySigner,
 ): FoodPinDetail {
   const osm = row.source === "osm";
-  const own = toAttribution(row.source, row.source_license);
-  // One credit per contributing source and license, in PLACE_SOURCES order, never repeating the place's own.
+  const ownChain = chainOf(row.source, row.source_id);
+  const own = toAttribution(row.source, row.source_license, ownChain);
+  // One credit per contributing source, license and chain, in PLACE_SOURCES order, never repeating the place's own.
   const contributed = [...row.contributors]
-    .sort((a, b) => PLACE_SOURCES.indexOf(a.source) - PLACE_SOURCES.indexOf(b.source) || a.license.localeCompare(b.license))
-    .filter((c) => c.source !== row.source || c.license !== row.source_license)
-    .map((c) => toAttribution(c.source, c.license));
+    .sort(
+      (a, b) =>
+        PLACE_SOURCES.indexOf(a.source) - PLACE_SOURCES.indexOf(b.source) ||
+        a.license.localeCompare(b.license) ||
+        (a.chain ?? "").localeCompare(b.chain ?? ""),
+    )
+    .filter((c) => c.source !== row.source || c.license !== row.source_license || c.chain !== ownChain)
+    .map((c) => toAttribution(c.source, c.license, c.chain));
   const enrichedByOverture = osm && row.contributors.some((c) => c.source === "overture");
   return {
     id: row.id,

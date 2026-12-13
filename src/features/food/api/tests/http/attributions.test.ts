@@ -44,6 +44,34 @@ test("a place merged from OSM, Overture and Foursquare lists 3 attributions, its
   ]);
 });
 
+test("chain branches merged into a place credit each chain's own website once (B-6)", async () => {
+  const place = await insertPlace(db.sql, { district_id: BOGURA, name_en: "Kacchi Bhai Merged" });
+  await addRecord(place, "chain_scraper", "kacchi_bhai:a1b2c3d4e5f6", "first-party-facts");
+  await addRecord(place, "chain_scraper", "kacchi_bhai:0f9e8d7c6b5a", "first-party-facts");
+  await addRecord(place, "chain_scraper", "mr_baker:12", "first-party-facts");
+  await addRecord(place, "chain_scraper", "closed_chain:7", "first-party-facts");
+
+  const detail = FoodPinDetailSchema.parse(await (await t.app.request(`/api/v1/pins/food/${place}`)).json());
+
+  expect(detail.attributions.slice(1)).toEqual([
+    { source: "chain_scraper", text: "Branch data: chain websites", url: "https://aparajeyo.com/licenses", license: "first-party-facts" },
+    { source: "chain_scraper", text: "Branch data: Kacchi Bhai website", url: "https://www.kacchibhai.com/", license: "first-party-facts" },
+    { source: "chain_scraper", text: "Branch data: Mr. Baker website", url: "https://mrbakerbd.com/", license: "first-party-facts" },
+  ]);
+});
+
+test("a chain branch published on its own point credits its chain's website (B-6)", async () => {
+  const place = await insertPlace(db.sql, {
+    district_id: BOGURA, source: "chain_scraper", source_id: "tasty_treat:166", source_license: "first-party-facts",
+  });
+
+  const detail = FoodPinDetailSchema.parse(await (await t.app.request(`/api/v1/pins/food/${place}`)).json());
+
+  expect(detail.attributions).toEqual([
+    { source: "chain_scraper", text: "Branch data: Tasty Treat website", url: "https://tastytreatbd.com/", license: "first-party-facts" },
+  ]);
+});
+
 test("an ODbL row credits OpenStreetMap whatever its source (ADR-F02)", async () => {
   const place = await insertPlace(db.sql, {
     district_id: BOGURA, source: "overture", source_id: "ovt-odbl", source_license: "ODbL-1.0",

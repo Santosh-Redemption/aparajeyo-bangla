@@ -15,17 +15,42 @@ const CREDITS: Record<PlaceSource, Credit> = {
   overture: { text: "© Overture Maps Foundation", url: "https://overturemaps.org/" },
   foursquare: { text: "© Foursquare Labs, Inc.", url: "https://opensource.foursquare.com/os-places/" },
   alltheplaces: { text: "Data from All the Places", url: "https://www.alltheplaces.xyz/" },
-  // B-6 credits each chain by name ("Branch data: <Chain> website"); this is the credit for them all.
-  chain_scraper: { text: "Branch data: chain websites", url: "https://aparajeyo.com/" },
+  // A collection's credit for every chain, and a place's when its chain is not in CHAIN_SITES.
+  chain_scraper: { text: "Branch data: chain websites", url: "https://aparajeyo.com/licenses" },
 };
+
+/**
+ * The chains the importer reads (workers/food_poi_import/chains, v0.6 B-6), by the `<chain>:` prefix of a
+ * chain_scraper source_id: each is credited "Branch data: <Chain> website" with its official website.
+ * workers/tests/unit/test_chain_sites_parity.py keeps this list in step with the adapters.
+ */
+const CHAIN_SITES: Readonly<Record<string, { name: string; url: string }>> = {
+  kacchi_bhai: { name: "Kacchi Bhai", url: "https://www.kacchibhai.com/" },
+  sultans_dine: { name: "Sultan's Dine", url: "https://sultansdinebd.com/" },
+  mr_baker: { name: "Mr. Baker", url: "https://mrbakerbd.com/" },
+  tasty_treat: { name: "Tasty Treat", url: "https://tastytreatbd.com/" },
+  north_end: { name: "North End Coffee Roasters", url: "https://northendcoffee.com/" },
+};
+
+/** The chain of a chain_scraper source_id ("kacchi_bhai:1a2b" is "kacchi_bhai"), else null. */
+export function chainOf(source: PlaceSource, sourceId: string): string | null {
+  return source === "chain_scraper" ? (sourceId.split(":")[0] ?? null) : null;
+}
+
+function creditOf(source: PlaceSource, chain: string | null): Credit {
+  const site = source === "chain_scraper" && chain !== null ? CHAIN_SITES[chain] : undefined;
+  return site ? { text: `Branch data: ${site.name} website`, url: site.url } : CREDITS[source];
+}
 
 /** Whose credit a row carries: an ODbL row is OpenStreetMap's, whatever its source (ADR-F02). */
 export function creditedSource(source: PlaceSource, license: string): PlaceSource {
   return license === ODBL ? "osm" : source;
 }
 
-export function toAttribution(source: PlaceSource, license: string): Attribution {
-  const credit = CREDITS[creditedSource(source, license)];
+/** A place's or contributor's credit. A chain's names the chain (`chain`, from chainOf), when it is known. */
+export function toAttribution(source: PlaceSource, license: string, chain: string | null = null): Attribution {
+  const credited = creditedSource(source, license);
+  const credit = creditOf(credited, credited === source ? chain : null);
   return { source, text: credit.text, url: credit.url, license };
 }
 

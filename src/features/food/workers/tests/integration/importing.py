@@ -15,6 +15,7 @@ import pyarrow.parquet as pq
 from shapely.geometry import Point
 
 from food_poi_import.alltheplaces_ingest import AllThePlacesInput
+from food_poi_import.chain_scraper import ChainInput
 from food_poi_import.foursquare_ingest import FoursquareInput
 from food_poi_import.run import run_import
 
@@ -40,10 +41,12 @@ def import_sources(
     alltheplaces: Path | None = None,
     feeds_dir: Path | None = None,
     allowlist: frozenset[str] = frozenset(),
+    chains: ChainInput | None = None,
 ) -> dict:
     """`foursquare` is a Foursquare OS Places parquet (FSQ_FIXTURE or a variant); None skips it.
     `alltheplaces` is a folder of spider outputs (alltheplaces_dir), with the `feeds_dir` that
-    keeps each spider's last good snapshot across the test's imports and the audited `allowlist`."""
+    keeps each spider's last good snapshot across the test's imports and the audited `allowlist`.
+    `chains` are chain adapters with their snapshot folder; None skips them."""
     fsq = (
         None
         if foursquare is None
@@ -55,7 +58,14 @@ def import_sources(
         atp = AllThePlacesInput(alltheplaces, "2026-11-29-13-32-27", feeds_dir, allowlist)
     with psycopg.connect(db.url) as conn:
         return run_import(
-            osm, overture, conn, FixedClock(), valkey=db.valkey, foursquare=fsq, alltheplaces=atp
+            osm,
+            overture,
+            conn,
+            FixedClock(),
+            valkey=db.valkey,
+            foursquare=fsq,
+            alltheplaces=atp,
+            chains=chains,
         )
 
 

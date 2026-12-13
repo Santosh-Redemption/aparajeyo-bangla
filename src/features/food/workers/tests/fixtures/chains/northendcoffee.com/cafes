@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>NORTH END coffee roasters</title></head>
+<body>
+<!-- Recorded 2026-12-14 and trimmed to the branch markup. -->
+<h2>Our Cafes</h2><div class="grid"><a class="bg-white shadow-2xl p-2.5 flex flex-col text-left cursor-pointer gap-5 hover:shadow-3xl transition-shadow duration-300" href="/cafes/01075986-4338-4852-9126-420cd1c51bab"><h3 class="font-semibold text-lg  text-black heading">Concord Lily Heights | Dhanmondi 27</h3><p class="text-sm text-black/80 mb-2 -mt-2.5">just steps from Dhanmondi 27 bus stop</p></a>
+<a class="bg-white shadow-2xl p-2.5 flex flex-col text-left cursor-pointer gap-5 hover:shadow-3xl transition-shadow duration-300" href="/cafes/cb451df7-113b-4aca-bd92-ba37a0fcf0c6"><h3 class="font-semibold text-lg  text-black heading">Borak Mehnur | Banani</h3><p class="text-sm text-black/80 mb-2 -mt-2.5">located in the commercial hub of Banani</p></a>
+<a class="bg-white shadow-2xl p-2.5 flex flex-col text-left cursor-pointer gap-5 hover:shadow-3xl transition-shadow duration-300" href="/cafes/050a09f8-cd87-40f9-b928-13c39fdb84f6"><h3 class="font-semibold text-lg  text-black heading">Concord Baksh Tower | Gulshan-2</h3><p class="text-sm text-black/80 mb-2 -mt-2.5">in the heart of Gulshan-2</p></a>
+<a class="bg-white shadow-2xl p-2.5 flex flex-col text-left cursor-pointer gap-5 hover:shadow-3xl transition-shadow duration-300" href="/cafes/992ae359-567f-4064-bef2-00a596853d0c"><h3 class="font-semibold text-lg  text-black heading">Lotus Kamal Tower 2 | Gulshan-1</h3><p class="text-sm text-black/80 mb-2 -mt-2.5">just north of Gulshan-1</p></a></div>
+<iframe src="https://www.google.com/maps/embed?pb=!1m16!1m12!1m3!1d116815.43265584584!2d90.384439393684!3d23.80144384236815!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!2m1!1snorth%20end%20coffee%20roasters%20in%20Bangladesh!5e0!3m2!1sen!2sbd!4v1766547771382!5m2!1sen!2sbd" width="100%" height="832" style="border:0" allowFullScreen="" loading="lazy" referrerPolicy="no-referrer-when-downgrade" title="North End Coffee Roasters Map"></iframe>
+</body></html>

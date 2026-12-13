@@ -8,7 +8,7 @@ from psycopg import sql
 from psycopg.rows import DictRow
 
 from food_poi_import.match_keys import name_keys, phone_e164
-from food_poi_import.merge import CONTACT_KEYS, merge_places
+from food_poi_import.merge import CHAIN_KEYS, CHAIN_SOURCE, CONTACT_KEYS, merge_places
 
 # (up to metres, merge at similarity, queue at similarity), nearest band first (spec A1-6).
 DISTANCE_BANDS = ((25, 0.45, 0.30), (50, 0.55, 0.35))
@@ -49,11 +49,13 @@ IMPORTER = "importer"
 def keep_merged_details(cur: psycopg.Cursor[DictRow]) -> None:
     """Reapplies to staged survivors what they took from the places merged into them
     (place_source_records.contributed_fields, ADR-F03), so that the upsert neither discards it nor
-    reports a change. As in a merge, the earlier merge wins."""
+    reports a change. As in a merge, the earlier merge wins a field the survivor lacks, and a
+    chain's phone, website and opening hours win over the survivor's own, the later chain merge
+    first (ADR-F02)."""
     cur.execute(
         """
         WITH contributed AS (
-          SELECT s.cand_id, r.id AS position, r.contributed_fields AS fields
+          SELECT s.cand_id, r.id AS position, r.source, r.contributed_fields AS fields
           FROM tmp_food_candidates s
           JOIN places survivor ON survivor.source = s.source AND survivor.source_id = s.source_id
           JOIN place_source_records r
@@ -78,15 +80,27 @@ def keep_merged_details(cur: psycopg.Cursor[DictRow]) -> None:
             ORDER BY cand_id, key, position
           ) first_value
           GROUP BY cand_id
+        ),
+        chain AS (
+          SELECT cand_id, jsonb_object_agg(key, value) AS wins
+          FROM (
+            SELECT DISTINCT ON (cand_id, key) cand_id, key, value
+            FROM contributed CROSS JOIN LATERAL jsonb_each(contributed.fields)
+            WHERE contributed.source = %s AND key = ANY (%s)
+            ORDER BY cand_id, key, position DESC
+          ) last_value
+          GROUP BY cand_id
         )
         UPDATE tmp_food_candidates s
         SET name_en = COALESCE(s.name_en, found.name_en),
             name_bn = COALESCE(s.name_bn, found.name_bn),
             tags    = COALESCE(found.tags, '{}'::jsonb) || s.tags
-        FROM (SELECT * FROM names LEFT JOIN contact USING (cand_id)) found
+                      || COALESCE(found.wins, '{}'::jsonb)
+        FROM (SELECT * FROM names LEFT JOIN contact USING (cand_id) LEFT JOIN chain USING (cand_id))
+             found
         WHERE s.cand_id = found.cand_id
         """,
-        (list(CONTACT_KEYS),),
+        (list(CONTACT_KEYS), CHAIN_SOURCE, list(CHAIN_KEYS)),
     )
 
 
@@ -114,6 +128,8 @@ def build_match_keys(cur: psycopg.Cursor[DictRow]) -> None:
                  AS survivor_rank,
                tags->>'brand' AS brand, NULLIF(tags->>'brand:wikidata', '') AS brand_wikidata,
                tags->>'phone' AS phone, tags->>'contact:phone' AS contact_phone,
+               -- The national place a chain branch was placed on (v0.6 B-6).
+               tags->>'chain_match' AS chain_match,
                -- The Foursquare place this row is: its own ID, or an Overture source record's.
                CASE WHEN source = 'foursquare' THEN source_id
                     WHEN source = 'overture' AND jsonb_typeof(tags->'overture_sources') = 'array'
@@ -123,8 +139,9 @@ def build_match_keys(cur: psycopg.Cursor[DictRow]) -> None:
                           LIMIT 1)
                END AS fsq_link
         -- Present places, published or not: a quarantined place is matched and merged like any
-        -- other (ADR-F06).
+        -- other (ADR-F06). A chain branch staged at its area's point is not where it is (B-6).
         FROM places WHERE overlay_type = 'food' AND merged_into IS NULL AND missed_imports < 2
+          AND NOT tags ? 'coords_placeholder'
         """
     ).format(reasons=sql.SQL(reasons))
     cur.execute(query, {"unverified": COORDS_UNVERIFIED, "penalty": UNVERIFIED_RANK_PENALTY})
@@ -138,14 +155,14 @@ def build_match_keys(cur: psycopg.Cursor[DictRow]) -> None:
           phone_can_be_unique boolean NOT NULL DEFAULT false,
           category text NOT NULL, geom geometry(Point, 4326) NOT NULL,
           survivor_rank integer NOT NULL, first_seen_at timestamptz NOT NULL, fsq_link text,
-          brand_key text, brand_wikidata text
+          brand_key text, brand_wikidata text, chain_match uuid
         ) ON COMMIT DROP
         """
     )
     with cur.copy(
         "COPY tmp_food_match_keys (place_id, source, source_license, key_en, key_bn, roman_en,"
         " roman_bn, phone_e164, phone_can_be_unique, category, geom, survivor_rank,"
-        " first_seen_at, fsq_link, brand_key, brand_wikidata) FROM STDIN"
+        " first_seen_at, fsq_link, brand_key, brand_wikidata, chain_match) FROM STDIN"
     ) as copy:
         for row in rows:
             keys = name_keys(row["name_en"], row["name_bn"])
@@ -168,6 +185,7 @@ def build_match_keys(cur: psycopg.Cursor[DictRow]) -> None:
                     row["fsq_link"],
                     name_keys(row["brand"], None).roman_en,
                     row["brand_wikidata"],
+                    row["chain_match"],
                 )
             )
     # A number on two active places of one source is a chain's, not a place's.
@@ -384,7 +402,8 @@ def _add_foursquare_links(cur: psycopg.Cursor[DictRow]) -> None:
 def _add_brand_matches(cur: psycopg.Cursor[DictRow]) -> None:
     """Adds a merging pair for each AllThePlaces or chain row and national place within
     BRAND_MATCH_M whose brand matches: the same brand:wikidata, or a name key of one equal to a name
-    or brand key of the other (ADR-F07). Unless a human rejected it."""
+    or brand key of the other (ADR-F07), or the chain branch was placed on it (B-6). Unless a human
+    rejected it."""
     cur.execute(
         """
         INSERT INTO tmp_food_pairs
@@ -398,7 +417,9 @@ def _add_brand_matches(cur: psycopg.Cursor[DictRow]) -> None:
          AND ST_DWithin(o.geom::geography, v.geom::geography, %(brand_m)s)
          AND (o.brand_wikidata = v.brand_wikidata
               OR ARRAY[o.roman_en, o.roman_bn, o.brand_key]
-                 && ARRAY[v.roman_en, v.roman_bn, v.brand_key])
+                 && ARRAY[v.roman_en, v.roman_bn, v.brand_key]
+              -- A chain branch merges with the place it was matched to by phone or area (B-6).
+              OR v.chain_match = o.place_id)
         WHERE NOT EXISTS (
           SELECT 1 FROM conflation_review_queue q
           WHERE q.status = 'rejected'

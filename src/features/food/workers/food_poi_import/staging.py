@@ -70,6 +70,11 @@ def create_candidates(cur: psycopg.Cursor[DictRow], candidates: list[Candidate])
         ) ON COMMIT DROP
         """
     )
+    append_candidates(cur, candidates)
+
+
+def append_candidates(cur: psycopg.Cursor[DictRow], candidates: list[Candidate]) -> None:
+    """Adds candidates to tmp_food_candidates: chain branches, once they are placed (v0.6 B-6)."""
     with cur.copy(
         "COPY tmp_food_candidates (id, source, source_id, name_en, name_bn, name_norm, name_roman,"
         " category, cuisines, tags, source_license, source_confidence, geom, reject_reason,"
