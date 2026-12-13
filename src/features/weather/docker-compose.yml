@@ -1,0 +1,36 @@
+# Local PostGIS 17 + Valkey 8.1 stack for src/features/weather/ when the shared Food containers
+# on 127.0.0.1:5433 and 127.0.0.1:6382 are not already running.
+# Secrets have no defaults (fails closed).
+services:
+  postgres:
+    image: postgis/postgis:17-3.5
+    container_name: ${WEATHER_CONTAINER_PREFIX:-aparajeyo-weather}-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-weather}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      POSTGRES_DB: ${POSTGRES_DB:-aparajeyo_weather}
+    ports:
+      - "127.0.0.1:${WEATHER_PG_PORT:-5433}:5432"
+    volumes:
+      - weather_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-weather} -d ${POSTGRES_DB:-aparajeyo_weather}"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  valkey:
+    image: valkey/valkey:8.1-alpine
+    container_name: ${WEATHER_CONTAINER_PREFIX:-aparajeyo-weather}-valkey
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEATHER_VALKEY_PORT:-6382}:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  weather_pgdata:

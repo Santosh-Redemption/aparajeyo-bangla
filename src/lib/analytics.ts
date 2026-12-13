@@ -3,7 +3,7 @@ import type { MapLens, PanelDetent, SelectionSource } from '@/store/useMapStore'
 export interface AnalyticsEventMap {
   ui_version: { version: 'v2' };
   lens_changed: { from: MapLens; to: MapLens };
-  overlay_toggled: { id: 'alerts' | 'labels'; on: boolean };
+  overlay_toggled: { id: 'alerts' | 'weather' | 'labels'; on: boolean };
   district_opened: { source: SelectionSource };
   place_opened: { source: SelectionSource };
   search_selected: { type: 'districts' | 'food' | 'news' };

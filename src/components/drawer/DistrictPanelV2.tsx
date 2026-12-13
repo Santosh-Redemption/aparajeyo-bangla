@@ -9,6 +9,7 @@ import {
   ChevronRight,
   ChevronUp,
   Clock,
+  CloudRain,
   ExternalLink,
   Info,
   Newspaper,
@@ -18,6 +19,10 @@ import {
   X,
 } from 'lucide-react';
 import { getDataStatus } from '@/config/dataStatus';
+import {
+  formatRainLevel,
+  formatWeatherNumber,
+} from '@/features/weather';
 import {
   ALERT_CATEGORY_STYLE,
   ALERT_SEVERITY_STYLE,
@@ -59,6 +64,7 @@ import { useFitDistrictBounds } from '@/components/map/MapContext';
 import { useMapStore, type PanelSection } from '@/store/useMapStore';
 import type { DistrictDetail, SeverityLevel } from '@/types';
 import { NewsAggregatorTab } from './NewsAggregatorTab';
+import { WeatherTab } from './WeatherTab';
 import { cn } from '@/lib/utils';
 
 function safeHttpUrl(raw: string | null | undefined): string | null {
@@ -138,12 +144,14 @@ export function DistrictPanelV2({
   const setPanelDetent = useMapStore((s) => s.setPanelDetent);
   const setPanelMinimized = useMapStore((s) => s.setPanelMinimized);
   const closePanel = useMapStore((s) => s.closePanel);
+  const lens = useMapStore((s) => s.lens);
   const setLens = useMapStore((s) => s.setLens);
   const setFoodDistrictPcode = useMapStore((s) => s.setFoodDistrictPcode);
   const alertsList = useMapStore((s) => s.alertsList);
   const alertsStoreStatus = useMapStore((s) => s.alertsStatus);
   const openAlertDetail = useMapStore((s) => s.openAlertDetail);
   const newsDaySlice = useMapStore((s) => s.newsDaySlice);
+  const weatherOverlay = useMapStore((s) => s.weatherOverlay);
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
 
@@ -164,6 +172,7 @@ export function DistrictPanelV2({
   const alertsStatus = getDataStatus('alerts');
   const newsStatus = getDataStatus('news');
   const foodStatus = getDataStatus('food');
+  const weatherStatus = getDataStatus('weather');
   const factsStatus = getDataStatus('districtFacts');
 
   // Async district details (avoids synchronous setState inside useEffect)
@@ -206,8 +215,14 @@ export function DistrictPanelV2({
 
   const [loadedFood, setLoadedFood] = useState<DistrictFoodSummary | null>(null);
 
+  const shouldFetchFoodSummary =
+    isPanelOpen &&
+    Boolean(districtPcode) &&
+    foodStatus !== 'hidden' &&
+    (panelSection === 'food' || lens === 'food');
+
   useEffect(() => {
-    if (!isPanelOpen || !districtPcode || foodStatus === 'hidden') return;
+    if (!shouldFetchFoodSummary || !districtPcode) return;
     let cancelled = false;
     getFoodService()
       .getFoodPins({ districtId: districtPcode })
@@ -234,14 +249,13 @@ export function DistrictPanelV2({
     return () => {
       cancelled = true;
     };
-  }, [isPanelOpen, districtPcode, foodStatus]);
+  }, [shouldFetchFoodSummary, districtPcode]);
 
   const foodSummary =
     districtPcode && loadedFood?.pcode === districtPcode ? loadedFood : null;
   const foodLoading = Boolean(
-    isPanelOpen &&
+    shouldFetchFoodSummary &&
       districtPcode &&
-      foodStatus !== 'hidden' &&
       loadedFood?.pcode !== districtPcode
   );
 
@@ -251,12 +265,14 @@ export function DistrictPanelV2({
   >(() => {
     const iconForSection: Record<PanelSection, React.ElementType> = {
       overview: Info,
+      weather: CloudRain,
       alerts: AlertTriangle,
       news: Newspaper,
       food: Utensils,
     };
     const labelForSection: Record<PanelSection, MapCopyKey> = {
       overview: 'panel.section.overview',
+      weather: 'panel.section.weather',
       alerts: 'panel.section.alerts',
       news: 'panel.section.news',
       food: 'panel.section.food',
@@ -265,6 +281,7 @@ export function DistrictPanelV2({
       alerts: alertsStatus,
       news: newsStatus,
       food: foodStatus,
+      weather: weatherStatus,
     })
       .map((entry) => entry.panelSection!)
       .map((section) => ({
@@ -272,7 +289,7 @@ export function DistrictPanelV2({
         labelKey: labelForSection[section],
         icon: iconForSection[section],
       }));
-  }, [entries, alertsStatus, newsStatus, foodStatus]);
+  }, [entries, alertsStatus, newsStatus, foodStatus, weatherStatus]);
 
   const activeSection: PanelSection = visibleTabs.some((tab) => tab.id === panelSection)
     ? panelSection
@@ -332,6 +349,11 @@ export function DistrictPanelV2({
   const displayedAlertsCount = hasLiveNewsApi ? liveDistrictAlerts.length : activeAlerts.length;
   const displayedNewsCount = liveDistrictNewsCount ?? detail?.news.length ?? 0;
   const portalAlertsHref = safeHttpUrl(getPortalAlertsUrl());
+  const cachedDistrictWeather = useMemo(() => {
+    if (!weatherOverlay || !districtPcode) return null;
+    const target = districtPcode.toUpperCase();
+    return weatherOverlay.districts.find((d) => d.district_id === target) ?? null;
+  }, [weatherOverlay, districtPcode]);
 
   const overviewText = detail
     ? language === 'bn'
@@ -424,6 +446,29 @@ export function DistrictPanelV2({
             className="flex flex-wrap items-center gap-1.5 border-b px-5 py-2.5"
             style={{ borderColor: 'var(--hud-border)' }}
           >
+            {weatherStatus !== 'hidden' && (
+              <button
+                type="button"
+                data-testid="district-summary-weather"
+                onClick={() => setPanelSection('weather')}
+                className={cn(
+                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                  activeSection === 'weather'
+                    ? 'border-[var(--map-brand)] bg-[var(--map-brand)]/8 text-[var(--map-brand)]'
+                    : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
+                )}
+              >
+                <CloudRain size={12} aria-hidden="true" />
+                <span className="tabular-nums">
+                  {cachedDistrictWeather
+                    ? `${formatWeatherNumber(cachedDistrictWeather.temperature_c, language, 0)}${
+                        isBangla ? '°সে' : '°C'
+                      } · ${formatRainLevel(cachedDistrictWeather.rain_level_24h, language)}`
+                    : t('panel.section.weather', language)}
+                </span>
+              </button>
+            )}
+
             {alertsStatus !== 'hidden' && (
               <button
                 type="button"
@@ -519,7 +564,7 @@ export function DistrictPanelV2({
                   data-testid={`district-tab-${tab.id}`}
                   onClick={() => setPanelSection(tab.id)}
                   className={cn(
-                    'flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors cursor-pointer select-none truncate',
+                    'flex min-h-[44px] items-center justify-center gap-1 rounded-lg px-1.5 text-xs font-semibold transition-colors cursor-pointer select-none truncate',
                     'focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
                     selected
                       ? isDark
@@ -664,6 +709,11 @@ export function DistrictPanelV2({
                 </section>
               )}
             </div>
+          )}
+
+          {/* Weather Tab */}
+          {!loading && detail && activeSection === 'weather' && (
+            <WeatherTab districtPcode={districtPcode} />
           )}
 
           {/* Alerts Tab */}

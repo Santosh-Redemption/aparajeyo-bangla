@@ -107,6 +107,9 @@ function buildFullV2RelativeUrl(
       foodHasVideoOnly: s.foodHasVideoOnly,
       foodDistrictPcode: s.foodDistrictPcode,
       alertsOn: s.overlays.alerts,
+      weatherOn: Boolean(s.overlays.weather),
+      weatherMetric: s.weatherMetric,
+      weatherHour: s.weatherHour,
       selectedNewsPinId: s.selectedNewsPinId,
       selectedAlertId: s.selectedAlertId,
       newsDate: s.newsDate,
@@ -146,6 +149,11 @@ export function useMapUrlSync(enabled: boolean): void {
 
       const lensChanged = state.lens !== prev.lens;
       const alertsChanged = state.overlays.alerts !== prev.overlays.alerts;
+      const weatherChanged =
+        Boolean(state.overlays.weather) !== Boolean(prev.overlays.weather) ||
+        (Boolean(state.overlays.weather) &&
+          (state.weatherMetric !== prev.weatherMetric ||
+            state.weatherHour !== prev.weatherHour));
       const newsParamsChanged =
         (state.lens === 'news' || state.selectedNewsPinId !== null) &&
         state.activeDevelopingEventId === null &&
@@ -168,6 +176,7 @@ export function useMapUrlSync(enabled: boolean): void {
         !selectionChanged &&
         !lensChanged &&
         !alertsChanged &&
+        !weatherChanged &&
         !newsParamsChanged &&
         !eventParamsChanged &&
         !sectionChanged &&

@@ -13,11 +13,11 @@ import { subscribeAnalytics, track } from '../../src/lib/analytics';
 import { useMapStore } from '../../src/store/useMapStore';
 
 describe('Declarative Map Registry (Chunk 17)', () => {
-  it('excludes hidden entries (travel, weather) from dock, layers, key, panel sections, and MapLibre layers', () => {
+  it('excludes hidden entries (travel) while exposing live weather overlay, key, panel section, and MapLibre layers', () => {
     const travel = MAP_REGISTRY.find((e) => e.id === 'travel');
     const weather = MAP_REGISTRY.find((e) => e.id === 'weather');
     assert.equal(travel?.status, 'hidden');
-    assert.equal(weather?.status, 'hidden');
+    assert.equal(weather?.status, 'live');
 
     const visibleLenses = getVisibleLenses();
     assert.deepEqual(
@@ -28,31 +28,43 @@ describe('Declarative Map Registry (Chunk 17)', () => {
     const visibleOverlays = getVisibleOverlays();
     assert.deepEqual(
       visibleOverlays.map((e) => e.id),
-      ['labels']
+      ['labels', 'weather']
     );
 
     const visibleSections = getVisiblePanelSections();
     assert.deepEqual(
       visibleSections.map((e) => e.panelSection),
-      ['overview', 'news', 'food']
+      ['overview', 'weather', 'news', 'food']
     );
 
     const hiddenActiveKey = getActiveKeyEntries({
       lens: 'travel' as never,
-      overlays: { alerts: false, labels: 'auto' },
+      overlays: { alerts: false, weather: false, labels: 'auto' },
       alertsStatus: 'hidden',
     });
     assert.deepEqual(hiddenActiveKey, []);
+
+    const weatherActiveKey = getActiveKeyEntries({
+      lens: 'map',
+      overlays: { alerts: false, weather: true, labels: 'auto' },
+      alertsStatus: 'hidden',
+    });
+    assert.deepEqual(
+      weatherActiveKey.map((k) => k.kind),
+      ['weather']
+    );
 
     const layers = buildLayersFromRegistry({
       theme: 'light',
       language: 'en',
       lens: 'map',
-      overlays: { alerts: false, labels: 'auto' },
+      overlays: { alerts: false, weather: true, labels: 'auto' },
       hoveredDistrictCode: null,
       selectedDistrictCode: null,
     });
     assert.ok(layers.some((l) => l.id === 'districts-hit'));
+    assert.ok(layers.some((l) => l.id === 'weather-districts-fill'));
+    assert.ok(layers.some((l) => l.id === 'weather-districts-outline'));
     assert.ok(layers.some((l) => l.id === 'food-pois-circle'));
   });
 

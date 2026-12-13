@@ -1,0 +1,25 @@
+{
+  "comfort_tiers": ["cold_wave", "cool", "comfortable", "muggy", "heat_caution", "extreme_heat"],
+  "comfort_thresholds_c": {
+    "cold_wave_max_temp": 10.0,
+    "cool_max_temp": 18.0,
+    "muggy_min_apparent": 32.0,
+    "heat_caution_min_apparent": 38.0,
+    "extreme_heat_min_apparent": 42.0
+  },
+  "rain_levels": ["none", "light", "moderate", "moderately_heavy", "heavy", "very_heavy"],
+  "rain_level_thresholds_mm": {
+    "light_min": 0.2,
+    "moderate_min": 11.0,
+    "moderately_heavy_min": 23.0,
+    "heavy_min": 44.0,
+    "heavy_max": 88.0
+  },
+  "rain_event": {
+    "min_precipitation_mm": 0.1,
+    "min_probability_pct": 50
+  },
+  "forecast_hours": 48,
+  "summary_window_hours": 24,
+  "district_count": 64
+}

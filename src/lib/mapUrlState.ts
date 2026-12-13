@@ -19,6 +19,12 @@ import { districtPcodeToSlug, districtSlugToPcode } from '@/lib/districtPcodes';
 import { isFoodPinSort } from '@/lib/foodFormat';
 import { isValidAdm2Pcode } from '@/lib/foodGeo';
 import {
+  formatWeatherHourParam,
+  parseWeatherHourParam,
+  parseWeatherMetricParam,
+  type WeatherUiMetric,
+} from '@/lib/weatherUi';
+import {
   sectionForLens,
   type MapLens,
   type MapPanelState,
@@ -34,6 +40,9 @@ export interface UrlCameraState {
 export interface ParsedV2UrlState {
   lens: MapLens;
   alertsOn: boolean | null;
+  weatherOn: boolean | null;
+  weatherMetric: WeatherUiMetric;
+  weatherHour: number | null;
   selection: MapSelection;
   panelOpen: boolean;
   panelSection: MapPanelState['section'];
@@ -62,6 +71,9 @@ export interface SerializableV2UrlState {
   foodHasVideoOnly: boolean;
   foodDistrictPcode: string | null;
   alertsOn?: boolean;
+  weatherOn?: boolean;
+  weatherMetric?: WeatherUiMetric;
+  weatherHour?: number | null;
   selectedNewsPinId?: string | null;
   selectedAlertId?: string | null;
   newsDate?: string | null;
@@ -73,6 +85,7 @@ export interface SerializableV2UrlState {
 const VALID_LENSES = new Set<MapLens>(['map', 'food', 'news']);
 const VALID_SECTIONS = new Set<MapPanelState['section']>([
   'overview',
+  'weather',
   'alerts',
   'news',
   'food',
@@ -96,6 +109,8 @@ const MANAGED_URL_KEYS = [
   'time',
   'event',
   'eday',
+  'metric',
+  'hour',
   // Legacy keys stripped on v2 serialization
   'overlay',
   'pin',
@@ -197,6 +212,9 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
 
   let alertsOn: boolean | null =
     legacyOverlay === 'alerts' || legacyView === 'priority' ? true : null;
+  let weatherOn: boolean | null = legacyOverlay === 'weather' ? true : null;
+  const weatherMetric = parseWeatherMetricParam(params.get('metric'));
+  const weatherHour = parseWeatherHourParam(params.get('hour'));
 
   const rawDate = params.get('date')?.trim() ?? null;
   const newsDate = isValidBstDate(rawDate) ? rawDate : null;
@@ -226,12 +244,22 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
       : null;
 
   const placeId =
-    rawPlace || (legacyOverlay !== 'news' && legacyOverlay !== 'alerts' ? rawPin : null);
+    rawPlace ||
+    (legacyOverlay !== 'news' && legacyOverlay !== 'alerts' && legacyOverlay !== 'weather'
+      ? rawPin
+      : null);
   const storyId = rawStory || (legacyOverlay === 'news' ? rawPin : null);
   const alertId = rawAlert || (legacyOverlay === 'alerts' ? rawPin : null);
-  if (developingEventId) lens = 'news';
-  else if (placeId) lens = 'food';
-  else if (storyId) lens = 'news';
+  if (developingEventId) {
+    lens = 'news';
+    weatherOn = false;
+  } else if (placeId) {
+    lens = 'food';
+    weatherOn = false;
+  } else if (storyId) {
+    lens = 'news';
+    weatherOn = false;
+  }
   if (alertId && !developingEventId) alertsOn = true;
 
   // Food filters parsing
@@ -311,7 +339,9 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
       explicitSection ??
       (legacyView === 'priority' || legacyOverlay === 'alerts'
         ? 'alerts'
-        : sectionForLens(lens));
+        : legacyOverlay === 'weather'
+          ? 'weather'
+          : sectionForLens(lens));
     selectedDistrictCode = dInfo.slug;
     selectedDistrictPcode = dInfo.pcode;
   } else if (legacyDistrictInfo.slug && legacyOverlay !== 'food') {
@@ -323,7 +353,9 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
         ? 'alerts'
         : legacyOverlay === 'news'
           ? 'news'
-          : 'alerts');
+          : legacyOverlay === 'weather'
+            ? 'weather'
+            : 'alerts');
     selectedDistrictCode = legacyDistrictInfo.slug;
     selectedDistrictPcode = legacyDistrictInfo.pcode;
   } else if (foodDistrictPcode && !fdInfo.pcode && legacyOverlay === 'food') {
@@ -339,6 +371,9 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
   return {
     lens,
     alertsOn,
+    weatherOn,
+    weatherMetric,
+    weatherHour,
     selection,
     panelOpen,
     panelSection,
@@ -384,6 +419,14 @@ export function serializeV2UrlSearch(
     state.selectedNewsPinId ??
     (state.panel.open && state.selection?.kind === 'story' ? state.selection.id : null);
 
+  const isWeatherMode =
+    Boolean(state.weatherOn) &&
+    state.lens === 'map' &&
+    !state.developingEventId &&
+    !state.selectedAlertId &&
+    !activeNewsPinId &&
+    state.selection?.kind !== 'place';
+
   if (state.developingEventId) {
     params.set('lens', 'news');
     params.set('event', state.developingEventId);
@@ -397,6 +440,29 @@ export function serializeV2UrlSearch(
     params.set('story', activeNewsPinId);
     if (state.selectedDistrictCode) {
       params.set('d', state.selectedDistrictCode);
+    }
+  } else if (isWeatherMode) {
+    params.set('overlay', 'weather');
+    params.set('metric', state.weatherMetric ?? 'rain');
+    if (state.panel.open && state.selection?.kind === 'district') {
+      const pcode = districtSlugToPcode(state.selection.slug);
+      if (pcode && state.panel.section === 'weather') {
+        params.set('district', pcode);
+      } else {
+        params.set('d', state.selection.slug);
+        if (state.panel.section !== 'weather') {
+          params.set('s', state.panel.section);
+        }
+      }
+    }
+    if (
+      state.weatherHour !== null &&
+      state.weatherHour !== undefined &&
+      Number.isInteger(state.weatherHour) &&
+      state.weatherHour >= 0 &&
+      state.weatherHour <= 23
+    ) {
+      params.set('hour', formatWeatherHourParam(state.weatherHour));
     }
   } else if (state.panel.open && state.selection) {
     if (state.selection.kind === 'district') {
@@ -510,6 +576,36 @@ export function buildAlertsOverlayDeepLink(options?: {
     if (info.pcode) {
       out.set('district', info.pcode);
     }
+  }
+  const prefix = options?.origin ? options.origin.replace(/\/+$/, '') : '';
+  return `${prefix}/?${out.toString()}`;
+}
+
+/** Phase 3 Weather overlay deep link (`/?overlay=weather&metric=rain|temp&district=<ADM2_PCODE>&hour=<HH>`). */
+export function buildWeatherOverlayDeepLink(options?: {
+  metric?: WeatherUiMetric;
+  districtPcode?: string | null;
+  hour?: number | null;
+  origin?: string;
+}): string {
+  const out = new URLSearchParams({
+    overlay: 'weather',
+    metric: options?.metric ?? 'rain',
+  });
+  if (options?.districtPcode) {
+    const info = parseDistrictSlugOrPcode(options.districtPcode);
+    if (info.pcode) {
+      out.set('district', info.pcode);
+    }
+  }
+  if (
+    options?.hour !== null &&
+    options?.hour !== undefined &&
+    Number.isInteger(options.hour) &&
+    options.hour >= 0 &&
+    options.hour <= 23
+  ) {
+    out.set('hour', formatWeatherHourParam(options.hour));
   }
   const prefix = options?.origin ? options.origin.replace(/\/+$/, '') : '';
   return `${prefix}/?${out.toString()}`;

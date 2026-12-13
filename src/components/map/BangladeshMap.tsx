@@ -43,6 +43,10 @@ import { useNewsPinsSync } from './hooks/useNewsPinsSync';
 import { useAlertsSync } from './hooks/useAlertsSync';
 import { useDevelopingEventsSync } from './hooks/useDevelopingEventsSync';
 import { useDevelopingEventLayer } from './hooks/useDevelopingEventLayer';
+import {
+  useWeatherSync,
+  type ActiveDistrictWeatherSnapshot,
+} from './hooks/useWeatherSync';
 
 // Explicit Worker URL for Next.js 16 Turbopack
 if (typeof window !== 'undefined') {
@@ -80,6 +84,7 @@ export default function BangladeshMap() {
   const selectedAlertIdRef = useRef<string | null>(null);
   const hoveredEventStepIdRef = useRef<string | null>(null);
   const selectedEventStepIdRef = useRef<string | null>(null);
+  const weatherSnapshotsRef = useRef<Map<string, ActiveDistrictWeatherSnapshot>>(new Map());
 
   const theme = useMapStore((s) => s.theme);
   const language = useMapStore((s) => s.language);
@@ -88,6 +93,7 @@ export default function BangladeshMap() {
   const previewLens = useMapStore((s) => s.previewLens);
   const effectiveLens = previewLens ?? lens;
   const overlays = useMapStore((s) => s.overlays);
+  const weatherMetric = useMapStore((s) => s.weatherMetric);
   const newsCategories = useMapStore((s) => s.newsCategories);
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
@@ -105,6 +111,7 @@ export default function BangladeshMap() {
   const selectedDistrictRef = useRef(selectedDistrictCode);
   const lensRef = useRef(effectiveLens);
   const overlaysRef = useRef(overlays);
+  const weatherMetricRef = useRef(weatherMetric);
   const newsCategoriesRef = useRef(newsCategories);
   const newsTimeWindowRef = useRef<NewsTimeWindow>(newsTimeWindow);
   const activeDevelopingEventIdRef = useRef(activeDevelopingEventId);
@@ -117,6 +124,7 @@ export default function BangladeshMap() {
     selectedDistrictRef.current = selectedDistrictCode;
     lensRef.current = effectiveLens;
     overlaysRef.current = overlays;
+    weatherMetricRef.current = weatherMetric;
     newsCategoriesRef.current = newsCategories;
     newsTimeWindowRef.current = newsTimeWindow;
     activeDevelopingEventIdRef.current = activeDevelopingEventId;
@@ -128,6 +136,7 @@ export default function BangladeshMap() {
     selectedDistrictCode,
     effectiveLens,
     overlays,
+    weatherMetric,
     newsCategories,
     newsTimeWindow,
     activeDevelopingEventId,
@@ -141,6 +150,7 @@ export default function BangladeshMap() {
       language: currentLanguageRef.current,
       lens: lensRef.current,
       overlays: overlaysRef.current,
+      weatherMetric: weatherMetricRef.current,
       alertsStatus: getDataStatus('alerts'),
       hoveredDistrictCode: hoveredDistrictRef.current,
       selectedDistrictCode: selectedDistrictRef.current,
@@ -191,6 +201,7 @@ export default function BangladeshMap() {
     hoveredAlertIdRef,
     selectedAlertIdRef,
     hoveredEventStepIdRef,
+    weatherSnapshotsRef,
   });
   const flyToDistrictRef = useRef(flyToDistrict);
   useLayoutEffect(() => {
@@ -233,6 +244,12 @@ export default function BangladeshMap() {
     selectedEventStepIdRef,
   });
 
+  useWeatherSync({
+    map: mapInstance,
+    districtsReady,
+    weatherSnapshotsRef,
+  });
+
   // Initialise MapLibre canvas once
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -248,15 +265,15 @@ export default function BangladeshMap() {
       style: STYLE_URLS[initialTheme],
       ...(urlCamera
         ? {
-            center: urlCamera.center,
-            zoom: urlCamera.zoom ?? 12,
-          }
+          center: urlCamera.center,
+          zoom: urlCamera.zoom ?? 12,
+        }
         : {
-            bounds: BANGLADESH_BOUNDS,
-            fitBoundsOptions: {
-              padding: { top: 80, bottom: 40, left: 80, right: 40 },
-            },
-          }),
+          bounds: BANGLADESH_BOUNDS,
+          fitBoundsOptions: {
+            padding: { top: 80, bottom: 40, left: 80, right: 40 },
+          },
+        }),
       minZoom: 5.5,
       maxZoom: 17,
       maxBounds: MAX_BOUNDS,
@@ -406,12 +423,18 @@ export default function BangladeshMap() {
         className="fixed inset-0 w-full h-full transition-opacity duration-300 ease-out"
         style={{ opacity: isThemeFading ? 0.35 : 1 }}
       />
-      {/* Floating Tactical Tooltip */}
+      {/* Floating Tooltip (Bengal Editorial flat 1px surface when Weather overlay is active) */}
       <div
         ref={tooltipRef}
         data-testid="map-tooltip"
-        className="pointer-events-none fixed z-[9999] hidden rounded-xl border border-slate-700/80 bg-slate-950/90 px-3.5 py-2.5 shadow-2xl backdrop-blur-xl"
-        style={{ minWidth: 160, maxWidth: 280 }}
+        className={
+          overlays.weather
+            ? theme === 'dark'
+              ? 'pointer-events-none fixed z-[9999] hidden rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 shadow-md'
+              : 'pointer-events-none fixed z-[9999] hidden rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 shadow-md'
+            : 'pointer-events-none fixed z-[9999] hidden rounded-xl border border-slate-700/80 bg-slate-950/90 px-3.5 py-2.5 shadow-2xl backdrop-blur-xl'
+        }
+        style={{ minWidth: 168, maxWidth: 288 }}
       />
     </>
   );

@@ -51,6 +51,11 @@ const AlertsFilterStripV2 = dynamic(
   { ssr: false }
 );
 
+const WeatherFilterStripV2 = dynamic(
+  () => import('@/components/hud/WeatherFilterStripV2'),
+  { ssr: false }
+);
+
 const FoodRankedList = dynamic(
   () => import('@/components/map/FoodRankedList').then((m) => m.FoodRankedList),
   { ssr: false }
@@ -78,6 +83,11 @@ const AlertDetailDrawer = dynamic(
 
 const NewsTimeBar = dynamic(
   () => import('@/components/map/NewsTimeBar').then((m) => m.NewsTimeBar),
+  { ssr: false }
+);
+
+const WeatherTimeBar = dynamic(
+  () => import('@/components/map/WeatherTimeBar').then((m) => m.WeatherTimeBar),
   { ssr: false }
 );
 
@@ -209,6 +219,7 @@ export default function MapHudV2({
   }, []);
 
   const alertsStatus = getDataStatus('alerts');
+  const weatherStatus = getDataStatus('weather');
 
   // Keep desktop panel top offset synchronized with the rendered top bar height
   useEffect(() => {
@@ -353,7 +364,8 @@ export default function MapHudV2({
   const effectiveDetent = effectiveSheetDetent(panelDetent, isShortViewport);
   const hasFilters = lens === 'food';
   const showAlertsFilters = overlays.alerts && alertsStatus !== 'hidden';
-  const isLegendVisible = overlays.alerts || lens === 'food';
+  const showWeatherFilters = Boolean(overlays.weather) && weatherStatus !== 'hidden';
+  const isLegendVisible = overlays.alerts || showWeatherFilters || lens === 'food';
   const gutterPx = isMobile ? 12 : 16;
 
   const handleClosePanel = useCallback(() => {
@@ -543,8 +555,8 @@ export default function MapHudV2({
               />
             </div>
 
-          {/* Filters zone (>=1024px: same row, between search and app; food or alerts) */}
-          {isDesktopWide && (hasFilters || showAlertsFilters) && (
+          {/* Filters zone (>=1024px: same row, between search and app; food, weather, or alerts) */}
+          {isDesktopWide && (hasFilters || showWeatherFilters || showAlertsFilters) && (
             <div
               data-hud-zone="filters"
               className="pointer-events-auto min-w-0 flex-1"
@@ -554,6 +566,8 @@ export default function MapHudV2({
                   moreOpen={foodMoreOpen}
                   onMoreOpenChange={handleFoodMoreChange}
                 />
+              ) : showWeatherFilters ? (
+                <WeatherFilterStripV2 />
               ) : (
                 <AlertsFilterStripV2
                   moreOpen={alertsMoreOpen}
@@ -699,11 +713,22 @@ export default function MapHudV2({
           </div>
         )}
 
-        {/* Alerts filter strip when Alerts overlay is active alongside Food or on <1024px */}
-        {showAlertsFilters && (!isDesktopWide || hasFilters) && (
+        {/* Weather filter strip on <1024px */}
+        {showWeatherFilters && !isDesktopWide && !hasFilters && (
+          <div
+            data-testid="weather-filters-row"
+            data-hud-zone="filters"
+            className="pointer-events-auto w-full min-w-0"
+          >
+            <WeatherFilterStripV2 />
+          </div>
+        )}
+
+        {/* Alerts filter strip when Alerts overlay is active alongside Food/Weather or on <1024px */}
+        {showAlertsFilters && (!isDesktopWide || hasFilters || showWeatherFilters) && (
           <div
             data-testid="alerts-filters-row"
-            data-hud-zone={hasFilters ? 'alerts-filters' : 'filters'}
+            data-hud-zone={hasFilters || showWeatherFilters ? 'alerts-filters' : 'filters'}
             className="pointer-events-auto w-full min-w-0"
           >
             <AlertsFilterStripV2
@@ -751,8 +776,12 @@ export default function MapHudV2({
             left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
             bottom: keyAboveDock
               ? isMobile
-                ? 'calc(var(--sheet-inset-bottom, 0px) + 96px + env(safe-area-inset-bottom, 0px))'
-                : 'calc(var(--sheet-inset-bottom, 0px) + 76px + env(safe-area-inset-bottom, 0px))'
+                ? showWeatherFilters
+                  ? 'calc(var(--sheet-inset-bottom, 0px) + 164px + env(safe-area-inset-bottom, 0px))'
+                  : 'calc(var(--sheet-inset-bottom, 0px) + 96px + env(safe-area-inset-bottom, 0px))'
+                : showWeatherFilters
+                  ? 'calc(var(--sheet-inset-bottom, 0px) + 144px + env(safe-area-inset-bottom, 0px))'
+                  : 'calc(var(--sheet-inset-bottom, 0px) + 76px + env(safe-area-inset-bottom, 0px))'
               : 'calc(16px + env(safe-area-inset-bottom, 0px))',
           }}
         >
@@ -822,6 +851,9 @@ export default function MapHudV2({
           {isDevelopingEventOpen ? <DevelopingEventStepper /> : <NewsTimeBar />}
         </>
       )}
+
+      {/* 24-hour BST Weather Time-Bar (when Weather overlay is active) */}
+      {showWeatherFilters && lens === 'map' && <WeatherTimeBar />}
 
       {/* Ranked food list (v0.4; lazy-loaded and mounted only when opened) */}
       {isFoodListOpen && <FoodRankedList />}

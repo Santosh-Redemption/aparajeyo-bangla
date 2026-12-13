@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Layers, MapPin } from 'lucide-react';
+import { AlertTriangle, CloudRain, Layers, MapPin } from 'lucide-react';
 import { getDataStatus, type DataSourceStatus } from '@/config/dataStatus';
 import {
   MAP_REGISTRY,
@@ -57,6 +57,7 @@ export default function LayersMenu({
     [entries, providedAlertsStatus]
   );
   const showAlertsOverlay = visibleOverlays.some((e) => e.id === 'alerts');
+  const showWeatherOverlay = visibleOverlays.some((e) => e.id === 'weather');
   const showLabelsOverlay = visibleOverlays.some((e) => e.id === 'labels');
   const [fetchedAlertCount, setFetchedAlertCount] = useState<number | null>(null);
   const liveAlertCount = alertsStoreStatus.unsupported
@@ -116,15 +117,19 @@ export default function LayersMenu({
           data-testid="layers-menu-toggle"
           aria-label={t('hud.layers', language)}
           tooltipSide="right"
-          active={open || overlays.alerts}
+          active={open || overlays.alerts || Boolean(overlays.weather)}
           className="relative"
         >
           <Layers size={18} aria-hidden="true" />
-          {overlays.alerts && (
+          {(overlays.alerts || Boolean(overlays.weather)) && (
             <span
               aria-hidden="true"
               className="absolute top-2 right-2 h-2 w-2 rounded-full"
-              style={{ backgroundColor: 'var(--alert-critical)' }}
+              style={{
+                backgroundColor: overlays.alerts
+                  ? 'var(--alert-critical)'
+                  : 'var(--map-brand)',
+              }}
             />
           )}
         </IconButton>
@@ -176,6 +181,38 @@ export default function LayersMenu({
                 </span>
               )}
             </div>
+
+            {(showWeatherOverlay || showLabelsOverlay) && (
+              <div
+                className="h-px"
+                style={{ backgroundColor: 'var(--hud-border)' }}
+                aria-hidden="true"
+              />
+            )}
+          </>
+        )}
+
+        {/* Weather overlay toggle */}
+        {showWeatherOverlay && (
+          <>
+            <Switch
+              data-testid="layers-weather-switch"
+              checked={Boolean(overlays.weather)}
+              onCheckedChange={(checked) => setOverlay('weather', checked)}
+              className="w-full px-1 hover:bg-slate-900/5 dark:hover:bg-white/8"
+              label={
+                <>
+                  <CloudRain
+                    size={16}
+                    className="shrink-0 text-[var(--map-brand)]"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate font-medium text-[var(--hud-text)]">
+                    {t('lens.weather', language)}
+                  </span>
+                </>
+              }
+            />
 
             {showLabelsOverlay && (
               <div

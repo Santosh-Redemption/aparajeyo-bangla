@@ -12,6 +12,7 @@ import { buildFoodLayers } from '@/components/map/layers/food';
 import { buildLabelLayers } from '@/components/map/layers/labels';
 import { buildNewsLayers } from '@/components/map/layers/news';
 import { buildPriorityLayers } from '@/components/map/layers/priority';
+import { buildWeatherLayers } from '@/components/map/layers/weather';
 import type { MapLayerContext } from '@/components/map/layers/types';
 
 export type MapRegistryKind = 'lens' | 'overlay';
@@ -28,7 +29,7 @@ export type MapRegistryIcon =
 export interface MapKeyEntryDescriptor {
   readonly id: string;
   readonly labelKey: MapCopyKey;
-  readonly kind: 'alerts' | 'food';
+  readonly kind: 'alerts' | 'food' | 'weather';
 }
 
 export interface MapRegistryEntry {
@@ -134,8 +135,9 @@ export const MAP_REGISTRY: readonly MapRegistryEntry[] = [
     hueToken: '--map-brand',
     status: getDataStatus('weather'),
     statusSource: 'weather',
-    layerSpecs: () => [],
-    keyEntries: [],
+    layerSpecs: buildWeatherLayers,
+    keyEntries: [{ id: 'weather', labelKey: 'lens.weather', kind: 'weather' }],
+    panelSection: 'weather',
   },
 ];
 
@@ -185,7 +187,13 @@ export function getVisibleOverlays(
   );
 }
 
-const PANEL_SECTION_ORDER: readonly PanelSection[] = ['overview', 'alerts', 'news', 'food'];
+const PANEL_SECTION_ORDER: readonly PanelSection[] = [
+  'overview',
+  'weather',
+  'alerts',
+  'news',
+  'food',
+];
 
 /** Visible DistrictPanel sections derived from non-hidden registry entries. */
 export function getVisiblePanelSections(
@@ -225,9 +233,11 @@ export function getActiveKeyEntries(
         ? ctx.lens === entry.id
         : entry.id === 'alerts'
           ? ctx.overlays.alerts
-          : entry.id === 'labels'
-            ? ctx.overlays.labels === 'auto'
-            : false;
+          : entry.id === 'weather'
+            ? Boolean(ctx.overlays.weather)
+            : entry.id === 'labels'
+              ? ctx.overlays.labels === 'auto'
+              : false;
 
     if (isActive) {
       out.push(...entry.keyEntries);

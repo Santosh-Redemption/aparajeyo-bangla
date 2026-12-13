@@ -6,6 +6,8 @@ import type {
   FoodPinSort,
   LngLat,
 } from '@/features/food';
+import type { WeatherOverlayResponse } from '@/features/weather';
+import type { WeatherUiMetric } from '@/lib/weatherUi';
 import {
   bstDateMinuteToEpoch,
   getTodayBstDate,
@@ -44,6 +46,7 @@ export type MapLens = 'map' | 'food' | 'news';
 
 export interface MapOverlays {
   alerts: boolean;
+  weather?: boolean;
   labels: 'auto' | 'off';
 }
 
@@ -53,9 +56,9 @@ export type MapSelection =
   | { kind: 'place'; id: string }
   | { kind: 'story'; id: string };
 
-export type PanelSection = 'overview' | 'alerts' | 'news' | 'food';
+export type PanelSection = 'overview' | 'weather' | 'alerts' | 'news' | 'food';
 export type PanelDetent = 'peek' | 'half' | 'full';
-export type SelectionSource = 'map' | 'alert' | 'news' | 'search' | 'url';
+export type SelectionSource = 'map' | 'weather' | 'alert' | 'news' | 'search' | 'url';
 
 export interface MapPanelState {
   open: boolean;
@@ -88,6 +91,12 @@ export interface AlertsStatus {
   error: string | null;
 }
 
+export interface WeatherStatus {
+  loading: boolean;
+  source: 'live' | 'stale' | 'mock' | null;
+  error: string | null;
+}
+
 /** Default panel section corresponding to a lens. */
 export function sectionForLens(lens: MapLens): PanelSection {
   switch (lens) {
@@ -101,13 +110,16 @@ export function sectionForLens(lens: MapLens): PanelSection {
   }
 }
 
-/** Panel section when opening a district, based on interaction source and active lens. */
+/** Panel section when opening a district, based on interaction source, active lens, and weather overlay. */
 export function sectionForDistrict(
   lens: MapLens,
-  source?: SelectionSource
+  source?: SelectionSource,
+  weatherOn?: boolean
 ): PanelSection {
   if (source === 'alert') return 'alerts';
   if (source === 'news') return 'news';
+  if (source === 'weather') return 'weather';
+  if (weatherOn && lens === 'map') return 'weather';
   return sectionForLens(lens);
 }
 
@@ -211,6 +223,12 @@ export interface MapState {
   selectedEventBstDate: string | null;
   selectedEventStepId: string | null;
 
+  // Weather overlay state (Phase 3)
+  weatherMetric: WeatherUiMetric;
+  weatherHour: number | null;
+  weatherOverlay: WeatherOverlayResponse | null;
+  weatherStatus: WeatherStatus;
+
   // v2 actions
   setLens: (lens: MapLens) => void;
   setPreviewLens: (lens: MapLens | null) => void;
@@ -301,11 +319,17 @@ export interface MapState {
   exitDevelopingEvent: () => void;
   setEventDayFilter: (bstDate: string | null) => void;
   selectEventStep: (clusterId: string | null) => void;
+
+  // Weather overlay actions (Phase 3)
+  setWeatherMetric: (metric: WeatherUiMetric) => void;
+  setWeatherHour: (hour: number | null) => void;
+  setWeatherOverlay: (payload: WeatherOverlayResponse | null) => void;
+  setWeatherStatus: (patch: Partial<WeatherStatus>) => void;
 }
 
 // Calm first-visit defaults (SPEC.md §2.1 & Chunk 4)
 const INITIAL_LENS: MapLens = 'map';
-const INITIAL_OVERLAYS: MapOverlays = { alerts: false, labels: 'auto' };
+const INITIAL_OVERLAYS: MapOverlays = { alerts: false, weather: false, labels: 'auto' };
 
 let developingEventDetailSeq = 0;
 
@@ -314,6 +338,15 @@ const CLEARED_DEVELOPING_EVENT_STATE = {
   activeDevelopingEventDetail: null,
   selectedEventBstDate: null,
   selectedEventStepId: null,
+
+  weatherMetric: 'rain',
+  weatherHour: null,
+  weatherOverlay: null,
+  weatherStatus: {
+    loading: false,
+    source: null,
+    error: null,
+  },
 } as const;
 
 function sortDevelopingEventSummaries(
@@ -437,6 +470,15 @@ export const useMapStore = create<MapState>((set, get) => ({
   selectedEventBstDate: null,
   selectedEventStepId: null,
 
+  weatherMetric: 'rain',
+  weatherHour: null,
+  weatherOverlay: null,
+  weatherStatus: {
+    loading: false,
+    source: null,
+    error: null,
+  },
+
   // ── v2 Actions ──────────────────────────────────────────────────────────
 
   setPreviewLens: (previewLens) => set({ previewLens }),
@@ -468,8 +510,9 @@ export const useMapStore = create<MapState>((set, get) => ({
         : {};
 
       const nextOverlays =
-        (nextLens === 'food' || nextLens === 'news') && state.overlays.alerts
-          ? { overlays: { ...state.overlays, alerts: false } }
+        (nextLens === 'food' || nextLens === 'news') &&
+        (state.overlays.alerts || state.overlays.weather)
+          ? { overlays: { ...state.overlays, alerts: false, weather: false } }
           : {};
 
       // Clear place/story selections belonging to the previous lens
@@ -534,7 +577,7 @@ export const useMapStore = create<MapState>((set, get) => ({
     if (prevValue === value) return;
     track('overlay_toggled', {
       id: key,
-      on: key === 'alerts' ? Boolean(value) : value === 'auto',
+      on: key === 'labels' ? value === 'auto' : Boolean(value),
     });
     set((state) => {
       if (state.overlays[key] === value) return state;
@@ -573,6 +616,41 @@ export const useMapStore = create<MapState>((set, get) => ({
           ...CLEARED_DEVELOPING_EVENT_STATE,
         };
       }
+      if (key === 'weather' && value === true) {
+        const wasNews = state.lens === 'news';
+        if (wasNews && state.activeDevelopingEventId !== null) {
+          developingEventDetailSeq += 1;
+        }
+        const isDistrict = state.selection?.kind === 'district';
+        if (state.lens !== 'map') {
+          return {
+            overlays,
+            lens: 'map',
+            previewLens: null,
+            selection: isDistrict ? state.selection : null,
+            panel: isDistrict
+              ? { ...state.panel, section: 'weather', minimized: false }
+              : { ...state.panel, open: false, section: 'weather', minimized: false },
+            selectedFoodPinId: null,
+            foodFlyToCoordinates: null,
+            hoveredFoodPinId: null,
+            isFoodListOpen: false,
+            selectedNewsPinId: null,
+            hoveredNewsPinId: null,
+            newsFlyToCoordinates: null,
+            newsStatus: wasNews
+              ? { ...state.newsStatus, sseConnected: false }
+              : state.newsStatus,
+            ...CLEARED_DEVELOPING_EVENT_STATE,
+          };
+        }
+        if (isDistrict && state.panel.open) {
+          return {
+            overlays,
+            panel: { ...state.panel, section: 'weather', minimized: false },
+          };
+        }
+      }
       return { overlays };
     });
   },
@@ -581,7 +659,7 @@ export const useMapStore = create<MapState>((set, get) => ({
     track('district_opened', { source: source ?? 'map' });
     developingEventDetailSeq += 1;
     set((state) => {
-      const section = sectionForDistrict(state.lens, source);
+      const section = sectionForDistrict(state.lens, source, Boolean(state.overlays.weather));
       return {
         selection: { kind: 'district', slug },
         panel: { ...state.panel, open: true, section, minimized: false, source },
@@ -603,7 +681,10 @@ export const useMapStore = create<MapState>((set, get) => ({
     developingEventDetailSeq += 1;
     set((state) => ({
       lens: 'food',
-      overlays: state.overlays.alerts ? { ...state.overlays, alerts: false } : state.overlays,
+      overlays:
+        state.overlays.alerts || state.overlays.weather
+          ? { ...state.overlays, alerts: false, weather: false }
+          : state.overlays,
       selection: { kind: 'place', id },
       panel: { ...state.panel, open: true, section: 'food', minimized: false, source },
       selectedFoodPinId: id,
@@ -619,7 +700,10 @@ export const useMapStore = create<MapState>((set, get) => ({
   selectStory: (id, source, districtSlug = null) =>
     set((state) => ({
       lens: 'news',
-      overlays: state.overlays.alerts ? { ...state.overlays, alerts: false } : state.overlays,
+      overlays:
+        state.overlays.alerts || state.overlays.weather
+          ? { ...state.overlays, alerts: false, weather: false }
+          : state.overlays,
       selection: { kind: 'story', id },
       panel: { ...state.panel, open: true, section: 'news', minimized: false, source },
       selectedFoodPinId: null,
@@ -772,7 +856,10 @@ export const useMapStore = create<MapState>((set, get) => ({
     developingEventDetailSeq += 1;
     set((state) => ({
       lens: 'news',
-      overlays: state.overlays.alerts ? { ...state.overlays, alerts: false } : state.overlays,
+      overlays:
+        state.overlays.alerts || state.overlays.weather
+          ? { ...state.overlays, alerts: false, weather: false }
+          : state.overlays,
       selection: { kind: 'story', id: pinId },
       panel: { ...state.panel, open: false, detent: 'peek' },
       selectedDistrictCode: null,
@@ -1138,7 +1225,10 @@ export const useMapStore = create<MapState>((set, get) => ({
 
     set((state) => ({
       lens: 'news',
-      overlays: state.overlays.alerts ? { ...state.overlays, alerts: false } : state.overlays,
+      overlays:
+        state.overlays.alerts || state.overlays.weather
+          ? { ...state.overlays, alerts: false, weather: false }
+          : state.overlays,
       previewLens: null,
       selection: null,
       panel: { ...state.panel, open: false, detent: 'peek' },
@@ -1229,4 +1319,14 @@ export const useMapStore = create<MapState>((set, get) => ({
     }),
 
   selectEventStep: (clusterId) => set({ selectedEventStepId: clusterId }),
+
+  // ── Weather Overlay Actions (Phase 3) ───────────────────────────────────
+
+  setWeatherMetric: (weatherMetric) => set({ weatherMetric }),
+  setWeatherHour: (weatherHour) => set({ weatherHour }),
+  setWeatherOverlay: (weatherOverlay) => set({ weatherOverlay }),
+  setWeatherStatus: (patch) =>
+    set((state) => ({
+      weatherStatus: { ...state.weatherStatus, ...patch },
+    })),
 }));

@@ -7,6 +7,12 @@ import {
   ALERT_SEVERITIES,
   ALERT_SEVERITY_STYLE,
 } from '@/features/news';
+import {
+  COMFORT_TIERS,
+  COMFORT_TIER_LABELS,
+  RAIN_LEVELS,
+  RAIN_LEVEL_LABELS,
+} from '@/features/weather';
 import { getNewsService } from '@/services/newsClient';
 import {
   MAP_REGISTRY,
@@ -15,6 +21,10 @@ import {
 } from '@/features/map/registry';
 import { FOOD_GROUPS } from '@/lib/foodGroups';
 import { FOOD_GROUP_SVG_PATHS } from '@/components/map/icons';
+import {
+  WEATHER_RAIN_SCALE,
+  WEATHER_TEMP_SCALE,
+} from '@/components/map/layers/weather';
 import { SEVERITY_GLYPH } from '@/lib/alerts';
 import { useMapStore } from '@/store/useMapStore';
 import { HudSurface } from '@/components/hud/primitives';
@@ -37,8 +47,10 @@ export interface MapKeyV2Props {
 export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
   const [collapsed, setCollapsed] = useState(true);
   const language = useMapStore((s) => s.language);
+  const theme = useMapStore((s) => s.theme);
   const lens = useMapStore((s) => s.lens);
   const overlays = useMapStore((s) => s.overlays);
+  const weatherMetric = useMapStore((s) => s.weatherMetric);
   const foodPinsStatus = useMapStore((s) => s.foodPinsStatus);
   const alertsStatus = getDataStatus('alerts');
 
@@ -49,16 +61,19 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
 
   const isFoodOn = activeKeys.some((k) => k.kind === 'food');
   const isAlertsOn = activeKeys.some((k) => k.kind === 'alerts');
+  const isWeatherOn = activeKeys.some((k) => k.kind === 'weather');
   const hasLiveNewsApi = getNewsService() !== null && alertsStatus === 'live';
   const isBn = language === 'bn';
+  const isDark = theme === 'dark';
 
   if (activeKeys.length === 0) return null;
 
-  return (
-    <HudSurface
-      data-testid="map-legend"
-      className="max-w-[268px] overflow-hidden select-none"
-    >
+  const weatherScale =
+    weatherMetric === 'temp' ? WEATHER_TEMP_SCALE[theme] : WEATHER_RAIN_SCALE[theme];
+  const useFlatWeatherSurface = isWeatherOn && !isFoodOn && !isAlertsOn;
+
+  const bodyContent = (
+    <>
       <button
         type="button"
         data-testid="map-legend-toggle"
@@ -80,9 +95,72 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
           className="flex flex-col gap-3 border-t px-3.5 py-3 text-xs text-[var(--hud-text)]"
           style={{ borderColor: 'var(--hud-border)' }}
         >
+          {/* Weather key (dynamic Rain vs Feels-Like scale + bilingual BMD / comfort labels) */}
+          {isWeatherOn && (
+            <div data-testid="map-key-weather" className="flex flex-col gap-2">
+              <span className="font-semibold" style={{ color: 'var(--map-brand)' }}>
+                {t(
+                  weatherMetric === 'temp'
+                    ? 'weather.legendTempTitle'
+                    : 'weather.legendRainTitle',
+                  language
+                )}
+              </span>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                {weatherScale.map((stop) => (
+                  <div key={stop.value} className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      aria-hidden="true"
+                      className="inline-block h-3.5 w-3.5 shrink-0 rounded-[3px] border border-slate-900/20 dark:border-white/20"
+                      style={{ backgroundColor: stop.color }}
+                    />
+                    <span className="truncate font-mono text-[11px] tabular-nums">
+                      {isBn ? stop.labelBn : stop.labelEn}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div
+                className="flex flex-wrap gap-1 border-t pt-2"
+                style={{ borderColor: 'var(--hud-border)' }}
+              >
+                {weatherMetric === 'temp'
+                  ? COMFORT_TIERS.map((tier) => (
+                      <span
+                        key={tier}
+                        className="rounded border border-[var(--hud-border)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--hud-text-muted)]"
+                      >
+                        {COMFORT_TIER_LABELS[tier][language]}
+                      </span>
+                    ))
+                  : RAIN_LEVELS.map((level) => (
+                      <span
+                        key={level}
+                        className="rounded border border-[var(--hud-border)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--hud-text-muted)]"
+                      >
+                        {RAIN_LEVEL_LABELS[level][language]}
+                      </span>
+                    ))}
+              </div>
+            </div>
+          )}
+
           {/* Alerts key (only when Alerts overlay is ON) */}
           {isAlertsOn && (
-            <div data-testid="map-key-alerts" className="flex flex-col gap-1.5">
+            <div
+              data-testid="map-key-alerts"
+              className="flex flex-col gap-1.5"
+              style={
+                isWeatherOn
+                  ? {
+                      borderTop: '1px solid var(--hud-border)',
+                      paddingTop: '10px',
+                    }
+                  : undefined
+              }
+            >
               <span className="font-semibold text-[var(--hud-text-muted)]">
                 {t('overlay.alerts', language)}
               </span>
@@ -217,6 +295,15 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
           )}
 
           {/* Data credits footer */}
+          {isWeatherOn && (
+            <div
+              className="border-t pt-2 text-[11px] leading-snug text-[var(--hud-text-muted)]"
+              style={{ borderColor: 'var(--hud-border)' }}
+            >
+              {t('weather.credits', language)}
+            </div>
+          )}
+
           {isFoodOn && (
             <div
               className="border-t pt-2 text-[11px] leading-snug text-[var(--hud-text-muted)]"
@@ -227,6 +314,30 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
           )}
         </div>
       )}
+    </>
+  );
+
+  if (useFlatWeatherSurface) {
+    return (
+      <div
+        data-testid="map-legend"
+        className={`max-w-[276px] overflow-hidden rounded-xl border shadow-sm select-none ${
+          isDark
+            ? 'border-slate-800 bg-slate-950 text-slate-100'
+            : 'border-slate-300 bg-white text-slate-900'
+        }`}
+      >
+        {bodyContent}
+      </div>
+    );
+  }
+
+  return (
+    <HudSurface
+      data-testid="map-legend"
+      className="max-w-[268px] overflow-hidden select-none"
+    >
+      {bodyContent}
     </HudSurface>
   );
 }

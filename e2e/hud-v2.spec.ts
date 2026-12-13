@@ -1166,7 +1166,7 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await expect(page.getByTestId('place-panel')).toHaveCount(0);
   });
 
-  test('Chunk 17: hidden registry entries (Travel/Weather) never render and analytics captures clean events', async ({
+  test('Chunk 17: hidden registry entries (Travel) never render, Weather overlay renders, and analytics captures clean events', async ({
     page,
   }) => {
     await page.addInitScript(() => {
@@ -1191,14 +1191,14 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await page.goto('/');
     await waitForMapReady(page);
 
-    // Hidden registry entries must not render in dock, layers, or panel
+    // Hidden registry entries (Travel) must not render in dock, layers, or panel
     await expect(page.getByTestId('lens-option-travel')).toHaveCount(0);
-    await expect(page.getByTestId('lens-option-weather')).toHaveCount(0);
-    await expect(page.getByTestId('lens-dock')).not.toContainText(/Travel|Weather|ভ্রমণ|আবহাওয়া/);
+    await expect(page.getByTestId('lens-dock')).not.toContainText(/Travel|ভ্রমণ/);
+    await expect(page.getByTestId('overlay-option-weather')).toBeVisible();
 
     await page.getByTestId('layers-menu-toggle').click();
-    await expect(page.getByTestId('layers-menu-popover')).not.toContainText(/Travel|Weather|ভ্রমণ|আবহাওয়া/);
-    await page.getByTestId('layers-alerts-switch').click();
+    await expect(page.getByTestId('layers-menu-popover')).not.toContainText(/Travel|ভ্রমণ/);
+    await page.getByTestId('layers-weather-switch').click();
     await page.keyboard.press('Escape');
 
     await page.getByTestId('lens-option-food').click();
@@ -1207,7 +1207,7 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await searchInput.fill('Dhaka');
     await page.getByTestId('search-results-dropdown').locator('[role="option"]').first().click();
     await expect(page.getByTestId('district-drawer')).toBeVisible();
-    await expect(page.getByRole('tablist')).not.toContainText(/Travel|Weather|ভ্রমণ|আবহাওয়া/);
+    await expect(page.getByRole('tablist')).not.toContainText(/Travel|ভ্রমণ/);
 
     const captured = await page.evaluate(
       () =>

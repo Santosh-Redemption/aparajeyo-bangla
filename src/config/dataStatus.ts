@@ -24,7 +24,7 @@ export const DATA_STATUS: Readonly<DataStatusMap> = {
   food: 'live',
   districtFacts: 'sample',
   travel: 'hidden',
-  weather: 'hidden',
+  weather: 'live',
 };
 
 const ALLOW_E2E_STATUS_OVERRIDE =
@@ -51,7 +51,7 @@ export function getDataStatus(
     return override[source];
   }
 
-  if (ALLOW_E2E_STATUS_OVERRIDE && source === 'alerts') {
+  if (ALLOW_E2E_STATUS_OVERRIDE && (source === 'alerts' || source === 'weather')) {
     const query =
       search !== undefined
         ? search
@@ -60,7 +60,8 @@ export function getDataStatus(
           : null;
     if (query) {
       try {
-        const parsed = parseDataStatus(new URLSearchParams(query).get('alertsStatus'));
+        const paramName = source === 'alerts' ? 'alertsStatus' : 'weatherStatus';
+        const parsed = parseDataStatus(new URLSearchParams(query).get(paramName));
         if (parsed) return parsed;
       } catch {
         // Ignore malformed query string

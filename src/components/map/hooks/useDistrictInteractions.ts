@@ -42,8 +42,10 @@ import {
   renderFoodPinTooltip,
   renderNewsClusterTooltip,
   renderNewsPinTooltip,
+  renderWeatherDistrictTooltip,
   showClampedTooltip,
 } from '../tooltip';
+import type { ActiveDistrictWeatherSnapshot } from './useWeatherSync';
 
 export interface UseDistrictInteractionsParams {
   map: MapLibreMap | null;
@@ -58,6 +60,7 @@ export interface UseDistrictInteractionsParams {
   hoveredAlertIdRef: React.MutableRefObject<string | null>;
   selectedAlertIdRef: React.MutableRefObject<string | null>;
   hoveredEventStepIdRef: React.MutableRefObject<string | null>;
+  weatherSnapshotsRef?: React.MutableRefObject<Map<string, ActiveDistrictWeatherSnapshot>>;
 }
 
 /**
@@ -78,6 +81,7 @@ export function useDistrictInteractions({
   hoveredAlertIdRef,
   selectedAlertIdRef,
   hoveredEventStepIdRef,
+  weatherSnapshotsRef,
 }: UseDistrictInteractionsParams) {
   const theme = useMapStore((s) => s.theme);
   const language = useMapStore((s) => s.language);
@@ -85,6 +89,7 @@ export function useDistrictInteractions({
   const previewLens = useMapStore((s) => s.previewLens);
   const effectiveLens = previewLens ?? lens;
   const overlays = useMapStore((s) => s.overlays);
+  const weatherMetric = useMapStore((s) => s.weatherMetric);
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
   const panelOpen = useMapStore((s) => s.panel.open);
   const panelDetent = useMapStore((s) => s.panel.detent);
@@ -116,6 +121,7 @@ export function useDistrictInteractions({
   const languageRef = useRef(language);
   const lensRef = useRef(effectiveLens);
   const overlaysRef = useRef(overlays);
+  const weatherMetricRef = useRef(weatherMetric);
   const panelOpenRef = useRef(panelOpen);
   const panelDetentRef = useRef(panelDetent);
   const activeDevelopingEventIdRef = useRef(activeDevelopingEventId);
@@ -125,6 +131,7 @@ export function useDistrictInteractions({
     languageRef.current = language;
     lensRef.current = effectiveLens;
     overlaysRef.current = overlays;
+    weatherMetricRef.current = weatherMetric;
     panelOpenRef.current = panelOpen;
     panelDetentRef.current = panelDetent;
     activeDevelopingEventIdRef.current = activeDevelopingEventId;
@@ -133,6 +140,7 @@ export function useDistrictInteractions({
     language,
     effectiveLens,
     overlays,
+    weatherMetric,
     panelOpen,
     panelDetent,
     activeDevelopingEventId,
@@ -699,19 +707,42 @@ export function useDistrictInteractions({
             (feat.properties?.nameBn as string) ??
             (feat.properties?.district_name_bn as string) ??
             nameEn;
-          const division = (feat.properties?.division as string) ?? '';
-          const alerts = Number(feat.properties?.alertCount ?? 0);
-          const news = Number(feat.properties?.newsCount ?? 0);
+          const weatherSnap = overlaysRef.current.weather
+            ? weatherSnapshotsRef?.current.get(code)
+            : undefined;
 
-          renderDistrictTooltip(tooltipRef.current, {
-            nameEn,
-            nameBn,
-            division,
-            alerts,
-            news,
-            language: currentLang,
-          });
-          showClampedTooltip(tooltipRef.current, e.point);
+          if (weatherSnap) {
+            renderWeatherDistrictTooltip(tooltipRef.current, {
+              nameEn: weatherSnap.nameEn || nameEn,
+              nameBn: weatherSnap.nameBn || nameBn,
+              bstHour: weatherSnap.bstHour,
+              metric: weatherMetricRef.current,
+              precipMm: weatherSnap.precipMm,
+              precipProb: weatherSnap.precipProb,
+              tempC: weatherSnap.tempC,
+              apparentC: weatherSnap.apparentC,
+              weatherCode: weatherSnap.weatherCode,
+              rainLevel24h: weatherSnap.rainLevel24h,
+              comfortTier: weatherSnap.comfortTier,
+              language: currentLang,
+              isDark: themeRef.current === 'dark',
+            });
+            showClampedTooltip(tooltipRef.current, e.point);
+          } else {
+            const division = (feat.properties?.division as string) ?? '';
+            const alerts = Number(feat.properties?.alertCount ?? 0);
+            const news = Number(feat.properties?.newsCount ?? 0);
+
+            renderDistrictTooltip(tooltipRef.current, {
+              nameEn,
+              nameBn,
+              division,
+              alerts,
+              news,
+              language: currentLang,
+            });
+            showClampedTooltip(tooltipRef.current, e.point);
+          }
         }
       } else {
         canvas.style.cursor = '';
@@ -933,6 +964,7 @@ export function useDistrictInteractions({
     hoveredNewsIdRef,
     hoveredAlertIdRef,
     hoveredEventStepIdRef,
+    weatherSnapshotsRef,
     selectDistrict,
     setOverlay,
     openFoodPin,
@@ -984,6 +1016,7 @@ export function useDistrictInteractions({
       language,
       lens: effectiveLens,
       overlays,
+      weatherMetric,
       alertsStatus: getDataStatus('alerts'),
       hoveredDistrictCode: hoveredDistrictRef.current,
       selectedDistrictCode,
@@ -1025,6 +1058,7 @@ export function useDistrictInteractions({
     language,
     effectiveLens,
     overlays,
+    weatherMetric,
     selectedDistrictCode,
     newsCategories,
     newsTimeWindow,

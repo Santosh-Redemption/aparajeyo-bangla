@@ -11,10 +11,14 @@ import {
   FOOD_CLUSTER_SOURCE_OPTIONS,
   NEWS_CLUSTER_SOURCE_OPTIONS,
   NEWS_PIN_LAYER_IDS,
+  WEATHER_LAYER_IDS,
   buildAllMapLayers,
+  buildWeatherFillColorExpression,
+  buildWeatherFillOpacityExpression,
   getDevelopingEventAccentColor,
   getNewsLayerFilters,
   getNewsPinOpacity,
+  getWeatherOutlineColor,
   resolveV2AlertOutlineState,
   type MapDataSnapshot,
   type MapLayerContext,
@@ -34,6 +38,7 @@ export const FOOD_LAYER_IDS = [
 
 export const CUSTOM_MAP_LAYER_IDS = [
   'districts-hit',
+  ...WEATHER_LAYER_IDS,
   'districts-outline',
   'bangladesh-country-border',
   'districts-hover-outline',
@@ -113,9 +118,42 @@ export function buildTransformedStyle(
  */
 export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void {
   const showAlerts = ctx.overlays.alerts;
+  const showWeather = Boolean(ctx.overlays.weather);
+  const weatherMetric = ctx.weatherMetric ?? 'rain';
   const showNews = ctx.lens === 'news';
   const showLabels = ctx.overlays.labels === 'auto';
   const showFood = ctx.lens === 'food';
+
+  if (map.getLayer('weather-districts-fill')) {
+    map.setLayoutProperty(
+      'weather-districts-fill',
+      'visibility',
+      showWeather ? 'visible' : 'none'
+    );
+    map.setPaintProperty(
+      'weather-districts-fill',
+      'fill-color',
+      buildWeatherFillColorExpression(weatherMetric, ctx.theme) as never
+    );
+    map.setPaintProperty(
+      'weather-districts-fill',
+      'fill-opacity',
+      buildWeatherFillOpacityExpression(weatherMetric, ctx.theme) as never
+    );
+  }
+
+  if (map.getLayer('weather-districts-outline')) {
+    map.setLayoutProperty(
+      'weather-districts-outline',
+      'visibility',
+      showWeather ? 'visible' : 'none'
+    );
+    map.setPaintProperty(
+      'weather-districts-outline',
+      'line-color',
+      getWeatherOutlineColor(ctx.theme)
+    );
+  }
 
   registerAlertBadgeIcons(map, ctx.theme);
   registerFoodMapIcons(map, ctx.theme);

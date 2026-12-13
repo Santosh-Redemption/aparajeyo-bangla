@@ -181,6 +181,7 @@ export const MAP_COPY = {
 
   // District Panel / Drawer (SPEC.md §2.6)
   'panel.section.overview': { en: 'Overview', bn: 'একনজরে' },
+  'panel.section.weather': { en: 'Weather', bn: 'আবহাওয়া' },
   'panel.section.alerts': { en: 'Alerts', bn: 'সতর্কতা' },
   'panel.section.news': { en: 'News', bn: 'খবর' },
   'panel.section.food': { en: 'Food', bn: 'খাবার' },
@@ -334,6 +335,52 @@ export const MAP_COPY = {
   'reviews.errorInvalid': {
     en: 'Could not submit your review. Please try again.',
     bn: 'রিভিউ পাঠানো যায়নি। আবার চেষ্টা করুন।',
+  },
+
+  // Weather Overlay, Filter Strip, Time-Bar, Legend & District Tab (Phase 3)
+  'weather.metric.rain': { en: 'Rain', bn: 'বৃষ্টিপাত' },
+  'weather.metric.temp': { en: 'Feels Like', bn: 'অনুভূত তাপমাত্রা' },
+  'weather.metricGroupLabel': { en: 'Weather metric', bn: 'আবহাওয়ার সূচক' },
+  'weather.turnOff': { en: 'Turn off Weather overlay', bn: 'আবহাওয়া স্তর বন্ধ করুন' },
+  'weather.now': { en: 'Now', bn: 'এখন' },
+  'weather.timeScrubberAria': {
+    en: '24-hour BST weather forecast scrubber',
+    bn: '২৪ ঘণ্টার আবহাওয়া সময় স্লাইডার (BST)',
+  },
+  'weather.rainOutlook': { en: 'Rain Outlook', bn: 'বৃষ্টিপাতের পূর্বাভাস' },
+  'weather.feelsLikeComfort': {
+    en: 'Feels-Like Comfort',
+    bn: 'অনুভূত তাপমাত্রা ও স্বস্তি',
+  },
+  'weather.hourly24h': { en: '24-Hour Forecast (BST)', bn: '২৪ ঘণ্টার পূর্বাভাস (BST)' },
+  'weather.activeAlerts': { en: 'Active Official Alerts', bn: 'চলমান সরকারি সতর্কতা' },
+  'weather.rain24hTotal': { en: '24h Total', bn: '২৪ ঘণ্টায় মোট' },
+  'weather.maxChance': { en: 'Max Chance', bn: 'সর্বোচ্চ সম্ভাবনা' },
+  'weather.nextRain': { en: 'Next Rain', bn: 'পরবর্তী বৃষ্টি' },
+  'weather.nextRainNow': { en: 'Likely now', bn: 'এখনই সম্ভাবনা' },
+  'weather.nextRainHours': { en: 'In {h}h', bn: '{h} ঘণ্টায়' },
+  'weather.nextRainNone': { en: 'None in 48h', bn: '৪৮ ঘণ্টায় নেই' },
+  'weather.actualTemp': { en: 'Actual', bn: 'প্রকৃত' },
+  'weather.feelsLike': { en: 'Feels like', bn: 'অনুভূত' },
+  'weather.humidity': { en: 'Humidity', bn: 'আর্দ্রতা' },
+  'weather.uvIndex': { en: 'UV Index', bn: 'ইউভি সূচক' },
+  'weather.issuedAt': { en: 'Updated {time} BST', bn: 'হালনাগাদ {time} BST' },
+  'weather.unavailable': {
+    en: 'District weather forecast could not be loaded.',
+    bn: 'এই জেলার আবহাওয়ার পূর্বাভাস লোড করা যায়নি।',
+  },
+  'weather.retry': { en: 'Retry', bn: 'আবার চেষ্টা করুন' },
+  'weather.legendRainTitle': {
+    en: 'Hourly Rain (mm/h)',
+    bn: 'ঘণ্টাপ্রতি বৃষ্টিপাত (মিমি/ঘণ্টা)',
+  },
+  'weather.legendTempTitle': {
+    en: 'Feels Like (°C)',
+    bn: 'অনুভূত তাপমাত্রা (°সে)',
+  },
+  'weather.credits': {
+    en: 'Forecast: Open-Meteo · Tiers: BMD thresholds (BST)',
+    bn: 'পূর্বাভাস: Open-Meteo · শ্রেণিবিন্যাস: বিএমডি মানদণ্ড (BST)',
   },
 } as const satisfies Record<string, BilingualCopy>;
 

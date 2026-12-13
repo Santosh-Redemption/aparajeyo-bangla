@@ -16,7 +16,7 @@ import {
 function resetStore() {
   useMapStore.setState({
     lens: 'map',
-    overlays: { alerts: false, labels: 'auto' },
+    overlays: { alerts: false, weather: false, labels: 'auto' },
     selection: null,
     panel: { open: false, section: 'overview', detent: 'peek' },
     selectedDistrictCode: null,
@@ -53,14 +53,18 @@ function resetStore() {
     alertSeverities: [],
     alertHighPriorityOnly: false,
     alertShowNational: true,
+    weatherMetric: 'rain',
+    weatherHour: null,
+    weatherOverlay: null,
+    weatherStatus: { loading: false, source: null, error: null },
   });
 }
 
 describe('useMapStore lens, overlay & selection rules', () => {
-  it('starts with calm first-visit defaults (plain light map, alerts off, labels auto)', () => {
+  it('starts with calm first-visit defaults (plain light map, alerts & weather off, labels auto)', () => {
     const s = useMapStore.getState();
     assert.equal(s.lens, 'map');
-    assert.deepEqual(s.overlays, { alerts: false, labels: 'auto' });
+    assert.deepEqual(s.overlays, { alerts: false, weather: false, labels: 'auto' });
     assert.equal(s.theme, 'light');
     assert.equal(s.language, 'en');
   });
@@ -152,16 +156,16 @@ describe('useMapStore lens, overlay & selection rules', () => {
     assert.equal(store.getState().panel.section, 'news');
   });
 
-  it('updates overlays via setOverlay without changing the active lens', () => {
+  it('updates labels overlay without changing lens and enforces mutual exclusion for alerts/weather overlays', () => {
     const store = useMapStore;
     store.getState().setLens('food');
-    store.getState().setOverlay('alerts', true);
-    assert.equal(store.getState().overlays.alerts, true);
-    assert.equal(store.getState().lens, 'food');
-
     store.getState().setOverlay('labels', 'off');
     assert.equal(store.getState().overlays.labels, 'off');
     assert.equal(store.getState().lens, 'food');
+
+    store.getState().setOverlay('alerts', true);
+    assert.equal(store.getState().overlays.alerts, true);
+    assert.equal(store.getState().lens, 'map');
   });
 
   it('persists theme and language in localStorage (ab.theme, ab.lang) and guards SSR', () => {
@@ -437,5 +441,34 @@ describe('useMapStore v2.2 News & Official Alerts mutations and drawer mutual ex
     store.getState().setOverlay('alerts', false);
     assert.equal(store.getState().overlays.alerts, false);
     assert.equal(store.getState().selectedAlertId, null);
+  });
+
+  it('manages Phase 3 Weather overlay, metric, BST hour, and DistrictPanel weather tab routing', () => {
+    const store = useMapStore;
+
+    // Turning weather ON from food lens resets lens to map and switches open district to weather section
+    store.getState().setLens('food');
+    store.getState().selectDistrict('dhaka', 'map');
+    assert.equal(store.getState().panel.section, 'food');
+
+    store.getState().setOverlay('weather', true);
+    assert.equal(store.getState().lens, 'map');
+    assert.equal(store.getState().overlays.weather, true);
+    assert.equal(store.getState().panel.section, 'weather');
+
+    // Selecting another district while weather overlay is active defaults to weather section
+    store.getState().selectDistrict('sylhet', 'map');
+    assert.equal(store.getState().panel.section, 'weather');
+    assert.equal(store.getState().selectedDistrictPcode, 'BD6091');
+
+    // Metric and BST hour mutations
+    store.getState().setWeatherMetric('temp');
+    store.getState().setWeatherHour(14);
+    assert.equal(store.getState().weatherMetric, 'temp');
+    assert.equal(store.getState().weatherHour, 14);
+
+    // Switching to food or news lens turns weather overlay off cleanly
+    store.getState().setLens('news');
+    assert.equal(store.getState().overlays.weather, false);
   });
 });

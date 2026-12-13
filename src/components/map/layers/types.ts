@@ -9,6 +9,7 @@ import {
   type NewsTimeWindow,
 } from '@/features/news';
 import type { DataSourceStatus } from '@/config/dataStatus';
+import type { WeatherUiMetric } from '@/lib/weatherUi';
 import type { MapLens, MapOverlays } from '@/store/useMapStore';
 import type { Language, Theme } from '@/types';
 
@@ -60,6 +61,7 @@ export interface MapLayerContext {
   language: Language;
   lens: MapLens;
   overlays: MapOverlays;
+  weatherMetric?: WeatherUiMetric;
   alertsStatus?: DataSourceStatus;
   hoveredDistrictCode: string | null;
   selectedDistrictCode: string | null;

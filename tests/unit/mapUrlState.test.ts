@@ -4,6 +4,7 @@ import {
   buildAlertsOverlayDeepLink,
   buildNewsOverlayDeepLink,
   buildV2PlaceShareUrl,
+  buildWeatherOverlayDeepLink,
   encodeFoodFiltersForUrl,
   parseV2UrlState,
   serializeV2UrlSearch,
@@ -201,5 +202,64 @@ describe('Map UI v2 URL state codec (Chunk 14 / SPEC §2.9)', () => {
       ''
     );
     assert.equal(alertV2Search, '?alert=alert-uuid-9');
+  });
+
+  it('parses and serializes Phase 3 Weather overlay deep links (metric=rain|temp|comfort, district, hour)', () => {
+    const rainLink = parseV2UrlState(
+      '?overlay=weather&metric=rain&district=BD3026&hour=14'
+    );
+    assert.equal(rainLink.lens, 'map');
+    assert.equal(rainLink.weatherOn, true);
+    assert.equal(rainLink.weatherMetric, 'rain');
+    assert.equal(rainLink.weatherHour, 14);
+    assert.equal(rainLink.panelOpen, true);
+    assert.equal(rainLink.panelSection, 'weather');
+    assert.equal(rainLink.selectedDistrictCode, 'dhaka');
+    assert.equal(rainLink.selectedDistrictPcode, 'BD3026');
+    assert.equal(rainLink.selectedFoodPinId, null);
+
+    // Supports both metric=temp and metric=comfort alias
+    const tempLink = parseV2UrlState('?overlay=weather&metric=temp&hour=09');
+    assert.equal(tempLink.weatherOn, true);
+    assert.equal(tempLink.weatherMetric, 'temp');
+    assert.equal(tempLink.weatherHour, 9);
+    assert.equal(tempLink.panelOpen, false);
+
+    const comfortAlias = parseV2UrlState('?overlay=weather&metric=comfort');
+    assert.equal(comfortAlias.weatherOn, true);
+    assert.equal(comfortAlias.weatherMetric, 'temp');
+    assert.equal(comfortAlias.weatherHour, null);
+
+    // Invalid metric/hour fall back safely to rain + null (current BST hour)
+    const fallbackWeather = parseV2UrlState('?overlay=weather&metric=wind&hour=29');
+    assert.equal(fallbackWeather.weatherOn, true);
+    assert.equal(fallbackWeather.weatherMetric, 'rain');
+    assert.equal(fallbackWeather.weatherHour, null);
+
+    assert.equal(
+      buildWeatherOverlayDeepLink({
+        metric: 'temp',
+        districtPcode: 'BD3026',
+        hour: 9,
+      }),
+      '/?overlay=weather&metric=temp&district=BD3026&hour=09'
+    );
+
+    const serialized = serializeV2UrlSearch(
+      {
+        lens: 'map',
+        weatherOn: true,
+        weatherMetric: 'temp',
+        weatherHour: 9,
+        selection: { kind: 'district', slug: 'dhaka' },
+        panel: { open: true, section: 'weather' },
+        selectedDistrictCode: 'dhaka',
+        foodCategories: [],
+        foodHasVideoOnly: false,
+        foodDistrictPcode: null,
+      },
+      ''
+    );
+    assert.equal(serialized, '?overlay=weather&metric=temp&district=BD3026&hour=09');
   });
 });

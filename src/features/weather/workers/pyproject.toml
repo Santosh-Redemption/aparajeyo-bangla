@@ -1,0 +1,64 @@
+[project]
+name = "aparajeyo-weather-workers"
+version = "0.1.0"
+description = "Weather overlay Python workers (Open-Meteo batch sync, PostGIS upsert, Valkey cache)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "hatchet-sdk==1.46.0",
+    "numpy>=2.5.5",
+    "openmeteo-requests>=1.7.6",
+    "psycopg[binary]>=3.3.10",
+    "pydantic>=2.14.4",
+    "requests-cache>=1.3.3",
+    "retry-requests>=2.0.0",
+    "valkey>=6.2.0",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
+
+[project.scripts]
+weather-sync = "weather_sync:main"
+weather-hatchet-worker = "hatchet_worker:main"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "PT", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest assertions are plain asserts.
+"tests/**" = ["S101"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+  "unit: no services, no network",
+]
+
+[tool.mypy]
+strict = true
+explicit_package_bases = true
+# valkey.from_url ships without annotations.
+untyped_calls_exclude = ["valkey"]
+
+[[tool.mypy.overrides]]
+# Third-party packages without type information (openmeteo_sdk has .pyi files but no py.typed).
+module = ["openmeteo_sdk.*", "retry_requests.*"]
+ignore_missing_imports = true
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["weather_sync.py", "hatchet_worker.py"]

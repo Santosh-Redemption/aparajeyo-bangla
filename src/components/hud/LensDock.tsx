@@ -98,6 +98,10 @@ export default function LensDock({
     () => getVisibleOverlays(entries).some((entry) => entry.id === 'alerts'),
     [entries]
   );
+  const showWeatherToggle = useMemo(
+    () => getVisibleOverlays(entries).some((entry) => entry.id === 'weather'),
+    [entries]
+  );
   const activeAlertCount = alertsStatus.unsupported
     ? 0
     : alertsList.filter((a) => a.is_active).length;
@@ -126,6 +130,10 @@ export default function LensDock({
   const alertsHovered = hoveredId === 'alerts';
   const showAlertsLabel = alertsHovered && !compact;
   const alertsLabel = t('overlay.alerts', language);
+  const weatherOn = Boolean(overlays.weather);
+  const weatherHovered = hoveredId === 'weather';
+  const showWeatherLabel = weatherHovered && !compact;
+  const weatherLabel = t('lens.weather', language);
 
   return (
     <div
@@ -220,70 +228,122 @@ export default function LensDock({
         })}
       </div>
 
-      {showAlertsToggle && (
-        <>
-          <span
-            aria-hidden="true"
-            className="mx-0.5 h-6 w-px shrink-0 bg-slate-900/15 dark:bg-white/15"
-          />
-          <button
-            type="button"
-            role="switch"
-            aria-checked={overlays.alerts}
-            aria-label={alertsLabel}
-            data-testid="overlay-option-alerts"
-            onClick={() => setOverlay('alerts', !overlays.alerts)}
-            onMouseEnter={() => setHoveredId('alerts')}
-            onMouseLeave={() => setHoveredId((prev) => (prev === 'alerts' ? null : prev))}
-            className={cn(
-              'inline-flex items-center justify-center min-h-[44px] min-w-[44px] h-11 rounded-full',
-              showAlertsLabel || (overlays.alerts && !compact) ? 'px-3.5' : 'px-3',
-              'text-sm font-semibold whitespace-nowrap cursor-pointer select-none transition-[padding,background-color,color] duration-200',
-              'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
-              overlays.alerts
-                ? 'bg-[var(--alert-high)] text-white shadow-sm'
-                : alertsHovered
-                  ? 'bg-slate-900/8 dark:bg-white/12 text-[var(--hud-text)]'
-                  : 'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)]'
-            )}
-          >
-            <motion.span
-              animate={{ scale: alertsHovered && !prefersReduced ? 1.18 : 1 }}
-              transition={transition}
-              className="inline-flex items-center justify-center"
-            >
-              <AlertTriangle size={19} className="shrink-0" aria-hidden="true" />
-            </motion.span>
+      {(showWeatherToggle || showAlertsToggle) && (
+        <span
+          aria-hidden="true"
+          className="mx-0.5 h-6 w-px shrink-0 bg-slate-900/15 dark:bg-white/15"
+        />
+      )}
 
-            {!compact && (
-              <motion.span
-                aria-hidden="true"
-                initial={false}
-                animate={{
-                  width: showAlertsLabel || overlays.alerts ? 'auto' : 0,
-                  opacity: showAlertsLabel || overlays.alerts ? 1 : 0,
-                  marginLeft: showAlertsLabel || overlays.alerts ? 8 : 0,
-                }}
-                transition={transition}
-                className="overflow-hidden inline-flex items-center gap-1.5"
-              >
-                <span>{alertsLabel}</span>
-                {activeAlertCount > 0 && (
-                  <span
-                    className={cn(
-                      'rounded-full px-1.5 py-0.2 text-[11px] font-bold tabular-nums',
-                      overlays.alerts
-                        ? 'bg-white/25 text-white'
-                        : 'bg-slate-900/10 text-[var(--hud-text-muted)] dark:bg-white/10'
-                    )}
-                  >
-                    {formatNumber(activeAlertCount, language)}
-                  </span>
-                )}
-              </motion.span>
-            )}
-          </button>
-        </>
+      {showWeatherToggle && (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={weatherOn}
+          aria-label={weatherLabel}
+          data-testid="overlay-option-weather"
+          onClick={() => {
+            setOverlay('weather', !weatherOn);
+            onLensSelect?.(lens);
+          }}
+          onMouseEnter={() => setHoveredId('weather')}
+          onMouseLeave={() => setHoveredId((prev) => (prev === 'weather' ? null : prev))}
+          className={cn(
+            'inline-flex items-center justify-center min-h-[44px] min-w-[44px] h-11 rounded-full',
+            showWeatherLabel || (weatherOn && !compact) ? 'px-3.5' : 'px-3',
+            'text-sm font-semibold whitespace-nowrap cursor-pointer select-none transition-[padding,background-color,color] duration-200',
+            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
+            weatherOn
+              ? 'bg-[var(--map-brand)] text-white dark:text-slate-950'
+              : weatherHovered
+                ? 'bg-slate-900/8 dark:bg-white/12 text-[var(--hud-text)]'
+                : 'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)]'
+          )}
+        >
+          <motion.span
+            animate={{ scale: weatherHovered && !prefersReduced ? 1.18 : 1 }}
+            transition={transition}
+            className="inline-flex items-center justify-center"
+          >
+            <CloudRain size={19} className="shrink-0" aria-hidden="true" />
+          </motion.span>
+
+          {!compact && (
+            <motion.span
+              aria-hidden="true"
+              initial={false}
+              animate={{
+                width: showWeatherLabel || weatherOn ? 'auto' : 0,
+                opacity: showWeatherLabel || weatherOn ? 1 : 0,
+                marginLeft: showWeatherLabel || weatherOn ? 8 : 0,
+              }}
+              transition={transition}
+              className="overflow-hidden inline-flex items-center"
+            >
+              <span>{weatherLabel}</span>
+            </motion.span>
+          )}
+        </button>
+      )}
+
+      {showAlertsToggle && (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={overlays.alerts}
+          aria-label={alertsLabel}
+          data-testid="overlay-option-alerts"
+          onClick={() => setOverlay('alerts', !overlays.alerts)}
+          onMouseEnter={() => setHoveredId('alerts')}
+          onMouseLeave={() => setHoveredId((prev) => (prev === 'alerts' ? null : prev))}
+          className={cn(
+            'inline-flex items-center justify-center min-h-[44px] min-w-[44px] h-11 rounded-full',
+            showAlertsLabel || (overlays.alerts && !compact) ? 'px-3.5' : 'px-3',
+            'text-sm font-semibold whitespace-nowrap cursor-pointer select-none transition-[padding,background-color,color] duration-200',
+            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
+            overlays.alerts
+              ? 'bg-[var(--alert-high)] text-white shadow-sm'
+              : alertsHovered
+                ? 'bg-slate-900/8 dark:bg-white/12 text-[var(--hud-text)]'
+                : 'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)]'
+          )}
+        >
+          <motion.span
+            animate={{ scale: alertsHovered && !prefersReduced ? 1.18 : 1 }}
+            transition={transition}
+            className="inline-flex items-center justify-center"
+          >
+            <AlertTriangle size={19} className="shrink-0" aria-hidden="true" />
+          </motion.span>
+
+          {!compact && (
+            <motion.span
+              aria-hidden="true"
+              initial={false}
+              animate={{
+                width: showAlertsLabel || overlays.alerts ? 'auto' : 0,
+                opacity: showAlertsLabel || overlays.alerts ? 1 : 0,
+                marginLeft: showAlertsLabel || overlays.alerts ? 8 : 0,
+              }}
+              transition={transition}
+              className="overflow-hidden inline-flex items-center gap-1.5"
+            >
+              <span>{alertsLabel}</span>
+              {activeAlertCount > 0 && (
+                <span
+                  className={cn(
+                    'rounded-full px-1.5 py-0.2 text-[11px] font-bold tabular-nums',
+                    overlays.alerts
+                      ? 'bg-white/25 text-white'
+                      : 'bg-slate-900/10 text-[var(--hud-text-muted)] dark:bg-white/10'
+                  )}
+                >
+                  {formatNumber(activeAlertCount, language)}
+                </span>
+              )}
+            </motion.span>
+          )}
+        </button>
       )}
     </div>
   );

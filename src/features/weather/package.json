@@ -1,0 +1,10 @@
+{
+  "name": "aparajeyo-weather",
+  "private": true,
+  "scripts": {
+    "dev:api": "bun run api/server.ts",
+    "test": "bun test tests api/tests",
+    "check:boundary": "bash scripts/check-boundary.sh",
+    "check:compliance": "bash scripts/compliance-grep.sh"
+  }
+}

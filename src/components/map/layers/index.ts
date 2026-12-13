@@ -5,10 +5,12 @@ import {
   buildDevelopingEventDistrictLayers,
   buildDevelopingEventLayers,
 } from './developingEvent';
+import { WEATHER_LAYER_IDS } from './weather';
 import type { MapLayerContext } from './types';
 
 export * from './types';
 export * from './districts';
+export * from './weather';
 export * from './news';
 export * from './priority';
 export * from './alerts';
@@ -21,7 +23,20 @@ export * from './food';
  * districts-hit -> outlines -> selection -> event-affected-districts -> news -> alerts (district + pins) -> event story trajectory/markers -> place labels -> food.
  */
 export function buildAllMapLayers(ctx: MapLayerContext): LayerSpecification[] {
-  const registryLayers = buildLayersFromRegistry(ctx);
+  const rawRegistryLayers = buildLayersFromRegistry(ctx);
+  const weatherLayerIdSet = new Set<string>(WEATHER_LAYER_IDS);
+  const weatherLayers = rawRegistryLayers.filter((l) => weatherLayerIdSet.has(l.id));
+  const nonWeatherLayers = rawRegistryLayers.filter((l) => !weatherLayerIdSet.has(l.id));
+  const hitIdx = nonWeatherLayers.findIndex((l) => l.id === 'districts-hit');
+  const registryLayers =
+    hitIdx >= 0 && weatherLayers.length > 0
+      ? [
+          ...nonWeatherLayers.slice(0, hitIdx + 1),
+          ...weatherLayers,
+          ...nonWeatherLayers.slice(hitIdx + 1),
+        ]
+      : rawRegistryLayers;
+
   const alertPinLayers = buildAlertPinLayers(ctx);
   const eventDistrictLayers = buildDevelopingEventDistrictLayers(ctx);
   const eventStoryLayers = buildDevelopingEventLayers(ctx);

@@ -45,13 +45,17 @@ export function getSelectionKey(
 export function applyParsedV2UrlToStore(parsed: ParsedV2UrlState): void {
   useMapStore.setState((state) => {
     const rawAlerts = parsed.alertsOn ?? state.overlays.alerts;
+    const rawWeather = parsed.weatherOn ?? Boolean(state.overlays.weather);
     const alerts = parsed.lens !== 'map' ? false : rawAlerts;
-    const overlays = { ...state.overlays, alerts };
+    const weather = parsed.lens !== 'map' ? false : rawWeather;
+    const overlays = { ...state.overlays, alerts, weather };
     const isPlace = parsed.selection?.kind === 'place';
 
     return {
       lens: parsed.lens,
       overlays,
+      weatherMetric: parsed.weatherMetric,
+      weatherHour: parsed.weatherHour,
       selection: parsed.selection,
       panel: {
         open: parsed.panelOpen,
@@ -112,6 +116,10 @@ export function buildCurrentV2RelativeUrl(
       foodCategories: s.foodCategories,
       foodHasVideoOnly: s.foodHasVideoOnly,
       foodDistrictPcode: s.foodDistrictPcode,
+      alertsOn: s.overlays.alerts,
+      weatherOn: Boolean(s.overlays.weather),
+      weatherMetric: s.weatherMetric,
+      weatherHour: s.weatherHour,
       developingEventId: s.activeDevelopingEventId,
       developingEventDate: s.selectedEventBstDate,
     },

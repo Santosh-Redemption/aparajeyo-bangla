@@ -186,13 +186,12 @@ describe('Map alert layer specs', () => {
       'none'
     );
 
-    // Live + alerts OFF -> outline visible for Critical districts only
+    // Live + alerts OFF -> unrequested outline stays hidden on calm map (16210e7)
     const liveOff = resolveV2AlertOutlineState({
       ...baseCtx,
       alertsStatus: 'live',
     });
-    assert.equal(liveOff.visibility, 'visible');
-    assert.deepEqual(liveOff.filter, ['==', ['get', 'highestSeverity'], 'Critical']);
+    assert.equal(liveOff.visibility, 'none');
 
     // Alerts ON -> outline visible for all districts with alerts
     const alertsOn = resolveV2AlertOutlineState({

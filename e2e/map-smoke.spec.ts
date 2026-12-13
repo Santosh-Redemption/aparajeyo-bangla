@@ -111,10 +111,13 @@ async function turnAllLayersOff(page: Page) {
   await expect(newsOpt).toHaveAttribute('aria-checked', 'false');
   await page.getByTestId('layers-menu-toggle').click();
   const alertsSwitch = page.getByTestId('layers-alerts-switch');
-  if ((await alertsSwitch.getAttribute('aria-checked')) === 'true') {
+  if ((await alertsSwitch.count()) > 0 && (await alertsSwitch.getAttribute('aria-checked')) === 'true') {
     await alertsSwitch.click();
   }
-  await expect(alertsSwitch).toHaveAttribute('aria-checked', 'false');
+  const weatherSwitch = page.getByTestId('layers-weather-switch');
+  if ((await weatherSwitch.count()) > 0 && (await weatherSwitch.getAttribute('aria-checked')) === 'true') {
+    await weatherSwitch.click();
+  }
   await page.getByTestId('layers-labels-off').click();
   await expect(page.getByTestId('layers-labels-off')).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
