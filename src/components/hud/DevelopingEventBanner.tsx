@@ -1,7 +1,7 @@
 'use client';
 
-import React from 'react';
-import { ChevronDown, Radio } from 'lucide-react';
+import React, { useState } from 'react';
+import { ChevronDown, Radio, X } from 'lucide-react';
 import type { DevelopingEventSummary } from '@/features/news';
 import { HudSurface, Popover } from '@/components/hud/primitives';
 import { formatNumber } from '@/i18n/map';
@@ -39,10 +39,12 @@ export default function DevelopingEventBanner({
   const developingEvents = useMapStore((s) => s.developingEvents);
   const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
   const enterDevelopingEvent = useMapStore((s) => s.enterDevelopingEvent);
+  const [dismissedId, setDismissedId] = useState<string | null>(null);
 
   const spotlight = developingEvents.spotlight;
   if (
     !spotlight ||
+    dismissedId === spotlight.id ||
     activeDevelopingEventId !== null ||
     (lens !== 'map' && lens !== 'news')
   ) {
@@ -196,6 +198,19 @@ export default function DevelopingEventBanner({
             </div>
           </Popover>
         )}
+
+        <button
+          type="button"
+          data-testid="developing-event-banner-close"
+          aria-label={isBn ? 'বন্ধ করুন' : 'Dismiss'}
+          onClick={() => {
+            onOthersOpenChange?.(false);
+            setDismissedId(spotlight.id);
+          }}
+          className="inline-flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-[7px] sm:rounded-[8px] text-[var(--hud-text-muted)] hover:bg-slate-900/8 dark:hover:bg-white/10 hover:text-[var(--hud-text)] transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]"
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
       </HudSurface>
     </div>
   );

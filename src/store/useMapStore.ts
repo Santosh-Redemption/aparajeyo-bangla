@@ -467,11 +467,17 @@ export const useMapStore = create<MapState>((set, get) => ({
           }
         : {};
 
+      const nextOverlays =
+        (nextLens === 'food' || nextLens === 'news') && state.overlays.alerts
+          ? { overlays: { ...state.overlays, alerts: false } }
+          : {};
+
       // Clear place/story selections belonging to the previous lens
       if (state.selection && state.selection.kind !== 'district') {
         return {
           lens: nextLens,
           previewLens: null,
+          ...nextOverlays,
           selection: null,
           panel: { ...state.panel, open: false, section: nextSection, minimized: false },
           selectedFoodPinId: null,
@@ -492,6 +498,7 @@ export const useMapStore = create<MapState>((set, get) => ({
         return {
           lens: nextLens,
           previewLens: null,
+          ...nextOverlays,
           panel: {
             ...state.panel,
             section: nextSection,
@@ -509,6 +516,7 @@ export const useMapStore = create<MapState>((set, get) => ({
       return {
         lens: nextLens,
         previewLens: null,
+        ...nextOverlays,
         panel: { ...state.panel, section: nextSection },
         selectedFoodPinId: leavingFood ? null : state.selectedFoodPinId,
         foodFlyToCoordinates: leavingFood ? null : state.foodFlyToCoordinates,
@@ -536,6 +544,33 @@ export const useMapStore = create<MapState>((set, get) => ({
           overlays,
           selectedAlertId: null,
           alertFlyToCoordinates: null,
+        };
+      }
+      if (key === 'alerts' && value === true && state.lens !== 'map') {
+        const wasNews = state.lens === 'news';
+        if (wasNews && state.activeDevelopingEventId !== null) {
+          developingEventDetailSeq += 1;
+        }
+        const isDistrict = state.selection?.kind === 'district';
+        return {
+          overlays,
+          lens: 'map',
+          previewLens: null,
+          selection: isDistrict ? state.selection : null,
+          panel: isDistrict
+            ? { ...state.panel, section: 'alerts', minimized: false }
+            : { ...state.panel, open: false, section: 'overview', minimized: false },
+          selectedFoodPinId: null,
+          foodFlyToCoordinates: null,
+          hoveredFoodPinId: null,
+          isFoodListOpen: false,
+          selectedNewsPinId: null,
+          hoveredNewsPinId: null,
+          newsFlyToCoordinates: null,
+          newsStatus: wasNews
+            ? { ...state.newsStatus, sseConnected: false }
+            : state.newsStatus,
+          ...CLEARED_DEVELOPING_EVENT_STATE,
         };
       }
       return { overlays };
