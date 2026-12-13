@@ -3,6 +3,7 @@ import type {
   AlertSeverity,
   LocationPrecision,
   NewsCategory,
+  OutletScope,
 } from './contract/types';
 import { formatBstMinute } from './bst';
 
@@ -73,6 +74,86 @@ export const NEWS_LOCATION_PRECISION_META: Record<
     hint_bn: 'সারা দেশের জাতীয় সংবাদ',
   },
 };
+
+export interface OutletScopeMeta {
+  label_en: string;
+  label_bn: string;
+  short_en: string;
+  short_bn: string;
+  badgeClass: string;
+}
+
+export const OUTLET_SCOPE_META: Record<OutletScope, OutletScopeMeta> = {
+  international: {
+    label_en: 'International & Wire',
+    label_bn: 'আন্তর্জাতিক ও ওয়্যার',
+    short_en: 'Intl',
+    short_bn: 'আন্তর্জাতিক',
+    badgeClass: 'bg-indigo-500/15 text-indigo-800 dark:text-indigo-300',
+  },
+  national: {
+    label_en: 'National',
+    label_bn: 'জাতীয়',
+    short_en: 'National',
+    short_bn: 'জাতীয়',
+    badgeClass: 'bg-sky-500/15 text-sky-800 dark:text-sky-300',
+  },
+  local: {
+    label_en: 'Local / District',
+    label_bn: 'স্থানীয় / জেলা',
+    short_en: 'Local',
+    short_bn: 'স্থানীয়',
+    badgeClass: 'bg-amber-500/15 text-amber-900 dark:text-amber-300',
+  },
+};
+
+export type CorroborationTone = 'slate' | 'sky' | 'emerald' | 'deep_emerald';
+
+export interface CorroborationMeta {
+  tone: CorroborationTone;
+  label_en: string;
+  label_bn: string;
+  iconClass: string;
+  textClass: string;
+}
+
+/** Maps a 0-100 Corroboration Index to calm, dignified bilingual level metadata. */
+export function getCorroborationMeta(score: number): CorroborationMeta {
+  if (score >= 85) {
+    return {
+      tone: 'deep_emerald',
+      label_en: 'Broadly Confirmed',
+      label_bn: 'ব্যাপকভাবে নিশ্চিত',
+      iconClass: 'text-emerald-700 dark:text-emerald-300',
+      textClass: 'text-emerald-800 dark:text-emerald-300',
+    };
+  }
+  if (score >= 70) {
+    return {
+      tone: 'emerald',
+      label_en: 'Corroborated',
+      label_bn: 'বহু-সূত্র সমর্থিত',
+      iconClass: 'text-emerald-600 dark:text-emerald-400',
+      textClass: 'text-emerald-700 dark:text-emerald-400',
+    };
+  }
+  if (score >= 50) {
+    return {
+      tone: 'sky',
+      label_en: 'Multi-Source',
+      label_bn: 'একাধিক সূত্র',
+      iconClass: 'text-sky-600 dark:text-sky-400',
+      textClass: 'text-sky-700 dark:text-sky-400',
+    };
+  }
+  return {
+    tone: 'slate',
+    label_en: 'Single Source',
+    label_bn: 'একক সূত্র',
+    iconClass: 'text-slate-500 dark:text-slate-400',
+    textClass: 'text-slate-700 dark:text-slate-300',
+  };
+}
 
 /** Builds a Map deep-link URL matching Contract §3. */
 export function getNewsDeepLink(

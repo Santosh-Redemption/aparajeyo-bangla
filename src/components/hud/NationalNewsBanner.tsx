@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Globe2, ShieldCheck } from 'lucide-react';
+import { ChevronDown, Globe2, Info, ShieldCheck } from 'lucide-react';
 import {
   NEWS_CATEGORY_STYLE,
   formatBstDateTime,
+  getCorroborationMeta,
   getNewsTimeWindow,
   isEpochInNewsWindow,
   type NewsPinDetail,
@@ -136,6 +137,7 @@ export function NationalNewsBanner() {
             {newsNationalClusters.map((item) => {
               const catMeta = NEWS_CATEGORY_STYLE[item.category];
               const activeInWindow = isItemActiveAtScrubber(item);
+              const corrMeta = getCorroborationMeta(item.corroboration_index);
               return (
                 <button
                   key={item.id}
@@ -161,9 +163,19 @@ export function NationalNewsBanner() {
                       />
                       {isBn ? catMeta.label_bn : catMeta.label_en}
                     </span>
-                    <span className="inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                      <ShieldCheck size={11} />
-                      {Math.round(item.trust_score)}%
+                    <span
+                      title={isBn ? 'সহ-প্রতিবেদন সূচক' : 'Corroboration Index'}
+                      className={cn(
+                        'inline-flex items-center gap-1 font-semibold tabular-nums',
+                        corrMeta.textClass
+                      )}
+                    >
+                      {corrMeta.tone === 'slate' ? (
+                        <Info size={11} />
+                      ) : (
+                        <ShieldCheck size={11} />
+                      )}
+                      {Math.round(item.corroboration_index)}/100
                     </span>
                   </div>
                   <p className="text-xs font-semibold leading-snug line-clamp-2">

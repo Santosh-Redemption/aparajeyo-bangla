@@ -4,6 +4,7 @@ import {
   computeClampedTooltipPosition,
   escapeHtml,
   renderDistrictTooltip,
+  renderNewsPinTooltip,
   type TooltipDocumentLike,
   type TooltipElementLike,
 } from '../../src/lib/mapTooltip';
@@ -75,6 +76,48 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     const titleNode = nodes.find((n) => n.textContent === payload);
     assert.ok(titleNode, 'payload must appear verbatim in textContent');
     assert.equal(titleNode.tagName, 'span');
+  });
+
+  it('renders NewsPinTooltip with Corroboration Index and calm slate for single-source (<50)', () => {
+    const rootEn = new FakeElement('div');
+    renderNewsPinTooltip(
+      rootEn,
+      {
+        headline: 'Local bridge repair begins',
+        categoryLabel: 'Transport',
+        categoryColor: '#38bdf8',
+        precisionLabel: 'Exact Location',
+        corroborationIndex: 30,
+        isTravelAlert: false,
+        language: 'en',
+      },
+      fakeDoc
+    );
+    const nodesEn = collectNodes(rootEn);
+    const badgeEn = nodesEn.find((n) => n.textContent === 'Corroboration 30/100');
+    assert.ok(badgeEn, 'must show Corroboration 30/100');
+    assert.ok(badgeEn.className.includes('text-slate-300'), 'must use calm slate for < 50');
+    assert.equal(badgeEn.className.includes('rose'), false);
+    assert.equal(badgeEn.className.includes('red'), false);
+
+    const rootBn = new FakeElement('div');
+    renderNewsPinTooltip(
+      rootBn,
+      {
+        headline: 'স্থানীয় সেতু মেরামত শুরু',
+        categoryLabel: 'পরিবহন',
+        categoryColor: '#38bdf8',
+        precisionLabel: 'সুনির্দিষ্ট স্থান',
+        corroborationIndex: 76,
+        isTravelAlert: true,
+        language: 'bn',
+      },
+      fakeDoc
+    );
+    const nodesBn = collectNodes(rootBn);
+    const badgeBn = nodesBn.find((n) => n.textContent === 'সহ-প্রতিবেদন 76/100');
+    assert.ok(badgeBn, 'must show localized Corroboration Index in Bangla');
+    assert.ok(badgeBn.className.includes('text-emerald-300'));
   });
 });
 

@@ -4,6 +4,7 @@ import { useState, useMemo } from 'react';
 import {
   ExternalLink,
   Clock,
+  Info,
   Newspaper,
   Filter,
   ShieldCheck,
@@ -15,6 +16,7 @@ import {
   NEWS_CATEGORY_STYLE,
   NEWS_LOCATION_PRECISION_META,
   formatBstDateTime,
+  getCorroborationMeta,
   getNewsTimeWindow,
   isEpochInNewsWindow,
   type NewsCategory as ContractNewsCategory,
@@ -176,6 +178,7 @@ function LiveNewsDistrictView({
             const props = feature.properties;
             const catMeta = NEWS_CATEGORY_STYLE[props.category];
             const precMeta = NEWS_LOCATION_PRECISION_META[props.location_precision];
+            const corrMeta = getCorroborationMeta(props.corroboration_index);
             return (
               <button
                 key={feature.id}
@@ -216,9 +219,19 @@ function LiveNewsDistrictView({
                     )}
                   </div>
 
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                    <ShieldCheck size={12} />
-                    {Math.round(props.trust_score)}%
+                  <span
+                    title={isBn ? 'সহ-প্রতিবেদন সূচক' : 'Corroboration Index'}
+                    className={cn(
+                      'inline-flex items-center gap-1 text-[11px] font-bold tabular-nums',
+                      corrMeta.textClass
+                    )}
+                  >
+                    {corrMeta.tone === 'slate' ? (
+                      <Info size={12} />
+                    ) : (
+                      <ShieldCheck size={12} />
+                    )}
+                    {Math.round(props.corroboration_index)}/100
                   </span>
                 </div>
 

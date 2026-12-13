@@ -544,8 +544,8 @@ export function useDistrictInteractions({
                 NEWS_LOCATION_PRECISION_META[precision] ?? NEWS_LOCATION_PRECISION_META.Exact;
               const precisionLabel =
                 currentLang === 'bn' ? precMeta.label_bn : precMeta.label_en;
-              const rawTrust = Number(hit.properties?.trust_score ?? 0);
-              const trustScore = Number.isFinite(rawTrust) ? Math.round(rawTrust) : 0;
+              const rawScore = Number(hit.properties?.corroboration_index ?? 0);
+              const corroborationIndex = Number.isFinite(rawScore) ? Math.round(rawScore) : 0;
               const isTravelAlert = Boolean(hit.properties?.is_travel_alert);
 
               renderNewsPinTooltip(tooltipRef.current, {
@@ -553,7 +553,7 @@ export function useDistrictInteractions({
                 categoryLabel,
                 categoryColor: catMeta.color,
                 precisionLabel,
-                trustScore,
+                corroborationIndex,
                 isTravelAlert,
                 language: currentLang,
               });

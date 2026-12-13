@@ -50,7 +50,7 @@ export interface NewsPinTooltipData {
   categoryLabel: string;
   categoryColor: string;
   precisionLabel: string;
-  trustScore: number;
+  corroborationIndex: number;
   isTravelAlert: boolean;
   language: Language;
 }
@@ -296,12 +296,20 @@ export function renderNewsPinTooltip<TNode extends TooltipElementLike<TNode> = H
   catWrap.appendChild(dot);
   catWrap.appendChild(makeEl(doc, 'span', '', data.categoryLabel));
   headerRow.appendChild(catWrap);
+  const toneClass =
+    data.corroborationIndex >= 70
+      ? 'text-emerald-300'
+      : data.corroborationIndex >= 50
+      ? 'text-sky-300'
+      : 'text-slate-300';
   headerRow.appendChild(
     makeEl(
       doc,
       'span',
-      'text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 tabular-nums',
-      isBn ? `আস্থা ${data.trustScore}%` : `Trust ${data.trustScore}%`
+      `text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-800 ${toneClass} tabular-nums`,
+      isBn
+        ? `সহ-প্রতিবেদন ${data.corroborationIndex}/100`
+        : `Corroboration ${data.corroborationIndex}/100`
     )
   );
 

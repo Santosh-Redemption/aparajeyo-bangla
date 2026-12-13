@@ -229,7 +229,7 @@ describe('useMapStore v2.2 News & Official Alerts mutations and drawer mutual ex
         district_id: 'BD3026',
         upazila_id: null,
         location_precision: 'District-wide',
-        trust_score: 80,
+        corroboration_index: 80,
         category: 'transport',
         is_travel_alert: true,
         event_time: '2026-12-08T10:00:00+06:00',

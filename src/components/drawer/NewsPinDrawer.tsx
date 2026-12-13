@@ -7,6 +7,7 @@ import {
   Check,
   Clock,
   ExternalLink,
+  Info,
   MapPin,
   Newspaper,
   RefreshCw,
@@ -17,7 +18,9 @@ import {
 import {
   NEWS_CATEGORY_STYLE,
   NEWS_LOCATION_PRECISION_META,
+  OUTLET_SCOPE_META,
   formatBstDateTime,
+  getCorroborationMeta,
   getNewsDeepLink,
   type ArticleSource,
   type NewsPinDetail,
@@ -253,13 +256,9 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
     return parts.join(', ');
   }, [detail, isBangla]);
 
-  const trustTone = detail
-    ? detail.trust_score >= 80
-      ? 'emerald'
-      : detail.trust_score >= 55
-      ? 'amber'
-      : 'rose'
-    : 'emerald';
+  const corroborationMeta = detail
+    ? getCorroborationMeta(detail.corroboration_index)
+    : null;
 
   return (
     <>
@@ -459,7 +458,7 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
 
           {detail && (
             <>
-              {/* Trust Score & Event Time Strip */}
+              {/* Corroboration Index & Event Time Strip */}
               <div
                 className={cn(
                   'rounded-xl border p-3.5 space-y-2.5',
@@ -470,30 +469,25 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
               >
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2">
-                    <ShieldCheck
-                      size={16}
-                      className={cn(
-                        trustTone === 'emerald'
-                          ? 'text-emerald-500'
-                          : trustTone === 'amber'
-                          ? 'text-amber-500'
-                          : 'text-rose-500'
-                      )}
-                    />
+                    {corroborationMeta?.tone === 'slate' ? (
+                      <Info size={16} className={corroborationMeta.iconClass} />
+                    ) : (
+                      <ShieldCheck
+                        size={16}
+                        className={corroborationMeta?.iconClass ?? 'text-emerald-600'}
+                      />
+                    )}
                     <span className="text-xs font-bold tabular-nums">
-                      {isBangla ? 'আস্থা স্কোর' : 'Trust Score'}:{' '}
-                      <span
-                        className={cn(
-                          trustTone === 'emerald'
-                            ? 'text-emerald-500 dark:text-emerald-400'
-                            : trustTone === 'amber'
-                            ? 'text-amber-600 dark:text-amber-400'
-                            : 'text-rose-600 dark:text-rose-400'
-                        )}
-                      >
-                        {Math.round(detail.trust_score)}/100
+                      {isBangla ? 'সহ-প্রতিবেদন সূচক' : 'Corroboration Index'}:{' '}
+                      <span className={corroborationMeta?.textClass ?? 'text-slate-700'}>
+                        {Math.round(detail.corroboration_index)}/100
                       </span>
                     </span>
+                    {corroborationMeta && (
+                      <span className={cn('text-[10px] font-semibold', corroborationMeta.textClass)}>
+                        ({isBangla ? corroborationMeta.label_bn : corroborationMeta.label_en})
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
@@ -502,24 +496,39 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
                   </div>
                 </div>
 
-                {/* Source Tier Breakdown */}
+                {/* Coverage Breakdown */}
                 <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
-                  <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                    T1: {detail.source_tier_breakdown.tier1_count}
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300">
-                    T2: {detail.source_tier_breakdown.tier2_count}
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-slate-500/15 text-slate-700 dark:text-slate-300">
-                    T3: {detail.source_tier_breakdown.tier3_count}
-                  </span>
+                  {detail.coverage_breakdown.international_count > 0 && (
+                    <span className={cn('px-2 py-0.5 rounded', OUTLET_SCOPE_META.international.badgeClass)}>
+                      {isBangla
+                        ? OUTLET_SCOPE_META.international.short_bn
+                        : OUTLET_SCOPE_META.international.short_en}
+                      : {detail.coverage_breakdown.international_count}
+                    </span>
+                  )}
+                  {detail.coverage_breakdown.national_count > 0 && (
+                    <span className={cn('px-2 py-0.5 rounded', OUTLET_SCOPE_META.national.badgeClass)}>
+                      {isBangla
+                        ? OUTLET_SCOPE_META.national.short_bn
+                        : OUTLET_SCOPE_META.national.short_en}
+                      : {detail.coverage_breakdown.national_count}
+                    </span>
+                  )}
+                  {detail.coverage_breakdown.local_count > 0 && (
+                    <span className={cn('px-2 py-0.5 rounded', OUTLET_SCOPE_META.local.badgeClass)}>
+                      {isBangla
+                        ? OUTLET_SCOPE_META.local.short_bn
+                        : OUTLET_SCOPE_META.local.short_en}
+                      : {detail.coverage_breakdown.local_count}
+                    </span>
+                  )}
                   <span className="px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                    {detail.source_tier_breakdown.unique_original_count}{' '}
+                    {detail.coverage_breakdown.unique_original_count}{' '}
                     {isBangla ? 'মূল প্রতিবেদন' : 'original'}
                   </span>
-                  {detail.source_tier_breakdown.syndicated_duplicate_count > 0 && (
+                  {detail.coverage_breakdown.syndicated_duplicate_count > 0 && (
                     <span className="px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
-                      +{detail.source_tier_breakdown.syndicated_duplicate_count}{' '}
+                      +{detail.coverage_breakdown.syndicated_duplicate_count}{' '}
                       {isBangla ? 'সিন্ডিকেটেড' : 'syndicated'}
                     </span>
                   )}
@@ -631,6 +640,8 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
                     {detail.sources.map((src, idx) => {
                       const href = safeHttpUrl(src.url);
                       const outletName = isBangla ? src.outlet_name_bn : src.outlet_name_en;
+                      const scopeMeta =
+                        OUTLET_SCOPE_META[src.outlet_scope] ?? OUTLET_SCOPE_META.local;
                       return (
                         <div
                           key={`${src.outlet_id}-${idx}`}
@@ -646,8 +657,13 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
                               <span className="font-bold text-slate-900 dark:text-slate-100">
                                 {outletName}
                               </span>
-                              <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                                T{src.tier}
+                              <span
+                                className={cn(
+                                  'px-1.5 py-0.2 rounded text-[10px] font-semibold',
+                                  scopeMeta.badgeClass
+                                )}
+                              >
+                                {isBangla ? scopeMeta.short_bn : scopeMeta.short_en}
                               </span>
                               <span className="px-1.5 py-0.2 rounded text-[10px] font-mono uppercase bg-slate-200/60 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400">
                                 {src.language}
