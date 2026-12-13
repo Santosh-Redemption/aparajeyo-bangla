@@ -75,7 +75,7 @@ describe("news_search questions", () => {
     });
   });
 
-  test("each news Source deep-links to its story and names its original (non-wire) outlets, with the Trust Score; a cluster with no original outlet isn't cited", async () => {
+  test("each news Source deep-links to its story and names its original (non-wire) outlets, with the Corroboration Index; a cluster with no original outlet isn't cited", async () => {
     const { events } = await ask(newsGazipurYesterday);
 
     // Cluster 4 (yesterday, Gazipur) has only a wire duplicate: it is left out.
@@ -90,7 +90,7 @@ describe("news_search questions", () => {
         district_id: "BD3033",
         deep_link: "/?lens=news&story=c1a7e8f0-4b2d-4c9a-9f1e-000000000001&date=2026-12-09&time=21:15&d=BD3033",
         attribution: "Prothom Alo, The Daily Star",
-        trust_score: 88.5,
+        corroboration_index: 55.3,
         location_precision: "Exact",
         outlet_names_en: ["Prothom Alo", "The Daily Star"],
         outlet_names_bn: ["প্রথম আলো", "দ্য ডেইলি স্টার"],
@@ -101,7 +101,7 @@ describe("news_search questions", () => {
     expect(events.at(-1)).toMatchObject({ event: "done", data: { outcome: "answered", refusal_reason: null } });
   });
 
-  test("the Composer reads the headline and summary in the Answer Language only, with the Trust Score and outlet names, and never a URL", async () => {
+  test("the Composer reads the headline and summary in the Answer Language only, with the Corroboration Index and outlet names, and never a URL", async () => {
     const { llm } = await ask(newsGazipurYesterday);
 
     const { sourceBlocks } = llm.composeInputs[0];
@@ -110,7 +110,7 @@ describe("news_search questions", () => {
       headline: "Fire at a garment factory in Tongi, no casualties",
       summary: "A fire broke out at a garment factory in Tongi around 9 PM and was put out within two hours [Prothom Alo].",
       outlets: ["Prothom Alo", "The Daily Star"],
-      trust_score: 88.5,
+      corroboration_index: 55.3,
       event_time: "2026-12-09T21:15:00+06:00",
       area: "Tongi, Gazipur Sadar, Gazipur",
       category: "crime",

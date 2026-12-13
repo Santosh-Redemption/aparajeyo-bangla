@@ -73,7 +73,7 @@ export interface DevelopingEventStepTooltipData {
   dayNumber: number;
   headline: string;
   precisionLabel: string;
-  trustScore: number;
+  corroborationIndex: number;
   accentColor: string;
   language: Language;
 }
@@ -98,12 +98,12 @@ export function renderDevelopingEventStepTooltip(
     : `Step ${data.stepNo} · Day ${data.dayNumber}`;
   headerRow.appendChild(stepBadge);
 
-  const trustEl = document.createElement('span');
-  trustEl.className = 'text-[10px] font-semibold text-slate-300 tabular-nums';
-  trustEl.textContent = isBn
-    ? `বিশ্বাসযোগ্যতা ${formatNumber(data.trustScore, 'bn')}`
-    : `Trust ${data.trustScore}`;
-  headerRow.appendChild(trustEl);
+  const scoreEl = document.createElement('span');
+  scoreEl.className = 'text-[10px] font-semibold text-slate-300 tabular-nums';
+  scoreEl.textContent = isBn
+    ? `সহ-প্রতিবেদন ${formatNumber(data.corroborationIndex, 'bn')}`
+    : `Corroboration ${data.corroborationIndex}`;
+  headerRow.appendChild(scoreEl);
 
   const headlineEl = document.createElement('div');
   headlineEl.className = 'font-semibold text-xs leading-snug text-slate-100 line-clamp-2';

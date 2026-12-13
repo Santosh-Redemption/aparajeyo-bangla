@@ -8,7 +8,7 @@ import type { FoodSearchResponse } from "../food/port";
 import foodSearchMock from "./fixtures/food/food_search.json";
 import { fixtureLlm, type LlmFixture } from "../llm/fake";
 import foodKacchiSylhet from "./fixtures/llm/food_kacchi_sylhet.json";
-import helpTrustScore from "./fixtures/llm/help_trust_score.json";
+import helpCorroborationIndex from "./fixtures/llm/help_corroboration_index.json";
 import smalltalkHi from "./fixtures/llm/smalltalk_hi.json";
 import weatherDhaka from "./fixtures/llm/weather_dhaka.json";
 import { chatBody, postChat } from "./support/request";
@@ -188,7 +188,7 @@ describe("replace on zero valid citations", () => {
 
   test.each([
     ["smalltalk", smalltalkHi],
-    ["platform help", { ...helpTrustScore, compose: { ...helpTrustScore.compose, chunks: ["The Trust Score rates how well a story is corroborated."] } }],
+    ["platform help", { ...helpCorroborationIndex, compose: { ...helpCorroborationIndex.compose, chunks: ["The Corroboration Index measures independent newsroom coverage."] } }],
   ])("a %s Answer without citations is exempt: no replace, done(answered)", async (_kind, fixture) => {
     const { events } = await ask(fixture as LlmFixture);
 

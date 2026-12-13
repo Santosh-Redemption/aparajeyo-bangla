@@ -16,6 +16,7 @@ export type NewsCategory =
   | "other";
 
 export type LocationPrecision = "Exact" | "Upazila" | "District-wide" | "National";
+export type OutletScope = "international" | "national" | "local";
 export type LanguageCode = "bn" | "en";
 export type NewsSearchSort = "relevance" | "recent";
 export type NewsSearchRetrievalMode = "lexical_hybrid" | "dense_hybrid" | "lexical_fallback";
@@ -49,10 +50,10 @@ export interface NewsSearchParams {
   limit?: number;
 }
 
-export interface SourceTierBreakdown {
-  tier1_count: number;
-  tier2_count: number;
-  tier3_count: number;
+export interface CoverageBreakdown {
+  international_count: number;
+  national_count: number;
+  local_count: number;
   unique_original_count: number;
   syndicated_duplicate_count: number;
 }
@@ -63,12 +64,12 @@ export interface FactAttribution {
   outlet_ids: string[];
 }
 
-/** One original article. v2.4 returns non-wire articles only (is_wire_duplicate: false). */
+/** One original article. v2.6 returns non-wire articles only (is_wire_duplicate: false). */
 export interface ArticleSource {
   outlet_id: string;
   outlet_name_en: string;
   outlet_name_bn: string;
-  tier: 1 | 2 | 3;
+  outlet_scope: OutletScope;
   language: LanguageCode;
   is_wire_duplicate: boolean;
   title: string;
@@ -106,9 +107,9 @@ export interface NewsSearchItem {
   headline_bn: string;
   summary_en: string;
   summary_bn: string;
-  /** Deterministic tier-weighted credibility score, 0-100. */
-  trust_score: number;
-  source_tier_breakdown: SourceTierBreakdown;
+  /** Equal-weight, breadth-aware Corroboration Index, 0-100. */
+  corroboration_index: number;
+  coverage_breakdown: CoverageBreakdown;
   /** Present only when include_claims=true. */
   fact_attributions?: FactAttribution[];
   sources: ArticleSource[];
@@ -131,7 +132,7 @@ export interface NewsSearchEcho {
   from: string;
   to: string;
   precision: LocationPrecision[];
-  min_trust_score: number | null;
+  min_corroboration: number | null;
   travel_alerts_only: boolean;
   include_claims: boolean;
   sort: NewsSearchSort;

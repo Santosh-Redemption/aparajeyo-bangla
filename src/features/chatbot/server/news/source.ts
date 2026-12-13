@@ -1,7 +1,7 @@
 // News Retrieval: searches the NewsSearchPort (News v2.4) and turns the clusters into numbered
 // news Sources (contract §5.1) plus what the Composer may read about each one.
 // Attribution (ADR-0004): every news Source names its original (non-wire) outlets and carries the
-// Trust Score. ADR-0004: portal_url and article URLs never reach a Source or the Composer.
+// Corroboration Index. ADR-0004: portal_url and article URLs never reach a Source or the Composer.
 import type { ChatLang, Source } from "../../contract/schemas";
 import { newsStoryLink } from "../grounding/deepLinks";
 import type { RetrievedSource } from "../grounding/sourceBlocks";
@@ -78,7 +78,7 @@ export async function retrieveNews(
         district_id: item.district_id,
         deep_link: newsStoryLink(item.id, item.event_time, item.district_id),
         attribution: (lang === "bn" ? outlet_names_bn : outlet_names_en).join(", "),
-        trust_score: item.trust_score,
+        corroboration_index: item.corroboration_index,
         location_precision: item.location_precision,
         outlet_names_en,
         outlet_names_bn,
@@ -105,7 +105,7 @@ function composerContent(item: NewsSearchItem, outlets: string[], lang: ChatLang
     headline: pick(item.headline_en, item.headline_bn),
     summary: pick(item.summary_en, item.summary_bn),
     outlets,
-    trust_score: item.trust_score,
+    corroboration_index: item.corroboration_index,
     event_time: item.event_time,
     area,
     category: item.category,

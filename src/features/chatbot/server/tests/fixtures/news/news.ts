@@ -1,4 +1,4 @@
-// News clusters in the v2.4 NewsSearchItem shape (Docs repo contracts/rag_chatbot/mocks/news_search.json),
+// News clusters in the v2.6 NewsSearchItem shape (Docs repo contracts/rag_chatbot/mocks/news_search.json),
 // around "now" = 2026-12-10T12:00:00+06:00 (fixtures/alerts/alerts.ts NOW). Typed against the
 // NewsSearchItem copy, so a contract drift breaks the typecheck.
 import type { ArticleSource, NewsSearchItem } from "../../../news/port";
@@ -7,7 +7,7 @@ const outlet = (outlet_id: string, outlet_name_en: string, outlet_name_bn: strin
   outlet_id,
   outlet_name_en,
   outlet_name_bn,
-  tier: 1,
+  outlet_scope: "national",
   language: "bn",
   is_wire_duplicate: false,
   title: `${outlet_name_en} report`,
@@ -42,8 +42,8 @@ const base: NewsSearchItem = {
   headline_bn: "",
   summary_en: "",
   summary_bn: "",
-  trust_score: 70,
-  source_tier_breakdown: { tier1_count: 1, tier2_count: 0, tier3_count: 0, unique_original_count: 1, syndicated_duplicate_count: 0 },
+  corroboration_index: 30.2,
+  coverage_breakdown: { international_count: 0, national_count: 1, local_count: 0, unique_original_count: 1, syndicated_duplicate_count: 0 },
   sources: [],
   portal_url: "https://news.aparajeyo.com/cluster/",
   cluster_languages: ["bn"],
@@ -76,11 +76,12 @@ export const newsItems: NewsSearchItem[] = [
     headline_bn: "টঙ্গীর পোশাক কারখানায় আগুন, হতাহত নেই",
     summary_en: "A fire broke out at a garment factory in Tongi around 9 PM and was put out within two hours [Prothom Alo].",
     summary_bn: "রাত ৯টার দিকে টঙ্গীর একটি পোশাক কারখানায় আগুন লাগে, দুই ঘণ্টার মধ্যে তা নিয়ন্ত্রণে আসে [প্রথম আলো]।",
-    trust_score: 88.5,
+    corroboration_index: 55.3,
+    coverage_breakdown: { international_count: 0, national_count: 2, local_count: 0, unique_original_count: 2, syndicated_duplicate_count: 1 },
     sources: [
       outlet("prothom-alo", "Prothom Alo", "প্রথম আলো"),
       outlet("the-daily-star", "The Daily Star", "দ্য ডেইলি স্টার", { language: "en" }),
-      outlet("bss", "BSS", "বাসস", { is_wire_duplicate: true }),
+      outlet("bss", "BSS", "বাসস", { outlet_scope: "international", is_wire_duplicate: true }),
     ],
     cluster_languages: ["bn", "en"],
   }),
@@ -92,8 +93,8 @@ export const newsItems: NewsSearchItem[] = [
     headline_bn: "গাজীপুরের কারখানাগুলোতে শীতকালীন বোনাস ঘোষণা",
     summary_en: "Several factories in Gazipur announced a winter bonus [Somoy News].",
     summary_bn: "গাজীপুরের কয়েকটি কারখানা শীতকালীন বোনাস ঘোষণা করেছে [সময় নিউজ]।",
-    trust_score: 64,
-    sources: [outlet("somoy-news", "Somoy News", "সময় নিউজ", { tier: 2 })],
+    corroboration_index: 30.2,
+    sources: [outlet("somoy-news", "Somoy News", "সময় নিউজ")],
   }),
   // 3: Sylhet, this morning.
   cluster(3, {
@@ -106,7 +107,7 @@ export const newsItems: NewsSearchItem[] = [
     headline_bn: "রাতভর বৃষ্টিতে সিলেটের নিচু সড়ক পানির নিচে",
     summary_en: "Overnight rain flooded several low-lying roads in Sylhet city [The Daily Star].",
     summary_bn: "রাতভর বৃষ্টিতে সিলেট শহরের কয়েকটি নিচু সড়ক তলিয়ে গেছে [দ্য ডেইলি স্টার]।",
-    trust_score: 79,
+    corroboration_index: 30.2,
     sources: [outlet("the-daily-star", "The Daily Star", "দ্য ডেইলি স্টার", { language: "en" })],
     cluster_languages: ["en"],
   }),
@@ -117,6 +118,6 @@ export const newsItems: NewsSearchItem[] = [
     headline_bn: "গাজীপুর নিয়ে শুধু বার্তা সংস্থার খবর",
     summary_en: "Syndicated copy only [BSS].",
     summary_bn: "শুধু বার্তা সংস্থার কপি [বাসস]।",
-    sources: [outlet("bss", "BSS", "বাসস", { is_wire_duplicate: true })],
+    sources: [outlet("bss", "BSS", "বাসস", { outlet_scope: "international", is_wire_duplicate: true })],
   }),
 ];

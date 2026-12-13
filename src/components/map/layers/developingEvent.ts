@@ -80,7 +80,7 @@ export function buildDevelopingEventGeoJson(
         category: cluster.category,
         headline_en: cluster.headline_en,
         headline_bn: cluster.headline_bn,
-        trust_score: cluster.trust_score,
+        corroboration_index: cluster.corroboration_index,
         tier: detail.sensitivity_tier,
       },
     });

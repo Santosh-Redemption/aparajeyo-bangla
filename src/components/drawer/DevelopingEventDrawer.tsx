@@ -7,6 +7,7 @@ import {
   ChevronUp,
   Clock,
   ExternalLink,
+  Info,
   MapPin,
   Radio,
   ShieldCheck,
@@ -15,7 +16,9 @@ import {
 import {
   NEWS_CATEGORY_STYLE,
   NEWS_LOCATION_PRECISION_META,
+  OUTLET_SCOPE_META,
   formatBstDateTime,
+  getCorroborationMeta,
   type ArticleSource,
   type DevelopingEventDevelopmentItem,
   type DevelopingEventSummary,
@@ -164,6 +167,7 @@ function StepInlineEvidence({
               const outlet = isBn
                 ? src.outlet_name_bn || src.outlet_name_en
                 : src.outlet_name_en || src.outlet_name_bn;
+              const scopeMeta = OUTLET_SCOPE_META[src.outlet_scope] ?? OUTLET_SCOPE_META.local;
               return (
                 <li
                   key={`${src.outlet_id}-${src.url}`}
@@ -174,8 +178,13 @@ function StepInlineEvidence({
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="rounded bg-slate-200 px-1 py-0.2 text-[10px] font-bold tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                        T{src.tier}
+                      <span
+                        className={cn(
+                          'rounded px-1.5 py-0.2 text-[10px] font-bold',
+                          scopeMeta.badgeClass
+                        )}
+                      >
+                        {isBn ? scopeMeta.short_bn : scopeMeta.short_en}
                       </span>
                       <span className="truncate font-semibold text-[var(--hud-text)]">
                         {outlet}
@@ -579,12 +588,27 @@ export function DevelopingEventDrawer({ onRequestClose }: DevelopingEventDrawerP
                             {isBn ? catMeta.label_bn : catMeta.label_en}
                           </span>
 
-                          <span className="inline-flex items-center gap-0.5 font-medium text-emerald-700 dark:text-emerald-300 tabular-nums">
-                            <ShieldCheck size={11} aria-hidden="true" />
-                            {isBn
-                              ? formatNumber(Math.round(cluster.trust_score), 'bn')
-                              : Math.round(cluster.trust_score)}
-                          </span>
+                          {(() => {
+                            const corrMeta = getCorroborationMeta(cluster.corroboration_index);
+                            const ScoreIcon = corrMeta.tone === 'slate' ? Info : ShieldCheck;
+                            return (
+                              <span
+                                className={cn(
+                                  'inline-flex items-center gap-0.5 font-medium tabular-nums',
+                                  corrMeta.textClass
+                                )}
+                              >
+                                <ScoreIcon
+                                  size={11}
+                                  className={corrMeta.iconClass}
+                                  aria-hidden="true"
+                                />
+                                {isBn
+                                  ? formatNumber(Math.round(cluster.corroboration_index), 'bn')
+                                  : Math.round(cluster.corroboration_index)}
+                              </span>
+                            );
+                          })()}
                         </div>
                       </div>
 

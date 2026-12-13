@@ -49,7 +49,7 @@ export function inMemoryNewsSearch(items: NewsSearchItem[] = [], now: () => Date
             from,
             to,
             precision: ["Exact", "Upazila", "District-wide", "National"],
-            min_trust_score: null,
+            min_corroboration: null,
             travel_alerts_only: params.travel_alerts_only ?? false,
             include_claims: params.include_claims ?? false,
             sort: params.sort ?? "relevance",

@@ -483,7 +483,7 @@ export function useDistrictInteractions({
                 dayNumber: Number(hit.properties?.day_number ?? 1),
                 headline,
                 precisionLabel,
-                trustScore: Math.round(Number(hit.properties?.trust_score ?? 0)),
+                corroborationIndex: Math.round(Number(hit.properties?.corroboration_index ?? 0)),
                 accentColor,
                 language: currentLang,
               });

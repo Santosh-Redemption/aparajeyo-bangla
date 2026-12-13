@@ -262,8 +262,8 @@ describe("malformed Planner JSON", () => {
   });
 
   test("more than 2 Intents keep the first 2", async () => {
-    const plan = wirePlan({ intents: ["smalltalk", "platform_help", "geo_info"], help_topic: "trust_score" });
-    const { app } = setup({ gemini: { plan: [geminiPlan(plan)], compose: [geminiStream(["Trust Score explains [1]."])] } });
+    const plan = wirePlan({ intents: ["smalltalk", "platform_help", "geo_info"], help_topic: "corroboration_index" });
+    const { app } = setup({ gemini: { plan: [geminiPlan(plan)], compose: [geminiStream(["Corroboration Index explains [1]."])] } });
 
     const events = await ask(app);
 

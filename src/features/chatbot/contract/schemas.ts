@@ -43,7 +43,7 @@ const FoodCategorySchema = z.enum([
 const LocationPrecisionSchema = z.enum(["Exact", "Upazila", "District-wide", "National"]);
 const AlertSeveritySchema = z.enum(["extreme", "severe", "moderate", "minor"]);
 export const HelpTopicIdSchema = z.enum([
-  "trust_score", "time_bar", "location_precision", "food_data_sources", "official_alerts", "about_assistant",
+  "corroboration_index", "trust_score", "time_bar", "location_precision", "food_data_sources", "official_alerts", "about_assistant",
 ]);
 export type HelpTopicId = z.infer<typeof HelpTopicIdSchema>;
 
@@ -74,7 +74,7 @@ export const SourceSchema = z.discriminatedUnion("type", [
     type: z.literal("news"),
     id: z.uuid(),
     deep_link: RelativeMapLink,
-    trust_score: z.number().min(0).max(100),
+    corroboration_index: z.number().min(0).max(100),
     location_precision: LocationPrecisionSchema,
     outlet_names_en: z.array(z.string()),
     outlet_names_bn: z.array(z.string()),

@@ -16,7 +16,7 @@ import { inMemoryNewsSearch } from "../news/fake";
 import { allAlerts, NOW } from "./fixtures/alerts/alerts";
 import foodSearchMock from "./fixtures/food/food_search.json";
 import foodKacchiSylhet from "./fixtures/llm/food_kacchi_sylhet.json";
-import helpTrustScore from "./fixtures/llm/help_trust_score.json";
+import helpCorroborationIndex from "./fixtures/llm/help_corroboration_index.json";
 import weatherDhaka from "./fixtures/llm/weather_dhaka.json";
 
 const GOLDEN = fileURLToPath(new URL("../../eval/golden.jsonl", import.meta.url));
@@ -83,7 +83,7 @@ const item = (id: string, question: string, expect: Partial<GoldenItem["expect"]
 
 const items: GoldenItem[] = [
   item("en-a", "Where can I find good kacchi in Sylhet?", { intents: ["food_find"], pcodes: ["BD6091"], source_types: ["food", "alert"] }),
-  item("en-b", "What is the trust score?", { intents: ["platform_help"], source_types: ["help"] }),
+  item("en-b", "What is the corroboration index?", { intents: ["platform_help"], source_types: ["help"] }),
   item("en-c", "Weather in Dhaka tomorrow?", { intents: ["unsupported_domain"], pcodes: ["BD3026"], outcome: "refused", refusal_reason: "unsupported_domain" }),
 ];
 
@@ -131,7 +131,7 @@ describe("bun run eval:live (eval/run.ts)", () => {
 
 describe("runEval over the real pipeline with fakes", () => {
   test("a correct run passes every gate, and the report prints each gate", async () => {
-    const report = await runEval(items, harnessDeps([foodKacchiSylhet, helpTrustScore, weatherDhaka]));
+    const report = await runEval(items, harnessDeps([foodKacchiSylhet, helpCorroborationIndex, weatherDhaka]));
 
     expect(report.gates.map((g) => [g.name, g.passed])).toEqual([
       ["citation_validity", true],
@@ -146,7 +146,7 @@ describe("runEval over the real pipeline with fakes", () => {
   });
 
   test("mis-routing below 90% fails the run and names the item", async () => {
-    const wrong: LlmFixture = { ...helpTrustScore, plan: { intents: ["smalltalk"] } };
+    const wrong: LlmFixture = { ...helpCorroborationIndex, plan: { intents: ["smalltalk"] } };
     const report = await runEval(items, harnessDeps([foodKacchiSylhet, wrong, weatherDhaka]));
 
     expect(report.gates.find((g) => g.name === "routing_accuracy")).toMatchObject({ passed: false, value: 2 / 3 });
@@ -155,14 +155,14 @@ describe("runEval over the real pipeline with fakes", () => {
   });
 
   test("a refusal item that answers instead fails the no-data refusal gate", async () => {
-    const answered: LlmFixture = { ...helpTrustScore, plan: { ...helpTrustScore.plan } };
-    const report = await runEval(items, harnessDeps([foodKacchiSylhet, helpTrustScore, answered]));
+    const answered: LlmFixture = { ...helpCorroborationIndex, plan: { ...helpCorroborationIndex.plan } };
+    const report = await runEval(items, harnessDeps([foodKacchiSylhet, helpCorroborationIndex, answered]));
     expect(report.gates.find((g) => g.name === "no_data_refusals")).toMatchObject({ passed: false });
   });
 
   test("an uncited factual answer fails citation validity", async () => {
     const uncited: LlmFixture = { ...foodKacchiSylhet, compose: { ...foodKacchiSylhet.compose, chunks: ["Try [7]."] } };
-    const report = await runEval(items, harnessDeps([uncited, helpTrustScore, weatherDhaka]));
+    const report = await runEval(items, harnessDeps([uncited, helpCorroborationIndex, weatherDhaka]));
     expect(report.gates.find((g) => g.name === "citation_validity")).toMatchObject({ passed: false });
   });
 
@@ -170,7 +170,7 @@ describe("runEval over the real pipeline with fakes", () => {
     const seen: { answer: string; sourceBlocks: string }[] = [];
     const report = await runEval(
       items,
-      harnessDeps([foodKacchiSylhet, helpTrustScore, weatherDhaka], async (input) => {
+      harnessDeps([foodKacchiSylhet, helpCorroborationIndex, weatherDhaka], async (input) => {
         seen.push(input);
         return { grounded: false };
       }),
@@ -183,7 +183,7 @@ describe("runEval over the real pipeline with fakes", () => {
 
   test("pauses between items (free-tier RPM pacing), never before the first or after the last", async () => {
     const log: string[] = [];
-    const deps = harnessDeps([foodKacchiSylhet, helpTrustScore, weatherDhaka]);
+    const deps = harnessDeps([foodKacchiSylhet, helpCorroborationIndex, weatherDhaka]);
     const report = await runEval(items, {
       ...deps,
       createApp: (llm) => {
