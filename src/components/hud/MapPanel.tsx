@@ -58,6 +58,7 @@ export default function MapPanel({
 }: MapPanelProps) {
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
+  const panelMinimized = useMapStore((s) => Boolean(s.panel.minimized));
   const isDark = theme === 'dark';
 
   const panelRef = useRef<HTMLElement>(null);
@@ -229,6 +230,7 @@ export default function MapPanel({
         data-testid={testId}
         data-panel-mode={isMobile ? 'sheet' : 'column'}
         data-detent={isMobile ? effectiveDetent : 'column'}
+        data-minimized={panelMinimized ? 'true' : 'false'}
         role={isFullModal ? 'dialog' : 'complementary'}
         aria-modal={isFullModal ? 'true' : undefined}
         aria-labelledby={headingId}
@@ -247,7 +249,7 @@ export default function MapPanel({
           boxShadow: 'var(--hud-shadow)',
           ...(isMobile
             ? {
-                height: `${heightDvh}dvh`,
+                height: panelMinimized ? 'auto' : `${heightDvh}dvh`,
                 paddingBottom: 'env(safe-area-inset-bottom, 0px)',
                 transform:
                   dragOffsetY !== 0 ? `translateY(${dragOffsetY}px)` : undefined,
@@ -255,7 +257,9 @@ export default function MapPanel({
             : {
                 right: 'max(16px, env(safe-area-inset-right, 0px))',
                 top: `${topOffsetPx}px`,
-                bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))',
+                ...(panelMinimized
+                  ? {}
+                  : { bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))' }),
                 width: `${desktopWidth}px`,
               }),
         }}

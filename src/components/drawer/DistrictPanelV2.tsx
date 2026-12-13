@@ -5,7 +5,9 @@ import {
   AlertCircle,
   AlertTriangle,
   Building,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   Clock,
   ExternalLink,
   Info,
@@ -131,8 +133,10 @@ export function DistrictPanelV2({
     (s) => s.panel.open && s.selectedDistrictCode !== null && s.selectedFoodPinId === null
   );
   const panelSection = useMapStore((s) => s.panel.section);
+  const panelMinimized = useMapStore((s) => Boolean(s.panel.minimized));
   const setPanelSection = useMapStore((s) => s.setPanelSection);
   const setPanelDetent = useMapStore((s) => s.setPanelDetent);
+  const setPanelMinimized = useMapStore((s) => s.setPanelMinimized);
   const closePanel = useMapStore((s) => s.closePanel);
   const setLens = useMapStore((s) => s.setLens);
   const setFoodDistrictPcode = useMapStore((s) => s.setFoodDistrictPcode);
@@ -347,16 +351,18 @@ export function DistrictPanelV2({
       setFoodDistrictPcode(districtPcode);
     }
     fitDistrictBounds(selectedDistrictCode);
-    if (typeof window !== 'undefined' && window.innerWidth < 768) {
-      setPanelDetent('peek');
-    }
+    setPanelMinimized(true);
+    setPanelDetent('peek');
   };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Header */}
       <div
-        className="flex items-start justify-between gap-3 border-b p-5 shrink-0"
+        className={cn(
+          'flex items-start justify-between gap-3 shrink-0',
+          panelMinimized ? 'px-4 py-3' : 'border-b p-5'
+        )}
         style={{ borderColor: 'var(--hud-border)' }}
       >
         <div className="min-w-0 flex-1">
@@ -368,30 +374,51 @@ export function DistrictPanelV2({
           >
             {primaryName}
           </h2>
-            {secondaryName && (
+            {!panelMinimized && secondaryName && (
               <p className="mt-0.5 text-sm font-medium text-[var(--hud-text-muted)] truncate">
                 {secondaryName}
               </p>
             )}
-            {isPresentValue(divisionName) && (
+            {!panelMinimized && isPresentValue(divisionName) && (
               <p className="mt-1 text-xs font-medium text-[var(--hud-text-muted)]">
                 {t('panel.divisionLine', language, { division: divisionName })}
               </p>
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={onRequestClose ?? closePanel}
-            aria-label={t('panel.close', language)}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-hud-control)] text-[var(--hud-text-muted)] hover:bg-slate-900/8 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              data-testid="district-panel-minimize"
+              onClick={() => setPanelMinimized(!panelMinimized)}
+              aria-label={
+                panelMinimized
+                  ? t('panel.sheet.expand', language)
+                  : t('panel.sheet.collapse', language)
+              }
+              aria-expanded={!panelMinimized}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-hud-control)] text-[var(--hud-text-muted)] hover:bg-slate-900/8 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+            >
+              {panelMinimized ? (
+                <ChevronDown size={18} aria-hidden="true" />
+              ) : (
+                <ChevronUp size={18} aria-hidden="true" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onRequestClose ?? closePanel}
+              aria-label={t('panel.close', language)}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-hud-control)] text-[var(--hud-text-muted)] hover:bg-slate-900/8 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         {/* Summary Chips */}
-        {!loading && detail && (
+        {!panelMinimized && !loading && detail && (
           <div
             data-testid="district-summary-chips"
             className="flex flex-wrap items-center gap-1.5 border-b px-5 py-2.5"
@@ -466,6 +493,7 @@ export function DistrictPanelV2({
         )}
 
         {/* Section Tablist: Overview | Alerts | News | Food */}
+        {!panelMinimized && (
         <div
           className="border-b px-4 py-2"
           style={{ borderColor: 'var(--hud-border)' }}
@@ -507,8 +535,10 @@ export function DistrictPanelV2({
             })}
           </div>
         </div>
+        )}
 
         {/* Scrollable Section Body */}
+        {!panelMinimized && (
         <div className="flex-1 overflow-y-auto custom-scrollbar scroll-py-4 px-5 py-4">
           {/* Skeleton Loading State (no spinners) */}
           {loading && (
@@ -935,6 +965,7 @@ export function DistrictPanelV2({
             </div>
           )}
         </div>
+        )}
       </div>
   );
 }

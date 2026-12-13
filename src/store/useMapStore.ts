@@ -61,6 +61,7 @@ export interface MapPanelState {
   open: boolean;
   section: PanelSection;
   detent: PanelDetent;
+  minimized?: boolean;
   source?: SelectionSource;
 }
 
@@ -223,6 +224,7 @@ export interface MapState {
   selectStory: (id: string, source?: SelectionSource, districtSlug?: string | null) => void;
   setPanelSection: (section: PanelSection) => void;
   setPanelDetent: (detent: PanelDetent) => void;
+  setPanelMinimized: (minimized: boolean) => void;
   closePanel: () => void;
   hydratePreferences: () => void;
 
@@ -363,6 +365,7 @@ export const useMapStore = create<MapState>((set, get) => ({
     open: false,
     section: sectionForLens(INITIAL_LENS),
     detent: 'peek',
+    minimized: false,
   },
 
   selectedDistrictCode: null,
@@ -370,7 +373,7 @@ export const useMapStore = create<MapState>((set, get) => ({
   hoveredDistrictCode: null,
   theme: readStoredTheme() ?? 'light',
   homeTheme: 'light',
-  language: 'en',
+  language: readStoredLanguage() ?? 'bn',
   activeNewsCategory: 'All',
   searchQuery: '',
 
@@ -470,7 +473,7 @@ export const useMapStore = create<MapState>((set, get) => ({
           lens: nextLens,
           previewLens: null,
           selection: null,
-          panel: { ...state.panel, open: false, section: nextSection },
+          panel: { ...state.panel, open: false, section: nextSection, minimized: false },
           selectedFoodPinId: null,
           foodFlyToCoordinates: null,
           hoveredFoodPinId: leavingFood ? null : state.hoveredFoodPinId,
@@ -482,11 +485,19 @@ export const useMapStore = create<MapState>((set, get) => ({
       }
 
       // Keep an open district selected, updating its section to follow the new lens
+      // and minimizing the district card when checking Food or News on the map
       if (state.selection?.kind === 'district') {
+        const shouldMinimize =
+          state.panel.open && (nextLens === 'food' || nextLens === 'news');
         return {
           lens: nextLens,
           previewLens: null,
-          panel: { ...state.panel, section: nextSection },
+          panel: {
+            ...state.panel,
+            section: nextSection,
+            minimized: shouldMinimize,
+            ...(shouldMinimize ? { detent: 'peek' as const } : {}),
+          },
           hoveredFoodPinId: leavingFood ? null : state.hoveredFoodPinId,
           isFoodListOpen: leavingFood ? false : state.isFoodListOpen,
           selectedAlertId: null,
@@ -538,7 +549,7 @@ export const useMapStore = create<MapState>((set, get) => ({
       const section = sectionForDistrict(state.lens, source);
       return {
         selection: { kind: 'district', slug },
-        panel: { ...state.panel, open: true, section, source },
+        panel: { ...state.panel, open: true, section, minimized: false, source },
         selectedDistrictCode: slug,
         selectedDistrictPcode: districtSlugToPcode(slug),
         selectedFoodPinId: null,
@@ -558,7 +569,7 @@ export const useMapStore = create<MapState>((set, get) => ({
     set((state) => ({
       lens: 'food',
       selection: { kind: 'place', id },
-      panel: { ...state.panel, open: true, section: 'food', source },
+      panel: { ...state.panel, open: true, section: 'food', minimized: false, source },
       selectedFoodPinId: id,
       foodFlyToCoordinates: coords,
       selectedNewsPinId: null,
@@ -573,7 +584,7 @@ export const useMapStore = create<MapState>((set, get) => ({
     set((state) => ({
       lens: 'news',
       selection: { kind: 'story', id },
-      panel: { ...state.panel, open: true, section: 'news', source },
+      panel: { ...state.panel, open: true, section: 'news', minimized: false, source },
       selectedFoodPinId: null,
       foodFlyToCoordinates: null,
       hoveredFoodPinId: null,
@@ -601,10 +612,15 @@ export const useMapStore = create<MapState>((set, get) => ({
     }));
   },
 
+  setPanelMinimized: (minimized) =>
+    set((state) => ({
+      panel: { ...state.panel, minimized },
+    })),
+
   closePanel: () =>
     set((state) => ({
       selection: null,
-      panel: { ...state.panel, open: false, detent: 'peek' },
+      panel: { ...state.panel, open: false, detent: 'peek', minimized: false },
       selectedDistrictCode: null,
       selectedDistrictPcode: null,
       selectedFoodPinId: null,

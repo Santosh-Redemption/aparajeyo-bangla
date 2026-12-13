@@ -1,5 +1,4 @@
 import type { FilterSpecification, LayerSpecification } from 'maplibre-gl';
-import { canAlertsEscalate } from '@/config/dataStatus';
 import { MAP_TOKENS } from '@/styles/mapTokens';
 import { getAlertBadgeImageId } from '../alertBadgeIcons';
 import type { MapLayerContext } from './types';
@@ -21,14 +20,6 @@ export function resolveV2AlertOutlineState(ctx: MapLayerContext): {
     return {
       visibility: 'visible',
       filter: ['>', ['get', 'alertCount'], 0],
-    };
-  }
-
-  // Escalation: when alerts overlay is off, live critical alerts still outline affected districts
-  if (canAlertsEscalate(alertsStatus)) {
-    return {
-      visibility: 'visible',
-      filter: ['==', ['get', 'highestSeverity'], 'Critical'],
     };
   }
 
@@ -69,7 +60,8 @@ export function buildPriorityLayers(ctx: MapLayerContext): LayerSpecification[] 
           tokens.alertAdvisory,
           tokens.alertAdvisory,
         ],
-        'line-width': ['step', ['zoom'], 2.5, 8, 3],
+        'line-width': ['step', ['zoom'], 1.25, 8, 2],
+        'line-opacity': 0.55,
       },
     } as LayerSpecification,
 
@@ -92,16 +84,14 @@ export function buildPriorityLayers(ctx: MapLayerContext): LayerSpecification[] 
           getAlertBadgeImageId('Advisory', ctx.theme),
           getAlertBadgeImageId('Advisory', ctx.theme),
         ],
-        'icon-size': 1,
-        'icon-allow-overlap': true,
-        'icon-ignore-placement': true,
+        'icon-size': 0.85,
+        'icon-allow-overlap': false,
         'text-field': ['get', ctx.language === 'bn' ? 'alertCountBn' : 'alertCountEn'],
         'text-font': ['Open Sans Bold'],
-        'text-size': 11,
+        'text-size': 10,
         'text-anchor': 'left',
-        'text-offset': [1.05, 0],
-        'text-allow-overlap': true,
-        'text-ignore-placement': true,
+        'text-offset': [0.95, 0],
+        'text-allow-overlap': false,
       },
       paint: {
         'text-color': tokens.hudText,

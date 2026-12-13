@@ -179,6 +179,7 @@ export default function MapHudV2({
   const exitDevelopingEvent = useMapStore((s) => s.exitDevelopingEvent);
   const isFoodListOpen = useMapStore((s) => s.isFoodListOpen);
   const panelDetent = useMapStore((s) => s.panel.detent);
+  const panelMinimized = useMapStore((s) => Boolean(s.panel.minimized));
   const setPanelDetent = useMapStore((s) => s.setPanelDetent);
 
   useMapUrlSync(true);
@@ -433,15 +434,17 @@ export default function MapHudV2({
     onClosePanel: handleCloseActiveDrawer,
   });
 
+  const effectiveDrawerOpen = isAnyDrawerOpen && !(isDistrictOpen && panelMinimized);
+
   const insets = computeV2PanelInsets({
-    panelOpen: isAnyDrawerOpen,
+    panelOpen: effectiveDrawerOpen,
     viewportWidth: viewport.width,
     viewportHeight: viewport.height,
     detent: isNewsOpen || isAlertOpen || isDevelopingEventOpen ? 'full' : panelDetent,
   });
 
   // Sync MapLibre padding when a panel/drawer opens, closes, changes detent, or resizes while open.
-  const prevPanelOpenRef = useRef(isAnyDrawerOpen);
+  const prevPanelOpenRef = useRef(effectiveDrawerOpen);
   const prevDetentRef = useRef(panelDetent);
 
   useEffect(() => {
@@ -449,22 +452,22 @@ export default function MapHudV2({
 
     const wasOpen = prevPanelOpenRef.current;
     const prevDetent = prevDetentRef.current;
-    prevPanelOpenRef.current = isAnyDrawerOpen;
+    prevPanelOpenRef.current = effectiveDrawerOpen;
     prevDetentRef.current = panelDetent;
 
     // Avoid mutating initial camera padding until a panel actually opens or closes
-    if (!isAnyDrawerOpen && !wasOpen) return;
+    if (!effectiveDrawerOpen && !wasOpen) return;
 
     const padding = computeV2MapPadding({
-      panelOpen: isAnyDrawerOpen,
+      panelOpen: effectiveDrawerOpen,
       viewportWidth: viewport.width,
       viewportHeight: viewport.height,
       detent: isNewsOpen || isAlertOpen || isDevelopingEventOpen ? 'full' : panelDetent,
     });
 
     const closingOrDetentShift =
-      (wasOpen && !isAnyDrawerOpen) ||
-      (wasOpen && isAnyDrawerOpen && prevDetent !== panelDetent);
+      (wasOpen && !effectiveDrawerOpen) ||
+      (wasOpen && effectiveDrawerOpen && prevDetent !== panelDetent);
 
     try {
       if (closingOrDetentShift && !prefersReducedMotion()) {
@@ -478,7 +481,7 @@ export default function MapHudV2({
     }
   }, [
     map,
-    isAnyDrawerOpen,
+    effectiveDrawerOpen,
     isNewsOpen,
     isAlertOpen,
     isDevelopingEventOpen,

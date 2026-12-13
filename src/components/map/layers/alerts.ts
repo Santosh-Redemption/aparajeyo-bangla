@@ -53,45 +53,61 @@ export function buildAlertPinLayers(ctx: MapLayerContext): LayerSpecification[] 
       ? ['coalesce', ['get', 'headline_bn'], ['get', 'headline_en'], '']
       : ['coalesce', ['get', 'headline_en'], ['get', 'headline_bn'], ''];
 
-  const severityBaseRadius: unknown[] = [
-    'match',
-    ['get', 'severity'],
-    'extreme',
-    11,
-    'severe',
-    9.5,
-    'moderate',
-    8.5,
-    'minor',
-    7.5,
-    8.5,
-  ];
-
   const circleRadius: unknown[] = [
-    'case',
-    ['boolean', ['feature-state', 'selected'], false],
-    ['+', severityBaseRadius, 3],
-    ['boolean', ['feature-state', 'hover'], false],
-    ['+', severityBaseRadius, 2],
-    severityBaseRadius,
-  ];
-
-  const ringBaseRadius: unknown[] = [
-    'case',
-    ['==', ['get', 'location_precision'], 'National'],
-    ['+', severityBaseRadius, 10],
-    ['==', ['get', 'location_precision'], 'District-wide'],
-    ['+', severityBaseRadius, 8],
-    ['+', severityBaseRadius, 5.5],
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    6,
+    [
+      'case',
+      ['boolean', ['feature-state', 'selected'], false],
+      9.5,
+      ['boolean', ['feature-state', 'hover'], false],
+      8,
+      [
+        'match',
+        ['get', 'severity'],
+        'extreme',
+        6.5,
+        'severe',
+        5.5,
+        'moderate',
+        4.5,
+        'minor',
+        4,
+        5,
+      ],
+    ],
+    10,
+    [
+      'case',
+      ['boolean', ['feature-state', 'selected'], false],
+      11.5,
+      ['boolean', ['feature-state', 'hover'], false],
+      10,
+      [
+        'match',
+        ['get', 'severity'],
+        'extreme',
+        9.5,
+        'severe',
+        8.5,
+        'moderate',
+        7.5,
+        'minor',
+        6.5,
+        7.5,
+      ],
+    ],
   ];
 
   const ringRadius: unknown[] = [
     'case',
     ['boolean', ['feature-state', 'selected'], false],
-    ['+', ringBaseRadius, 3],
+    15,
     ['boolean', ['feature-state', 'hover'], false],
-    ['+', ringBaseRadius, 2],
-    ringBaseRadius,
+    13,
+    10,
   ];
 
   return [
@@ -107,23 +123,21 @@ export function buildAlertPinLayers(ctx: MapLayerContext): LayerSpecification[] 
         'circle-opacity': [
           'case',
           ['boolean', ['feature-state', 'selected'], false],
-          0.32,
-          ['==', ['get', 'location_precision'], 'National'],
-          0.24,
-          ['==', ['get', 'location_precision'], 'District-wide'],
-          0.16,
-          0.22,
+          0.26,
+          ['boolean', ['feature-state', 'hover'], false],
+          0.18,
+          0,
         ],
         'circle-stroke-color': categoryColorMatch as never,
-        'circle-stroke-width': [
+        'circle-stroke-width': 1.5,
+        'circle-stroke-opacity': [
           'case',
-          ['==', ['get', 'location_precision'], 'National'],
-          2.6,
-          ['==', ['get', 'location_precision'], 'District-wide'],
-          2.2,
-          1.6,
+          ['boolean', ['feature-state', 'selected'], false],
+          0.85,
+          ['boolean', ['feature-state', 'hover'], false],
+          0.6,
+          0,
         ],
-        'circle-stroke-opacity': 0.88,
       },
     } as LayerSpecification,
     {
@@ -135,7 +149,7 @@ export function buildAlertPinLayers(ctx: MapLayerContext): LayerSpecification[] 
       paint: {
         'circle-radius': circleRadius as never,
         'circle-color': severityColorMatch as never,
-        'circle-opacity': 0.96,
+        'circle-opacity': 0.92,
         'circle-stroke-color': [
           'case',
           ['boolean', ['feature-state', 'selected'], false],
@@ -145,10 +159,10 @@ export function buildAlertPinLayers(ctx: MapLayerContext): LayerSpecification[] 
         'circle-stroke-width': [
           'case',
           ['boolean', ['feature-state', 'selected'], false],
-          3,
-          ['boolean', ['feature-state', 'hover'], false],
           2.5,
+          ['boolean', ['feature-state', 'hover'], false],
           2,
+          1.5,
         ],
       },
     } as LayerSpecification,
@@ -156,14 +170,14 @@ export function buildAlertPinLayers(ctx: MapLayerContext): LayerSpecification[] 
       id: 'alert-pins-glyph',
       type: 'symbol',
       source: 'alert-pins',
+      minzoom: 8,
       filter: ALERT_PIN_FILTER as never,
       layout: {
         visibility,
         'text-field': glyphMatch as never,
         'text-font': ['Open Sans Bold'],
-        'text-size': 11,
-        'text-allow-overlap': true,
-        'text-ignore-placement': true,
+        'text-size': 9.5,
+        'text-allow-overlap': false,
       },
       paint: {
         'text-color': '#ffffff',
