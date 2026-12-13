@@ -44,7 +44,8 @@ export function getSelectionKey(
 /** Applies parsed v2 URL state into `useMapStore` without touching theme or language. */
 export function applyParsedV2UrlToStore(parsed: ParsedV2UrlState): void {
   useMapStore.setState((state) => {
-    const alerts = parsed.alertsOn ?? state.overlays.alerts;
+    const rawAlerts = parsed.alertsOn ?? state.overlays.alerts;
+    const alerts = parsed.lens !== 'map' ? false : rawAlerts;
     const overlays = { ...state.overlays, alerts };
     const isPlace = parsed.selection?.kind === 'place';
 

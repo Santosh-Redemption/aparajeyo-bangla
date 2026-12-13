@@ -603,6 +603,7 @@ export const useMapStore = create<MapState>((set, get) => ({
     developingEventDetailSeq += 1;
     set((state) => ({
       lens: 'food',
+      overlays: state.overlays.alerts ? { ...state.overlays, alerts: false } : state.overlays,
       selection: { kind: 'place', id },
       panel: { ...state.panel, open: true, section: 'food', minimized: false, source },
       selectedFoodPinId: id,
@@ -618,6 +619,7 @@ export const useMapStore = create<MapState>((set, get) => ({
   selectStory: (id, source, districtSlug = null) =>
     set((state) => ({
       lens: 'news',
+      overlays: state.overlays.alerts ? { ...state.overlays, alerts: false } : state.overlays,
       selection: { kind: 'story', id },
       panel: { ...state.panel, open: true, section: 'news', minimized: false, source },
       selectedFoodPinId: null,
@@ -770,6 +772,7 @@ export const useMapStore = create<MapState>((set, get) => ({
     developingEventDetailSeq += 1;
     set((state) => ({
       lens: 'news',
+      overlays: state.overlays.alerts ? { ...state.overlays, alerts: false } : state.overlays,
       selection: { kind: 'story', id: pinId },
       panel: { ...state.panel, open: false, detent: 'peek' },
       selectedDistrictCode: null,
@@ -996,6 +999,7 @@ export const useMapStore = create<MapState>((set, get) => ({
   openAlertDetail: (alertId, coords = null) => {
     developingEventDetailSeq += 1;
     set((state) => ({
+      lens: 'map',
       selectedAlertId: alertId,
       alertFlyToCoordinates: coords,
       selectedFoodPinId: null,
@@ -1134,6 +1138,7 @@ export const useMapStore = create<MapState>((set, get) => ({
 
     set((state) => ({
       lens: 'news',
+      overlays: state.overlays.alerts ? { ...state.overlays, alerts: false } : state.overlays,
       previewLens: null,
       selection: null,
       panel: { ...state.panel, open: false, detent: 'peek' },

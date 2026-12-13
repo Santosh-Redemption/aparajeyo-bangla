@@ -58,6 +58,7 @@ export function applyV2NewsAndAlertsUrlState(parsed: ParsedV2UrlState): void {
 
     if (parsed.selectedNewsPinId) {
       patch.lens = 'news';
+      patch.overlays = { ...state.overlays, alerts: false };
       patch.selection = { kind: 'story', id: parsed.selectedNewsPinId };
       patch.selectedNewsPinId = parsed.selectedNewsPinId;
       patch.panel = { ...state.panel, open: false, detent: 'peek' };
@@ -66,6 +67,7 @@ export function applyV2NewsAndAlertsUrlState(parsed: ParsedV2UrlState): void {
       patch.selectedAlertId = null;
       patch.alertFlyToCoordinates = null;
     } else if (parsed.selectedAlertId) {
+      patch.lens = 'map';
       patch.selectedAlertId = parsed.selectedAlertId;
       patch.panel = { ...state.panel, open: false, detent: 'peek' };
       patch.selectedFoodPinId = null;
