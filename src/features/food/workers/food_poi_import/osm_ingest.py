@@ -117,13 +117,14 @@ def read_candidates(cur: psycopg.Cursor[DictRow], cmap: dict[str, Any]) -> list[
     for row in cur.fetchall():
         tags = row["tags"]
         category, cuisines = classify_osm_tags(tags, cmap)
-        if not category:
-            continue
         # A place without a name tag is known by its registered name, else by its brand.
         name = tags.get("name") or tags.get("official_name") or tags.get("brand")
         name_en, name_bn = resolve_bilingual_names(name, tags.get("name:en"), tags.get("name:bn"))
-        if not name_en and not name_bn:
-            continue
+        # food.lua stages only food-like features, so each one it staged and the importer drops is
+        # logged (v0.6 A1-5).
+        reject_reason = (
+            "unmapped_category" if not category else None if name_en or name_bn else "no_name"
+        )
         kind = {"N": "node", "W": "way"}.get(row["osm_type"], "relation")
         candidates.append(
             Candidate(
@@ -138,6 +139,7 @@ def read_candidates(cur: psycopg.Cursor[DictRow], cmap: dict[str, Any]) -> list[
                 source_confidence=None,
                 lng=row["lng"],
                 lat=row["lat"],
+                reject_reason=reject_reason,
             )
         )
     # osm2pgsql's properties table too: left behind, it belongs to whoever ran first (the

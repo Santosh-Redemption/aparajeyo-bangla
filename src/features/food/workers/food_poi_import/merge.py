@@ -1,0 +1,209 @@
+"""merge_places (ADR-F05): one place merges into another, and its reviews, views and media move
+with it. The importer's automatic merges and the review-queue executor both call it."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import psycopg
+
+ODBL = "ODbL-1.0"
+# The tags a survivor takes from a merged place when it has none of its own.
+CONTACT_KEYS = ("phone", "website", "addr:full")
+
+
+class MergeRefused(RuntimeError):
+    """The merge would break a survivorship rule (ADR-F02, ADR-F05); the caller's transaction must
+    not commit."""
+
+
+def merge_places(
+    cur: psycopg.Cursor[Any],
+    loser_id: str,
+    survivor_id: str,
+    actor: str,
+    *,
+    refresh_youtube_shares: bool = True,
+) -> int:
+    """Merges `loser_id` into `survivor_id` inside the caller's transaction and returns the
+    ugc.place_merges id. The caller bumps `food:epoch` after commit.
+
+    A caller that merges many places at once may pass `refresh_youtube_shares=False` and call
+    `ugc.refresh_youtube_view_counts()` once after the last merge.
+    """
+    cur.execute(
+        "SELECT id::text AS id, merged_into, source_license FROM places"
+        " WHERE id IN (%s, %s) ORDER BY id FOR UPDATE",
+        (loser_id, survivor_id),
+    )
+    rows = {row["id"]: row for row in cur.fetchall()}
+    if loser_id == survivor_id or set(rows) != {loser_id, survivor_id}:
+        raise MergeRefused(f"merge {loser_id} -> {survivor_id}: both places must exist and differ")
+    for role, place in (("loser", loser_id), ("survivor", survivor_id)):
+        if rows[place]["merged_into"] is not None:
+            # Callers pass the end of a chain, so that every merged_into stays one step deep.
+            raise MergeRefused(f"merge {loser_id} -> {survivor_id}: the {role} is already merged")
+    # ADR-F02: data never flows out of an ODbL row into a row under another license.
+    if rows[loser_id]["source_license"] == ODBL and rows[survivor_id]["source_license"] != ODBL:
+        raise MergeRefused(
+            f"merge {loser_id} -> {survivor_id}: an ODbL place cannot merge into a"
+            f" {rows[survivor_id]['source_license']} place"
+        )
+
+    # The survivor fills what it lacks from the loser: the first merge to supply a value wins. It
+    # lists the loser, and what the loser had merged, in merged_source_ids.
+    cur.execute(
+        """
+        UPDATE places s
+        SET name_en = COALESCE(s.name_en, l.name_en),
+            name_bn = COALESCE(s.name_bn, l.name_bn),
+            tags = COALESCE(
+                     (SELECT jsonb_object_agg(key, value) FROM jsonb_each(l.tags)
+                      WHERE key = ANY (%(contact)s) AND value <> 'null'::jsonb),
+                     '{}'::jsonb) || s.tags,
+            merged_source_ids = s.merged_source_ids || COALESCE(
+              (SELECT jsonb_agg(added.source_id ORDER BY added.position)
+               FROM jsonb_array_elements_text(jsonb_build_array(l.source_id) || l.merged_source_ids)
+                    WITH ORDINALITY AS added (source_id, position)
+               WHERE NOT s.merged_source_ids ? added.source_id),
+              '[]'::jsonb),
+            updated_at = now()
+        FROM places l
+        WHERE s.id = %(survivor)s AND l.id = %(loser)s
+        """,
+        {"survivor": survivor_id, "loser": loser_id, "contact": list(CONTACT_KEYS)},
+    )
+    # Places merged into the loser follow it: every merged_into stays one step deep.
+    cur.execute(
+        "UPDATE places SET merged_into = %s, updated_at = now() WHERE merged_into = %s",
+        (survivor_id, loser_id),
+    )
+    cur.execute(
+        "UPDATE places SET merged_into = %s, is_active = false, updated_at = now() WHERE id = %s",
+        (survivor_id, loser_id),
+    )
+    cur.execute(
+        "SELECT app_view_count FROM ugc.place_stats WHERE place_id = %s FOR UPDATE", (loser_id,)
+    )
+    found = cur.fetchall()
+    app_views = int(found[0]["app_view_count"]) if found else 0
+    cur.execute(
+        "INSERT INTO ugc.place_merges (loser_place_id, survivor_place_id, app_views_moved, actor)"
+        " VALUES (%s, %s, %s, %s) RETURNING id",
+        (loser_id, survivor_id, app_views, actor),
+    )
+    (merge,) = cur.fetchall()
+    merge_id = int(merge["id"])
+
+    _move_reviews(cur, loser_id, survivor_id, merge_id)
+    _move_app_views(cur, loser_id, survivor_id, app_views)
+    # A match the survivor already has stays on the inactive loser, where nothing shows it.
+    cur.execute(
+        """
+        UPDATE video_place_matches m SET place_id = %(survivor)s
+        WHERE m.place_id = %(loser)s
+          AND NOT EXISTS (SELECT 1 FROM video_place_matches s
+                          WHERE s.place_id = %(survivor)s AND s.video_id = m.video_id)
+        """,
+        {"loser": loser_id, "survivor": survivor_id},
+    )
+    cur.execute(
+        """
+        UPDATE place_photos ph SET place_id = %(survivor)s
+        WHERE ph.place_id = %(loser)s
+          AND NOT EXISTS (SELECT 1 FROM place_photos s
+                          WHERE s.place_id = %(survivor)s AND s.sha256 = ph.sha256)
+        """,
+        {"loser": loser_id, "survivor": survivor_id},
+    )
+    if refresh_youtube_shares:
+        cur.execute("SELECT ugc.refresh_youtube_view_counts()")
+    return merge_id
+
+
+def _move_app_views(cur: psycopg.Cursor[Any], loser_id: str, survivor_id: str, views: int) -> None:
+    """Adds the loser's beacon views to the survivor's and sets the loser's to 0. YouTube shares
+    are recomputed, never summed."""
+    if not views:
+        return
+    cur.execute(
+        "UPDATE ugc.place_stats SET app_view_count = 0, updated_at = now() WHERE place_id = %s",
+        (loser_id,),
+    )
+    cur.execute(
+        """
+        INSERT INTO ugc.place_stats AS s (place_id, app_view_count) VALUES (%s, %s)
+        ON CONFLICT (place_id) DO UPDATE
+          SET app_view_count = s.app_view_count + EXCLUDED.app_view_count, updated_at = now()
+        """,
+        (survivor_id, views),
+    )
+
+
+def _move_reviews(cur: psycopg.Cursor[Any], loser_id: str, survivor_id: str, merge_id: int) -> None:
+    """Moves the loser's reviews to the survivor. A guest with a review on both keeps the newer one
+    (by updated_at; the survivor's on a tie) on the survivor, and the older one is superseded on the
+    loser's ID. Each touched review gets a ugc.place_review_moves row."""
+    ids = {"loser": loser_id, "survivor": survivor_id, "merge": merge_id}
+    cur.execute(
+        """
+        SELECT s.id AS survivor_review, l.id AS loser_review, s.reviewer_hash,
+               l.updated_at > s.updated_at AS loser_is_newer
+        FROM ugc.place_reviews l
+        JOIN ugc.place_reviews s ON s.reviewer_hash = l.reviewer_hash AND s.place_id = %(survivor)s
+        WHERE l.place_id = %(loser)s AND l.status <> 'superseded' AND s.status <> 'superseded'
+        """,
+        ids,
+    )
+    collisions = cur.fetchall()
+    # The loser's older review stays where it is.
+    _supersede(
+        cur, [c["loser_review"] for c in collisions if not c["loser_is_newer"]], loser_id, ids
+    )
+    # The survivor's older review leaves the guest's slot on the survivor free: its hash is set
+    # aside until the loser's slot is free in turn.
+    displaced = [c for c in collisions if c["loser_is_newer"]]
+    cur.execute(
+        "UPDATE ugc.place_reviews SET reviewer_hash = reviewer_hash || ':merge:' || %s"
+        " WHERE id = ANY (%s)",
+        (merge_id, [c["survivor_review"] for c in displaced]),
+    )
+    cur.execute(
+        """
+        WITH moved AS (
+          UPDATE ugc.place_reviews r SET place_id = %(survivor)s
+          WHERE r.place_id = %(loser)s AND r.status <> 'superseded'
+          RETURNING r.id, r.status
+        )
+        INSERT INTO ugc.place_review_moves
+          (review_id, merge_id, from_place_id, to_place_id, prior_status)
+        SELECT id, %(merge)s, %(loser)s, %(survivor)s, status FROM moved
+        """,
+        ids,
+    )
+    for c in displaced:
+        cur.execute(
+            "UPDATE ugc.place_reviews SET place_id = %s, reviewer_hash = %s WHERE id = %s",
+            (loser_id, c["reviewer_hash"], c["survivor_review"]),
+        )
+    _supersede(cur, [c["survivor_review"] for c in displaced], survivor_id, ids)
+
+
+def _supersede(
+    cur: psycopg.Cursor[Any], review_ids: list[Any], from_id: str, ids: dict[str, Any]
+) -> None:
+    """Marks the reviews superseded, now on the loser's ID, and records where each came from."""
+    cur.execute(
+        """
+        WITH superseded AS (
+          UPDATE ugc.place_reviews new SET status = 'superseded'
+          FROM ugc.place_reviews old
+          WHERE new.id = old.id AND new.id = ANY (%(reviews)s)
+          RETURNING new.id, old.status
+        )
+        INSERT INTO ugc.place_review_moves
+          (review_id, merge_id, from_place_id, to_place_id, prior_status)
+        SELECT id, %(merge)s, %(from)s, %(loser)s, status FROM superseded
+        """,
+        {**ids, "reviews": review_ids, "from": from_id},
+    )

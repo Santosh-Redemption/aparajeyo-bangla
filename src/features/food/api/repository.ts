@@ -276,6 +276,17 @@ export function createFoodRepository(sql: PgPool) {
       });
     },
 
+    /**
+     * The place a merged ID was merged into, or null when the ID is not merged (or unknown). One lookup is
+     * enough: merge_places keeps every merged_into one step deep (ADR-F05).
+     */
+    async findSurvivor(id: string): Promise<string | null> {
+      const [row] = await sql<{ merged_into: string }[]>`
+        SELECT merged_into FROM places
+        WHERE id = ${id} AND overlay_type = 'food' AND merged_into IS NOT NULL`;
+      return row?.merged_into ?? null;
+    },
+
     async findDetail(
       id: string,
     ): Promise<{ place: PlaceRow & ReviewStatsRow; photos: PhotoRow[]; videos: VideoRow[] } | null> {

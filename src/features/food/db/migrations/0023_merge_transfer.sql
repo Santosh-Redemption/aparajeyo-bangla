@@ -49,6 +49,30 @@ ALTER TABLE conflation_review_queue DROP CONSTRAINT conflation_review_queue_stat
 ALTER TABLE conflation_review_queue ADD CONSTRAINT conflation_review_queue_status_check
   CHECK (status IN ('pending', 'approved', 'merged', 'rejected', 'dismissed'));
 
+-- merge_places() runs as food_worker in the importer and the review-queue executor. 0021 gave the
+-- worker no ugc table privileges; a merge needs these, and no more.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'food_worker') THEN
+    GRANT SELECT, INSERT ON ugc.place_merges TO food_worker;
+    GRANT USAGE ON SEQUENCE ugc.place_merges_id_seq TO food_worker;
+    GRANT INSERT ON ugc.place_review_moves TO food_worker;
+    -- reviewer_hash: a superseded review frees its guest's slot on the survivor (merge.py).
+    GRANT SELECT, UPDATE (place_id, status, reviewer_hash) ON ugc.place_reviews TO food_worker;
+    GRANT SELECT, INSERT (place_id, app_view_count), UPDATE (app_view_count, updated_at)
+      ON ugc.place_stats TO food_worker;
+  END IF;
+END $$;
+
+-- ADR-F02: which row of a duplicate group survives. Lower ranks first: any ODbL row before every
+-- other row (ODbL data never flows out of an ODbL row), then by source. The importer and the
+-- review-queue executor both order by it.
+CREATE FUNCTION public.food_survivor_rank(source_license text, source text) RETURNS integer
+  LANGUAGE sql IMMUTABLE PARALLEL SAFE
+  RETURN CASE WHEN source_license = 'ODbL-1.0' THEN 0 ELSE 10 END
+       + CASE source WHEN 'osm' THEN 0 WHEN 'chain_scraper' THEN 1 WHEN 'foursquare' THEN 2
+                     WHEN 'alltheplaces' THEN 3 WHEN 'overture' THEN 4 ELSE 9 END;
+
 -- migrate:down
 -- Dropping the audit would strand merged IDs and superseded reviews, and v0.6 has no undo tool.
 DO $$
@@ -72,6 +96,15 @@ ALTER TABLE food_import_rejects DROP CONSTRAINT food_import_rejects_reason_check
 ALTER TABLE food_import_rejects ADD CONSTRAINT food_import_rejects_reason_check
   CHECK (reason IN ('outside_admin_polygons', 'foreign_country', 'no_name', 'unmapped_category',
                     'low_confidence'));
+
+DROP FUNCTION public.food_survivor_rank(text, text);
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'food_worker') THEN
+    REVOKE ALL ON ugc.place_reviews, ugc.place_stats FROM food_worker;
+  END IF;
+END $$;
 
 DROP TABLE ugc.place_review_moves;
 DROP TABLE ugc.place_merges;

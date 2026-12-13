@@ -28,5 +28,6 @@ def test_the_worker_role_can_import_after_the_owner_has(import_db, worker_url):
     import_db.url = worker_url
     result = import_sources(import_db)
 
-    # v0.6 A1-3: the closed ovt-closed is read as a candidate, then logged as a reject.
-    assert result["candidates"] == {"osm": 7, "overture": 7}
+    # v0.6 A1-3 and A1-5: ovt-closed and ovt-lowconf are read as candidates, then logged as
+    # rejects.
+    assert result["candidates"] == {"osm": 7, "overture": 8}

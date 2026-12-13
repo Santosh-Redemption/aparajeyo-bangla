@@ -14,8 +14,9 @@ def test_closed_venues_are_not_staged_and_each_is_logged_with_its_reason(import_
 
     assert {"ovt-closed", "ovt-shut"}.isdisjoint(places(import_db))
     rejects = import_db.conn.execute(
+        # A1-5 logs the fixture's other drops too (ovt-lowconf).
         "SELECT source_id, reason FROM food_import_rejects WHERE source = 'overture'"
-        " ORDER BY source_id"
+        " AND reason IN ('closed', 'temporarily_closed') ORDER BY source_id"
     ).fetchall()
     assert rejects == [
         {"source_id": "ovt-closed", "reason": "closed"},

@@ -128,3 +128,30 @@ def test_a_street_vendor_named_for_street_food_is_classified_as_street_food(impo
     rows = places(import_db)
     staged = {n: rows[f"node/{n}"]["category"] for n in vendors if f"node/{n}" in rows}
     assert staged == dict.fromkeys(range(70, 75), "street_food")
+
+
+def test_tea_counts_only_as_a_whole_word_for_a_street_vendor(import_db, tmp_path):
+    """Audit of A1-4: চা inside চাবি (key) or চাল (rice) is not tea."""
+    vendors = {
+        76: ("চাবি ওয়ালা", False),
+        77: ("চালের দোকান", False),
+        78: ("চা স্টল", True),
+        79: ("মামার চা", True),
+        80: ("চা-স্টল", True),
+        81: ("চায়ের দোকান", True),
+        82: ("মামার চাঘর", True),
+    }
+    osm = osm_variant(
+        tmp_path,
+        add=tuple(
+            {"id": n, "lng": 90.40 + (n - 76) * 0.002, "lat": 23.76, "amenity": "street_vendor",
+             "name": name}
+            for n, (name, _) in vendors.items()
+        ),
+    )  # fmt: skip
+
+    import_sources(import_db, osm=osm, overture=None)
+
+    rows = places(import_db)
+    staged = {n for n in vendors if f"node/{n}" in rows}
+    assert staged == {n for n, (_, is_tea) in vendors.items() if is_tea}

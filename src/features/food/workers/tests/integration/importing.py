@@ -74,17 +74,23 @@ def overture_variant(
     directory: Path, *, drop: tuple[str, ...] = (), add: tuple[dict, ...] = ()
 ) -> Path:
     """The Overture fixture without the `drop` ids and with extra restaurant rows, each with an
-    optional operating `status` (default "open")."""
+    optional operating `status` (default "open"), `confidence` (default 0.9), `name` (default
+    the id; None for a row without names), `category` (default "restaurant") and `phone`."""
     table = pq.read_table(OVERTURE_FIXTURE)
     table = table.filter(pc.invert(pc.is_in(table["id"], pa.array(list(drop), pa.string()))))
     extra = [
         {
             "id": row["id"],
             "geometry": Point(row["lng"], row["lat"]).wkb,
-            "confidence": 0.9,
-            "names": {"primary": row.get("name", row["id"]), "common": []},
-            "basic_category": "restaurant",
+            "confidence": row.get("confidence", 0.9),
+            "names": (
+                None
+                if row.get("name", row["id"]) is None
+                else {"primary": row.get("name", row["id"]), "common": []}
+            ),
+            "basic_category": row.get("category", "restaurant"),
             "operating_status": row.get("status", "open"),
+            "phones": [row["phone"]] if "phone" in row else [],
         }
         for row in add
     ]

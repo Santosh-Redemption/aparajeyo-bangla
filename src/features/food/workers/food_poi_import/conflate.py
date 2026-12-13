@@ -1,16 +1,37 @@
-"""Merges Overture duplicates into OSM survivors (Guide §5.4): 50 m, same category,
-pg_trgm similarity."""
+"""Merges Overture duplicates into OSM survivors (Guide §5.4, v0.6 A1-6): compares conflation's
+own name keys (ADR-F04) by pg_trgm similarity, with thresholds that depend on the distance."""
 
 from __future__ import annotations
 
 import psycopg
 from psycopg.rows import DictRow
 
-# Name similarity at which a pair is merged, or else queued for review.
-AUTO_MERGE_SIMILARITY = 0.55
-REVIEW_SIMILARITY = 0.35
-# The tags a survivor takes from a merged duplicate.
-CONTACT_KEYS = ("phone", "website", "addr:full")
+from food_poi_import.match_keys import name_keys, phone_e164
+from food_poi_import.merge import CONTACT_KEYS, merge_places
+
+# (up to metres, merge at similarity, queue at similarity), nearest band first (spec A1-6).
+DISTANCE_BANDS = ((25, 0.45, 0.30), (50, 0.55, 0.35))
+# Beyond 50 m, only a unique phone and this similarity merge a pair; it is never queued.
+PHONE_ONLY_M = 150
+PHONE_ONLY_SIMILARITY = 0.60
+# Categories that may name the same place. street_food matches only itself.
+CATEGORY_GROUPS = (
+    ("restaurant", "fast_food", "food_court"),
+    ("cafe", "tea_stall", "dessert"),
+    ("sweets_bakery", "dessert"),
+)
+# Neighbouring groups: compatible only with this similarity or a unique phone.
+CROSS_GROUP_PAIRS = (("cafe", "restaurant"), ("sweets_bakery", "fast_food"))
+CROSS_GROUP_SIMILARITY = 0.65
+
+
+def _category_pairs(groups: tuple[tuple[str, ...], ...]) -> list[str]:
+    """Each ordered pair of categories within one of the groups, as "a|b"."""
+    return sorted({f"{a}|{b}" for group in groups for a in group for b in group})
+
+
+# ugc.place_merges.actor of an automatic merge.
+IMPORTER = "importer"
 
 
 def keep_merged_details(cur: psycopg.Cursor[DictRow]) -> None:
@@ -27,8 +48,8 @@ def keep_merged_details(cur: psycopg.Cursor[DictRow]) -> None:
           JOIN places survivor ON survivor.source = s.source AND survivor.source_id = s.source_id
           CROSS JOIN LATERAL jsonb_array_elements_text(survivor.merged_source_ids)
                              WITH ORDINALITY AS m (source_id, position)
-          JOIN places loser ON loser.source = 'overture' AND loser.source_id = m.source_id
-                           AND loser.merged_into = survivor.id
+          -- Any source: a loser is known by its survivor and its source ID.
+          JOIN places loser ON loser.merged_into = survivor.id AND loser.source_id = m.source_id
           LEFT JOIN tmp_food_candidates c
                  ON c.source = loser.source AND c.source_id = loser.source_id
         ),
@@ -61,120 +82,290 @@ def keep_merged_details(cur: psycopg.Cursor[DictRow]) -> None:
     )
 
 
-def conflate_osm_and_overture(cur: psycopg.Cursor[DictRow]) -> dict[str, int]:
-    """Merges or queues each Overture row with its best OSM match: the most similar, then the
-    nearest."""
-    thresholds = {"merge": AUTO_MERGE_SIMILARITY, "review": REVIEW_SIMILARITY}
+def build_match_keys(cur: psycopg.Cursor[DictRow]) -> None:
+    """tmp_food_match_keys: conflation's keys for every active food place (ADR-F04)."""
+    cur.execute(
+        """
+        SELECT id, source, source_license, name_en, name_bn, category, geom, first_seen_at,
+               food_survivor_rank(source_license, source)
+                 -- Stability: a place that already has merged rows keeps its ID in its tier.
+                 * 2 + CASE WHEN EXISTS (SELECT 1 FROM places m WHERE m.merged_into = places.id)
+                            THEN 0 ELSE 1 END AS survivor_rank,
+               tags->>'phone' AS phone, tags->>'contact:phone' AS contact_phone
+        FROM places WHERE overlay_type = 'food' AND is_active
+        """
+    )
+    rows = cur.fetchall()
+    cur.execute(
+        """
+        CREATE TEMP TABLE tmp_food_match_keys (
+          place_id uuid PRIMARY KEY, source text NOT NULL, source_license text NOT NULL,
+          key_en text, key_bn text, roman_en text, roman_bn text,
+          phone_e164 text, phone_unique_in_source boolean NOT NULL DEFAULT false,
+          phone_can_be_unique boolean NOT NULL DEFAULT false,
+          category text NOT NULL, geom geometry(Point, 4326) NOT NULL,
+          survivor_rank integer NOT NULL, first_seen_at timestamptz NOT NULL
+        ) ON COMMIT DROP
+        """
+    )
+    with cur.copy(
+        "COPY tmp_food_match_keys (place_id, source, source_license, key_en, key_bn, roman_en,"
+        " roman_bn, phone_e164, phone_can_be_unique, category, geom, survivor_rank,"
+        " first_seen_at) FROM STDIN"
+    ) as copy:
+        for row in rows:
+            keys = name_keys(row["name_en"], row["name_bn"])
+            phone = phone_e164(row["phone"], row["contact_phone"])
+            copy.write_row(
+                (
+                    row["id"],
+                    row["source"],
+                    row["source_license"],
+                    keys.key_en,
+                    keys.key_bn,
+                    keys.roman_en,
+                    keys.roman_bn,
+                    phone.e164 if phone else None,
+                    phone.can_be_unique if phone else False,
+                    row["category"],
+                    row["geom"],
+                    row["survivor_rank"],
+                    row["first_seen_at"],
+                )
+            )
+    # A number on two active places of one source is a chain's, not a place's.
+    cur.execute(
+        """
+        UPDATE tmp_food_match_keys k
+        SET phone_unique_in_source = k.phone_can_be_unique AND NOT EXISTS (
+          SELECT 1 FROM tmp_food_match_keys o
+          WHERE o.phone_e164 = k.phone_e164 AND o.source = k.source AND o.place_id <> k.place_id)
+        WHERE k.phone_e164 IS NOT NULL
+        """
+    )
+    cur.execute("CREATE INDEX ON tmp_food_match_keys USING gist (geom)")
+    cur.execute("ANALYZE tmp_food_match_keys")
+
+
+# Every pair of places within the phone-only distance, the better-ranked one first (ADR-F02), except
+# those a human rejected.
+NEARBY_PAIRS = """
+  NULL::uuid AS queue_id
+  FROM tmp_food_match_keys o
+  JOIN tmp_food_match_keys v
+    ON (o.survivor_rank, o.first_seen_at, o.place_id)
+       < (v.survivor_rank, v.first_seen_at, v.place_id)
+   AND o.geom && ST_Expand(v.geom, 0.0015)
+   AND ST_DWithin(o.geom::geography, v.geom::geography, %(phone_m)s)
+  -- Only a human rejection stops a pair for good; a dismissed one is scored again.
+  WHERE NOT EXISTS (
+    SELECT 1 FROM conflation_review_queue q
+    WHERE q.status = 'rejected'
+      AND ((q.primary_place_id, q.candidate_place_id) = (o.place_id, v.place_id)
+           OR (q.primary_place_id, q.candidate_place_id) = (v.place_id, o.place_id)))
+"""
+# Every pending queue row whose places are both active, in the queue's own orientation.
+PENDING_PAIRS = """
+  q.id AS queue_id
+  FROM conflation_review_queue q
+  JOIN tmp_food_match_keys o ON o.place_id = q.primary_place_id
+  JOIN tmp_food_match_keys v ON v.place_id = q.candidate_place_id
+  WHERE q.status = 'pending'
+"""
+
+
+def score_pairs(cur: psycopg.Cursor[DictRow], table: str, pairs: str) -> None:
+    """Creates the temp table `table` of the scored `pairs` (NEARBY_PAIRS or PENDING_PAIRS): the
+    distance, the name similarity, whether the pair merges automatically and whether it reaches
+    the review threshold (spec A1-6). Needs tmp_food_match_keys."""
+    (near, far) = DISTANCE_BANDS
+    params = {
+        "near_m": near[0], "near_merge": near[1], "near_review": near[2],
+        "far_m": far[0], "far_merge": far[1], "far_review": far[2],
+        "phone_m": PHONE_ONLY_M, "phone_sim": PHONE_ONLY_SIMILARITY,
+        "same_group": _category_pairs(CATEGORY_GROUPS),
+        "cross_group": _category_pairs(tuple(CROSS_GROUP_PAIRS)),
+        "cross_sim": CROSS_GROUP_SIMILARITY,
+    }  # fmt: skip
     # Materialised because merging deactivates rows that the matching reads. The thresholds are cast
     # to real, the type of similarity(), so that a score equal to a threshold reaches it.
     cur.execute(
+        "CREATE TEMP TABLE " + table + " ON COMMIT DROP AS"  # noqa: S608  (constant names only)
         """
-        CREATE TEMP TABLE tmp_food_matches ON COMMIT DROP AS
         WITH pairs AS (
-          SELECT o.id AS osm_id, v.id AS ovt_id,
+          SELECT o.place_id AS survivor_id, v.place_id AS loser_id,
+                 o.source = 'osm' AND v.source = 'osm' AS both_osm,
                  ST_Distance(o.geom::geography, v.geom::geography) AS dist_m,
-                 GREATEST(
-                   similarity(o.name_norm, v.name_norm),
-                   similarity(o.name_roman, v.name_roman)
-                 ) AS name_sim
-          FROM places o
-          JOIN places v
-            ON v.overlay_type = 'food'
-           AND v.source = 'overture'
-           AND v.is_active
-           AND o.district_id = v.district_id
-           AND o.category = v.category
-           AND o.geom && ST_Expand(v.geom, 0.001)
-           AND ST_DWithin(o.geom::geography, v.geom::geography, 50)
-          WHERE o.overlay_type = 'food'
-            AND o.source = 'osm'
-            AND o.is_active
+                 COALESCE(GREATEST(
+                   similarity(o.roman_en, v.roman_en), similarity(o.roman_en, v.roman_bn),
+                   similarity(o.roman_bn, v.roman_en), similarity(o.roman_bn, v.roman_bn)
+                 ), 0) AS name_sim,
+                 (o.phone_unique_in_source AND v.phone_unique_in_source
+                  AND o.phone_e164 = v.phone_e164) AS phone_match,
+                 o.category || '|' || v.category = ANY (%(same_group)s) AS same_group,
+                 o.category || '|' || v.category = ANY (%(cross_group)s) AS cross_group,
+        """
+        + pairs
+        + """
         ),
-        best AS (
-          SELECT DISTINCT ON (ovt_id) *
+        scored AS (
+          SELECT *,
+                 CASE WHEN dist_m <= %(near_m)s THEN %(near_merge)s
+                      WHEN dist_m <= %(far_m)s THEN %(far_merge)s END::real AS merge_at,
+                 CASE WHEN dist_m <= %(near_m)s THEN %(near_review)s
+                      WHEN dist_m <= %(far_m)s THEN %(far_review)s END::real AS review_at,
+                 -- A neighbouring group counts only with close names or one phone.
+                 (same_group OR (cross_group AND (name_sim >= %(cross_sim)s::real OR phone_match)))
+                   AS compatible
           FROM pairs
-          WHERE name_sim >= %(review)s::real
-          ORDER BY ovt_id, name_sim DESC, dist_m, osm_id
+        ),
+        decided AS (
+          SELECT *,
+                 CASE
+                   WHEN both_osm OR NOT (same_group OR cross_group) THEN false
+                   WHEN dist_m > %(far_m)s THEN phone_match AND name_sim >= %(phone_sim)s::real
+                   ELSE (name_sim >= merge_at AND compatible)
+                        OR (phone_match AND name_sim >= review_at)
+                 END AS auto_merge
+          FROM scored
         )
-        SELECT *,
-               name_sim >= %(merge)s::real AS auto_merge,
-               row_number() OVER (ORDER BY name_sim DESC, dist_m, ovt_id) AS position
-        FROM best
+        SELECT queue_id, survivor_id, loser_id, dist_m, name_sim, auto_merge, both_osm,
+               COALESCE(name_sim >= review_at, false) AS reviewable
+        FROM decided
         """,
-        thresholds,
+        params,
     )
-    # A survivor of several merges takes each missing value from the earliest one that has it.
+
+
+def conflate_osm_and_overture(cur: psycopg.Cursor[DictRow]) -> dict[str, int]:
+    """Merges or queues each place with its best match among the places that rank above it
+    (ADR-F02): the one that merges, then the most similar, then the nearest. Two OSM places are
+    only ever queued."""
+    build_match_keys(cur)
+    score_pairs(cur, "tmp_food_pairs", NEARBY_PAIRS)
+    cur.execute("DELETE FROM tmp_food_pairs WHERE NOT (auto_merge OR reviewable)")
+    merges = _group_merges(cur)
+    cur.execute(
+        "CREATE TEMP TABLE tmp_food_merges (survivor_id uuid NOT NULL, loser_id uuid PRIMARY KEY,"
+        " position integer NOT NULL) ON COMMIT DROP"
+    )
+    with cur.copy("COPY tmp_food_merges (survivor_id, loser_id, position) FROM STDIN") as copy:
+        for merge in merges:
+            copy.write_row(merge)
+    # Every pair that did not merge, with each place's best partner: the most similar, then the
+    # nearest. A place merged in this run is settled.
     cur.execute(
         """
-        WITH merged AS (
-          SELECT m.osm_id, m.position, v.source_id, v.name_en, v.name_bn, v.tags
-          FROM tmp_food_matches m
-          JOIN places v ON v.id = m.ovt_id
-          WHERE m.auto_merge
-        ),
-        survivor AS (
-          SELECT osm_id,
-                 array_agg(source_id ORDER BY position) AS source_ids,
-                 (array_agg(name_en ORDER BY position)
-                    FILTER (WHERE name_en IS NOT NULL))[1] AS name_en,
-                 (array_agg(name_bn ORDER BY position)
-                    FILTER (WHERE name_bn IS NOT NULL))[1] AS name_bn
-          FROM merged GROUP BY osm_id
-        ),
-        contact AS (
-          SELECT osm_id, jsonb_object_agg(key, value) AS tags
-          FROM (
-            SELECT DISTINCT ON (osm_id, key) osm_id, key, value
-            FROM merged CROSS JOIN LATERAL jsonb_each(merged.tags)
-            WHERE key = ANY (%s) AND value <> 'null'::jsonb
-            ORDER BY osm_id, key, position
-          ) first_value
-          GROUP BY osm_id
-        )
-        UPDATE places p
-        SET name_en = COALESCE(p.name_en, found.name_en),
-            name_bn = COALESCE(p.name_bn, found.name_bn),
-            merged_source_ids = p.merged_source_ids || COALESCE(
-              (SELECT jsonb_agg(added.source_id ORDER BY added.position)
-               FROM unnest(found.source_ids) WITH ORDINALITY AS added (source_id, position)
-               WHERE NOT p.merged_source_ids ? added.source_id),
-              '[]'::jsonb),
-            tags = COALESCE(found.tags, '{}'::jsonb) || p.tags,
-            updated_at = now()
-        FROM (SELECT * FROM survivor LEFT JOIN contact USING (osm_id)) found
-        WHERE p.id = found.osm_id
-        """,
-        (list(CONTACT_KEYS),),
+        CREATE TEMP TABLE tmp_food_queued ON COMMIT DROP AS
+        SELECT DISTINCT ON (loser_id) survivor_id, loser_id, dist_m, name_sim
+        FROM tmp_food_pairs p
+        WHERE NOT EXISTS (SELECT 1 FROM tmp_food_merges m
+                          WHERE m.loser_id IN (p.survivor_id, p.loser_id))
+        ORDER BY loser_id, name_sim DESC, dist_m, survivor_id
+        """
     )
+    # In the order the groups were joined, so that a survivor takes each missing value from the
+    # earliest merge that has it.
+    for survivor_id, loser_id, _ in merges:
+        merge_places(cur, loser_id, survivor_id, IMPORTER, refresh_youtube_shares=False)
+    if merges:
+        cur.execute("SELECT ugc.refresh_youtube_view_counts()")
+    # An open or dismissed queue row whose pair this run merged is settled.
     cur.execute(
         """
-        UPDATE places loser
-        SET merged_into = m.osm_id, is_active = false, updated_at = now()
-        FROM tmp_food_matches m
-        WHERE loser.id = m.ovt_id AND m.auto_merge
+        UPDATE conflation_review_queue q SET status = 'merged'
+        FROM places a, places b
+        WHERE a.id = q.primary_place_id AND b.id = q.candidate_place_id
+          AND q.status IN ('pending', 'dismissed')
+          AND COALESCE(a.merged_into, a.id) = COALESCE(b.merged_into, b.id)
+          AND (a.id IN (SELECT loser_id FROM tmp_food_merges)
+               OR b.id IN (SELECT loser_id FROM tmp_food_merges))
         """
     )
     cur.execute(
         """
         INSERT INTO conflation_review_queue
           (primary_place_id, candidate_place_id, distance_m, name_similarity)
-        SELECT osm_id, ovt_id, round(dist_m::numeric, 2), round(name_sim::numeric, 2)
-        FROM tmp_food_matches
-        WHERE NOT auto_merge
-        ORDER BY position
-        ON CONFLICT (primary_place_id, candidate_place_id) DO NOTHING
+        SELECT pair.primary_id, pair.candidate_id,
+               round(q.dist_m::numeric, 2), round(q.name_sim::numeric, 2)
+        FROM tmp_food_queued q
+        -- A pair already queued the other way round keeps its orientation.
+        CROSS JOIN LATERAL (
+          SELECT CASE WHEN reverse.id IS NULL THEN q.survivor_id ELSE q.loser_id END AS primary_id,
+                 CASE WHEN reverse.id IS NULL THEN q.loser_id ELSE q.survivor_id END AS candidate_id
+          FROM (SELECT 1) one
+          LEFT JOIN conflation_review_queue reverse
+            ON reverse.primary_place_id = q.loser_id AND reverse.candidate_place_id = q.survivor_id
+        ) pair
+        ORDER BY q.name_sim DESC, q.dist_m, q.loser_id
+        -- Only an automated drop is scored again; every other status is a decision or still open.
+        ON CONFLICT (primary_place_id, candidate_place_id) DO UPDATE
+          SET status = 'pending', distance_m = EXCLUDED.distance_m,
+              name_similarity = EXCLUDED.name_similarity
+          WHERE conflation_review_queue.status = 'dismissed'
         """
     )
-    # Counted from the matches: a pair that is already queued still counts.
+    # Counted from this run's pairs: a pair that is already queued still counts.
     cur.execute(
         """
-        SELECT COUNT(*) FILTER (WHERE auto_merge) AS auto_merged,
-               COUNT(*) FILTER (WHERE NOT auto_merge) AS review_queued
-        FROM tmp_food_matches
+        SELECT (SELECT COUNT(*) FROM tmp_food_merges) AS auto_merged,
+               (SELECT COUNT(*) FROM tmp_food_queued) AS review_queued
         """
     )
     (counts,) = cur.fetchall()
     return dict(counts)
+
+
+def _group_merges(cur: psycopg.Cursor[DictRow]) -> list[tuple[str, str, int]]:
+    """Joins the pairs that merge into groups, strongest pair first, and returns (survivor, loser,
+    position) for every other member of each group: every loser points straight at its group's
+    survivor, the member that ranks first (ADR-F02). A pair that would put two OSM places in one
+    group is skipped: OSM duplicates are only queued."""
+    cur.execute(
+        """
+        SELECT p.survivor_id::text AS a, p.loser_id::text AS b
+        FROM tmp_food_pairs p WHERE p.auto_merge
+        ORDER BY p.name_sim DESC, p.dist_m, p.survivor_id, p.loser_id
+        """
+    )
+    edges = [(row["a"], row["b"]) for row in cur.fetchall()]
+    cur.execute(
+        """
+        SELECT place_id::text AS id, source = 'osm' AS is_osm,
+               row_number() OVER (ORDER BY survivor_rank, first_seen_at, place_id) AS rank
+        FROM tmp_food_match_keys
+        WHERE place_id IN (SELECT survivor_id FROM tmp_food_pairs WHERE auto_merge
+                           UNION SELECT loser_id FROM tmp_food_pairs WHERE auto_merge)
+        """
+    )
+    members = {row["id"]: (int(row["rank"]), bool(row["is_osm"])) for row in cur.fetchall()}
+    parent = {place: place for place in members}
+    has_osm = {place: osm for place, (_, osm) in members.items()}
+    joined_at: dict[str, int] = {}
+
+    def root(place: str) -> str:
+        while parent[place] != place:
+            parent[place] = parent[parent[place]]
+            place = parent[place]
+        return place
+
+    for position, (a, b) in enumerate(edges, start=1):
+        ra, rb = root(a), root(b)
+        if ra == rb or (has_osm[ra] and has_osm[rb]):
+            continue
+        parent[rb] = ra
+        has_osm[ra] = has_osm[ra] or has_osm[rb]
+        joined_at.setdefault(a, position)
+        joined_at.setdefault(b, position)
+
+    groups: dict[str, list[str]] = {}
+    for place in joined_at:
+        groups.setdefault(root(place), []).append(place)
+    merges: list[tuple[str, str, int]] = []
+    for group in groups.values():
+        survivor = min(group, key=lambda place: members[place][0])
+        merges += [(survivor, p, joined_at[p]) for p in group if p != survivor]
+    return sorted(merges, key=lambda merge: merge[2])
 
 
 def backfill_merged_into(conn: psycopg.Connection[DictRow]) -> int:

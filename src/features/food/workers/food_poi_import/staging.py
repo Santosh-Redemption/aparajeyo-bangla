@@ -30,7 +30,8 @@ class Candidate:
     source_id: str
     name_en: str | None
     name_bn: str | None
-    category: str
+    # None only for a candidate rejected as unmapped_category.
+    category: str | None
     cuisines: list[str]
     tags: dict[str, Any]
     source_license: str
@@ -53,7 +54,7 @@ def create_candidates(cur: psycopg.Cursor[DictRow], candidates: list[Candidate])
           name_bn           text,
           name_norm         text NOT NULL,
           name_roman        text,
-          category          text NOT NULL,
+          category          text,
           cuisines          text[] NOT NULL,
           tags              jsonb NOT NULL,
           source_license    text NOT NULL,
@@ -174,8 +175,8 @@ def assign_admin_areas(cur: psycopg.Cursor[DictRow]) -> None:
 
 
 def reject_unassigned(cur: psycopg.Cursor[DictRow], run_id: int) -> int:
-    """Records, then drops, the candidates a source already rejected (a closed venue), those with a
-    foreign marker and those no district claimed."""
+    """Records, then drops, the candidates a source already rejected (closed, nameless, unmapped or
+    low-confidence), those with a foreign marker and those no district claimed."""
     cur.execute(
         f"""
         UPDATE tmp_food_candidates c SET reject_reason = 'foreign_country'
@@ -198,7 +199,7 @@ def reject_unassigned(cur: psycopg.Cursor[DictRow], run_id: int) -> int:
     cur.execute("DELETE FROM tmp_food_candidates WHERE reject_reason IS NOT NULL")
     if rejected:
         log.warning(
-            "dropped %d closed, foreign or out-of-polygon candidates (run %d)", rejected, run_id
+            "dropped %d rejected, foreign or out-of-polygon candidates (run %d)", rejected, run_id
         )
     return rejected
 

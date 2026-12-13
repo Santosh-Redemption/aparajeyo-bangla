@@ -78,16 +78,24 @@ test("food_api can count a view in ugc.place_stats, but cannot write the aggrega
   }
 });
 
-test("food_worker may run ugc.refresh_youtube_view_counts() but has no access to the ugc tables", async () => {
+// v0.6 A1-7 (0023): merge_places runs as food_worker, so the worker may now read reviews and stats and move
+// them between places. It still writes no review content, no aggregate and no YouTube share.
+test("food_worker may refresh YouTube shares and move UGC in a merge, and nothing else in ugc", async () => {
   await asRole("food_worker", async (sql) => {
     const [row] = await sql`SELECT ugc.refresh_youtube_view_counts() AS n`;
     expect(row!.n).toBeGreaterThanOrEqual(0);
+    await sql`SELECT place_id, status FROM ugc.place_reviews`;
+    await sql`UPDATE ugc.place_stats SET app_view_count = app_view_count`;
+    await sql`SELECT id FROM ugc.place_merges`;
   });
 
   for (const forbidden of [
     (sql: postgres.Sql) => sql`UPDATE ugc.place_stats SET youtube_view_count = 99`,
-    (sql: postgres.Sql) => sql`SELECT 1 FROM ugc.place_stats`,
-    (sql: postgres.Sql) => sql`SELECT 1 FROM ugc.place_reviews`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.place_stats SET review_count = 0, review_sum = 0`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.place_reviews SET rating = 1, comment = 'x'`,
+    (sql: postgres.Sql) => sql`DELETE FROM ugc.place_reviews`,
+    (sql: postgres.Sql) => sql`DELETE FROM ugc.place_merges`,
+    (sql: postgres.Sql) => sql`SELECT 1 FROM ugc.place_review_moves`,
     // The refresh of review aggregates is the trigger's, not the worker's.
     (sql: postgres.Sql) => sql`SELECT ugc.refresh_review_stats(ARRAY[]::uuid[])`,
   ]) {

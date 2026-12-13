@@ -114,20 +114,21 @@ def read_candidates(path: Path, cmap: dict[str, Any]) -> OvertureRead:
     candidates: list[Candidate] = []
     unmapped: Counter[str] = Counter()
     for row in pq.read_table(path).to_pylist():
-        confidence = float(row.get("confidence") or 0.0)
-        if confidence < MIN_CONFIDENCE:
-            continue
+        # The file holds every place in the bbox: only food rows are candidates, or rejects.
         category, cuisines = classify_overture_row(row, cmap)
-        if not category:
+        if not category or not row.get("geometry"):
             continue
-        primary = ((row.get("taxonomy") or {}).get("primary") or "").lower()
-        if primary and primary not in cmap["overture_category_map"]:
-            unmapped[primary] += 1
+        confidence = float(row.get("confidence") or 0.0)
         name_en, name_bn = _names(row.get("names"))
-        if not name_en and not name_bn:
-            continue
-        if not row.get("geometry"):
-            continue
+        if confidence < MIN_CONFIDENCE:
+            reject_reason: str | None = "low_confidence"
+        elif not name_en and not name_bn:
+            reject_reason = "no_name"
+        else:
+            reject_reason = CLOSED_REASONS.get(row.get("operating_status") or "")
+            primary = ((row.get("taxonomy") or {}).get("primary") or "").lower()
+            if primary and primary not in cmap["overture_category_map"]:
+                unmapped[primary] += 1
         point = wkb.loads(row["geometry"])
 
         sources = row.get("sources") or []
@@ -159,7 +160,7 @@ def read_candidates(path: Path, cmap: dict[str, Any]) -> OvertureRead:
                 source_confidence=round(confidence, 2),
                 lng=round(float(point.x), 6),
                 lat=round(float(point.y), 6),
-                reject_reason=CLOSED_REASONS.get(row.get("operating_status") or ""),
+                reject_reason=reject_reason,
             )
         )
     report = [

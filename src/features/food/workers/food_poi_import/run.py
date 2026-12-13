@@ -24,6 +24,7 @@ from food_poi_import.conflate import (
     conflate_osm_and_overture,
     keep_merged_details,
 )
+from food_poi_import.review_queue import apply_review_queue, rescore_review_queue
 from food_poi_import.staging import ImportSanityError
 from food_shared import telemetry
 from food_shared.cache import bump_epoch
@@ -145,6 +146,16 @@ def main() -> None:
         help="download the latest Overture release even when a cached file exists",
     )
     parser.add_argument("--backfill-merged-into", action="store_true")
+    parser.add_argument(
+        "--apply-review-queue",
+        action="store_true",
+        help="merge the conflation pairs approved in Directus, then stop",
+    )
+    parser.add_argument(
+        "--rescore-review-queue",
+        action="store_true",
+        help="score the pending conflation pairs again under the v0.6 rules (once), then stop",
+    )
     args = parser.parse_args()
     load_env_files()
     telemetry.configure_from_env(os.environ)
@@ -155,6 +166,13 @@ def main() -> None:
             print(json.dumps({"merged_into_backfilled": backfill_merged_into(conn)}))
         return
 
+    if args.apply_review_queue or args.rescore_review_queue:
+        queue = run_configured_review_queue(
+            load_worker_config(os.environ), rescore=args.rescore_review_queue
+        )
+        print(json.dumps(queue))
+        return
+
     result = run_configured_import(
         load_worker_config(os.environ),
         skip_download=args.skip_download,
@@ -162,6 +180,14 @@ def main() -> None:
         refresh_overture=args.refresh_overture,
     )
     print(json.dumps(result))
+
+
+def run_configured_review_queue(config: WorkerConfig, *, rescore: bool = False) -> dict[str, int]:
+    """Applies the approved review-queue pairs, or with `rescore` scores the pending ones again."""
+    with get_pg_connection(config.database_url) as conn, from_url(config.valkey_url) as valkey:
+        if rescore:
+            return rescore_review_queue(conn, valkey)
+        return apply_review_queue(conn, valkey)
 
 
 def run_configured_import(

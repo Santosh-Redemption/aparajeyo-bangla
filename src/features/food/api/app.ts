@@ -155,8 +155,12 @@ export function createFoodApp(deps: FoodAppDeps) {
         DETAIL_TTL_SECONDS,
         FoodPinDetailSchema,
         async () => {
-          const found = await deps.repo.findDetail(id);
-          return found === null ? null : toPinDetail(found.place, found.photos, found.videos, deps.signer);
+          // A merged ID answers for its survivor (contract §11 M2); a hidden or inactive survivor is not found.
+          const survivor = await deps.repo.findSurvivor(id);
+          const found = await deps.repo.findDetail(survivor ?? id);
+          if (found === null) return null;
+          const detail = toPinDetail(found.place, found.photos, found.videos, deps.signer);
+          return survivor === null ? detail : { ...detail, merged_from: id };
         },
       );
       deps.metrics.cacheResult("detail", hit);
@@ -175,8 +179,12 @@ export function createFoodApp(deps: FoodAppDeps) {
         REVIEWS_TTL_SECONDS,
         FoodReviewsResponseSchema,
         async () => {
-          const found = await deps.repo.findReviews(id, page);
-          return found === null ? null : toReviewsResponse(id, found.stats, found.reviews);
+          const survivor = await deps.repo.findSurvivor(id);
+          const placeId = survivor ?? id;
+          const found = await deps.repo.findReviews(placeId, page);
+          if (found === null) return null;
+          const body = toReviewsResponse(placeId, found.stats, found.reviews);
+          return survivor === null ? body : { ...body, merged_from: id };
         },
       );
       deps.metrics.cacheResult("reviews", hit);
@@ -201,8 +209,11 @@ export function createFoodApp(deps: FoodAppDeps) {
       // why: the Judge's reason stays in the audit columns of the reviews that are kept.
       const moderation = await deps.moderator.moderateReview({ authorName: input.author_name || null, comment });
       if (moderation.action === "block") return c.json(errorBody("REVIEW_INAPPROPRIATE_CONTENT"), 400);
+      // A review of a merged ID is stored on its survivor (contract §11 M2).
+      const survivor = await deps.repo.findSurvivor(id);
+      const placeId = survivor ?? id;
       const saved = await deps.repo.upsertReview({
-        placeId: id,
+        placeId,
         reviewerHash: hash,
         authorName: input.author_name || ANONYMOUS,
         rating: input.rating,
@@ -213,8 +224,13 @@ export function createFoodApp(deps: FoodAppDeps) {
       if (saved === null) return c.json(errorBody("FOOD_PLACE_NOT_FOUND"), 404);
       // Also for a pending review: it may be an edit that takes an approved review out of the list.
       await publishChange(deps, "review_submitted");
-      const stats = toReviewStats(await deps.repo.findReviewStats(id));
-      const body: SubmitFoodReviewResponse = { review: toFoodReview(saved), ...stats, status: saved.status };
+      const stats = toReviewStats(await deps.repo.findReviewStats(placeId));
+      const body: SubmitFoodReviewResponse = {
+        review: toFoodReview(saved),
+        ...stats,
+        status: saved.status,
+        ...(survivor === null ? {} : { merged_from: id }),
+      };
       return c.json(body, saved.inserted ? 201 : 200);
     })
     // A fire-and-forget beacon (contract v0.4). It must not bump food:epoch: cached responses show the new
@@ -227,11 +243,13 @@ export function createFoodApp(deps: FoodAppDeps) {
       // The IP budget comes first: repeats are deduped below, but they still use it up.
       const budget = await deps.rateLimiter.hit([{ key: `view-ip:${visitor}`, ...VIEWS_PER_IP }]);
       if (!budget.allowed) return rateLimited(c, budget.retryAfterSeconds);
+      // A merged ID counts on its survivor, so it is resolved before the dedupe key (contract §11 M3).
+      const placeId = (await deps.repo.findSurvivor(id)) ?? id;
       // One view per visitor, place and hour. A repeat is answered like a counted view: the client cannot tell.
       const first = await deps.rateLimiter.hit([
-        { namespace: "view", key: `${id}:${visitor}`, ...VIEW_PER_VISITOR_AND_PLACE },
+        { namespace: "view", key: `${placeId}:${visitor}`, ...VIEW_PER_VISITOR_AND_PLACE },
       ]);
-      if (first.allowed) await deps.repo.recordView(id);
+      if (first.allowed) await deps.repo.recordView(placeId);
       return c.body(null, 204);
     })
     // Place search (contract v0.5).

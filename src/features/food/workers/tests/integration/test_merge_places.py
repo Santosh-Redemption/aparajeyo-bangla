@@ -1,0 +1,244 @@
+"""v0.6 A1-7 (ADR-F05): merge_places moves a loser's reviews, views and media to its survivor in
+the caller's transaction. Every test runs it as the least-privilege food_worker role."""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Iterator
+from urllib.parse import urlsplit, urlunsplit
+
+import psycopg
+import pytest
+from matching import CHANNEL, seed_video
+from psycopg.rows import dict_row
+from youtube_api import add_channel
+
+from food_poi_import.merge import MergeRefused, merge_places
+
+
+@pytest.fixture
+def db(food_db):
+    food_db.migrate()
+    food_db.seed_geo()
+    return food_db
+
+
+@pytest.fixture
+def worker(db) -> Iterator[psycopg.Connection]:
+    """A connection through a throwaway login that only holds food_worker's grants."""
+    name = f"food_pytest_worker_{uuid.uuid4().hex[:12]}"
+    password = uuid.uuid4().hex
+    db.conn.execute(f"CREATE ROLE {name} LOGIN PASSWORD '{password}' IN ROLE food_worker")
+    parts = urlsplit(db.url)
+    host = parts.netloc.rsplit("@", 1)[-1]
+    url = urlunsplit(parts._replace(netloc=f"{name}:{password}@{host}"))
+    try:
+        with psycopg.connect(url, row_factory=dict_row) as conn:
+            yield conn
+    finally:
+        db.conn.execute(f"DROP OWNED BY {name}")
+        db.conn.execute(f"DROP ROLE {name}")
+
+
+def merge(worker: psycopg.Connection, loser: str, survivor: str) -> None:
+    with worker.transaction(), worker.cursor() as cur:
+        merge_places(cur, loser, survivor, "importer")
+
+
+def osm_and_overture(db) -> tuple[str, str]:
+    """An OSM survivor and an Overture loser."""
+    survivor = db.insert_place()
+    loser = db.insert_place(
+        source="overture", source_id=f"ovt-{uuid.uuid4()}", source_license="CDLA-Permissive-2.0"
+    )
+    return loser, survivor
+
+
+def add_review(db, place: str, guest: str, rating: int = 4, *, age: str = "0 days") -> str:
+    (row,) = db.conn.execute(
+        "INSERT INTO ugc.place_reviews (place_id, reviewer_hash, rating, created_at, updated_at)"
+        " VALUES (%s, %s, %s, now() - %s::interval, now() - %s::interval) RETURNING id::text AS id",
+        (place, guest, rating, age, age),
+    ).fetchall()
+    return row["id"]
+
+
+def reviews(db) -> dict[str, tuple[str, str]]:
+    """review id -> (place id, status)."""
+    rows = db.conn.execute(
+        "SELECT id::text AS id, place_id::text AS place, status FROM ugc.place_reviews"
+    ).fetchall()
+    return {r["id"]: (r["place"], r["status"]) for r in rows}
+
+
+def test_the_losers_reviews_move_to_the_survivor(db, worker):
+    loser, survivor = osm_and_overture(db)
+    review = add_review(db, loser, "guest-a")
+
+    merge(worker, loser, survivor)
+
+    assert reviews(db) == {review: (survivor, "approved")}
+    merged = db.conn.execute(
+        "SELECT merged_into::text AS into, is_active FROM places WHERE id = %s", (loser,)
+    ).fetchone()
+    assert (merged["into"], merged["is_active"]) == (survivor, False)
+
+
+def stats(db, place: str) -> dict:
+    row = db.conn.execute(
+        "SELECT review_count, rating, app_view_count, youtube_view_count"
+        " FROM ugc.place_stats WHERE place_id = %s",
+        (place,),
+    ).fetchone()
+    return row or {}
+
+
+def test_a_guest_with_a_review_on_both_keeps_only_the_newer_one(db, worker):
+    loser, survivor = osm_and_overture(db)
+    # guest-a's newer review is on the loser, guest-b's on the survivor.
+    a_new = add_review(db, loser, "guest-a", 2, age="1 day")
+    a_old = add_review(db, survivor, "guest-a", 5, age="3 days")
+    b_old = add_review(db, loser, "guest-b", 1, age="5 days")
+    b_new = add_review(db, survivor, "guest-b", 4, age="1 day")
+
+    merge(worker, loser, survivor)
+
+    assert reviews(db) == {
+        a_new: (survivor, "approved"),
+        a_old: (loser, "superseded"),
+        b_old: (loser, "superseded"),
+        b_new: (survivor, "approved"),
+    }
+    assert (stats(db, survivor)["review_count"], float(stats(db, survivor)["rating"])) == (2, 3.0)
+    moves = db.conn.execute(
+        "SELECT review_id::text AS id, from_place_id::text AS f, to_place_id::text AS t,"
+        " prior_status FROM ugc.place_review_moves"
+    ).fetchall()
+    assert {m["id"]: (m["f"], m["t"], m["prior_status"]) for m in moves} == {
+        a_new: (loser, survivor, "approved"),
+        a_old: (survivor, loser, "approved"),
+        b_old: (loser, loser, "approved"),
+    }
+
+
+def add_app_views(db, place: str, views: int) -> None:
+    db.conn.execute(
+        "INSERT INTO ugc.place_stats (place_id, app_view_count) VALUES (%s, %s)", (place, views)
+    )
+
+
+def test_app_views_move_to_the_survivor_and_the_merge_records_them(db, worker):
+    loser, survivor = osm_and_overture(db)
+    add_app_views(db, loser, 7)
+    add_app_views(db, survivor, 5)
+
+    merge(worker, loser, survivor)
+
+    assert (stats(db, survivor)["app_view_count"], stats(db, loser)["app_view_count"]) == (12, 0)
+    (logged,) = db.conn.execute("SELECT app_views_moved FROM ugc.place_merges").fetchall()
+    assert logged["app_views_moved"] == 7
+
+
+def test_app_views_of_a_loser_move_to_a_survivor_without_stats(db, worker):
+    loser, survivor = osm_and_overture(db)
+    add_app_views(db, loser, 3)
+
+    merge(worker, loser, survivor)
+
+    assert stats(db, survivor)["app_view_count"] == 3
+
+
+def match_video(db, video_id: str, views: int, *places: str) -> None:
+    db.conn.execute(
+        "UPDATE youtube_videos SET view_count = %s WHERE video_id = %s", (views, video_id)
+    )
+    for place in places:
+        db.conn.execute(
+            "INSERT INTO video_place_matches (video_id, place_id, confidence, method, status)"
+            " VALUES (%s, %s, 0.95, 'title_fuzzy', 'auto_approved')",
+            (video_id, place),
+        )
+
+
+def test_a_video_matched_to_both_places_counts_once_for_the_survivor(db, worker):
+    loser, survivor = osm_and_overture(db)
+    other = db.insert_place(geom="SRID=4326;POINT(90.41 23.81)")
+    add_channel(db, CHANNEL)
+    seed_video(db, "video000001")
+    seed_video(db, "video000002")
+    # 900 views shared by three places, then by the survivor and the other one.
+    match_video(db, "video000001", 900, loser, survivor, other)
+    match_video(db, "video000002", 300, loser)
+    db.conn.execute("SELECT ugc.refresh_youtube_view_counts()")
+
+    merge(worker, loser, survivor)
+
+    assert [stats(db, p)["youtube_view_count"] for p in (survivor, loser, other)] == [750, 0, 450]
+
+
+def test_a_photo_the_survivor_already_has_stays_on_the_loser(db, worker):
+    loser, survivor = osm_and_overture(db)
+    db.insert_photo(survivor, "CC BY-SA 4.0", "a" * 64)
+    db.insert_photo(loser, "CC BY-SA 4.0", "a" * 64)
+    db.insert_photo(loser, "CC BY-SA 4.0", "b" * 64)
+
+    merge(worker, loser, survivor)
+
+    rows = db.conn.execute(
+        "SELECT place_id::text AS place, left(sha256, 1) AS sha FROM place_photos"
+    ).fetchall()
+    assert sorted((r["place"] == survivor, r["sha"]) for r in rows) == [
+        (False, "a"),
+        (True, "a"),
+        (True, "b"),
+    ]
+
+
+def overture_place(db) -> str:
+    return db.insert_place(
+        source="overture", source_id=f"ovt-{uuid.uuid4()}", source_license="CDLA-Permissive-2.0"
+    )
+
+
+def merged_into(db) -> dict[str, str | None]:
+    rows = db.conn.execute(
+        "SELECT id::text AS id, merged_into::text AS into FROM places"
+    ).fetchall()
+    return {r["id"]: r["into"] for r in rows}
+
+
+@pytest.mark.parametrize("merged", ["loser", "survivor"])
+def test_a_merge_from_or_onto_a_merged_place_is_refused(db, worker, merged):
+    survivor, loser = db.insert_place(), overture_place(db)
+    # Callers pass the end of a chain: here one side has already merged into another place.
+    merge(worker, loser if merged == "loser" else survivor, db.insert_place())
+    before = merged_into(db)
+
+    with pytest.raises(MergeRefused, match="already merged"):
+        merge(worker, loser, survivor)
+
+    assert merged_into(db) == before
+
+
+def test_places_merged_into_the_loser_follow_it_to_the_survivor(db, worker):
+    survivor = db.insert_place()
+    loser, earlier = overture_place(db), overture_place(db)
+    merge(worker, earlier, loser)
+
+    merge(worker, loser, survivor)
+
+    rows = merged_into(db)
+    assert (rows[earlier], rows[loser], rows[survivor]) == (survivor, survivor, None)
+
+
+def test_an_odbl_place_never_merges_into_a_place_under_another_license(db, worker):
+    """ADR-F02's guard, on its own: the rank of the survivor would never choose this pair."""
+    osm, overture = db.insert_place(), overture_place(db)
+    add_review(db, osm, "guest-a")
+    before = (merged_into(db), reviews(db))
+
+    with pytest.raises(MergeRefused, match="ODbL"):
+        merge(worker, osm, overture)
+
+    assert (merged_into(db), reviews(db)) == before
+    assert db.conn.execute("SELECT count(*) AS n FROM ugc.place_merges").fetchone()["n"] == 0

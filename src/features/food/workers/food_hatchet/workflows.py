@@ -31,7 +31,7 @@ from food_hatchet.wiring import (
     youtube_services,
 )
 from food_photo_sync.sync import run_configured_sync
-from food_poi_import.run import run_configured_import
+from food_poi_import.run import run_configured_import, run_configured_review_queue
 from food_shared import telemetry
 from food_shared.clock import SystemClock, bst_date
 from food_shared.config import (
@@ -48,6 +48,7 @@ from food_youtube_index.index import index_channel
 from food_youtube_index.revalidate import revalidate_videos
 
 POI_IMPORT = "food_poi_import"
+REVIEW_QUEUE = "food_review_queue"
 PHOTO_SYNC = "food_photo_sync"
 RETRIES = 3
 
@@ -265,6 +266,24 @@ def warm_after_import(_: EmptyModel, ctx: Context) -> dict[str, Any]:
 @poi_import.on_failure_task(name="report_failure")
 def import_failed(_: EmptyModel, ctx: Context) -> None:
     telemetry.worker_run(POI_IMPORT, "failed")
+
+
+# --- food_review_queue ----------------------------------------------------------------------
+
+review_queue = hatchet.workflow(
+    name=REVIEW_QUEUE,
+    on_crons=["0 22 * * *"],  # daily: 04:00 BST, after the YouTube run
+    concurrency=_at_most(REVIEW_QUEUE, 1),
+)
+
+
+@review_queue.task(
+    name="apply_review_queue", schedule_timeout=QUEUED, execution_timeout=LONG, **RETRYING
+)
+@reported
+def apply_queue(_: EmptyModel, ctx: Context) -> dict[str, int]:
+    """Merges the conflation pairs approved in Directus (v0.6 A1-8)."""
+    return run_configured_review_queue(load_worker_config(os.environ))
 
 
 # --- food_photo_sync ------------------------------------------------------------------------

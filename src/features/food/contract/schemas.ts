@@ -120,6 +120,8 @@ export const FoodPinDetailSchema = z.object({
   review_count: z.number().int().nonnegative().nullable(),
   view_count: ViewCountSchema,
   updated_at: z.string().regex(BST_ISO),
+  // v0.6 (§11 M2): the requested ID, when it was merged into this place.
+  merged_from: z.uuidv4().optional(),
 })
   .refine(hasAName, NAME_RULE)
   .refine((d) => d.videos.map((v) => v.video_id).join() === d.youtube_video_ids.join(), {
@@ -152,6 +154,8 @@ export const FoodReviewsResponseSchema = z.object({
   review_count: ReviewCountSchema,
   total_count: z.number().int().nonnegative(),
   reviews: z.array(FoodReviewSchema),
+  // v0.6 (§11 M2): the requested ID, when it was merged into place_id.
+  merged_from: z.uuidv4().optional(),
 });
 
 /** The request body. Unknown keys are rejected; text is trimmed before its length is checked. */
@@ -172,6 +176,8 @@ export const SubmitFoodReviewResponseSchema = z.object({
   review_count: ReviewCountSchema,
   // v0.3.1. Optional for clients of older servers, which treat a missing status as approved.
   status: FoodReviewStatusSchema.optional(),
+  // v0.6 (§11 M2): the requested ID, when it was merged into the place the review was stored on.
+  merged_from: z.uuidv4().optional(),
 });
 
 // Place search (contract v0.5, Proposed).

@@ -26,7 +26,14 @@ def add_video(db, video_id: str, age: str, *, available: bool = True) -> None:
     )
 
 
-def add_import(db, *, candidates: dict[str, int], rejected: int, status: str = "succeeded") -> int:
+def add_import(
+    db,
+    *,
+    candidates: dict[str, int],
+    rejected: int,
+    status: str = "succeeded",
+    reason: str = "outside_admin_polygons",
+) -> int:
     run = db.conn.execute(
         "INSERT INTO sync_runs (source, dataset_version, imported_count, status, started_at,"
         " finished_at, notes) VALUES ('food_poi_import', '', 0, %s, now(), now(), %s::jsonb)"
@@ -36,8 +43,8 @@ def add_import(db, *, candidates: dict[str, int], rejected: int, status: str = "
     for n in range(rejected):
         db.conn.execute(
             "INSERT INTO food_import_rejects (run_id, source, source_id, reason)"
-            " VALUES (%s, 'osm', %s, 'no_name')",
-            (run, f"node/{run}-{n}"),
+            " VALUES (%s, 'osm', %s, %s)",
+            (run, f"node/{run}-{n}", reason),
         )
     return run
 
@@ -70,3 +77,14 @@ def test_only_the_latest_succeeded_import_counts(db):
     add_import(db, candidates={"osm": 100}, rejected=90, status="failed")
 
     assert import_reject_ratio(db.conn) == pytest.approx(0.01)
+
+
+@pytest.mark.parametrize(
+    "reason", ["no_name", "unmapped_category", "low_confidence", "closed", "temporarily_closed"]
+)
+def test_a_row_the_source_itself_rules_out_is_not_a_location_reject(db, reason):
+    """v0.6 A1-5 logs every dropped candidate; the alert watches only places that fell outside
+    Bangladesh, as a sign of a broken boundary or a truncated extract."""
+    add_import(db, candidates={"osm": 100}, rejected=50, reason=reason)
+
+    assert import_reject_ratio(db.conn) == 0

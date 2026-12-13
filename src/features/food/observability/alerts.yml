@@ -78,8 +78,8 @@ groups:
           summary: "An available video was last verified more than 28 days ago"
 
       - alert: FoodImportRejectRateHigh
-        # DB probe: rejected rows over the candidates of the last food_poi_import run.
+        # DB probe: location rejects over the candidates of the last food_poi_import run.
         expr: max(food_import_reject_ratio) > 0.02
         labels: { severity: warn, signal: food_import_reject_ratio }
         annotations:
-          summary: "The last POI import rejected more than 2 % of its candidates"
+          summary: "The last POI import rejected more than 2 % of its candidates for their location"

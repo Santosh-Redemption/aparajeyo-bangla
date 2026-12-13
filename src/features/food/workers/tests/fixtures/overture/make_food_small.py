@@ -1,7 +1,7 @@
 """Regenerates food_small.parquet: `uv run python tests/fixtures/overture/make_food_small.py`.
 
-8 rows. ovt-star and ovt-akboria duplicate OSM node/1 and way/101. ovt-lowconf is below the
-confidence floor, so 7 rows are candidates. ovt-closed is permanently closed: it is logged to
+8 rows, all candidates. ovt-star and ovt-akboria duplicate OSM node/1 and way/101. ovt-lowconf is
+below the confidence floor and ovt-closed is permanently closed: both are logged to
 food_import_rejects and never staged, so 6 rows are staged.
 """
 

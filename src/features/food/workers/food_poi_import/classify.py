@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from typing import Any
+
+# Bangla letters include combining vowel signs, so a word ends only at a space or punctuation.
+_WORD_SEPARATORS = re.compile(r"[\s\-\u2013\u2014,.;:/()|।]+")
 
 
 def extract_cuisines(search_blob: str, category: str, cmap: dict[str, Any]) -> list[str]:
@@ -59,10 +63,14 @@ def classify_osm_tags(tags: dict[str, str], cmap: dict[str, Any]) -> tuple[str |
 
 
 def _sells_street_food(name_blob: str, cmap: dict[str, Any]) -> bool:
-    """NFC on both sides: Bangla letters such as ড় have more than one encoding."""
+    """NFC on both sides: Bangla letters such as ড় have more than one encoding. Keywords match
+    anywhere in the name; street-vendor words only as a whole word."""
     name = unicodedata.normalize("NFC", name_blob)
     keywords = ["food", *cmap["street_vendor_keywords"]]
-    return any(unicodedata.normalize("NFC", keyword) in name for keyword in keywords)
+    if any(unicodedata.normalize("NFC", keyword) in name for keyword in keywords):
+        return True
+    words = set(_WORD_SEPARATORS.split(name))
+    return any(unicodedata.normalize("NFC", word) in words for word in cmap["street_vendor_words"])
 
 
 def classify_overture_row(

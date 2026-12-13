@@ -64,8 +64,12 @@ street_vendor_keywords:
   - ফুচকা
   - চটপটি
   - ঝালমুড়ি
-  - চা
   - খাবার
+# Tea words match only a whole word, so that চাবি (key) or চাল (rice) is not tea.
+street_vendor_words:
+  - চা
+  - চায়ের
+  - চাঘর
 
 tea_keywords:
   - tea

@@ -241,6 +241,11 @@ export interface FoodPinDetail {
   view_count: number;
   /** ISO 8601 timestamp in Asia/Dhaka (+06:00). */
   updated_at: string;
+  /**
+   * v0.6 (Proposed, §11 M2): present only when the requested ID was merged into this place; it is
+   * the requested ID. The Map may then replace the ID in its URL with `id`.
+   */
+  merged_from?: string;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -276,6 +281,8 @@ export interface FoodReviewsResponse {
   total_count: number;
   /** Newest first. */
   reviews: FoodReview[];
+  /** v0.6 (Proposed, §11 M2): the requested ID, present only when it was merged into place_id. */
+  merged_from?: string;
 }
 
 /** Body of POST /api/v1/pins/food/:id/reviews. Unknown keys are rejected. */
@@ -307,6 +314,11 @@ export interface SubmitFoodReviewResponse {
   review_count: number | null;
   /** The saved review's status. Absent from servers older than v0.3.1: treat it as `approved`. */
   status?: FoodReviewStatus;
+  /**
+   * v0.6 (Proposed, §11 M2): the requested ID, present only when it was merged into another place;
+   * the review was stored on that place (`review.place_id`).
+   */
+  merged_from?: string;
 }
 
 /* -------------------------------------------------------------------------- */
