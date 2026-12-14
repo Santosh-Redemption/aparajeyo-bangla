@@ -690,15 +690,6 @@ export default function MapHudV2({
           </div>
         </div>
 
-        {/* Static critical escalation banner (only for live critical alerts, SPEC.md §2.4) */}
-        <CriticalAlertBanner issues={alertIssues} alertsStatus={alertsStatus} />
-
-        {/* Spotlight Developing Event banner (Contract v2.5) */}
-        <DevelopingEventBanner
-          othersOpen={developingOthersOpen}
-          onOthersOpenChange={handleDevelopingOthersChange}
-        />
-
         {/* Filters zone (<1024px: stacked directly below search; food lens only) */}
         {!isDesktopWide && hasFilters && (
           <div
@@ -737,6 +728,29 @@ export default function MapHudV2({
             />
           </div>
         )}
+      </div>
+
+      {/* Escalation & Developing Event banners: positioned below topBar without shifting MapPanel */}
+      <div
+        data-hud-zone="banners"
+        className={cn(
+          'pointer-events-none fixed flex flex-col items-start gap-2',
+          developingOthersOpen ? 'z-[29]' : 'z-[25]'
+        )}
+        style={{
+          top: `${topBarBottomPx}px`,
+          left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
+          right:
+            !isMobile && isPanelOpen
+              ? `calc(${isDesktopWide ? 400 : 360}px + max(${gutterPx}px, env(safe-area-inset-right, 0px)) + 12px)`
+              : `max(${gutterPx}px, env(safe-area-inset-right, 0px))`,
+        }}
+      >
+        <CriticalAlertBanner issues={alertIssues} alertsStatus={alertsStatus} />
+        <DevelopingEventBanner
+          othersOpen={developingOthersOpen}
+          onOthersOpenChange={handleDevelopingOthersChange}
+        />
       </div>
 
       {/* Map controls zone (left edge: LayersMenu, +, −, reset, current location; hides on mobile half/full) */}

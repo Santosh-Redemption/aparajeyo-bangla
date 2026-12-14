@@ -173,7 +173,6 @@ export function DistrictPanelV2({
   const newsStatus = getDataStatus('news');
   const foodStatus = getDataStatus('food');
   const weatherStatus = getDataStatus('weather');
-  const factsStatus = getDataStatus('districtFacts');
 
   // Async district details (avoids synchronous setState inside useEffect)
   const [loadedDetail, setLoadedDetail] = useState<{
@@ -548,19 +547,25 @@ export function DistrictPanelV2({
             aria-label={primaryName || t('panel.section.overview', language)}
             className="grid gap-1 rounded-xl p-1"
             style={{
-              gridTemplateColumns: `repeat(${visibleTabs.length}, minmax(0, 1fr))`,
+              gridTemplateColumns: visibleTabs
+                .map((tab) => (tab.id === 'overview' ? '44px' : 'minmax(0, 1fr)'))
+                .join(' '),
               backgroundColor: isDark ? 'rgba(15, 23, 42, 0.9)' : 'rgba(241, 245, 249, 0.9)',
             }}
           >
             {visibleTabs.map((tab) => {
               const Icon = tab.icon;
               const selected = activeSection === tab.id;
+              const isOverview = tab.id === 'overview';
+              const label = t(tab.labelKey, language);
               return (
                 <button
                   key={tab.id}
                   type="button"
                   role="tab"
                   aria-selected={selected}
+                  aria-label={label}
+                  title={isOverview ? label : undefined}
                   data-testid={`district-tab-${tab.id}`}
                   onClick={() => setPanelSection(tab.id)}
                   className={cn(
@@ -574,7 +579,7 @@ export function DistrictPanelV2({
                   )}
                 >
                   <Icon size={14} className="shrink-0" aria-hidden="true" />
-                  <span className="truncate">{t(tab.labelKey, language)}</span>
+                  {!isOverview && <span className="truncate">{label}</span>}
                 </button>
               );
             })}
@@ -608,15 +613,6 @@ export function DistrictPanelV2({
           {/* Overview Tab */}
           {!loading && detail && activeSection === 'overview' && (
             <div data-testid="district-section-overview" className="space-y-3 pb-4">
-              {factsStatus === 'sample' && (
-                <span
-                  data-testid="overview-sample-tag"
-                  className="inline-block rounded-full border border-[var(--hud-border)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--hud-text-muted)]"
-                >
-                  {t('hud.sampleData', language)}
-                </span>
-              )}
-
               {isPresentValue(overviewText) && (
                 <section className={cn(CARD_SURFACE_CLASS, 'p-4 space-y-3')}>
                   <CardSectionHeader

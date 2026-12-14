@@ -147,26 +147,26 @@ export default function CriticalAlertBanner({
       role="status"
       aria-live="polite"
       aria-atomic="true"
-      className="pointer-events-auto max-w-full md:max-w-[540px]"
+      className="pointer-events-auto w-full sm:max-w-[580px]"
     >
       <HudSurface
-        className="flex min-h-[44px] items-center gap-2 border-l-4 pl-3 pr-1 py-1"
-        style={{ borderLeftColor: 'var(--alert-critical)' }}
+        className="flex min-h-[42px] items-center gap-2.5 px-3 py-1.5"
+        style={{ borderRadius: 'var(--radius-hud-control)' }}
       >
         <span
           aria-hidden="true"
-          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-extrabold text-white dark:text-slate-950"
+          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold text-white dark:text-slate-950"
           style={{ backgroundColor: 'var(--alert-critical)' }}
         >
           {SEVERITY_GLYPH.Critical}
         </span>
 
-        <p className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--hud-text)]">
+        <p className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--hud-text)]">
           <span className="font-semibold">{title}</span>
           <span className="mx-1.5 text-[var(--hud-text-muted)]" aria-hidden="true">
             ·
           </span>
-          <span className="text-[var(--hud-text-muted)] tabular-nums">
+          <span className="text-xs text-[var(--hud-text-muted)] tabular-nums">
             {districtText}
           </span>
         </p>
@@ -176,9 +176,10 @@ export default function CriticalAlertBanner({
           data-testid="critical-alert-view"
           onClick={handleView}
           className={cn(
-            'inline-flex h-9 shrink-0 items-center justify-center rounded-[var(--radius-hud-control)] px-3',
-            'text-sm font-semibold text-[var(--map-brand)] transition-colors duration-[var(--motion-fast)] cursor-pointer',
-            'hover:bg-slate-900/8 dark:hover:bg-white/10',
+            'inline-flex h-7 shrink-0 items-center justify-center rounded-[8px] border px-2.5',
+            'border-[var(--hud-border)] text-xs font-semibold text-[var(--map-brand)]',
+            'transition-colors duration-[var(--motion-fast)] cursor-pointer',
+            'hover:bg-slate-900/6 dark:hover:bg-white/10',
             'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
           )}
         >
@@ -191,13 +192,13 @@ export default function CriticalAlertBanner({
           onClick={handleDismiss}
           aria-label={t('alerts.dismissBanner', language)}
           className={cn(
-            'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-hud-control)]',
-            'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)] hover:bg-slate-900/8 dark:hover:bg-white/10',
+            'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px]',
+            'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)] hover:bg-slate-900/6 dark:hover:bg-white/10',
             'transition-colors duration-[var(--motion-fast)] cursor-pointer',
             'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
           )}
         >
-          <X size={16} aria-hidden="true" />
+          <X size={14} aria-hidden="true" />
         </button>
       </HudSurface>
     </div>

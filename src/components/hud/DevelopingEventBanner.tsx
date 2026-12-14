@@ -53,7 +53,6 @@ export default function DevelopingEventBanner({
 
   const isBn = language === 'bn';
   const isCrisis = spotlight.sensitivity_tier === 'crisis';
-  const accentColor = isCrisis ? 'var(--alert-critical)' : '#2563eb';
   const title = isBn
     ? spotlight.title_bn || spotlight.title_en
     : spotlight.title_en || spotlight.title_bn;
@@ -68,23 +67,25 @@ export default function DevelopingEventBanner({
     <div
       data-hud-zone="developing-event-banner"
       data-testid="developing-event-banner"
-      className="pointer-events-auto max-w-[228px] sm:max-w-[660px]"
+      className="pointer-events-auto w-full sm:max-w-[580px]"
     >
       <HudSurface
-        className="flex min-h-[34px] sm:min-h-[44px] items-center gap-1.5 sm:gap-2 border-l-4 pl-2 sm:pl-3 pr-1 sm:pr-1.5 py-0.5 sm:py-1"
-        style={{ borderLeftColor: accentColor }}
+        className="flex min-h-[42px] items-center gap-2 px-3 py-1.5"
+        style={{ borderRadius: 'var(--radius-hud-control)' }}
       >
         <span
           className={cn(
-            'inline-flex shrink-0 items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-[10px] sm:text-[11px] font-semibold text-white',
-            isCrisis ? 'bg-[#b91c1c]' : 'bg-[#1d4ed8]'
+            'inline-flex shrink-0 items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11px] font-semibold',
+            isCrisis
+              ? 'bg-red-500/12 text-[#b91c1c] dark:bg-red-400/15 dark:text-red-300'
+              : 'bg-blue-500/12 text-[#1d4ed8] dark:bg-blue-400/15 dark:text-blue-300'
           )}
         >
           <Radio size={11} className="hidden sm:inline shrink-0" aria-hidden="true" />
           <span>{getTierBadgeLabel(spotlight, isBn)}</span>
         </span>
 
-        <div className="min-w-0 flex-1 flex items-center gap-1.5 text-xs sm:text-sm">
+        <div className="min-w-0 flex-1 flex items-center gap-1.5 text-[13px]">
           <span className="min-w-0 truncate font-semibold text-[var(--hud-text)]">
             {title}
           </span>
@@ -95,57 +96,58 @@ export default function DevelopingEventBanner({
           </span>
         </div>
 
-        <button
-          type="button"
-          data-testid="developing-event-track"
-          onClick={() => enterDevelopingEvent(spotlight.id)}
-          className={cn(
-            'inline-flex h-7 sm:h-8 shrink-0 items-center justify-center rounded-[7px] sm:rounded-[8px] px-2 sm:px-2.5 text-[11px] sm:text-xs font-semibold text-white',
-            'transition-colors duration-[var(--motion-fast)] cursor-pointer',
-            isCrisis
-              ? 'bg-[#b91c1c] hover:bg-[#991b1b]'
-              : 'bg-[#1d4ed8] hover:bg-[#1e40af]',
-            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
-          )}
-        >
-          <span className="sm:hidden">{isBn ? 'দেখুন' : 'Track'}</span>
-          <span className="hidden sm:inline">{isBn ? 'ইভেন্ট দেখুন' : 'Track Event'}</span>
-        </button>
-
-        {developingEvents.others.length > 0 && (
-          <Popover
-            open={othersOpen}
-            onOpenChange={onOthersOpenChange}
-            align="end"
-            side="bottom"
-            disableEscapeKey
-            aria-label={isBn ? 'অন্যান্য চলমান ঘটনা' : 'Other developing events'}
-            trigger={(triggerProps) => (
-              <button
-                {...triggerProps}
-                type="button"
-                data-testid="developing-event-others-toggle"
-                className={cn(
-                  'inline-flex h-7 sm:h-8 shrink-0 items-center gap-1 rounded-[7px] sm:rounded-[8px] border px-1.5 sm:px-2 text-[11px] sm:text-xs font-medium',
-                  'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/6 dark:hover:bg-white/10',
-                  'transition-colors duration-[var(--motion-fast)] cursor-pointer tabular-nums',
-                  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
-                )}
-              >
-                <span className="sm:hidden">
-                  {isBn
-                    ? `+${formatNumber(developingEvents.others.length, 'bn')}`
-                    : `+${developingEvents.others.length}`}
-                </span>
-                <span className="hidden sm:inline">
-                  {isBn
-                    ? `অন্যান্য (${formatNumber(developingEvents.others.length, 'bn')})`
-                    : `Other (${developingEvents.others.length})`}
-                </span>
-                <ChevronDown size={13} aria-hidden="true" />
-              </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            data-testid="developing-event-track"
+            onClick={() => enterDevelopingEvent(spotlight.id)}
+            className={cn(
+              'inline-flex h-7 shrink-0 items-center justify-center rounded-[8px] px-2.5 text-xs font-semibold text-white',
+              'transition-colors duration-[var(--motion-fast)] cursor-pointer',
+              isCrisis
+                ? 'bg-[#b91c1c] hover:bg-[#991b1b]'
+                : 'bg-[#1d4ed8] hover:bg-[#1e40af]',
+              'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
             )}
           >
+            <span className="sm:hidden">{isBn ? 'দেখুন' : 'Track'}</span>
+            <span className="hidden sm:inline">{isBn ? 'ইভেন্ট দেখুন' : 'Track Event'}</span>
+          </button>
+
+          {developingEvents.others.length > 0 && (
+            <Popover
+              open={othersOpen}
+              onOpenChange={onOthersOpenChange}
+              align="end"
+              side="bottom"
+              disableEscapeKey
+              aria-label={isBn ? 'অন্যান্য চলমান ঘটনা' : 'Other developing events'}
+              trigger={(triggerProps) => (
+                <button
+                  {...triggerProps}
+                  type="button"
+                  data-testid="developing-event-others-toggle"
+                  className={cn(
+                    'inline-flex h-7 shrink-0 items-center gap-1 rounded-[8px] border px-2 text-xs font-medium',
+                    'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/6 dark:hover:bg-white/10',
+                    'transition-colors duration-[var(--motion-fast)] cursor-pointer tabular-nums',
+                    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
+                  )}
+                >
+                  <span className="sm:hidden">
+                    {isBn
+                      ? `+${formatNumber(developingEvents.others.length, 'bn')}`
+                      : `+${developingEvents.others.length}`}
+                  </span>
+                  <span className="hidden sm:inline">
+                    {isBn
+                      ? `অন্যান্য (${formatNumber(developingEvents.others.length, 'bn')})`
+                      : `Other (${developingEvents.others.length})`}
+                  </span>
+                  <ChevronDown size={13} aria-hidden="true" />
+                </button>
+              )}
+            >
             <div className="flex w-[290px] max-w-[82vw] flex-col gap-1">
               {developingEvents.others.map((ev) => {
                 const evTitle = isBn
@@ -207,10 +209,11 @@ export default function DevelopingEventBanner({
             onOthersOpenChange?.(false);
             setDismissedId(spotlight.id);
           }}
-          className="inline-flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-[7px] sm:rounded-[8px] text-[var(--hud-text-muted)] hover:bg-slate-900/8 dark:hover:bg-white/10 hover:text-[var(--hud-text)] transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--hud-text-muted)] hover:bg-slate-900/6 dark:hover:bg-white/10 hover:text-[var(--hud-text)] transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]"
         >
           <X size={14} aria-hidden="true" />
         </button>
+        </div>
       </HudSurface>
     </div>
   );
