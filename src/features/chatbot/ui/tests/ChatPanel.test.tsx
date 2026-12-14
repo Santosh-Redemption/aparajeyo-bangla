@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { ChatPanel, type ChatPanelProps } from "../ChatPanel";
+import { __resetWarmupForTests, prewarmOnClientLoad } from "../warmup";
 import type { Source } from "../../contract/schemas";
 import { controllableStream, flush, render, sse, sseResponse, type Mounted } from "./helpers";
 
 const BASE = "http://chat.test";
+const FOOD = "http://food.test";
+const HEALTH_OK = () => Response.json({ status: "ok", service: "rag_chatbot", version: "t", time: "2026-12-09T10:00:00+06:00" });
 
 const food: Source = {
   n: 1, type: "food", id: "f00d5001-0000-4000-8000-000000000001",
@@ -21,14 +24,21 @@ const done = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-/** Routes fetch: /health resolves per `health`, chat POSTs take queued responses. */
-function installFetch(opts: { health?: () => Promise<Response> } = {}) {
+/** Routes fetch: /health resolves per `health`, Food health per `food`, chat POSTs take queued responses. */
+function installFetch(opts: { health?: () => Promise<Response>; food?: () => Promise<Response> } = {}) {
   const chatBodies: Array<Record<string, any>> = []; // eslint-disable-line @typescript-eslint/no-explicit-any
   const queue: Array<() => Response | Promise<Response>> = [];
+  const calls = { health: 0, food: 0, foodInit: undefined as RequestInit | undefined };
   const original = globalThis.fetch;
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     if (url === `${BASE}/health`) {
-      return opts.health ? opts.health() : Response.json({ status: "ok", service: "rag_chatbot", version: "t", time: "2026-12-09T10:00:00+06:00" });
+      calls.health++;
+      return opts.health ? opts.health() : HEALTH_OK();
+    }
+    if (url === `${FOOD}/api/v1/food/health`) {
+      calls.food++;
+      calls.foodInit = init;
+      return opts.food ? opts.food() : new Response(null, { status: 200 });
     }
     if (url === `${BASE}/api/v1/chat`) {
       chatBodies.push(JSON.parse(String(init?.body)));
@@ -38,7 +48,7 @@ function installFetch(opts: { health?: () => Promise<Response> } = {}) {
     }
     throw new Error(`unexpected fetch ${url}`);
   }) as typeof fetch;
-  return { chatBodies, queue, restore: () => { globalThis.fetch = original; } };
+  return { chatBodies, queue, calls, restore: () => { globalThis.fetch = original; } };
 }
 
 let mounted: Mounted | undefined;
@@ -46,7 +56,7 @@ let net: ReturnType<typeof installFetch>;
 
 async function mount(props: Partial<ChatPanelProps> = {}) {
   mounted = await render(
-    <ChatPanel lang="en" selectedDistrictPcode="BD6091" lens="food" navigate={() => {}} apiBaseUrl={BASE} {...props} />,
+    <ChatPanel lang="en" selectedDistrictPcode="BD6091" lens="food" navigate={() => {}} apiBaseUrl={BASE} foodApiBaseUrl={FOOD} {...props} />,
   );
   await flush();
   return mounted.container;
@@ -65,7 +75,7 @@ async function ask(c: HTMLElement, text: string) {
   await flush();
 }
 
-beforeEach(() => { localStorage.clear(); net = installFetch(); });
+beforeEach(() => { localStorage.clear(); __resetWarmupForTests(); net = installFetch(); });
 afterEach(async () => { await mounted?.unmount(); mounted = undefined; net.restore(); });
 
 describe("ChatPanel streaming", () => {
@@ -210,7 +220,7 @@ describe("ChatPanel chrome", () => {
     assert.equal(q(c2, '[data-testid="privacy-notice"]'), null);
   });
 
-  it("shows the waking-up banner on a cold start, keeps the draft, and clears it once warm", async () => {
+  it("shows the waking-up banner on a cold start, keeps the draft and Send enabled, and clears it once warm", async () => {
     let wake!: () => void;
     net.restore();
     net = installFetch({
@@ -226,12 +236,186 @@ describe("ChatPanel chrome", () => {
     });
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
     assert.ok(q(c, '[data-testid="warmup-banner"]')?.textContent?.includes("Waking up the assistant"));
-    assert.equal((q(c, 'button[type="submit"]') as HTMLButtonElement).disabled, true);
+    assert.equal((q(c, "textarea") as HTMLTextAreaElement).disabled, false, "typing stays open while waking");
+    assert.equal((q(c, 'button[type="submit"]') as HTMLButtonElement).disabled, false, "Send queues instead of disabling");
 
     await act(async () => wake());
     await flush();
     assert.equal(q(c, '[data-testid="warmup-banner"]'), null);
     assert.equal((q(c, "textarea") as HTMLTextAreaElement).value, "my draft");
     assert.equal((q(c, 'button[type="submit"]') as HTMLButtonElement).disabled, false);
+  });
+});
+
+/** A /health that stays pending until the test calls `wake()` (or `fail()`). */
+function pendingHealth() {
+  const ctl = { wake: () => {}, fail: () => {} };
+  const health = () => new Promise<Response>((resolve) => {
+    ctl.wake = () => resolve(HEALTH_OK());
+    ctl.fail = () => resolve(new Response("boot", { status: 503 }));
+  });
+  return { ctl, health };
+}
+
+const panel = (props: Partial<ChatPanelProps> = {}) => (
+  <ChatPanel lang="en" selectedDistrictPcode="BD6091" lens="food" navigate={() => {}} apiBaseUrl={BASE} foodApiBaseUrl={FOOD} {...props} />
+);
+
+describe("ChatPanel pre-warm", () => {
+  it("pre-warms Chatbot /health and Food health once, across StrictMode and close/reopen", async () => {
+    const { health } = pendingHealth();
+    net.restore();
+    net = installFetch({ health });
+    mounted = await render(<StrictMode>{panel()}</StrictMode>);
+    await flush();
+    await mounted.unmount();
+    mounted = await render(panel());
+    await flush();
+    assert.equal(net.calls.health, 1, "one shared in-flight /health");
+    assert.equal(net.calls.food, 1, "one Food pre-warm");
+    assert.equal(net.calls.foodInit?.mode, "no-cors");
+  });
+
+  it("opens with no banner and sends at once when a previous mount already warmed /health", async () => {
+    mounted = await render(panel({ wakeBannerDelayMs: 0 }));
+    await flush();
+    await mounted.unmount();
+    net.queue.push(() => sseResponse(sse("sources", { sources: [] }) + sse("delta", { text: "Warm hi" }) + sse("done", done())));
+    const c = await mount({ wakeBannerDelayMs: 0 });
+    assert.equal(q(c, '[data-testid="warmup-banner"]'), null);
+    await ask(c, "hello");
+    assert.equal(net.calls.health, 1);
+    assert.equal(net.chatBodies.length, 1);
+    assert.ok(q(c, '[data-testid="assistant-bubble"]')?.textContent?.includes("Warm hi"));
+  });
+
+  for (const [lang, indicator] of [["en", "Waking up"], ["bn", "জাগানো হচ্ছে"]] as const) {
+    it(`queues a ${lang} Send during a cold start and posts it the moment /health is up`, async () => {
+      const { ctl, health } = pendingHealth();
+      net.restore();
+      net = installFetch({ health });
+      net.queue.push(() => sseResponse(sse("sources", { sources: [] }) + sse("delta", { text: "Queued answer" }) + sse("done", done())));
+      const c = await mount({ lang, wakeBannerDelayMs: 5 });
+      await ask(c, "kacchi?");
+
+      assert.equal((q(c, "textarea") as HTMLTextAreaElement).value, "", "input cleared");
+      assert.ok(c.textContent?.includes("kacchi?"), "user bubble shown");
+      const bubble = q(c, '[data-testid="assistant-bubble"]')!;
+      assert.equal(bubble.getAttribute("data-queued"), "true");
+      assert.ok(bubble.textContent?.includes(indicator), bubble.textContent ?? "");
+      assert.equal(net.chatBodies.length, 0, "no POST before /health");
+      assert.equal((q(c, 'button[type="submit"]') as HTMLButtonElement).disabled, true, "one queued turn at a time");
+
+      await act(async () => ctl.wake());
+      await flush();
+      assert.equal(net.chatBodies.length, 1);
+      assert.equal(net.chatBodies[0].question, "kacchi?");
+      assert.equal(net.chatBodies[0].context.lang, lang);
+      assert.ok(q(c, '[data-testid="assistant-bubble"]')?.textContent?.includes("Queued answer"));
+      assert.equal(net.calls.health, 1);
+    });
+  }
+
+  it("submits a queued message with Enter too", async () => {
+    const { ctl, health } = pendingHealth();
+    net.restore();
+    net = installFetch({ health });
+    net.queue.push(() => sseResponse(sse("sources", { sources: [] }) + sse("delta", { text: "ok" }) + sse("done", done())));
+    const c = await mount();
+    const input = q(c, "textarea") as HTMLTextAreaElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, "via enter");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); });
+    await flush();
+    assert.equal(input.value, "");
+    await act(async () => ctl.wake());
+    await flush();
+    assert.equal(net.chatBodies[0]?.question, "via enter");
+  });
+
+  for (const [label, food] of [
+    ["rejects", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["never answers", () => new Promise<Response>(() => {})],
+  ] as const) {
+    it(`stays ready and sends when the Food pre-warm ${label}`, async () => {
+      net.restore();
+      net = installFetch({ food });
+      net.queue.push(() => sseResponse(sse("sources", { sources: [] }) + sse("delta", { text: "Fine" }) + sse("done", done())));
+      const c = await mount({ wakeBannerDelayMs: 0 });
+      assert.equal(net.calls.food, 1);
+      assert.equal(q(c, '[data-testid="warmup-banner"]'), null);
+      await ask(c, "q");
+      assert.equal(net.chatBodies.length, 1);
+      assert.ok(q(c, '[data-testid="assistant-bubble"]')?.textContent?.includes("Fine"));
+    });
+  }
+
+  it("keeps a queued prompt when the wake-up gives up, and Retry re-warms then sends it", async () => {
+    let healthy = false;
+    net.restore();
+    net = installFetch({ health: async () => (healthy ? HEALTH_OK() : new Response("boot", { status: 503 })) });
+    net.queue.push(() => sseResponse(sse("sources", { sources: [] }) + sse("delta", { text: "Back up" }) + sse("done", done())));
+    const c = await mount({ lang: "bn", wakeBannerDelayMs: 0, wakeRetryMs: 5, wakeTimeoutMs: 30 });
+    await ask(c, "আমার প্রশ্ন");
+    await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+    await flush();
+
+    const bubble = q(c, '[data-testid="assistant-bubble"]')!;
+    assert.equal(bubble.getAttribute("data-phase"), "failed");
+    assert.ok(bubble.textContent?.includes("সহকারী জাগেনি"), bubble.textContent ?? "");
+    assert.ok(c.textContent?.includes("আমার প্রশ্ন"), "prompt still shown");
+    assert.equal(net.chatBodies.length, 0);
+    assert.equal((q(c, 'button[type="submit"]') as HTMLButtonElement).disabled, true, "empty draft");
+
+    healthy = true;
+    const retry = Array.from(c.querySelectorAll("button")).find((b) => b.textContent === "আবার চেষ্টা করুন")!;
+    assert.ok(retry, "Retry shown");
+    await act(async () => retry.click());
+    await flush(10);
+    assert.equal(net.chatBodies.length, 1);
+    assert.equal(net.chatBodies[0].question, "আমার প্রশ্ন");
+    assert.ok(q(c, '[data-testid="assistant-bubble"]')?.textContent?.includes("Back up"));
+  });
+
+  it("closing the panel mid-queue neither posts nor aborts the shared warm-up", async () => {
+    const { ctl, health } = pendingHealth();
+    net.restore();
+    net = installFetch({ health });
+    net.queue.push(() => sseResponse(sse("sources", { sources: [] }) + sse("delta", { text: "Reopened" }) + sse("done", done())));
+    const c = await mount();
+    await ask(c, "first");
+    await mounted!.unmount();
+    mounted = undefined;
+    await act(async () => ctl.wake());
+    await flush();
+    assert.equal(net.chatBodies.length, 0, "the closed panel's queued turn is dropped, not posted");
+
+    const c2 = await mount({ wakeBannerDelayMs: 0 });
+    assert.equal(q(c2, '[data-testid="warmup-banner"]'), null, "warm-up finished while closed");
+    await ask(c2, "second");
+    assert.equal(net.calls.health, 1);
+    assert.equal(net.chatBodies[0]?.question, "second");
+  });
+
+  it("pre-warms both APIs on client load while the panel is closed, and the later open reuses it", async () => {
+    prewarmOnClientLoad(BASE, FOOD);
+    prewarmOnClientLoad(BASE, FOOD);
+    await flush();
+    assert.equal(net.calls.health, 1);
+    assert.equal(net.calls.food, 1);
+    const c = await mount({ wakeBannerDelayMs: 0 });
+    assert.equal(q(c, '[data-testid="warmup-banner"]'), null);
+    assert.equal(net.calls.health, 1);
+    assert.equal(net.calls.food, 1);
+  });
+
+  it("skips the client-load pre-warm without a Chatbot base URL", async () => {
+    prewarmOnClientLoad(undefined, FOOD);
+    prewarmOnClientLoad("", undefined);
+    await flush();
+    assert.equal(net.calls.health, 0);
+    assert.equal(net.calls.food, 1, "Food still warms on its own");
   });
 });

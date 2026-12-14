@@ -10,6 +10,10 @@ export interface ChatStrings {
   privacy: string;
   waking: string;
   unreachable: string;
+  /** In a queued assistant bubble while the API wakes. */
+  queuedWaking: string;
+  /** In that bubble if the API never woke. */
+  wakeFailed: string;
   placeholder: string;
   send: string;
   retry: string;
@@ -29,6 +33,8 @@ export const STRINGS: Record<ChatLang, ChatStrings> = {
     privacy: "Please don't share personal information. Questions may be processed by third-party AI providers.",
     waking: "Waking up the assistant (≈30–60 s)… Your message will stay here.",
     unreachable: "The assistant isn't responding right now. You can still try sending.",
+    queuedWaking: "Waking up the assistant… your message will send automatically.",
+    wakeFailed: "The assistant didn't wake up. Your message is saved.",
     placeholder: "Ask about food, news or alerts…",
     send: "Send",
     retry: "Retry",
@@ -64,6 +70,8 @@ export const STRINGS: Record<ChatLang, ChatStrings> = {
     privacy: "অনুগ্রহ করে ব্যক্তিগত তথ্য শেয়ার করবেন না। প্রশ্নগুলো তৃতীয় পক্ষের এআই সেবায় প্রক্রিয়া হতে পারে।",
     waking: "সহকারীকে জাগানো হচ্ছে (≈৩০–৬০ সেকেন্ড)… আপনার লেখা এখানেই থাকবে।",
     unreachable: "সহকারী এখন সাড়া দিচ্ছে না। তবুও পাঠিয়ে দেখতে পারেন।",
+    queuedWaking: "সহকারীকে জাগানো হচ্ছে… আপনার বার্তা স্বয়ংক্রিয়ভাবে পাঠানো হবে।",
+    wakeFailed: "সহকারী জাগেনি। আপনার বার্তা সংরক্ষিত আছে।",
     placeholder: "খাবার, খবর বা সতর্কতা নিয়ে জিজ্ঞেস করুন…",
     send: "পাঠান",
     retry: "আবার চেষ্টা করুন",

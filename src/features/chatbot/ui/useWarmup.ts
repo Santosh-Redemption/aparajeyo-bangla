@@ -1,49 +1,42 @@
 "use client";
-// Render Free cold starts (ADR-0003): opening the panel sends GET /health. If it isn't warm within
-// ~1.5 s, the panel shows "waking up". The Map never depends on /health (contract §6).
-import { useEffect, useState } from "react";
-import { joinUrl } from "./chatClient";
+// Render Free cold starts (ADR-0003): the panel joins the shared GET /health warm-up (see
+// warmup.ts). If the API is already warm, no banner ever shows; if the warm-up is still in flight,
+// the "waking up" banner waits ~1.5 s so warm opens never flicker. The Map never depends on
+// /health (contract §6).
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { rewarmChatbot, subscribeWarmup, warmChatbot, warmupPhase, type WarmupResult, type WarmupTiming } from "./warmup";
 
 export type WarmupState = "checking" | "waking" | "ready" | "unreachable";
 
-const RETRY_EVERY_MS = 3000;
-const GIVE_UP_AFTER_MS = 90_000;
+export interface Warmup {
+  state: WarmupState;
+  /** The shared in-flight warm-up result (starts one if none). */
+  whenReady: () => Promise<WarmupResult>;
+  /** A fresh warm-up if the last one gave up, else the current one. */
+  rewarm: () => Promise<WarmupResult>;
+}
 
-export function useWarmup(baseUrl: string, bannerDelayMs = 1500): WarmupState {
-  const [state, setState] = useState<WarmupState>("checking");
+export function useWarmup(baseUrl: string, bannerDelayMs = 1500, timing: WarmupTiming = {}): Warmup {
+  const phase = useSyncExternalStore(
+    useCallback((l: () => void) => subscribeWarmup(baseUrl, l), [baseUrl]),
+    () => warmupPhase(baseUrl),
+    () => "checking" as const,
+  );
+  const [bannerDue, setBannerDue] = useState(false);
+
+  // Joining is idempotent, so StrictMode's double effect and reopening reuse one request.
+  // The warm-up outlives the panel on purpose: closing it must not abort a waking container.
+  useEffect(() => { void warmChatbot(baseUrl, timing); }, [baseUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    let cancelled = false;
-    const controller = new AbortController();
-    const started = Date.now();
-    const banner = setTimeout(() => !cancelled && setState((s) => (s === "checking" ? "waking" : s)), bannerDelayMs);
+    if (phase !== "checking" || bannerDue) return;
+    const t = setTimeout(() => setBannerDue(true), bannerDelayMs);
+    return () => clearTimeout(t);
+  }, [phase, bannerDue, bannerDelayMs]);
 
-    (async () => {
-      while (!cancelled) {
-        try {
-          const res = await fetch(joinUrl(baseUrl, "/health"), { cache: "no-store", signal: controller.signal });
-          if (res.ok) {
-            if (!cancelled) setState("ready");
-            return;
-          }
-        } catch {
-          // Not up yet (or the network blipped): try again below.
-        }
-        if (cancelled) return;
-        if (Date.now() - started > GIVE_UP_AFTER_MS) {
-          setState("unreachable");
-          return;
-        }
-        await new Promise((r) => setTimeout(r, RETRY_EVERY_MS));
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      clearTimeout(banner);
-      controller.abort();
-    };
-  }, [baseUrl, bannerDelayMs]);
-
-  return state;
+  return {
+    state: phase === "checking" ? (bannerDue ? "waking" : "checking") : phase,
+    whenReady: useCallback(() => warmChatbot(baseUrl, timing), [baseUrl]), // eslint-disable-line react-hooks/exhaustive-deps
+    rewarm: useCallback(() => rewarmChatbot(baseUrl, timing), [baseUrl]), // eslint-disable-line react-hooks/exhaustive-deps
+  };
 }

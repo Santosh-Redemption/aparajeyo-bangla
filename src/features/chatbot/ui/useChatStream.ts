@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { HISTORY_MAX_TURNS, TURN_MAX_CHARS, type ChatRequest } from "../contract/schemas";
 import { streamChat, type ChatErrorCode, type ChatStreamEvent, type DoneEventData, type Source } from "./chatClient";
 import { getVisitorId } from "./visitorId";
+import type { WarmupResult } from "./warmup";
 
 export type StatusState = Extract<ChatStreamEvent, { event: "status" }>["data"]["state"];
 
@@ -26,6 +27,10 @@ export interface AssistantMessage {
   error: { code: ChatErrorCode; retry_after_s?: number } | null;
   /** The exact request, so Retry can send the same POST again (contract §3.7). */
   request: ChatRequest;
+  /** Sent while the API was waking: waits for the shared /health warm-up before the POST. */
+  queued?: boolean;
+  /** The warm-up gave up while this turn was queued. The request is kept for Retry. */
+  wakeFailed?: boolean;
 }
 
 export type ChatMessage = UserMessage | AssistantMessage;
@@ -83,12 +88,25 @@ export function useChatStream({ baseUrl, context }: ChatStreamOptions) {
   useEffect(() => stopInFlight, [stopInFlight]);
 
   const run = useCallback(
-    async (id: string, request: ChatRequest) => {
+    async (id: string, request: ChatRequest, gate?: Promise<WarmupResult>) => {
       stopInFlight();
       const controller = new AbortController();
       inFlight.current = { id, controller };
       const update = (fn: (m: AssistantMessage) => AssistantMessage) =>
         setMessages((ms) => ms.map((m) => (m.id === id && m.role === "assistant" ? fn(m) : m)));
+
+      if (gate) {
+        // Queued during a cold start: hold the POST until the shared /health warm-up settles.
+        // A newer question or unmount aborts the controller, and the turn is then left as is.
+        const result = await gate;
+        if (controller.signal.aborted) return;
+        if (result === "unreachable") {
+          update((m) => ({ ...m, phase: "failed", status: null, queued: false, wakeFailed: true, error: { code: "upstream_down" } }));
+          if (inFlight.current?.id === id) inFlight.current = null;
+          return;
+        }
+        update((m) => ({ ...m, queued: false }));
+      }
 
       for await (const event of streamChat({ baseUrl, request, signal: controller.signal })) {
         if (controller.signal.aborted) return;
@@ -99,8 +117,9 @@ export function useChatStream({ baseUrl, context }: ChatStreamOptions) {
     [baseUrl, stopInFlight],
   );
 
+  /** `gate`: the in-flight warm-up to wait for before posting (omit when the API is warm). */
   const send = useCallback(
-    (question: string) => {
+    (question: string, gate?: Promise<WarmupResult>) => {
       const trimmed = question.trim();
       if (!trimmed) return;
       stopInFlight();
@@ -112,25 +131,26 @@ export function useChatStream({ baseUrl, context }: ChatStreamOptions) {
       };
       const assistant: AssistantMessage = {
         id: nextId(), role: "assistant", phase: "streaming", text: "", sources: [], status: null, done: null, error: null, request,
+        queued: Boolean(gate),
       };
       setMessages((ms) => [...ms, { id: nextId(), role: "user", text: trimmed }, assistant]);
-      void run(assistant.id, request);
+      void run(assistant.id, request, gate);
     },
     [context, messages, run, stopInFlight],
   );
 
   const retry = useCallback(
-    (id: string) => {
+    (id: string, gate?: Promise<WarmupResult>) => {
       const target = messages.find((m): m is AssistantMessage => m.id === id && m.role === "assistant");
       if (!target) return;
       setMessages((ms) =>
         ms.map((m) =>
           m.id === id && m.role === "assistant"
-            ? { ...m, phase: "streaming", text: "", sources: [], status: null, done: null, error: null }
+            ? { ...m, phase: "streaming", text: "", sources: [], status: null, done: null, error: null, queued: Boolean(gate), wakeFailed: false }
             : m,
         ),
       );
-      void run(id, target.request);
+      void run(id, target.request, gate);
     },
     [messages, run],
   );
