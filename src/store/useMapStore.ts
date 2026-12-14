@@ -581,7 +581,12 @@ export const useMapStore = create<MapState>((set, get) => ({
     });
     set((state) => {
       if (state.overlays[key] === value) return state;
-      const overlays: MapOverlays = { ...state.overlays, [key]: value };
+      const overlays: MapOverlays =
+        key === 'alerts' && value === true
+          ? { ...state.overlays, alerts: true, weather: false }
+          : key === 'weather' && value === true
+            ? { ...state.overlays, weather: true, alerts: false }
+            : { ...state.overlays, [key]: value };
       if (key === 'alerts' && value === false) {
         return {
           overlays,
@@ -589,32 +594,41 @@ export const useMapStore = create<MapState>((set, get) => ({
           alertFlyToCoordinates: null,
         };
       }
-      if (key === 'alerts' && value === true && state.lens !== 'map') {
-        const wasNews = state.lens === 'news';
-        if (wasNews && state.activeDevelopingEventId !== null) {
-          developingEventDetailSeq += 1;
-        }
+      if (key === 'alerts' && value === true) {
         const isDistrict = state.selection?.kind === 'district';
-        return {
-          overlays,
-          lens: 'map',
-          previewLens: null,
-          selection: isDistrict ? state.selection : null,
-          panel: isDistrict
-            ? { ...state.panel, section: 'alerts', minimized: false }
-            : { ...state.panel, open: false, section: 'overview', minimized: false },
-          selectedFoodPinId: null,
-          foodFlyToCoordinates: null,
-          hoveredFoodPinId: null,
-          isFoodListOpen: false,
-          selectedNewsPinId: null,
-          hoveredNewsPinId: null,
-          newsFlyToCoordinates: null,
-          newsStatus: wasNews
-            ? { ...state.newsStatus, sseConnected: false }
-            : state.newsStatus,
-          ...CLEARED_DEVELOPING_EVENT_STATE,
-        };
+        if (state.lens !== 'map') {
+          const wasNews = state.lens === 'news';
+          if (wasNews && state.activeDevelopingEventId !== null) {
+            developingEventDetailSeq += 1;
+          }
+          return {
+            overlays,
+            lens: 'map',
+            previewLens: null,
+            selection: isDistrict ? state.selection : null,
+            panel: isDistrict
+              ? { ...state.panel, section: 'alerts', minimized: false }
+              : { ...state.panel, open: false, section: 'overview', minimized: false },
+            selectedFoodPinId: null,
+            foodFlyToCoordinates: null,
+            hoveredFoodPinId: null,
+            isFoodListOpen: false,
+            selectedNewsPinId: null,
+            hoveredNewsPinId: null,
+            newsFlyToCoordinates: null,
+            newsStatus: wasNews
+              ? { ...state.newsStatus, sseConnected: false }
+              : state.newsStatus,
+            ...CLEARED_DEVELOPING_EVENT_STATE,
+          };
+        }
+        if (isDistrict && state.panel.open) {
+          return {
+            overlays,
+            panel: { ...state.panel, section: 'alerts', minimized: false },
+          };
+        }
+        return { overlays };
       }
       if (key === 'weather' && value === true) {
         const wasNews = state.lens === 'news';
@@ -638,6 +652,8 @@ export const useMapStore = create<MapState>((set, get) => ({
             selectedNewsPinId: null,
             hoveredNewsPinId: null,
             newsFlyToCoordinates: null,
+            selectedAlertId: null,
+            alertFlyToCoordinates: null,
             newsStatus: wasNews
               ? { ...state.newsStatus, sseConnected: false }
               : state.newsStatus,
@@ -647,9 +663,16 @@ export const useMapStore = create<MapState>((set, get) => ({
         if (isDistrict && state.panel.open) {
           return {
             overlays,
+            selectedAlertId: null,
+            alertFlyToCoordinates: null,
             panel: { ...state.panel, section: 'weather', minimized: false },
           };
         }
+        return {
+          overlays,
+          selectedAlertId: null,
+          alertFlyToCoordinates: null,
+        };
       }
       return { overlays };
     });

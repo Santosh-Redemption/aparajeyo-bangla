@@ -19,7 +19,6 @@ import {
   loadHeroGeoData,
 } from './heroGeo';
 import EmeraldSweepHeading from './motion/EmeraldSweepHeading';
-import MagneticPillButton from './motion/MagneticPillButton';
 import MaskedEditorialText from './motion/MaskedEditorialText';
 import { useReplayInView } from './motion/useReplayInView';
 import { EditorialMarginalia } from './EditorialFrame';
@@ -186,15 +185,6 @@ export default function HeroSection({ language }: HeroSectionProps) {
               ? 'জরুরি নাগরিক বীকন, বহু-গণমাধ্যমের সংবাদ সমন্বয় এবং লাইভ জেলা টেলিমেট্রি—বাংলাদেশের ৬৪টি জেলার প্রতিটি মানচিত্রে সুনির্দিষ্টভাবে যুক্ত।'
               : 'Priority civic beacons, multi-outlet news synthesis, and live district telemetry—cartographically anchored across all 64 districts of Bangladesh.'}
           </MaskedEditorialText>
-
-          <div className="mt-7">
-            <MagneticPillButton
-              href="/"
-              labelClassName={cn(isBangla && 'font-bangla')}
-            >
-              {isBangla ? 'লাইভ মানচিত্র দেখুন' : 'Explore Live Map'}
-            </MagneticPillButton>
-          </div>
         </motion.div>
 
         {/* Right-Side Floating Frosted Accordion Card */}
