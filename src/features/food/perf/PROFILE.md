@@ -40,7 +40,24 @@ types are too.
 
 ## Not done, and why
 
-- Skipping `JSON.parse` and `JSON.stringify` by sending the stored text as it is would save another
-  1.4 ms, but needs `c.body(...)` in place of `c.json(...)`, which changes the `hc` response type.
+- Skipping `JSON.parse` and `JSON.stringify` by sending the stored text as it is: done later, see
+  below.
 - Brotli at the proxy (Guide §10.1) is outside this repository.
 - Whether the CI `e2e` job now passes is open until it runs again.
+
+## Warm hits sent as stored (CI e2e, `MODE=warm`, 2026-12-14)
+
+The warm run collapsed after about 4 s: waves of `EOF` every ~4 s (Bun's `idleTimeout` of 10 s, swept
+every 4 s, closing requests that had queued that long), ioredis `Command timed out`, then a restart.
+The Dhaka pins entry is 2.49 MB: each hit spent about 27 ms of the one event loop on `JSON.parse`
+(6.7 ms), `JSON.stringify` (10.1 ms), encoding (3.7 ms) and the ETag's SHA-1 (3.7 ms), so 50 a second
+needed 1.35 s of CPU a second. Once Valkey reads timed out, hits became misses, and every queued request
+ran its own query, zod parse (18.7 ms) and 2.5 MB write.
+
+`api/valkey.ts` now returns a hit as the stored bytes and their weak SHA-1 ETag, which
+`sendStored` (`api/app.ts`) sends with the headers and `hc` type of `c.json(value, 200)`, and
+concurrent requests for one key share one read and one producer. A hit is byte-identical to before,
+with the same ETag (`cache.test.ts` c8, c9). Single requests on the CI stack: featured 31 ms → 9 ms,
+Dhaka 63–290 ms → 20–34 ms. Whether the warm gate passes is for CI to show: warm k6 cannot run on the
+local 3.4 GiB WSL VM.
+

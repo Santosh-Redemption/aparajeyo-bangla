@@ -1,7 +1,11 @@
 """v0.6 A1-6 (ADR-F02, ADR-F04): conflation compares its own match keys, across sources and
 districts, and never rewrites the search keys."""
 
+import psycopg
 from importing import import_sources, osm_variant, overture_variant, places
+from psycopg.rows import dict_row
+
+from food_poi_import.conflate import NEARBY_PAIRS, PHONE_ONLY_M, build_match_keys
 
 # About 1 m in degrees of latitude.
 METRE = 0.000009
@@ -345,3 +349,23 @@ def test_a_dismissed_pair_that_later_shares_a_unique_phone_merges_and_bumps_the_
     assert result["conflation"]["auto_merged"] == 1
     assert int(import_db.valkey.get("food:epoch")) == epoch + 1
     assert queue_row(import_db)["status"] == "merged"
+
+
+def test_the_nearby_pair_scan_reads_the_spatial_index_in_the_importing_transaction(import_db):
+    """Production timeout (Supabase Nano): the import runs in one transaction, so a match-key index
+    that this transaction cannot use turns the nearby-pair scan into a scan of every pair of places
+    (16,487 places: 272 million comparisons). With sequential scans disabled, a usable index must be
+    chosen."""
+    import_sources(import_db)
+
+    with psycopg.connect(import_db.url, row_factory=dict_row) as conn, conn.cursor() as cur:
+        build_match_keys(cur)
+        cur.execute("SET LOCAL enable_seqscan = off")
+        cur.execute(
+            "EXPLAIN SELECT o.place_id, v.place_id, " + NEARBY_PAIRS,
+            {"phone_m": PHONE_ONLY_M},
+        )
+        plan = "\n".join(row["QUERY PLAN"] for row in cur.fetchall())
+        conn.rollback()
+
+    assert "tmp_food_match_keys_geom_idx" in plan, plan

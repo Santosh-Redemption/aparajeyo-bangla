@@ -3,6 +3,8 @@ own name keys (ADR-F04) by pg_trgm similarity, with thresholds that depend on th
 
 from __future__ import annotations
 
+from collections import Counter
+
 import psycopg
 from psycopg import sql
 from psycopg.rows import DictRow
@@ -146,38 +148,44 @@ def build_match_keys(cur: psycopg.Cursor[DictRow]) -> None:
     ).format(reasons=sql.SQL(reasons))
     cur.execute(query, {"unverified": COORDS_UNVERIFIED, "penalty": UNVERIFIED_RANK_PENALTY})
     rows = cur.fetchall()
+    keys = [name_keys(row["name_en"], row["name_bn"]) for row in rows]
+    phones = [phone_e164(row["phone"], row["contact_phone"]) for row in rows]
+    # A number on two active places of one source is a chain's, not a place's.
+    per_source = Counter((p.e164, row["source"]) for p, row in zip(phones, rows, strict=True) if p)
+    # The keys are only compared (similarity() and equality), never sorted: in the "C" collation
+    # ANALYZE samples them in milliseconds instead of seconds of glibc sorting of Bangla.
     cur.execute(
         """
         CREATE TEMP TABLE tmp_food_match_keys (
           place_id uuid PRIMARY KEY, source text NOT NULL, source_license text NOT NULL,
-          key_en text, key_bn text, roman_en text, roman_bn text,
-          phone_e164 text, phone_unique_in_source boolean NOT NULL DEFAULT false,
-          phone_can_be_unique boolean NOT NULL DEFAULT false,
+          key_en text COLLATE "C", key_bn text COLLATE "C",
+          roman_en text COLLATE "C", roman_bn text COLLATE "C",
+          phone_e164 text, phone_unique_in_source boolean NOT NULL,
           category text NOT NULL, geom geometry(Point, 4326) NOT NULL,
           survivor_rank integer NOT NULL, first_seen_at timestamptz NOT NULL, fsq_link text,
-          brand_key text, brand_wikidata text, chain_match uuid
+          brand_key text COLLATE "C", brand_wikidata text, chain_match uuid
         ) ON COMMIT DROP
         """
     )
     with cur.copy(
         "COPY tmp_food_match_keys (place_id, source, source_license, key_en, key_bn, roman_en,"
-        " roman_bn, phone_e164, phone_can_be_unique, category, geom, survivor_rank,"
+        " roman_bn, phone_e164, phone_unique_in_source, category, geom, survivor_rank,"
         " first_seen_at, fsq_link, brand_key, brand_wikidata, chain_match) FROM STDIN"
     ) as copy:
-        for row in rows:
-            keys = name_keys(row["name_en"], row["name_bn"])
-            phone = phone_e164(row["phone"], row["contact_phone"])
+        for row, key, phone in zip(rows, keys, phones, strict=True):
+            holders = per_source[phone.e164, row["source"]] if phone else 0
+            unique = phone is not None and phone.can_be_unique and holders == 1
             copy.write_row(
                 (
                     row["id"],
                     row["source"],
                     row["source_license"],
-                    keys.key_en,
-                    keys.key_bn,
-                    keys.roman_en,
-                    keys.roman_bn,
+                    key.key_en,
+                    key.key_bn,
+                    key.roman_en,
+                    key.roman_bn,
                     phone.e164 if phone else None,
-                    phone.can_be_unique if phone else False,
+                    unique,
                     row["category"],
                     row["geom"],
                     row["survivor_rank"],
@@ -188,16 +196,9 @@ def build_match_keys(cur: psycopg.Cursor[DictRow]) -> None:
                     row["chain_match"],
                 )
             )
-    # A number on two active places of one source is a chain's, not a place's.
-    cur.execute(
-        """
-        UPDATE tmp_food_match_keys k
-        SET phone_unique_in_source = k.phone_can_be_unique AND NOT EXISTS (
-          SELECT 1 FROM tmp_food_match_keys o
-          WHERE o.phone_e164 = k.phone_e164 AND o.source = k.source AND o.place_id <> k.place_id)
-        WHERE k.phone_e164 IS NOT NULL
-        """
-    )
+    # Never UPDATE this table before its index is built: an index built over updated (HOT) rows is
+    # unusable for the rest of the building transaction (pg_index.indcheckxmin), which is the whole
+    # import, and every pair scan then compares every pair of places.
     cur.execute("CREATE INDEX ON tmp_food_match_keys USING gist (geom)")
     cur.execute("ANALYZE tmp_food_match_keys")
 

@@ -71,11 +71,26 @@ def _wsl_path(path: Path) -> str:
     return f"/mnt/{drive}{rest}"
 
 
-def load_osm_staging(osm_path: Path, info: psycopg.ConnectionInfo) -> None:
+def _ensure_staging_schema(conn: psycopg.Connection[Any]) -> None:
+    """Creates the staging schema if the database lacks it, and commits it: osm2pgsql connects on
+    its own and refuses a schema it cannot see. CREATE SCHEMA IF NOT EXISTS checks the CREATE
+    privilege on the database before it checks for the schema, so it runs only when the schema is
+    missing: food_worker may use the schema of migration 0010 but not create one."""
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute("SELECT to_regnamespace(%s) IS NOT NULL", (STAGING_SCHEMA,))
+        (exists,) = cur.fetchone() or (False,)
+        if not exists:
+            cur.execute(f"CREATE SCHEMA IF NOT EXISTS {STAGING_SCHEMA}")
+
+
+def load_osm_staging(osm_path: Path, conn: psycopg.Connection[Any]) -> None:
     """Replaces osm_stage.osm_food_staging with the food features of an .osm or .osm.pbf file.
+    `conn` must have no transaction open: the staging schema is created and committed first.
 
     Uses a local osm2pgsql, or the official image through Docker in WSL.
     """
+    _ensure_staging_schema(conn)
+    info = conn.info
     host = "127.0.0.1" if info.host in ("localhost", "127.0.0.1", "") else info.host
     args = [
         "--create",

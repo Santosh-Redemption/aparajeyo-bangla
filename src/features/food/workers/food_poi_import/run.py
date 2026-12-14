@@ -75,7 +75,7 @@ def run_import(
     with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
         staging.require_no_orphaned_merges(cur)
     # A separate process, so the staging table is committed before this transaction reads it.
-    osm_ingest.load_osm_staging(osm_path, conn.info)
+    osm_ingest.load_osm_staging(osm_path, conn)
 
     with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
         # Inserted first because food_import_rejects rows point at the run.

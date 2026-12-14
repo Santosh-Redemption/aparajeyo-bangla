@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import logging
 import re
+import shutil
+import time
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -34,6 +36,13 @@ HF_DATASET = "https://huggingface.co/datasets/foursquare/fsq-os-places"
 HF_TREE_API = "https://huggingface.co/api/datasets/foursquare/fsq-os-places/tree/main"
 FSQ_CACHE_PATH = DATA_DIR / "bd_fsq_food.parquet"
 FSQ_NOTICE_PATH = DATA_DIR / "fsq_NOTICE.txt"
+# Each shard's Bangladesh rows, kept until the whole release is read, so that a run that fails
+# part-way resumes at the shard it stopped in.
+FSQ_SHARD_DIR = DATA_DIR / "fsq_shards"
+# A dropped connection or a busy server is retried, resuming the shard where it stopped.
+DOWNLOAD_ATTEMPTS = 6
+BACKOFF_SECONDS = 2.0
+RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 # The Apache-2.0 NOTICE file the dataset ships at its root.
 NOTICE_NAME = "NOTICE.txt"
 # A row whose date_refreshed is older than this is quarantined until confirmed (ADR-F06).
@@ -103,9 +112,16 @@ def locate_foursquare(env: Mapping[str, str]) -> FoursquareInput | None:
     return None
 
 
-def download_foursquare(token: str, release: str, *, use_cache: bool = True) -> FoursquareInput:
-    """Streams each places parquet file of the release, keeps the Bangladesh rows, and caches them
-    with the dataset's NOTICE.txt."""
+def download_foursquare(
+    token: str,
+    release: str,
+    *,
+    use_cache: bool = True,
+    sleep: Callable[[float], None] = time.sleep,
+) -> FoursquareInput:
+    """Downloads each places parquet file of the release, keeps its Bangladesh rows, and caches
+    them with the dataset's NOTICE.txt. A shard read in an earlier, interrupted run of the same
+    release is not downloaded again."""
     headers = {"Authorization": f"Bearer {token}"}
     with httpx.Client(headers=headers, timeout=120, follow_redirects=True) as client:
         notice_response = client.get(f"{HF_DATASET}/resolve/main/{NOTICE_NAME}")
@@ -119,19 +135,55 @@ def download_foursquare(token: str, release: str, *, use_cache: bool = True) -> 
             files = sorted(e["path"] for e in listing.json() if e["path"].endswith(".parquet"))
             if not files:
                 raise RuntimeError(f"Foursquare release {release} has no places files")
-            tables: list[pa.Table] = []
-            raw = FSQ_CACHE_PATH.with_suffix(".part")
-            for name in files:
-                with client.stream("GET", f"{HF_DATASET}/resolve/main/{name}") as response:
-                    response.raise_for_status()
-                    with raw.open("wb") as out:
-                        for chunk in response.iter_bytes():
-                            out.write(chunk)
-                tables.append(_bangladesh(raw))
-                log.info("foursquare: read %s", name)
-            raw.unlink(missing_ok=True)
+            shards = FSQ_SHARD_DIR / f"dt={release}"
+            shards.mkdir(parents=True, exist_ok=True)
+            tables = [_bangladesh_shard(client, name, shards, sleep) for name in files]
             pq.write_table(pa.concat_tables(tables), FSQ_CACHE_PATH)
+            shutil.rmtree(FSQ_SHARD_DIR)
     return FoursquareInput(FSQ_CACHE_PATH, release, FSQ_NOTICE_PATH.read_text(encoding="utf-8"))
+
+
+def _bangladesh_shard(
+    client: httpx.Client, name: str, shards: Path, sleep: Callable[[float], None]
+) -> pa.Table:
+    """The Bangladesh rows of one shard: from an earlier run, or downloaded and kept."""
+    kept = shards / Path(name).name
+    if not kept.exists():
+        raw = kept.with_suffix(".part")
+        _download(client, f"{HF_DATASET}/resolve/main/{name}", raw, sleep)
+        partial = kept.with_suffix(".bd.part")
+        pq.write_table(_bangladesh(raw), partial)
+        partial.replace(kept)
+        raw.unlink()
+        log.info("foursquare: read %s", name)
+    return pq.read_table(kept)
+
+
+def _download(client: httpx.Client, url: str, path: Path, sleep: Callable[[float], None]) -> None:
+    """Writes the body of `url` to `path`, resuming with a Range request after a dropped connection
+    or a busy server, with exponential backoff."""
+    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+        have = path.stat().st_size if path.exists() else 0
+        headers = {"Range": f"bytes={have}-"} if have else {}
+        try:
+            with client.stream("GET", url, headers=headers) as response:
+                if have and response.status_code == 416:  # a complete file, left by a crash
+                    return
+                response.raise_for_status()
+                # 206 continues the file; 200 is the whole body again.
+                with path.open("ab" if response.status_code == 206 else "wb") as out:
+                    for chunk in response.iter_bytes():
+                        out.write(chunk)
+            return
+        except (httpx.TransportError, httpx.HTTPStatusError) as error:
+            retryable = not isinstance(error, httpx.HTTPStatusError) or (
+                error.response.status_code in RETRY_STATUSES
+            )
+            if not retryable or attempt == DOWNLOAD_ATTEMPTS:
+                raise
+            delay = BACKOFF_SECONDS * 2 ** (attempt - 1)
+            log.warning("foursquare: %s (attempt %d), retrying in %.0fs", error, attempt, delay)
+            sleep(delay)
 
 
 def _bangladesh(path: Path) -> pa.Table:

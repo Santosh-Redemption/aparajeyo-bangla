@@ -11,6 +11,24 @@ import type { PinFilters, PinScope } from "./repository";
 const EPOCH_KEY = "food:epoch";
 const EPOCH_MEMO_MS = 5000;
 
+const OPEN_BRACE = 0x7b;
+const CLOSE_BRACE = 0x7d;
+
+/**
+ * A JSON response body as the cache stores it, sent without serializing it again, and its weak ETag:
+ * the one hono/etag would compute from the same bytes. `T` is the value it holds, for the route's type.
+ */
+export interface StoredJson<T> {
+  body: Buffer;
+  etag: string;
+  /** Never set: carries the type of the value. */
+  readonly value?: T;
+}
+
+function storedJson<T>(body: Buffer): StoredJson<T> {
+  return { body, etag: `W/"${crypto.createHash("sha1").update(body).digest("hex")}"` };
+}
+
 export type ValkeyOperation = "connect" | "get" | "set" | "incr" | "parse";
 
 export function filterHash(filters: PinFilters): string {
@@ -92,18 +110,13 @@ export function createValkeyCache(url: string, deps: { logger: Logger; metrics: 
 
   /**
    * A stored entry was validated by `schema` when it was written, under a versioned key that only this
-   * service writes. Reading it again costs about a quarter of a warm featured hit (perf/PROFILE.md),
-   * so a hit checks only that the text is a JSON object.
+   * service writes, so a hit is sent as it is stored: parsing, serializing and hashing a 2.5 MB Dhaka
+   * entry again took about 27 ms of the one event loop per request (CI e2e, MODE=warm). It only checks
+   * that the bytes still frame a JSON object, which catches a truncated or foreign entry.
    */
-  function readEntry<T extends z.ZodType>(key: string, raw: string): { value: z.output<T> } | null {
-    let value: unknown;
-    try {
-      value = JSON.parse(raw);
-    } catch (err) {
-      return unreadable(key, err);
-    }
-    if (typeof value === "object" && value !== null) return { value: value as z.output<T> };
-    return unreadable(key, new TypeError("a cache entry is not an object"));
+  function readEntry<T>(key: string, raw: Buffer): StoredJson<T> | null {
+    if (raw.length >= 2 && raw[0] === OPEN_BRACE && raw[raw.length - 1] === CLOSE_BRACE) return storedJson(raw);
+    return unreadable(key, new TypeError("a cache entry is not a JSON object"));
   }
 
   function unreadable(key: string, err: unknown): null {
@@ -112,39 +125,57 @@ export function createValkeyCache(url: string, deps: { logger: Logger; metrics: 
     return null;
   }
 
-  type Cached<V> = Promise<{ value: V; hit: boolean }>;
+  type Cached<V> = Promise<{ entry: V; hit: boolean }>;
 
   /**
-   * Always returns `schema.parse` output, so a hit and a miss serialize identically. A null is not stored,
-   * and only a producer that can yield null makes the value nullable.
+   * The JSON body of `schema.parse` output, as stored, so a hit and a miss are byte-identical. A null is
+   * not stored, and only a producer that can yield null makes the entry nullable.
    */
   function cached<T extends z.ZodType>(
     key: string,
     ttlSeconds: number,
     schema: T,
     produce: () => Promise<NonNullable<unknown>>,
-  ): Cached<z.output<T>>;
+  ): Cached<StoredJson<z.output<T>>>;
   function cached<T extends z.ZodType>(
     key: string,
     ttlSeconds: number,
     schema: T,
     produce: () => Promise<unknown>,
-  ): Cached<z.output<T> | null>;
-  async function cached<T extends z.ZodType>(
+  ): Cached<StoredJson<z.output<T>> | null>;
+  function cached<T extends z.ZodType>(
     key: string,
     ttlSeconds: number,
     schema: T,
     produce: () => Promise<unknown>,
-  ): Cached<z.output<T> | null> {
-    const raw = await attempt("get", () => redis.get(key));
-    const stored = typeof raw === "string" ? readEntry<T>(key, raw) : null;
-    if (stored) return { value: stored.value, hit: true };
+  ): Cached<StoredJson<z.output<T>> | null> {
+    // Requests for an entry that is being read or produced wait for that one: under load, every queued
+    // request for the same pins would otherwise run its own query and write.
+    let pending = inFlight.get(key);
+    if (pending === undefined) {
+      pending = lookup(key, ttlSeconds, schema, produce).finally(() => inFlight.delete(key));
+      inFlight.set(key, pending);
+    }
+    return pending as Cached<StoredJson<z.output<T>> | null>;
+  }
+
+  const inFlight = new Map<string, Cached<StoredJson<unknown> | null>>();
+
+  async function lookup<T extends z.ZodType>(
+    key: string,
+    ttlSeconds: number,
+    schema: T,
+    produce: () => Promise<unknown>,
+  ): Cached<StoredJson<z.output<T>> | null> {
+    const raw = await attempt("get", () => redis.getBuffer(key));
+    const stored = raw ? readEntry<z.output<T>>(key, raw) : null;
+    if (stored) return { entry: stored, hit: true };
 
     const produced = await produce();
-    if (produced === null) return { value: null, hit: false };
-    const value = schema.parse(produced);
-    await attempt("set", () => redis.set(key, JSON.stringify(value), "EX", ttlSeconds));
-    return { value, hit: false };
+    if (produced === null) return { entry: null, hit: false };
+    const body = Buffer.from(JSON.stringify(schema.parse(produced)));
+    await attempt("set", () => redis.set(key, body, "EX", ttlSeconds));
+    return { entry: storedJson(body), hit: false };
   }
 
   let memo: { epoch: number; readAt: number } | null = null;

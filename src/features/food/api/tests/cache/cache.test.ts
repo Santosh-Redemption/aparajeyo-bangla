@@ -1,5 +1,7 @@
 // The tests run in order and share one place whose name changes behind the cache's back.
+import crypto from "node:crypto";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { z } from "zod";
 import { FoodPinsFeatureCollectionSchema, FoodSearchResponseSchema } from "../../../contract/schemas";
 import { createTestApp, type TestApp } from "../support/app";
 import { fixedClock } from "../support/clock";
@@ -169,4 +171,44 @@ test("c7 search is cached under its own key per normalized request; food:epoch i
   expect(await searchFor("district_id=BD3026")).toMatchObject({ xCache: "HIT", names: ["New Name", "Zed Zone"] });
   await t.cache.bumpEpoch("test");
   expect(await searchFor("district_id=BD3026")).toMatchObject({ xCache: "MISS", names: ["Renamed", "Zed Zone"] });
+});
+
+// CI e2e (MODE=warm): a 2.5 MB Dhaka hit was parsed, serialized and hashed again for each request
+// (about 27 ms of the one event loop), so 50 a second saturated it, Valkey reads timed out into misses,
+// and Bun dropped the queued requests with EOF. An entry laid out differently from JSON.stringify shows
+// whether a hit is sent as stored.
+test("c8 a hit is sent byte for byte as stored, with the ETag of those bytes", async () => {
+  await t.cache.bumpEpoch("test");
+  await t.app.request(PINS);
+  const epoch = await valkey.client.get("food:epoch");
+  const [key] = await valkey.client.keys(`food:v2:pins:*:${epoch}:*`);
+  const pretty = JSON.stringify(JSON.parse((await valkey.client.get(key!))!), null, 2);
+  await valkey.client.set(key!, pretty, "KEEPTTL");
+
+  const res = await t.app.request(PINS);
+
+  expect(res.headers.get("X-Cache")).toBe("HIT");
+  expect(await res.text()).toBe(pretty);
+  expect(res.headers.get("Content-Type")).toBe("application/json");
+  expect(res.headers.get("ETag")).toBe(`W/"${crypto.createHash("sha1").update(pretty).digest("hex")}"`);
+});
+
+// The same run: once Valkey reads timed out, every queued request for the Dhaka pins ran its own
+// database query, schema check and 2.5 MB write.
+test("c9 concurrent requests for one entry share one read and one producer", async () => {
+  let calls = 0;
+  const produce = async () => {
+    calls += 1;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return { type: "FeatureCollection" };
+  };
+  const schema = z.object({ type: z.string() });
+
+  const results = await Promise.all(
+    Array.from({ length: 20 }, () => t.cache.cached("food:v2:test:single-flight", 60, schema, produce)),
+  );
+
+  expect(calls).toBe(1);
+  expect(new Set(results.map(({ entry }) => entry.body.toString()))).toEqual(new Set(['{"type":"FeatureCollection"}']));
+  expect(await t.cache.cached("food:v2:test:single-flight", 60, schema, produce)).toMatchObject({ hit: true });
 });

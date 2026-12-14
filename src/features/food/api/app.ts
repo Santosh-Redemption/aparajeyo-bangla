@@ -1,7 +1,8 @@
-import { type Context, Hono } from "hono";
+import { type Context, Hono, type TypedResponse } from "hono";
 import { getConnInfo } from "hono/bun";
 import { cors } from "hono/cors";
 import { etag, RETAINED_304_HEADERS } from "hono/etag";
+import type { JSONParsed } from "hono/utils/types";
 import {
   FoodPinDetailSchema, FoodPinsFeatureCollectionSchema, FoodReviewsResponseSchema, FoodSearchResponseSchema,
 } from "../contract/schemas";
@@ -31,7 +32,7 @@ import {
   reviewJsonGuard, reviewsQueryValidator, searchQueryValidator,
 } from "./validation";
 import {
-  createValkeyCache, detailKey, filterHash, pinsKey, reviewsKey, searchKey, type ValkeyCache,
+  createValkeyCache, detailKey, filterHash, pinsKey, reviewsKey, searchKey, type StoredJson, type ValkeyCache,
 } from "./valkey";
 
 const CORS_304_HEADERS = ["access-control-allow-origin", "access-control-expose-headers"];
@@ -93,6 +94,20 @@ async function publishChange(deps: FoodAppDeps, reason: string): Promise<void> {
   }
 }
 
+/**
+ * Sends a cached JSON body as it is stored: the bytes and headers of `c.json(value, 200)`, without
+ * serializing it again, and typed like it, so that hc clients see the same response type. The ETag is
+ * set here, so hono/etag does not hash the body again.
+ */
+function sendStored<T>(c: Context, entry: StoredJson<T>) {
+  c.header("ETag", entry.etag);
+  c.header("Content-Type", "application/json");
+  // A view of the stored bytes, not a copy. A Node Buffer never sits on a SharedArrayBuffer.
+  const { buffer, byteOffset, byteLength } = entry.body;
+  const body = new Uint8Array(buffer as ArrayBuffer, byteOffset, byteLength);
+  return c.body(body, 200) as unknown as Response & TypedResponse<JSONParsed<T>, 200, "json">;
+}
+
 function toScope(q: { district_id?: string; bbox?: [number, number, number, number] }): PinScope {
   if (q.district_id !== undefined) return { kind: "district", id: q.district_id };
   if (q.bbox !== undefined) return { kind: "bbox", tiles: snapToZ12TileRange(q.bbox) };
@@ -136,7 +151,7 @@ export function createFoodApp(deps: FoodAppDeps) {
         toCollection(await deps.repo.findPins(scope, q), {
           scope, datasetVersion, signer: deps.signer, limit: q.limit,
         });
-      const { value, hit } = await deps.cache.cached(
+      const { entry, hit } = await deps.cache.cached(
         pinsKey({ datasetVersion, epoch, scope, filterHash: filterHash(q) }),
         PINS_TTL_SECONDS,
         FoodPinsFeatureCollectionSchema,
@@ -146,12 +161,12 @@ export function createFoodApp(deps: FoodAppDeps) {
       c.header("Cache-Control", "public, max-age=60");
       c.header("Vary", "Origin");
       c.header("X-Cache", hit ? "HIT" : "MISS");
-      return c.json(value, 200);
+      return sendStored(c, entry);
     })
     .get("/api/v1/pins/food/:id", detailParamValidator, async (c) => {
       const { id } = c.req.valid("param");
       const epoch = await deps.cache.epoch();
-      const { value, hit } = await deps.cache.cached(
+      const { entry, hit } = await deps.cache.cached(
         detailKey(epoch, id),
         DETAIL_TTL_SECONDS,
         FoodPinDetailSchema,
@@ -165,17 +180,17 @@ export function createFoodApp(deps: FoodAppDeps) {
         },
       );
       deps.metrics.cacheResult("detail", hit);
-      if (value === null) return c.json(errorBody("FOOD_PLACE_NOT_FOUND"), 404);
+      if (entry === null) return c.json(errorBody("FOOD_PLACE_NOT_FOUND"), 404);
       c.header("Cache-Control", "public, max-age=300");
       c.header("Vary", "Origin");
       c.header("X-Cache", hit ? "HIT" : "MISS");
-      return c.json(value, 200);
+      return sendStored(c, entry);
     })
     .get("/api/v1/pins/food/:id/reviews", detailParamValidator, reviewsQueryValidator, async (c) => {
       const { id } = c.req.valid("param");
       const page = c.req.valid("query");
       const epoch = await deps.cache.epoch();
-      const { value, hit } = await deps.cache.cached(
+      const { entry, hit } = await deps.cache.cached(
         reviewsKey(epoch, id, page),
         REVIEWS_TTL_SECONDS,
         FoodReviewsResponseSchema,
@@ -189,11 +204,11 @@ export function createFoodApp(deps: FoodAppDeps) {
         },
       );
       deps.metrics.cacheResult("reviews", hit);
-      if (value === null) return c.json(errorBody("FOOD_PLACE_NOT_FOUND"), 404);
+      if (entry === null) return c.json(errorBody("FOOD_PLACE_NOT_FOUND"), 404);
       c.header("Cache-Control", "public, max-age=30");
       c.header("Vary", "Origin");
       c.header("X-Cache", hit ? "HIT" : "MISS");
-      return c.json(value, 200);
+      return sendStored(c, entry);
     })
     .post("/api/v1/pins/food/:id/reviews", detailParamValidator, reviewJsonGuard, reviewBodyValidator, async (c) => {
       const { id } = c.req.valid("param");
@@ -277,7 +292,7 @@ export function createFoodApp(deps: FoodAppDeps) {
         });
         return toSearchResponse(rows, { query, datasetVersion, signer: deps.signer });
       };
-      const { value, hit } = await deps.cache.cached(
+      const { entry, hit } = await deps.cache.cached(
         searchKey({ datasetVersion, epoch, query }),
         SEARCH_TTL_SECONDS,
         FoodSearchResponseSchema,
@@ -287,7 +302,7 @@ export function createFoodApp(deps: FoodAppDeps) {
       c.header("Cache-Control", "public, max-age=60");
       c.header("Vary", "Origin");
       c.header("X-Cache", hit ? "HIT" : "MISS");
-      return c.json(value, 200);
+      return sendStored(c, entry);
     })
     .get("/api/v1/food/health", (c) => healthHandler(c, deps));
 
