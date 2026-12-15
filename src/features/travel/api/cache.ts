@@ -71,7 +71,7 @@ export function buildPinsCacheKey(parts: {
   const filterPayload = JSON.stringify({
     categories: parts.query.categories,
     seasons: parts.query.seasons,
-    hasVideo: parts.query.hasVideo === true,
+    hasVideo: parts.query.hasVideo ?? null,
     sort: parts.query.sort,
     limit: parts.query.limit ?? null,
   });

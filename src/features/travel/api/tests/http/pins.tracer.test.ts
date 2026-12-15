@@ -374,10 +374,13 @@ describe("GET /api/v1/pins?overlay=travel", () => {
       ],
     );
 
-    // has_video=false does NOT filter by video
+    // has_video=false excludes video POIs and keeps non-video Ratargul
     const vidFalseRes = await app.request("/api/v1/pins?overlay=travel&has_video=false");
     const vidFalseBody = await parsePinsJson(vidFalseRes);
-    assert.equal(vidFalseBody.features.length, 3);
+    assert.deepEqual(
+      vidFalseBody.features.map((f) => f.properties.id),
+      ["7a7e1001-0000-4000-8000-000000000003"],
+    );
   });
 
   it("implements most_viewed, most_popular, top_rated, tie-breakers, and post-sort limit + truncated", async () => {

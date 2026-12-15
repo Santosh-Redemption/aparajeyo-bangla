@@ -137,7 +137,10 @@ export function createInMemoryTravelRepository(
           return false;
         }
 
-        if (query.hasVideo === true && !row.has_video) {
+        if (
+          query.hasVideo !== undefined &&
+          row.has_video !== query.hasVideo
+        ) {
           return false;
         }
 
