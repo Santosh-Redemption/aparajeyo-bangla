@@ -24,6 +24,8 @@ dev = [
 
 [project.scripts]
 travel-poi-import = "travel_poi_import.run:main"
+travel-photo-sync = "travel_photo_sync.run:main"
+travel-photo-purge = "travel_photo_sync.purge:main"
 
 [tool.ruff]
 target-version = "py312"
@@ -42,7 +44,20 @@ explicit_package_bases = true
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-module = ["overturemaps", "overturemaps.*", "pyarrow", "pyarrow.*", "shapely", "shapely.*", "boto3", "boto3.*", "valkey", "valkey.*"]
+module = [
+    "overturemaps",
+    "overturemaps.*",
+    "pyarrow",
+    "pyarrow.*",
+    "shapely",
+    "shapely.*",
+    "boto3",
+    "boto3.*",
+    "botocore",
+    "botocore.*",
+    "valkey",
+    "valkey.*",
+]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
