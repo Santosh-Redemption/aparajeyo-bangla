@@ -1,0 +1,53 @@
+# Disposable Garage S3 + imgproxy stack for live Travel media tests:
+#   docker compose -f src/features/travel/docker-compose.media.test.yml up -d --wait
+# Explicit project name and loopback-only ports isolate this from PostGIS/Valkey and Food stacks.
+name: aparajeyo-travel-media-test
+
+services:
+  garage:
+    image: dxflrs/garage:v1.0.1
+    container_name: aparajeyo-travel-media-test-garage
+    environment:
+      # Test-only loopback cluster tokens (never production credentials).
+      GARAGE_RPC_SECRET: 0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20
+      GARAGE_ADMIN_TOKEN: travel-test-loopback-admin-token-0123456789abcdef
+    ports:
+      - "127.0.0.1:53900:3900"
+      - "127.0.0.1:53903:3903"
+    volumes:
+      - ./testdata/garage.test.toml:/etc/garage.toml:ro
+    tmpfs:
+      - /var/lib/garage/meta
+      - /var/lib/garage/data
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  imgproxy:
+    image: darthsim/imgproxy:v3.27.2
+    container_name: aparajeyo-travel-media-test-imgproxy
+    depends_on:
+      garage:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:58080:8080"
+    environment:
+      # Matches deterministic non-secret test vectors in testdata/imgproxy_vectors.json.
+      IMGPROXY_KEY: "0101010101010101010101010101010101010101010101010101010101010101"
+      IMGPROXY_SALT: "0202020202020202020202020202020202020202020202020202020202020202"
+      IMGPROXY_USE_S3: "true"
+      IMGPROXY_S3_ENDPOINT: "http://garage:3900"
+      IMGPROXY_S3_REGION: "garage"
+      AWS_ACCESS_KEY_ID: "GK0102030405060708090a0b0c"
+      AWS_SECRET_ACCESS_KEY: "1112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30"
+      IMGPROXY_ENFORCE_WEBP: "true"
+      IMGPROXY_ALLOWED_SOURCES: "s3://travel-media/"
+      IMGPROXY_MAX_SRC_RESOLUTION: "50"
+      IMGPROXY_MAX_SRC_FILE_SIZE: "10485760"
+    healthcheck:
+      test: ["CMD", "imgproxy", "health"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

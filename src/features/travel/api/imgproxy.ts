@@ -115,7 +115,8 @@ function validateBucket(bucket: string): string {
   return bucket;
 }
 
-function validateS3Key(s3Key: string): string {
+/** Validates that `s3Key` is a safe relative Garage S3 object key without traversal. */
+export function validateS3Key(s3Key: string): string {
   if (typeof s3Key !== "string" || s3Key.length === 0) {
     throw new InvalidS3KeyError("s3Key must be a non-empty string");
   }
