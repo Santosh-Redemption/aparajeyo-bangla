@@ -9,6 +9,11 @@ import {
   type FoodCategory,
 } from '@/features/food';
 import {
+  TRAVEL_OVERLAY_SPEC,
+  getTravelDisplayName,
+  type TravelCategory,
+} from '@/features/travel';
+import {
   ALERT_CATEGORY_STYLE,
   ALERT_OVERLAY_SPEC,
   ALERT_SEVERITY_STYLE,
@@ -25,6 +30,7 @@ import {
 import { formatCompactNumber, formatDecimal, t } from '@/i18n/map';
 import { getDataStatus } from '@/config/dataStatus';
 import { computeV2MapPadding } from '@/lib/mapPadding';
+import { TRAVEL_CATEGORY_COLOR, getTravelCategoryLabel } from '@/lib/travelMeta';
 import { useMapStore } from '@/store/useMapStore';
 import { useRegisterFitDistrictBounds } from '../MapContext';
 import {
@@ -42,6 +48,8 @@ import {
   renderFoodPinTooltip,
   renderNewsClusterTooltip,
   renderNewsPinTooltip,
+  renderTravelClusterTooltip,
+  renderTravelPinTooltip,
   renderWeatherDistrictTooltip,
   showClampedTooltip,
 } from '../tooltip';
@@ -55,6 +63,8 @@ export interface UseDistrictInteractionsParams {
   hoveredDistrictRef: React.MutableRefObject<string | null>;
   hoveredFoodIdRef: React.MutableRefObject<string | null>;
   selectedFoodIdRef: React.MutableRefObject<string | null>;
+  hoveredTravelIdRef: React.MutableRefObject<string | null>;
+  selectedTravelIdRef: React.MutableRefObject<string | null>;
   hoveredNewsIdRef: React.MutableRefObject<string | null>;
   selectedNewsIdRef: React.MutableRefObject<string | null>;
   hoveredAlertIdRef: React.MutableRefObject<string | null>;
@@ -76,6 +86,8 @@ export function useDistrictInteractions({
   hoveredDistrictRef,
   hoveredFoodIdRef,
   selectedFoodIdRef,
+  hoveredTravelIdRef,
+  selectedTravelIdRef,
   hoveredNewsIdRef,
   selectedNewsIdRef,
   hoveredAlertIdRef,
@@ -96,6 +108,7 @@ export function useDistrictInteractions({
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
   const newsCategories = useMapStore((s) => s.newsCategories);
+  const travelShowNewsAlerts = useMapStore((s) => s.travelShowNewsAlerts);
   const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
   const activeDevelopingEventDetail = useMapStore((s) => s.activeDevelopingEventDetail);
   const selectedEventStepId = useMapStore((s) => s.selectedEventStepId);
@@ -111,6 +124,9 @@ export function useDistrictInteractions({
   const setHoveredDistrict = useMapStore((s) => s.setHoveredDistrict);
   const openFoodPin = useMapStore((s) => s.openFoodPin);
   const setHoveredFoodPinId = useMapStore((s) => s.setHoveredFoodPinId);
+  const openTravelPin = useMapStore((s) => s.openTravelPin);
+  const setHoveredTravelPinId = useMapStore((s) => s.setHoveredTravelPinId);
+  const openCoRenderedTravelAlertPin = useMapStore((s) => s.openCoRenderedTravelAlertPin);
   const openNewsPin = useMapStore((s) => s.openNewsPin);
   const setHoveredNewsPinId = useMapStore((s) => s.setHoveredNewsPinId);
   const openAlertDetail = useMapStore((s) => s.openAlertDetail);
@@ -125,6 +141,7 @@ export function useDistrictInteractions({
   const panelOpenRef = useRef(panelOpen);
   const panelDetentRef = useRef(panelDetent);
   const activeDevelopingEventIdRef = useRef(activeDevelopingEventId);
+  const travelShowNewsAlertsRef = useRef(travelShowNewsAlerts);
 
   useLayoutEffect(() => {
     themeRef.current = theme;
@@ -135,6 +152,7 @@ export function useDistrictInteractions({
     panelOpenRef.current = panelOpen;
     panelDetentRef.current = panelDetent;
     activeDevelopingEventIdRef.current = activeDevelopingEventId;
+    travelShowNewsAlertsRef.current = travelShowNewsAlerts;
   }, [
     theme,
     language,
@@ -144,6 +162,7 @@ export function useDistrictInteractions({
     panelOpen,
     panelDetent,
     activeDevelopingEventId,
+    travelShowNewsAlerts,
   ]);
 
   const flyToDistrict = useCallback(
@@ -260,6 +279,27 @@ export function useDistrictInteractions({
       }
     };
 
+    const setTravelHoverState = (pinId: string | null) => {
+      const prevId = hoveredTravelIdRef.current;
+      if (prevId === pinId) return;
+      if (prevId && map.getSource('travel-pois')) {
+        try {
+          map.setFeatureState({ source: 'travel-pois', id: prevId }, { hover: false });
+        } catch {
+          // Ignore if source cleared during zoom/cluster transition
+        }
+      }
+      hoveredTravelIdRef.current = pinId;
+      setHoveredTravelPinId(pinId);
+      if (pinId && map.getSource('travel-pois')) {
+        try {
+          map.setFeatureState({ source: 'travel-pois', id: pinId }, { hover: true });
+        } catch {
+          // Ignore transient cluster/tile feature state error
+        }
+      }
+    };
+
     const setNewsHoverState = (pinId: string | null) => {
       const prevId = hoveredNewsIdRef.current;
       if (prevId === pinId) return;
@@ -353,6 +393,7 @@ export function useDistrictInteractions({
     const handleMouseLeave = () => {
       canvas.style.cursor = '';
       setFoodHoverState(null);
+      setTravelHoverState(null);
       setNewsHoverState(null);
       setAlertHoverState(null);
       setEventStepHoverState(null);
@@ -452,6 +493,93 @@ export function useDistrictInteractions({
 
       setFoodHoverState(null);
 
+      // 1b. Check active Travel POI / cluster layers when Travel lens is active
+      if (lensRef.current === 'travel') {
+        const travelLayers = [
+          'travel-pois-video-badge',
+          'travel-pois-glyph',
+          'travel-pois-circle',
+          'travel-clusters',
+        ].filter((id) => map.getLayer(id));
+        if (travelLayers.length > 0) {
+          const queryGeometry: [[number, number], [number, number]] = [
+            [e.point.x - 10, e.point.y - 10],
+            [e.point.x + 10, e.point.y + 10],
+          ];
+          const travelHits = map.queryRenderedFeatures(queryGeometry, {
+            layers: travelLayers,
+          });
+          if (travelHits.length > 0) {
+            const hit = travelHits[0];
+            setNewsHoverState(null);
+            clearDistrictHover();
+            canvas.style.cursor = 'pointer';
+
+            if (hit.layer.id === 'travel-clusters') {
+              setTravelHoverState(null);
+              const count = Number(hit.properties?.point_count ?? 0);
+              if (tooltipRef.current) {
+                renderTravelClusterTooltip(tooltipRef.current, {
+                  count,
+                  language: languageRef.current,
+                });
+                showClampedTooltip(tooltipRef.current, e.point);
+              }
+              return;
+            }
+
+            const pinId = String(hit.properties?.id ?? hit.id ?? '');
+            setTravelHoverState(pinId || null);
+
+            if (tooltipRef.current) {
+              const currentLang = languageRef.current;
+              const nameEn = (hit.properties?.name_en as string | undefined) ?? null;
+              const nameBn = (hit.properties?.name_bn as string | undefined) ?? null;
+              const displayName = getTravelDisplayName(
+                { name_en: nameEn, name_bn: nameBn },
+                currentLang
+              );
+              const category =
+                (hit.properties?.category as TravelCategory | undefined) ?? 'other';
+              const categoryLabel = getTravelCategoryLabel(category, currentLang);
+              const categoryColor =
+                TRAVEL_CATEGORY_COLOR[category] ?? TRAVEL_CATEGORY_COLOR.other;
+              const hasVideo = Boolean(hit.properties?.has_video);
+              const rawViewCount = hit.properties?.view_count;
+              const viewCount =
+                typeof rawViewCount === 'number' && Number.isFinite(rawViewCount)
+                  ? rawViewCount
+                  : Number(rawViewCount ?? 0);
+              const rawRating = hit.properties?.rating;
+              const rating =
+                typeof rawRating === 'number' && Number.isFinite(rawRating)
+                  ? rawRating
+                  : null;
+              const viewCountLabel = `${formatCompactNumber(viewCount, currentLang)} ${t(
+                'travel.viewsUnit',
+                currentLang
+              )}`;
+              const ratingLabel =
+                rating !== null ? formatDecimal(rating, currentLang, 1) : null;
+
+              renderTravelPinTooltip(tooltipRef.current, {
+                displayName,
+                categoryLabel,
+                categoryColor,
+                hasVideo,
+                viewCountLabel,
+                ratingLabel,
+                language: currentLang,
+              });
+              showClampedTooltip(tooltipRef.current, e.point);
+            }
+            return;
+          }
+        }
+      }
+
+      setTravelHoverState(null);
+
       // 2a. Check Event Story Mode numbered step markers first (disables regular news-pins hover)
       if (activeDevelopingEventIdRef.current !== null) {
         const eventLayers = ['developing-event-pins-number', 'developing-event-pins-circle'].filter(
@@ -504,8 +632,12 @@ export function useDistrictInteractions({
 
       setEventStepHoverState(null);
 
-      // 2b. Check active News pin / cluster layers (disabled while Event Story Mode is active)
-      if (lensRef.current === 'news' && activeDevelopingEventIdRef.current === null) {
+      // 2b. Check active News pin / cluster layers (News lens or co-rendered Travel news alerts)
+      if (
+        (lensRef.current === 'news' ||
+          (lensRef.current === 'travel' && travelShowNewsAlertsRef.current)) &&
+        activeDevelopingEventIdRef.current === null
+      ) {
         const newsLayers = [
           'news-pins-exact',
           'news-pins-upazila',
@@ -803,6 +935,57 @@ export function useDistrictInteractions({
         }
       }
 
+      // 1b. Prioritize Travel clusters & Travel POIs when Travel lens is active
+      if (lensRef.current === 'travel') {
+        const travelInteractiveLayers = [
+          'travel-pois-video-badge',
+          'travel-pois-glyph',
+          'travel-pois-circle',
+          'travel-clusters',
+        ].filter((id) => map.getLayer(id));
+
+        if (travelInteractiveLayers.length > 0) {
+          const queryGeometry: [[number, number], [number, number]] = [
+            [e.point.x - 10, e.point.y - 10],
+            [e.point.x + 10, e.point.y + 10],
+          ];
+          const travelHits = map.queryRenderedFeatures(queryGeometry, {
+            layers: travelInteractiveLayers,
+          });
+          if (travelHits.length > 0) {
+            const hit = travelHits[0];
+            if (hit.layer.id === 'travel-clusters') {
+              const clusterId = Number(hit.properties?.cluster_id);
+              const src = map.getSource('travel-pois') as GeoJSONSource | undefined;
+              const geomCoords =
+                hit.geometry.type === 'Point'
+                  ? (hit.geometry.coordinates as [number, number])
+                  : ([e.lngLat.lng, e.lngLat.lat] as [number, number]);
+              if (src && !Number.isNaN(clusterId)) {
+                src
+                  .getClusterExpansionZoom(clusterId)
+                  .then((zoom) => {
+                    map.easeTo({ center: geomCoords, zoom: Math.min(zoom + 0.5, 16.5) });
+                  })
+                  .catch(() => {});
+              }
+              return;
+            }
+
+            if (hit.properties?.pin_type === TRAVEL_OVERLAY_SPEC.pinType) {
+              const pinId = String(hit.properties.id ?? hit.id ?? '');
+              if (!pinId) return;
+              const coords: [number, number] =
+                hit.geometry.type === 'Point'
+                  ? (hit.geometry.coordinates as [number, number])
+                  : [e.lngLat.lng, e.lngLat.lat];
+              openTravelPin(pinId, coords);
+              return;
+            }
+          }
+        }
+      }
+
       // 2a. Check Event Story Mode numbered step markers first (inspects inline; never opens NewsPinDrawer)
       if (activeDevelopingEventIdRef.current !== null) {
         const eventInteractiveLayers = [
@@ -829,8 +1012,12 @@ export function useDistrictInteractions({
         }
       }
 
-      // 2b. Check News clusters & News pins when News lens is active (disabled during Event Story Mode)
-      if (lensRef.current === 'news' && activeDevelopingEventIdRef.current === null) {
+      // 2b. Check News clusters & News pins (News lens or co-rendered Travel news alerts)
+      if (
+        (lensRef.current === 'news' ||
+          (lensRef.current === 'travel' && travelShowNewsAlertsRef.current)) &&
+        activeDevelopingEventIdRef.current === null
+      ) {
         const newsInteractiveLayers = [
           'news-pins-exact',
           'news-pins-upazila',
@@ -870,7 +1057,11 @@ export function useDistrictInteractions({
                 hit.geometry.type === 'Point'
                   ? (hit.geometry.coordinates as [number, number])
                   : [e.lngLat.lng, e.lngLat.lat];
-              openNewsPin(pinId, coords);
+              if (lensRef.current === 'travel') {
+                openCoRenderedTravelAlertPin(pinId, coords);
+              } else {
+                openNewsPin(pinId, coords);
+              }
               return;
             }
           }
@@ -961,6 +1152,7 @@ export function useDistrictInteractions({
     tooltipRef,
     hoveredDistrictRef,
     hoveredFoodIdRef,
+    hoveredTravelIdRef,
     hoveredNewsIdRef,
     hoveredAlertIdRef,
     hoveredEventStepIdRef,
@@ -968,11 +1160,14 @@ export function useDistrictInteractions({
     selectDistrict,
     setOverlay,
     openFoodPin,
+    openTravelPin,
+    openCoRenderedTravelAlertPin,
     openNewsPin,
     openAlertDetail,
     selectEventStep,
     setHoveredDistrict,
     setHoveredFoodPinId,
+    setHoveredTravelPinId,
     setHoveredNewsPinId,
     setHoveredAlertPinId,
   ]);
@@ -1022,6 +1217,9 @@ export function useDistrictInteractions({
       selectedDistrictCode,
       hoveredFoodPinId: hoveredFoodIdRef.current,
       selectedFoodPinId: selectedFoodIdRef.current,
+      hoveredTravelPinId: hoveredTravelIdRef.current,
+      selectedTravelPinId: selectedTravelIdRef.current,
+      travelShowNewsAlerts,
       newsCategories,
       newsTimeWindow,
       hoveredNewsPinId: hoveredNewsIdRef.current,
@@ -1047,7 +1245,18 @@ export function useDistrictInteractions({
       tooltipRef.current.style.display = 'none';
     }
 
-    if (effectiveLens !== 'news' && tooltipRef.current && hoveredNewsIdRef.current !== null) {
+    if (effectiveLens !== 'travel' && tooltipRef.current && hoveredTravelIdRef.current !== null) {
+      hoveredTravelIdRef.current = null;
+      setHoveredTravelPinId(null);
+      tooltipRef.current.style.display = 'none';
+    }
+
+    if (
+      effectiveLens !== 'news' &&
+      !(effectiveLens === 'travel' && travelShowNewsAlerts) &&
+      tooltipRef.current &&
+      hoveredNewsIdRef.current !== null
+    ) {
       hoveredNewsIdRef.current = null;
       setHoveredNewsPinId(null);
       tooltipRef.current.style.display = 'none';
@@ -1060,6 +1269,7 @@ export function useDistrictInteractions({
     overlays,
     weatherMetric,
     selectedDistrictCode,
+    travelShowNewsAlerts,
     newsCategories,
     newsTimeWindow,
     activeDevelopingEventId,
@@ -1068,6 +1278,8 @@ export function useDistrictInteractions({
     hoveredDistrictRef,
     hoveredFoodIdRef,
     selectedFoodIdRef,
+    hoveredTravelIdRef,
+    selectedTravelIdRef,
     hoveredNewsIdRef,
     selectedNewsIdRef,
     hoveredAlertIdRef,
@@ -1075,6 +1287,7 @@ export function useDistrictInteractions({
     hoveredEventStepIdRef,
     tooltipRef,
     setHoveredFoodPinId,
+    setHoveredTravelPinId,
     setHoveredNewsPinId,
     setHoveredAlertPinId,
   ]);

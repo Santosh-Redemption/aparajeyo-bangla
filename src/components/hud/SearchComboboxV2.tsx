@@ -3,13 +3,16 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Home, Search, X } from 'lucide-react';
+import type { TravelSearchItem } from '@/features/travel';
 import { useMapStore } from '@/store/useMapStore';
 import { useFitDistrictBounds } from '@/components/map/MapContext';
 import { getDataStatus } from '@/config/dataStatus';
 import { getSearchableNews } from '@/services/dataService';
+import { getTravelService } from '@/services/travelClient';
 import { track } from '@/lib/analytics';
 import { t, type MapCopyKey } from '@/i18n/map';
 import {
+  SEARCH_MAX_PER_GROUP,
   buildSearchGroups,
   nextActiveIndex,
   searchOptionId,
@@ -28,6 +31,7 @@ export interface SearchComboboxV2Props {
 const GROUP_LABEL_KEY: Record<SearchGroupType, MapCopyKey> = {
   districts: 'search.group.districts',
   food: 'search.group.food',
+  travel: 'search.group.travel',
   news: 'search.group.news',
 };
 
@@ -47,8 +51,12 @@ export default function SearchComboboxV2({
   const lens = useMapStore((s) => s.lens);
   const foodPins = useMapStore((s) => s.foodPins);
   const foodError = useMapStore((s) => s.foodPinsStatus.error);
+  const travelPins = useMapStore((s) => s.travelPins);
+  const travelError = useMapStore((s) => s.travelPinsStatus.error);
+  const travelAttribution = useMapStore((s) => s.travelPinsStatus.attributionText);
   const selectDistrict = useMapStore((s) => s.selectDistrict);
   const selectPlace = useMapStore((s) => s.selectPlace);
+  const selectTravelPlace = useMapStore((s) => s.selectTravelPlace);
   const selectStory = useMapStore((s) => s.selectStory);
   const fitDistrictBounds = useFitDistrictBounds();
   const isDark = theme === 'dark';
@@ -60,13 +68,60 @@ export default function SearchComboboxV2({
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [announcement, setAnnouncement] = useState('');
+  const [remoteTravelSearch, setRemoteTravelSearch] = useState<{
+    query: string;
+    items: TravelSearchItem[];
+    attributionText: string | null;
+  } | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const newsStatus = getDataStatus('news');
   const foodStatus = getDataStatus('food');
+  const travelStatus = getDataStatus('travel');
   const trimmed = query.trim();
+
+  // Live bilingual/Banglish Travel API search (`GET /api/v1/travel/search`)
+  useEffect(() => {
+    if (!trimmed || trimmed.length < 2 || travelStatus === 'hidden') {
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      getTravelService()
+        .searchTravelPlaces({
+          q: trimmed.slice(0, 100),
+          sort: 'relevance',
+          limit: SEARCH_MAX_PER_GROUP,
+        })
+        .then((res) => {
+          if (cancelled) return;
+          setRemoteTravelSearch({
+            query: trimmed,
+            items: res.items,
+            attributionText: res.attribution_text,
+          });
+        })
+        .catch(() => {
+          // Silently fall back to loaded travelPins matching
+        });
+    }, 200);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [trimmed, travelStatus]);
+
+  const activeTravelApiItems = useMemo(
+    () => (remoteTravelSearch?.query === trimmed ? remoteTravelSearch.items : []),
+    [remoteTravelSearch, trimmed]
+  );
+  const activeTravelAttribution =
+    (remoteTravelSearch?.query === trimmed ? remoteTravelSearch.attributionText : null) ??
+    travelAttribution ??
+    t('food.attributionFallback', language);
 
   const groups = useMemo(
     () =>
@@ -76,12 +131,25 @@ export default function SearchComboboxV2({
             lens,
             language,
             foodPins,
+            travelPins,
+            travelApiItems: activeTravelApiItems,
             news: getSearchableNews(),
             includeFood: foodStatus !== 'hidden',
+            includeTravel: travelStatus !== 'hidden',
             includeNews: newsStatus !== 'hidden',
           })
         : [],
-    [trimmed, lens, language, foodPins, foodStatus, newsStatus]
+    [
+      trimmed,
+      lens,
+      language,
+      foodPins,
+      travelPins,
+      activeTravelApiItems,
+      foodStatus,
+      travelStatus,
+      newsStatus,
+    ]
   );
 
   const flatResults = useMemo(() => groups.flatMap((g) => g.results), [groups]);
@@ -92,13 +160,17 @@ export default function SearchComboboxV2({
   const isOpen = open && trimmed.length > 0;
   const hasListbox = isOpen && resultCount > 0;
   const showFoodError = Boolean(foodError) && foodStatus !== 'hidden';
+  const showTravelError =
+    lens === 'travel' && Boolean(travelError) && travelStatus !== 'hidden';
 
   const placeholderKey: MapCopyKey =
     lens === 'food'
       ? 'search.placeholder.food'
-      : lens === 'news'
-        ? 'search.placeholder.news'
-        : 'search.placeholder.map';
+      : lens === 'travel'
+        ? 'search.placeholder.travel'
+        : lens === 'news'
+          ? 'search.placeholder.news'
+          : 'search.placeholder.map';
 
   const closeResults = useCallback(() => {
     setOpen(false);
@@ -156,6 +228,9 @@ export default function SearchComboboxV2({
         case 'food':
           selectPlace(result.id, 'search', result.coords);
           break;
+        case 'travel':
+          selectTravelPlace(result.id, 'search', result.coords);
+          break;
         case 'news':
           selectStory(result.id, 'search', result.districtSlug);
           fitDistrictBounds(result.districtSlug);
@@ -164,7 +239,14 @@ export default function SearchComboboxV2({
       setQuery('');
       closeResults();
     },
-    [selectDistrict, selectPlace, selectStory, fitDistrictBounds, closeResults]
+    [
+      selectDistrict,
+      selectPlace,
+      selectTravelPlace,
+      selectStory,
+      fitDistrictBounds,
+      closeResults,
+    ]
   );
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -376,6 +458,17 @@ export default function SearchComboboxV2({
                           </div>
                         );
                       })}
+                      {group.type === 'travel' && (
+                        <p
+                          data-testid="search-travel-attribution"
+                          className={cn(
+                            'px-2.5 pt-1 pb-0.5 text-[10px] leading-snug',
+                            isDark ? 'text-slate-500' : 'text-slate-500'
+                          )}
+                        >
+                          {activeTravelAttribution}
+                        </p>
+                      )}
                     </div>
                   );
                 })}
@@ -397,6 +490,17 @@ export default function SearchComboboxV2({
                 )}
               >
                 {t('search.foodUnavailable', language)}
+              </p>
+            )}
+            {showTravelError && (
+              <p
+                data-testid="search-travel-error"
+                className={cn(
+                  'border-t px-4 py-2.5 text-xs',
+                  isDark ? 'border-slate-800 text-slate-400' : 'border-slate-100 text-slate-600'
+                )}
+              >
+                {t('search.travelUnavailable', language)}
               </p>
             )}
           </div>

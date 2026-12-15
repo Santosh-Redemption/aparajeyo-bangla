@@ -10,6 +10,7 @@ import {
   ChevronUp,
   Clock,
   CloudRain,
+  Compass,
   ExternalLink,
   Info,
   Newspaper,
@@ -34,14 +35,21 @@ import {
 } from '@/features/map/registry';
 import { getDistrictDetails } from '@/services/dataService';
 import { getFoodService } from '@/services/foodClient';
+import { getTravelService } from '@/services/travelClient';
 import { getNewsService, getPortalAlertsUrl } from '@/services/newsClient';
+import type { TravelCategory } from '@/features/travel';
 import { getDistrictName, slugToPcode } from '@/lib/geo/districtCodes';
 import {
   FOOD_GROUP_BY_ID,
   getTopFoodGroups,
   type FoodGroupId,
 } from '@/lib/foodGroups';
-import { FOOD_GROUP_SVG_PATHS } from '@/components/map/icons';
+import {
+  categoryToTravelGlyph,
+  getTopTravelCategories,
+  getTravelCategoryLabel,
+} from '@/lib/travelMeta';
+import { FOOD_GROUP_SVG_PATHS, TRAVEL_GLYPH_SVG_PATHS } from '@/components/map/icons';
 import {
   OFFICIAL_ALERT_SEVERITY_GLYPH,
   SEVERITY_GLYPH,
@@ -119,6 +127,13 @@ interface DistrictFoodSummary {
   failed: boolean;
 }
 
+interface DistrictTravelSummary {
+  pcode: string;
+  totalCount: number;
+  topCategories: Array<{ category: TravelCategory; count: number }>;
+  failed: boolean;
+}
+
 export interface DistrictPanelV2Props {
   headingId?: string;
   onRequestClose?: () => void;
@@ -136,7 +151,11 @@ export function DistrictPanelV2({
 }: DistrictPanelV2Props) {
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
   const isPanelOpen = useMapStore(
-    (s) => s.panel.open && s.selectedDistrictCode !== null && s.selectedFoodPinId === null
+    (s) =>
+      s.panel.open &&
+      s.selectedDistrictCode !== null &&
+      s.selectedFoodPinId === null &&
+      s.selectedTravelPinId === null
   );
   const panelSection = useMapStore((s) => s.panel.section);
   const panelMinimized = useMapStore((s) => Boolean(s.panel.minimized));
@@ -147,6 +166,7 @@ export function DistrictPanelV2({
   const lens = useMapStore((s) => s.lens);
   const setLens = useMapStore((s) => s.setLens);
   const setFoodDistrictPcode = useMapStore((s) => s.setFoodDistrictPcode);
+  const setTravelDistrictPcode = useMapStore((s) => s.setTravelDistrictPcode);
   const alertsList = useMapStore((s) => s.alertsList);
   const alertsStoreStatus = useMapStore((s) => s.alertsStatus);
   const openAlertDetail = useMapStore((s) => s.openAlertDetail);
@@ -172,6 +192,7 @@ export function DistrictPanelV2({
   const alertsStatus = getDataStatus('alerts');
   const newsStatus = getDataStatus('news');
   const foodStatus = getDataStatus('food');
+  const travelStatus = getDataStatus('travel');
   const weatherStatus = getDataStatus('weather');
 
   // Async district details (avoids synchronous setState inside useEffect)
@@ -258,6 +279,53 @@ export function DistrictPanelV2({
       loadedFood?.pcode !== districtPcode
   );
 
+  // Async district travel summary via getTravelService()
+  const [loadedTravel, setLoadedTravel] = useState<DistrictTravelSummary | null>(null);
+
+  const shouldFetchTravelSummary =
+    isPanelOpen &&
+    Boolean(districtPcode) &&
+    travelStatus !== 'hidden' &&
+    (panelSection === 'travel' || lens === 'travel');
+
+  useEffect(() => {
+    if (!shouldFetchTravelSummary || !districtPcode) return;
+    let cancelled = false;
+    getTravelService()
+      .getTravelPins({ districtId: districtPcode })
+      .then((fc) => {
+        if (!cancelled) {
+          setLoadedTravel({
+            pcode: districtPcode,
+            totalCount: fc.metadata.total_count,
+            topCategories: getTopTravelCategories(fc.features, 3),
+            failed: false,
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLoadedTravel({
+            pcode: districtPcode,
+            totalCount: 0,
+            topCategories: [],
+            failed: true,
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldFetchTravelSummary, districtPcode]);
+
+  const travelSummary =
+    districtPcode && loadedTravel?.pcode === districtPcode ? loadedTravel : null;
+  const travelLoading = Boolean(
+    shouldFetchTravelSummary &&
+      districtPcode &&
+      loadedTravel?.pcode !== districtPcode
+  );
+
   // Build visible tabs according to MAP_REGISTRY & dataStatus
   const visibleTabs = useMemo<
     Array<{ id: PanelSection; labelKey: MapCopyKey; icon: React.ElementType }>
@@ -268,6 +336,7 @@ export function DistrictPanelV2({
       alerts: AlertTriangle,
       news: Newspaper,
       food: Utensils,
+      travel: Compass,
     };
     const labelForSection: Record<PanelSection, MapCopyKey> = {
       overview: 'panel.section.overview',
@@ -275,11 +344,13 @@ export function DistrictPanelV2({
       alerts: 'panel.section.alerts',
       news: 'panel.section.news',
       food: 'panel.section.food',
+      travel: 'panel.section.travel',
     };
     return getVisiblePanelSections(entries, {
       alerts: alertsStatus,
       news: newsStatus,
       food: foodStatus,
+      travel: travelStatus,
       weather: weatherStatus,
     })
       .map((entry) => entry.panelSection!)
@@ -288,7 +359,7 @@ export function DistrictPanelV2({
         labelKey: labelForSection[section],
         icon: iconForSection[section],
       }));
-  }, [entries, alertsStatus, newsStatus, foodStatus, weatherStatus]);
+  }, [entries, alertsStatus, newsStatus, foodStatus, travelStatus, weatherStatus]);
 
   const activeSection: PanelSection = visibleTabs.some((tab) => tab.id === panelSection)
     ? panelSection
@@ -370,6 +441,17 @@ export function DistrictPanelV2({
     setLens('food');
     if (districtPcode) {
       setFoodDistrictPcode(districtPcode);
+    }
+    fitDistrictBounds(selectedDistrictCode);
+    setPanelMinimized(true);
+    setPanelDetent('peek');
+  };
+
+  const handleShowTravelInDistrict = () => {
+    if (!selectedDistrictCode) return;
+    setLens('travel');
+    if (districtPcode) {
+      setTravelDistrictPcode(districtPcode);
     }
     fitDistrictBounds(selectedDistrictCode);
     setPanelMinimized(true);
@@ -530,6 +612,26 @@ export function DistrictPanelV2({
                   {foodLoading || !foodSummary || foodSummary.failed
                     ? t('panel.section.food', language)
                     : t('panel.summary.food', language, { n: foodSummary.totalCount })}
+                </span>
+              </button>
+            )}
+
+            {travelStatus !== 'hidden' && (
+              <button
+                type="button"
+                data-testid="district-summary-travel"
+                onClick={() => setPanelSection('travel')}
+                className={cn(
+                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                  activeSection === 'travel'
+                    ? 'border-[var(--lens-travel)] bg-[var(--lens-travel)]/8 text-[var(--lens-travel)]'
+                    : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
+                )}
+              >
+                <span className="tabular-nums">
+                  {travelLoading || !travelSummary || travelSummary.failed
+                    ? t('panel.section.travel', language)
+                    : t('panel.summary.travel', language, { n: travelSummary.totalCount })}
                 </span>
               </button>
             )}
@@ -1004,6 +1106,95 @@ export function DistrictPanelV2({
                   ) : (
                     <p className="text-xs text-[var(--hud-text-muted)]">
                       {t('panel.food.empty', language)}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Travel Tab */}
+          {!loading && detail && activeSection === 'travel' && (
+            <div data-testid="district-section-travel" className="space-y-4 pb-4">
+              <button
+                type="button"
+                data-testid="district-show-travel-btn"
+                onClick={handleShowTravelInDistrict}
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[var(--radius-hud-control)] px-4 py-2.5 text-sm font-semibold text-white dark:text-slate-950 transition-opacity hover:opacity-92 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]"
+                style={{ backgroundColor: 'var(--lens-travel)' }}
+              >
+                <Compass size={16} aria-hidden="true" />
+                <span>
+                  {t('panel.showTravelInDistrict', language, {
+                    district: primaryName,
+                  })}
+                </span>
+              </button>
+
+              {travelLoading && (
+                <div role="status" className="space-y-2.5">
+                  <span className="sr-only">{t('travel.loadingPlaces', language)}</span>
+                  <div className="h-12 rounded-xl bg-slate-200/80 dark:bg-slate-800/80 animate-pulse motion-reduce:animate-none" />
+                  <div className="h-24 rounded-xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse motion-reduce:animate-none" />
+                </div>
+              )}
+
+              {!travelLoading && travelSummary && !travelSummary.failed && (
+                <>
+                  <div className={cn(CARD_SURFACE_CLASS, 'flex items-center justify-between p-4')}>
+                    <span className="text-sm font-medium text-[var(--hud-text-muted)]">
+                      {t('lens.travel', language)}
+                    </span>
+                    <span className="text-lg font-bold tabular-nums text-[var(--hud-text)]">
+                      {t('travel.placesCount', language, { n: travelSummary.totalCount })}
+                    </span>
+                  </div>
+
+                  {travelSummary.topCategories.length > 0 ? (
+                    <section className={cn(CARD_SURFACE_CLASS, 'p-4 space-y-3')}>
+                      <h3 className="border-b border-[var(--hud-border)] pb-2.5 text-xs font-semibold tracking-[0.01em] text-[var(--hud-text-muted)]">
+                        {t('panel.travel.topCategories', language)}
+                      </h3>
+                      <div className="space-y-2">
+                        {travelSummary.topCategories.map(({ category, count }) => {
+                          const glyphId = categoryToTravelGlyph(category);
+                          return (
+                            <div
+                              key={category}
+                              className="flex items-center justify-between gap-2 text-sm"
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                <span
+                                  aria-hidden="true"
+                                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white dark:text-slate-950"
+                                  style={{ backgroundColor: 'var(--lens-travel)' }}
+                                >
+                                  <svg
+                                    viewBox="0 0 24 24"
+                                    width="12"
+                                    height="12"
+                                    fill="currentColor"
+                                  >
+                                    {TRAVEL_GLYPH_SVG_PATHS[glyphId].map((d) => (
+                                      <path key={d} d={d} />
+                                    ))}
+                                  </svg>
+                                </span>
+                                <span className="font-medium text-[var(--hud-text)] truncate">
+                                  {getTravelCategoryLabel(category, language)}
+                                </span>
+                              </span>
+                              <span className="font-semibold tabular-nums text-[var(--hud-text-muted)]">
+                                {formatNumber(count, language)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  ) : (
+                    <p className="text-xs text-[var(--hud-text-muted)]">
+                      {t('panel.travel.empty', language)}
                     </p>
                   )}
                 </>

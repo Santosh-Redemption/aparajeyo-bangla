@@ -45,11 +45,14 @@ export function useNewsPinsSync({
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
   const newsCategories = useMapStore((s) => s.newsCategories);
   const newsDaySlice = useMapStore((s) => s.newsDaySlice);
+  const travelShowNewsAlerts = useMapStore((s) => s.travelShowNewsAlerts);
+  const travelNewsAlertsSlice = useMapStore((s) => s.travelNewsAlertsSlice);
   const panelOpen = useMapStore((s) => s.panel.open);
   const panelSection = useMapStore((s) => s.panel.section);
   const panelDetent = useMapStore((s) => s.panel.detent);
 
   const setNewsDaySlice = useMapStore((s) => s.setNewsDaySlice);
+  const setTravelNewsAlertsSlice = useMapStore((s) => s.setTravelNewsAlertsSlice);
   const upsertNewsFeature = useMapStore((s) => s.upsertNewsFeature);
   const removeNewsFeature = useMapStore((s) => s.removeNewsFeature);
   const setNationalClusters = useMapStore((s) => s.setNationalClusters);
@@ -119,7 +122,30 @@ export function useNewsPinsSync({
 
   // Fetch Live News Day Slice & National Clusters when News lens or District News tab is active
   const isNewsOverlayActive = effectiveLens === 'news';
+  const isTravelAlertsOverlayActive = effectiveLens === 'travel' && travelShowNewsAlerts;
   const shouldFetchNews = isNewsOverlayActive || (panelOpen && panelSection === 'news');
+
+  useEffect(() => {
+    if (!isTravelAlertsOverlayActive) return;
+    const newsService = getNewsService();
+    if (!newsService) return;
+
+    let cancelled = false;
+    newsService
+      .getDaySlice(newsDate, { travelAlertsOnly: true })
+      .then((slice) => {
+        if (!cancelled) {
+          setTravelNewsAlertsSlice(slice);
+        }
+      })
+      .catch(() => {
+        // Non-blocking: co-rendered News travel alerts fail silently when News API is unreachable
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isTravelAlertsOverlayActive, newsDate, setTravelNewsAlertsSlice]);
 
   useEffect(() => {
     if (!shouldFetchNews) {
@@ -160,9 +186,10 @@ export function useNewsPinsSync({
     };
   }, [shouldFetchNews, newsDate, setNationalClusters, setNewsDaySlice, setNewsStatus]);
 
-  // Live SSE Subscription while News Overlay is Active
+  // Live SSE Subscription while News Overlay or Travel Alerts Co-Rendering is Active
+  const shouldStreamNews = isNewsOverlayActive || isTravelAlertsOverlayActive;
   useEffect(() => {
-    if (!isNewsOverlayActive) {
+    if (!shouldStreamNews) {
       setNewsStatus({ sseConnected: false });
       return;
     }
@@ -178,7 +205,7 @@ export function useNewsPinsSync({
       onStatusChange: (sseConnected) => setNewsStatus({ sseConnected }),
     });
   }, [
-    isNewsOverlayActive,
+    shouldStreamNews,
     upsertNewsFeature,
     upsertNationalCluster,
     removeNewsFeature,
@@ -188,14 +215,27 @@ export function useNewsPinsSync({
   // Sync News Day Slice -> 'news-pins' & Per-District Counts
   useEffect(() => {
     const hasLiveNewsApi = getNewsService() !== null;
+    const isTravelMode = effectiveLens === 'travel';
     const categorySet = newsCategories.length > 0 ? new Set(newsCategories) : null;
 
-    if (!newsDaySlice) {
+    if (isTravelMode && !travelShowNewsAlerts) {
       newsGeoJsonRef.current = null;
       if (map) {
         (map.getSource('news-pins') as GeoJSONSource | undefined)?.setData(EMPTY_GEOJSON);
       }
-      if (hasLiveNewsApi && districtCentroidsGeoJsonRef.current) {
+      return;
+    }
+
+    const activeBaseSlice = isTravelMode
+      ? travelNewsAlertsSlice ?? newsDaySlice
+      : newsDaySlice;
+
+    if (!activeBaseSlice) {
+      newsGeoJsonRef.current = null;
+      if (map) {
+        (map.getSource('news-pins') as GeoJSONSource | undefined)?.setData(EMPTY_GEOJSON);
+      }
+      if (!isTravelMode && hasLiveNewsApi && districtCentroidsGeoJsonRef.current) {
         const clearedCentroids = applyNewsCountsToCentroids(
           districtCentroidsGeoJsonRef.current,
           null,
@@ -211,9 +251,24 @@ export function useNewsPinsSync({
       return;
     }
 
+    let candidateFeatures = activeBaseSlice.features;
+    if (isTravelMode && travelNewsAlertsSlice && newsDaySlice) {
+      const seen = new Set(travelNewsAlertsSlice.features.map((f) => f.id));
+      const extraFromLive = newsDaySlice.features.filter(
+        (f) => f.properties.is_travel_alert && !seen.has(f.id)
+      );
+      if (extraFromLive.length > 0) {
+        candidateFeatures = [...travelNewsAlertsSlice.features, ...extraFromLive];
+      }
+    }
+
     const visibleSlice: NewsDaySliceFeatureCollection = {
-      ...newsDaySlice,
-      features: newsDaySlice.features.filter((f) => {
+      ...activeBaseSlice,
+      features: candidateFeatures.filter((f) => {
+        if (isTravelMode) {
+          if (!f.properties.is_travel_alert) return false;
+          return isEpochInNewsWindow(f.properties.event_time_epoch, newsTimeWindow);
+        }
         if (categorySet && !categorySet.has(f.properties.category)) return false;
         return isEpochInNewsWindow(f.properties.event_time_epoch, newsTimeWindow);
       }),
@@ -237,7 +292,7 @@ export function useNewsPinsSync({
       }
     }
 
-    if (districtCentroidsGeoJsonRef.current) {
+    if (!isTravelMode && districtCentroidsGeoJsonRef.current) {
       const updatedCentroids = applyNewsCountsToCentroids(
         districtCentroidsGeoJsonRef.current,
         visibleSlice,
@@ -252,6 +307,9 @@ export function useNewsPinsSync({
     }
   }, [
     map,
+    effectiveLens,
+    travelShowNewsAlerts,
+    travelNewsAlertsSlice,
     newsDaySlice,
     newsCategories,
     newsTimeWindow,

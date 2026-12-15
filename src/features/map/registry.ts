@@ -1,4 +1,5 @@
 import type { LayerSpecification } from 'maplibre-gl';
+import { TRAVEL_OVERLAY_SPEC } from '@/features/travel';
 import {
   getDataStatus,
   type DataSourceKey,
@@ -12,6 +13,7 @@ import { buildFoodLayers } from '@/components/map/layers/food';
 import { buildLabelLayers } from '@/components/map/layers/labels';
 import { buildNewsLayers } from '@/components/map/layers/news';
 import { buildPriorityLayers } from '@/components/map/layers/priority';
+import { buildTravelLayers } from '@/components/map/layers/travel';
 import { buildWeatherLayers } from '@/components/map/layers/weather';
 import type { MapLayerContext } from '@/components/map/layers/types';
 
@@ -29,7 +31,7 @@ export type MapRegistryIcon =
 export interface MapKeyEntryDescriptor {
   readonly id: string;
   readonly labelKey: MapCopyKey;
-  readonly kind: 'alerts' | 'food' | 'weather';
+  readonly kind: 'alerts' | 'food' | 'weather' | 'travel';
 }
 
 export interface MapRegistryEntry {
@@ -44,7 +46,7 @@ export interface MapRegistryEntry {
   readonly layerSpecs: (ctx: MapLayerContext) => LayerSpecification[];
   readonly keyEntries: readonly MapKeyEntryDescriptor[];
   readonly panelSection?: PanelSection;
-  readonly filters?: 'food';
+  readonly filters?: 'food' | 'travel';
 }
 
 /**
@@ -115,17 +117,19 @@ export const MAP_REGISTRY: readonly MapRegistryEntry[] = [
     panelSection: 'food',
     filters: 'food',
   },
-  // Hidden future extension-point entries (never rendered in UI while status === 'hidden')
   {
-    id: 'travel',
+    id: TRAVEL_OVERLAY_SPEC.id,
     kind: 'lens',
     labelKey: 'lens.travel',
-    icon: 'compass',
-    hueToken: '--map-brand',
+    icon: TRAVEL_OVERLAY_SPEC.icon,
+    hueToken: '--lens-travel',
+    activeClassName: 'bg-[var(--lens-travel)] text-white dark:text-slate-950',
     status: getDataStatus('travel'),
     statusSource: 'travel',
-    layerSpecs: () => [],
-    keyEntries: [],
+    layerSpecs: buildTravelLayers,
+    keyEntries: [{ id: 'travel', labelKey: 'lens.travel', kind: 'travel' }],
+    panelSection: 'travel',
+    filters: 'travel',
   },
   {
     id: 'weather',
@@ -152,8 +156,8 @@ export function resolveRegistryStatus(
   return entry.status;
 }
 
-/** Visible lenses in dock display order (`Map`, `Food`, `News`, ...), filtering out `hidden`. */
-const DOCK_LENS_ORDER: readonly string[] = ['map', 'food', 'news'];
+/** Visible lenses in dock display order (`Map`, `Food`, `News`, `Travel`), filtering out `hidden`. */
+const DOCK_LENS_ORDER: readonly string[] = ['map', 'food', 'news', 'travel'];
 
 export function getVisibleLenses(
   entries: readonly MapRegistryEntry[] = MAP_REGISTRY,
@@ -193,6 +197,7 @@ const PANEL_SECTION_ORDER: readonly PanelSection[] = [
   'alerts',
   'news',
   'food',
+  'travel',
 ];
 
 /** Visible DistrictPanel sections derived from non-hidden registry entries. */

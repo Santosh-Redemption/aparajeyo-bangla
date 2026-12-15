@@ -23,7 +23,7 @@ export const DATA_STATUS: Readonly<DataStatusMap> = {
   news: 'sample',
   food: 'live',
   districtFacts: 'sample',
-  travel: 'hidden',
+  travel: 'live',
   weather: 'live',
 };
 
@@ -51,7 +51,10 @@ export function getDataStatus(
     return override[source];
   }
 
-  if (ALLOW_E2E_STATUS_OVERRIDE && (source === 'alerts' || source === 'weather')) {
+  if (
+    ALLOW_E2E_STATUS_OVERRIDE &&
+    (source === 'alerts' || source === 'weather' || source === 'travel')
+  ) {
     const query =
       search !== undefined
         ? search
@@ -60,7 +63,12 @@ export function getDataStatus(
           : null;
     if (query) {
       try {
-        const paramName = source === 'alerts' ? 'alertsStatus' : 'weatherStatus';
+        const paramName =
+          source === 'alerts'
+            ? 'alertsStatus'
+            : source === 'weather'
+              ? 'weatherStatus'
+              : 'travelStatus';
         const parsed = parseDataStatus(new URLSearchParams(query).get(paramName));
         if (parsed) return parsed;
       } catch {

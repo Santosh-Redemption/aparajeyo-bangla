@@ -20,7 +20,11 @@ import {
   type MapRegistryEntry,
 } from '@/features/map/registry';
 import { FOOD_GROUPS } from '@/lib/foodGroups';
-import { FOOD_GROUP_SVG_PATHS } from '@/components/map/icons';
+import {
+  FOOD_GROUP_SVG_PATHS,
+  TRAVEL_GLYPH_ORDER,
+  TRAVEL_GLYPH_SVG_PATHS,
+} from '@/components/map/icons';
 import {
   WEATHER_RAIN_SCALE,
   WEATHER_TEMP_SCALE,
@@ -28,7 +32,7 @@ import {
 import { SEVERITY_GLYPH } from '@/lib/alerts';
 import { useMapStore } from '@/store/useMapStore';
 import { HudSurface } from '@/components/hud/primitives';
-import { formatNumber, severityLabel, t } from '@/i18n/map';
+import { formatNumber, severityLabel, t, type MapCopyKey } from '@/i18n/map';
 import type { SeverityLevel } from '@/types';
 
 const SEVERITIES: readonly SeverityLevel[] = ['Critical', 'High', 'Advisory'];
@@ -52,6 +56,8 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
   const overlays = useMapStore((s) => s.overlays);
   const weatherMetric = useMapStore((s) => s.weatherMetric);
   const foodPinsStatus = useMapStore((s) => s.foodPinsStatus);
+  const travelPinsStatus = useMapStore((s) => s.travelPinsStatus);
+  const travelShowNewsAlerts = useMapStore((s) => s.travelShowNewsAlerts);
   const alertsStatus = getDataStatus('alerts');
 
   const activeKeys = useMemo(
@@ -60,6 +66,7 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
   );
 
   const isFoodOn = activeKeys.some((k) => k.kind === 'food');
+  const isTravelOn = activeKeys.some((k) => k.kind === 'travel');
   const isAlertsOn = activeKeys.some((k) => k.kind === 'alerts');
   const isWeatherOn = activeKeys.some((k) => k.kind === 'weather');
   const hasLiveNewsApi = getNewsService() !== null && alertsStatus === 'live';
@@ -70,7 +77,8 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
 
   const weatherScale =
     weatherMetric === 'temp' ? WEATHER_TEMP_SCALE[theme] : WEATHER_RAIN_SCALE[theme];
-  const useFlatWeatherSurface = isWeatherOn && !isFoodOn && !isAlertsOn;
+  const useFlatWeatherSurface =
+    isWeatherOn && !isFoodOn && !isTravelOn && !isAlertsOn;
 
   const bodyContent = (
     <>
@@ -294,6 +302,96 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
             </div>
           )}
 
+          {/* Travel key (only when Travel lens is active) */}
+          {isTravelOn && (
+            <div
+              data-testid="map-key-travel"
+              className="flex flex-col gap-2"
+              style={
+                isAlertsOn || isFoodOn
+                  ? {
+                      borderTop: '1px solid var(--hud-border)',
+                      paddingTop: '10px',
+                    }
+                  : undefined
+              }
+            >
+              <span className="font-semibold" style={{ color: 'var(--lens-travel)' }}>
+                {t('lens.travel', language)}
+              </span>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-4 w-4 shrink-0 rounded-full border-2 border-white shadow-sm"
+                    style={{ backgroundColor: 'var(--lens-travel)' }}
+                  />
+                  <span>{t('travel.key.pin', language)}</span>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-white text-[10px] font-bold text-white dark:text-slate-950 tabular-nums"
+                    style={{ backgroundColor: 'var(--lens-travel)' }}
+                  >
+                    {formatNumber(12, language)}
+                  </span>
+                  <span>{t('travel.key.cluster', language)}</span>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--hud-text)] text-[8px] text-[var(--bg-primary)]"
+                  >
+                    ▶
+                  </span>
+                  <span>{t('travel.key.videoBadge', language)}</span>
+                </div>
+
+                {travelShowNewsAlerts && (
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className="inline-block h-4 w-4 shrink-0 rounded-full border-2 border-amber-400 bg-sky-600 shadow-sm"
+                    />
+                    <span>{t('travel.key.newsAlert', language)}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Category group glyphs */}
+              <div className="grid grid-cols-1 gap-1 pt-1">
+                {TRAVEL_GLYPH_ORDER.map((glyphId) => (
+                  <div key={glyphId} className="flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white dark:text-slate-950"
+                      style={{ backgroundColor: 'var(--lens-travel)' }}
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="12"
+                        height="12"
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        {TRAVEL_GLYPH_SVG_PATHS[glyphId].map((d) => (
+                          <path key={d} d={d} />
+                        ))}
+                      </svg>
+                    </span>
+                    <span className="truncate font-medium">
+                      {t(`travel.key.glyph.${glyphId}` as MapCopyKey, language)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Data credits footer */}
           {isWeatherOn && (
             <div
@@ -310,6 +408,15 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
               style={{ borderColor: 'var(--hud-border)' }}
             >
               {foodPinsStatus.attributionText || t('food.key.credits', language)}
+            </div>
+          )}
+
+          {isTravelOn && (
+            <div
+              className="border-t pt-2 text-[11px] leading-snug text-[var(--hud-text-muted)]"
+              style={{ borderColor: 'var(--hud-border)' }}
+            >
+              {travelPinsStatus.attributionText || t('travel.key.credits', language)}
             </div>
           )}
         </div>

@@ -28,6 +28,7 @@ export function buildLiveSystemSnapshot(): DocsLiveSnapshot {
 
   const newsApiUrl = process.env.NEXT_PUBLIC_NEWS_API_BASE_URL || '';
   const foodApiUrl = process.env.NEXT_PUBLIC_FOOD_API_BASE_URL || 'http://127.0.0.1:8002';
+  const travelApiUrl = process.env.NEXT_PUBLIC_TRAVEL_API_BASE_URL || 'http://localhost:8004';
   const weatherApiUrl = process.env.NEXT_PUBLIC_WEATHER_API_BASE_URL || 'http://127.0.0.1:8004';
   const chatApiUrl = process.env.NEXT_PUBLIC_CHAT_API_BASE_URL || 'http://localhost:8003';
 
@@ -76,10 +77,11 @@ export function buildLiveSystemSnapshot(): DocsLiveSnapshot {
     },
     {
       key: 'travel',
-      name: 'Travel & Transit Corridors',
+      name: 'Travel Destinations & Co-Rendered Alerts',
       status: travelStatus,
-      endpoint: null,
-      description: 'Inter-district corridor advisories and transit telemetry.',
+      endpoint: travelApiUrl,
+      description:
+        'PostGIS + OSM/Overture POIs, Wikimedia Commons media, curated YouTube vlogs, and live News travel disruptions.',
     },
     {
       key: 'docs',
@@ -97,6 +99,13 @@ export function buildLiveSystemSnapshot(): DocsLiveSnapshot {
       configured: true,
       status: foodStatus === 'live' ? 'online' : 'sample',
       authModel: 'Public Read + Ephemeral Reviewer Token',
+    },
+    {
+      name: 'Travel Destinations API (Hono)',
+      baseUrl: travelApiUrl,
+      configured: true,
+      status: travelStatus === 'live' ? 'online' : 'sample',
+      authModel: 'Public Read + HMAC View Deduplication',
     },
     {
       name: 'Weather Comfort API (Hono)',

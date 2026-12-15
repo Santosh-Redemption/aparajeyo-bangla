@@ -22,10 +22,13 @@ export const NEWS_PIN_LAYER_IDS = [
 
 export function getNewsLayerFilters(
   newsCategories: ContractNewsCategory[],
-  timeWindow: NewsTimeWindow | null
+  timeWindow: NewsTimeWindow | null,
+  travelAlertsOnly = false
 ) {
   const extra: unknown[] = [];
-  if (newsCategories.length > 0) {
+  if (travelAlertsOnly) {
+    extra.push(['==', ['get', 'is_travel_alert'], true]);
+  } else if (newsCategories.length > 0) {
     extra.push(['in', ['get', 'category'], ['literal', newsCategories]]);
   }
   if (timeWindow !== null) {
@@ -93,10 +96,13 @@ export function applyNewsCountsToCentroids(
 export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
   const isDark = ctx.theme === 'dark';
   const showNews = ctx.lens === 'news';
+  const showTravelNewsAlerts =
+    ctx.lens === 'travel' && Boolean(ctx.travelShowNewsAlerts);
+  const showNewsPins = showNews || showTravelNewsAlerts;
   const newsTimeWindow = ctx.newsTimeWindow ?? null;
   const newsCategories = ctx.newsCategories ?? [];
-  const pinVisibility = showNews ? 'visible' : 'none';
-  const clusterVisibility = showNews ? 'visible' : 'none';
+  const pinVisibility = showNewsPins ? 'visible' : 'none';
+  const clusterVisibility = showNewsPins ? 'visible' : 'none';
 
   const categoryColorMatch: unknown[] = ['match', ['get', 'category']];
   for (const cat of NEWS_CATEGORIES) {
@@ -104,7 +110,11 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
   }
   categoryColorMatch.push('#94a3b8');
 
-  const filters = getNewsLayerFilters(newsCategories, newsTimeWindow);
+  const filters = getNewsLayerFilters(
+    newsCategories,
+    newsTimeWindow,
+    showTravelNewsAlerts
+  );
   const pinOpacity = getNewsPinOpacity(newsTimeWindow, 0.95);
   const haloOpacity = getNewsPinOpacity(newsTimeWindow, 0.22);
 

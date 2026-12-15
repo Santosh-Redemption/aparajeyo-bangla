@@ -6,7 +6,7 @@ export interface AnalyticsEventMap {
   overlay_toggled: { id: 'alerts' | 'weather' | 'labels'; on: boolean };
   district_opened: { source: SelectionSource };
   place_opened: { source: SelectionSource };
-  search_selected: { type: 'districts' | 'food' | 'news' };
+  search_selected: { type: 'districts' | 'food' | 'travel' | 'news' };
   sheet_detent_changed: { to: PanelDetent };
   alert_banner_shown: { severity: 'Critical' };
   alert_banner_clicked: { severity: 'Critical' };

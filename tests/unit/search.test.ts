@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { FoodPinFeature } from '../../src/features/food';
+import type { TravelPinFeature } from '../../src/features/travel';
 import type { NewsCluster } from '../../src/types';
 import { DISTRICT_CODES } from '../../src/lib/geo/districtCodes';
 import {
@@ -13,6 +14,7 @@ import {
   searchGroupOrder,
   searchNews,
   searchOptionId,
+  searchTravelPins,
 } from '../../src/lib/searchIndex';
 import { useMapStore } from '../../src/store/useMapStore';
 
@@ -111,14 +113,56 @@ describe('Unified search groups, food places and news (Chunk 13)', () => {
   });
 
   it('orders groups by lens, omits empty or hidden groups and builds stable option ids', () => {
-    assert.deepEqual(searchGroupOrder('map'), ['districts', 'food', 'news']);
-    assert.deepEqual(searchGroupOrder('food'), ['food', 'districts', 'news']);
-    assert.deepEqual(searchGroupOrder('news'), ['news', 'districts', 'food']);
+    assert.deepEqual(searchGroupOrder('map'), ['districts', 'food', 'travel', 'news']);
+    assert.deepEqual(searchGroupOrder('food'), ['food', 'districts', 'travel', 'news']);
+    assert.deepEqual(searchGroupOrder('travel'), ['travel', 'districts', 'food', 'news']);
+    assert.deepEqual(searchGroupOrder('news'), ['news', 'districts', 'food', 'travel']);
 
     const stories = [story('n1', 'dhaka', 'Dhaka traffic update', 'ঢাকার যানজট')];
     const foodPins = [pin('d1', 'Dhaka Biryani', null)];
-    const food = buildSearchGroups({ query: 'dhaka', lens: 'food', language: 'en', foodPins, news: stories });
-    assert.deepEqual(food.map((g) => g.type), ['food', 'districts', 'news']);
+    const travelPins: TravelPinFeature[] = [
+      {
+        type: 'Feature',
+        id: 't1',
+        geometry: { type: 'Point', coordinates: [90.4, 23.7] },
+        properties: {
+          id: 't1',
+          pin_type: 'travel_poi',
+          district_id: 'BD3026',
+          upazila_id: null,
+          name_en: 'Dhaka Lalbagh Fort',
+          name_bn: 'লালবাগ কেল্লা',
+          category: 'heritage_historical',
+          has_video: true,
+          thumbnail_url: null,
+          source: 'osm',
+          view_count: 1200,
+          rating: null,
+        },
+      },
+    ];
+    assert.equal(searchTravelPins(travelPins, 'কেল্লা', 'bn')[0]?.id, 't1');
+
+    const food = buildSearchGroups({
+      query: 'dhaka',
+      lens: 'food',
+      language: 'en',
+      foodPins,
+      travelPins,
+      news: stories,
+    });
+    assert.deepEqual(food.map((g) => g.type), ['food', 'districts', 'travel', 'news']);
+
+    const travelFirst = buildSearchGroups({
+      query: 'dhaka',
+      lens: 'travel',
+      language: 'en',
+      foodPins,
+      travelPins,
+      news: stories,
+    });
+    assert.deepEqual(travelFirst.map((g) => g.type), ['travel', 'districts', 'food', 'news']);
+
     const hidden = buildSearchGroups({
       query: 'dhaka',
       lens: 'news',
@@ -128,7 +172,11 @@ describe('Unified search groups, food places and news (Chunk 13)', () => {
       includeNews: false,
     });
     assert.deepEqual(hidden.map((g) => g.type), ['districts', 'food']);
-    assert.equal(buildSearchGroups({ query: 'zzzz', lens: 'map', language: 'en', foodPins, news: stories }).length, 0);
+    assert.equal(
+      buildSearchGroups({ query: 'zzzz', lens: 'map', language: 'en', foodPins, news: stories })
+        .length,
+      0
+    );
     assert.equal(searchOptionId(food[0].results[0]), 'map-search-opt-food-d1');
   });
 

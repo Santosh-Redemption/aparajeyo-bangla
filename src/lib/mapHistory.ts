@@ -38,6 +38,7 @@ export function getSelectionKey(
   if (!panelOpen || !selection) return null;
   if (selection.kind === 'district') return `district:${selection.slug}`;
   if (selection.kind === 'place') return `place:${selection.id}`;
+  if (selection.kind === 'travel_place') return `travel:${selection.id}`;
   return `story:${selection.id}`;
 }
 
@@ -50,6 +51,7 @@ export function applyParsedV2UrlToStore(parsed: ParsedV2UrlState): void {
     const weather = parsed.lens !== 'map' ? false : rawWeather;
     const overlays = { ...state.overlays, alerts, weather };
     const isPlace = parsed.selection?.kind === 'place';
+    const isTravelPlace = parsed.selection?.kind === 'travel_place';
 
     return {
       lens: parsed.lens,
@@ -67,6 +69,8 @@ export function applyParsedV2UrlToStore(parsed: ParsedV2UrlState): void {
       selectedDistrictPcode: parsed.selectedDistrictPcode,
       selectedFoodPinId: isPlace ? parsed.selectedFoodPinId : null,
       foodFlyToCoordinates: null,
+      selectedTravelPinId: isTravelPlace ? parsed.selectedTravelPinId : null,
+      travelFlyToCoordinates: null,
       selectedNewsPinId: null,
       newsFlyToCoordinates: null,
       foodCategories: parsed.foodCategories,
@@ -74,6 +78,13 @@ export function applyParsedV2UrlToStore(parsed: ParsedV2UrlState): void {
       foodDistrictPcode: parsed.foodDistrictPcode,
       foodSort: parsed.foodSort,
       isFoodListOpen: parsed.foodSort !== 'default' && !isPlace,
+      travelCategories: parsed.travelCategories,
+      travelSeasons: parsed.travelSeasons,
+      travelHasVideoOnly: parsed.travelHasVideoOnly,
+      travelShowNewsAlerts: parsed.travelShowNewsAlerts,
+      travelDistrictPcode: parsed.travelDistrictPcode,
+      travelSort: parsed.travelSort,
+      isTravelListOpen: parsed.travelSort !== 'default' && !isTravelPlace,
     };
   });
 
@@ -116,6 +127,12 @@ export function buildCurrentV2RelativeUrl(
       foodCategories: s.foodCategories,
       foodHasVideoOnly: s.foodHasVideoOnly,
       foodDistrictPcode: s.foodDistrictPcode,
+      travelCategories: s.travelCategories,
+      travelSeasons: s.travelSeasons,
+      travelHasVideoOnly: s.travelHasVideoOnly,
+      travelShowNewsAlerts: s.travelShowNewsAlerts,
+      travelDistrictPcode: s.travelDistrictPcode,
+      travelSort: s.travelSort,
       alertsOn: s.overlays.alerts,
       weatherOn: Boolean(s.overlays.weather),
       weatherMetric: s.weatherMetric,

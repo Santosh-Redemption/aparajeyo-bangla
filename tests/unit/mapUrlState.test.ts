@@ -262,4 +262,53 @@ describe('Map UI v2 URL state codec (Chunk 14 / SPEC §2.9)', () => {
     );
     assert.equal(serialized, '?overlay=weather&metric=temp&district=BD3026&hour=09');
   });
+
+  it('parses and serializes Travel v0.1 deep links (getTravelDeepLink ?overlay=travel&district=&pin= and v2 ?lens=travel&tplace=)', () => {
+    const handoffPin = parseV2UrlState(
+      '?overlay=travel&district=BD2022&pin=11111111-1111-4111-8111-111111111111'
+    );
+    assert.equal(handoffPin.lens, 'travel');
+    assert.equal(handoffPin.selectedTravelPinId, '11111111-1111-4111-8111-111111111111');
+    assert.equal(handoffPin.selectedFoodPinId, null);
+    assert.deepEqual(handoffPin.selection, {
+      kind: 'travel_place',
+      id: '11111111-1111-4111-8111-111111111111',
+    });
+    assert.equal(handoffPin.panelOpen, true);
+    assert.equal(handoffPin.panelSection, 'travel');
+    assert.equal(handoffPin.travelDistrictPcode, 'BD2022');
+    assert.equal(handoffPin.travelShowNewsAlerts, true);
+
+    const serialized = serializeV2UrlSearch(
+      {
+        lens: 'travel',
+        selection: {
+          kind: 'travel_place',
+          id: '11111111-1111-4111-8111-111111111111',
+        },
+        panel: { open: true, section: 'travel' },
+        selectedDistrictCode: null,
+        foodCategories: [],
+        foodHasVideoOnly: false,
+        foodDistrictPcode: null,
+        travelCategories: ['beach_coast', 'island'],
+        travelSeasons: ['winter'],
+        travelHasVideoOnly: true,
+        travelShowNewsAlerts: false,
+        travelDistrictPcode: 'BD2022',
+        travelSort: 'most_popular',
+      },
+      ''
+    );
+
+    const reparsed = parseV2UrlState(serialized);
+    assert.equal(reparsed.lens, 'travel');
+    assert.equal(reparsed.selectedTravelPinId, '11111111-1111-4111-8111-111111111111');
+    assert.deepEqual(reparsed.travelCategories, ['beach_coast', 'island']);
+    assert.deepEqual(reparsed.travelSeasons, ['winter']);
+    assert.equal(reparsed.travelHasVideoOnly, true);
+    assert.equal(reparsed.travelShowNewsAlerts, false);
+    assert.equal(reparsed.travelDistrictPcode, 'BD2022');
+    assert.equal(reparsed.travelSort, 'most_popular');
+  });
 });

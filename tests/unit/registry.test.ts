@@ -13,15 +13,25 @@ import { subscribeAnalytics, track } from '../../src/lib/analytics';
 import { useMapStore } from '../../src/store/useMapStore';
 
 describe('Declarative Map Registry (Chunk 17)', () => {
-  it('excludes hidden entries (travel) while exposing live weather overlay, key, panel section, and MapLibre layers', () => {
+  it('exposes live travel lens and weather overlay while excluding hidden entries (alerts)', () => {
     const travel = MAP_REGISTRY.find((e) => e.id === 'travel');
     const weather = MAP_REGISTRY.find((e) => e.id === 'weather');
-    assert.equal(travel?.status, 'hidden');
+    const alerts = MAP_REGISTRY.find((e) => e.id === 'alerts');
+    assert.equal(travel?.status, 'live');
+    assert.equal(travel?.hueToken, '--lens-travel');
+    assert.equal(travel?.icon, 'compass');
     assert.equal(weather?.status, 'live');
+    assert.equal(alerts?.status, 'hidden');
 
     const visibleLenses = getVisibleLenses();
     assert.deepEqual(
       visibleLenses.map((e) => e.id),
+      ['map', 'food', 'news', 'travel']
+    );
+
+    const hiddenTravelLenses = getVisibleLenses(MAP_REGISTRY, { travel: 'hidden' });
+    assert.deepEqual(
+      hiddenTravelLenses.map((e) => e.id),
       ['map', 'food', 'news']
     );
 
@@ -34,15 +44,29 @@ describe('Declarative Map Registry (Chunk 17)', () => {
     const visibleSections = getVisiblePanelSections();
     assert.deepEqual(
       visibleSections.map((e) => e.panelSection),
-      ['overview', 'weather', 'news', 'food']
+      ['overview', 'weather', 'news', 'food', 'travel']
     );
 
-    const hiddenActiveKey = getActiveKeyEntries({
-      lens: 'travel' as never,
+    const hiddenActiveKey = getActiveKeyEntries(
+      {
+        lens: 'travel',
+        overlays: { alerts: false, weather: false, labels: 'auto' },
+        alertsStatus: 'hidden',
+      },
+      MAP_REGISTRY,
+      { travel: 'hidden' }
+    );
+    assert.deepEqual(hiddenActiveKey, []);
+
+    const travelActiveKey = getActiveKeyEntries({
+      lens: 'travel',
       overlays: { alerts: false, weather: false, labels: 'auto' },
       alertsStatus: 'hidden',
     });
-    assert.deepEqual(hiddenActiveKey, []);
+    assert.deepEqual(
+      travelActiveKey.map((k) => k.kind),
+      ['travel']
+    );
 
     const weatherActiveKey = getActiveKeyEntries({
       lens: 'map',
@@ -66,6 +90,7 @@ describe('Declarative Map Registry (Chunk 17)', () => {
     assert.ok(layers.some((l) => l.id === 'weather-districts-fill'));
     assert.ok(layers.some((l) => l.id === 'weather-districts-outline'));
     assert.ok(layers.some((l) => l.id === 'food-pois-circle'));
+    assert.ok(layers.some((l) => l.id === 'travel-pois-circle'));
   });
 
   it('derives a new visible dock entry from a single declarative registry addition', () => {

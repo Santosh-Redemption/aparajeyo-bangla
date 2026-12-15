@@ -11,6 +11,7 @@ import {
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { FoodPinsFeatureCollection } from '@/features/food';
+import type { TravelPinsFeatureCollection } from '@/features/travel';
 import {
   getNewsTimeWindow,
   type AlertOverlayFeatureCollection,
@@ -39,6 +40,7 @@ import {
 import { buildTransformedStyle, installMapLayers } from './installMapLayers';
 import { useDistrictInteractions } from './hooks/useDistrictInteractions';
 import { useFoodPinsSync } from './hooks/useFoodPinsSync';
+import { useTravelPinsSync } from './hooks/useTravelPinsSync';
 import { useNewsPinsSync } from './hooks/useNewsPinsSync';
 import { useAlertsSync } from './hooks/useAlertsSync';
 import { useDevelopingEventsSync } from './hooks/useDevelopingEventsSync';
@@ -70,6 +72,7 @@ export default function BangladeshMap() {
   const countryBorderGeoJsonRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const districtCentroidsGeoJsonRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const foodGeoJsonRef = useRef<FoodPinsFeatureCollection | null>(null);
+  const travelGeoJsonRef = useRef<TravelPinsFeatureCollection | null>(null);
   const newsGeoJsonRef = useRef<NewsDaySliceFeatureCollection | null>(null);
   const alertGeoJsonRef = useRef<AlertOverlayFeatureCollection | null>(null);
   const developingEventPinsRef = useRef<GeoJSON.FeatureCollection | null>(null);
@@ -78,6 +81,8 @@ export default function BangladeshMap() {
   const hoveredDistrictRef = useRef<string | null>(null);
   const hoveredFoodIdRef = useRef<string | null>(null);
   const selectedFoodIdRef = useRef<string | null>(null);
+  const hoveredTravelIdRef = useRef<string | null>(null);
+  const selectedTravelIdRef = useRef<string | null>(null);
   const hoveredNewsIdRef = useRef<string | null>(null);
   const selectedNewsIdRef = useRef<string | null>(null);
   const hoveredAlertIdRef = useRef<string | null>(null);
@@ -94,6 +99,7 @@ export default function BangladeshMap() {
   const effectiveLens = previewLens ?? lens;
   const overlays = useMapStore((s) => s.overlays);
   const weatherMetric = useMapStore((s) => s.weatherMetric);
+  const travelShowNewsAlerts = useMapStore((s) => s.travelShowNewsAlerts);
   const newsCategories = useMapStore((s) => s.newsCategories);
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
@@ -112,6 +118,7 @@ export default function BangladeshMap() {
   const lensRef = useRef(effectiveLens);
   const overlaysRef = useRef(overlays);
   const weatherMetricRef = useRef(weatherMetric);
+  const travelShowNewsAlertsRef = useRef(travelShowNewsAlerts);
   const newsCategoriesRef = useRef(newsCategories);
   const newsTimeWindowRef = useRef<NewsTimeWindow>(newsTimeWindow);
   const activeDevelopingEventIdRef = useRef(activeDevelopingEventId);
@@ -125,6 +132,7 @@ export default function BangladeshMap() {
     lensRef.current = effectiveLens;
     overlaysRef.current = overlays;
     weatherMetricRef.current = weatherMetric;
+    travelShowNewsAlertsRef.current = travelShowNewsAlerts;
     newsCategoriesRef.current = newsCategories;
     newsTimeWindowRef.current = newsTimeWindow;
     activeDevelopingEventIdRef.current = activeDevelopingEventId;
@@ -137,6 +145,7 @@ export default function BangladeshMap() {
     effectiveLens,
     overlays,
     weatherMetric,
+    travelShowNewsAlerts,
     newsCategories,
     newsTimeWindow,
     activeDevelopingEventId,
@@ -156,6 +165,9 @@ export default function BangladeshMap() {
       selectedDistrictCode: selectedDistrictRef.current,
       hoveredFoodPinId: hoveredFoodIdRef.current,
       selectedFoodPinId: selectedFoodIdRef.current,
+      hoveredTravelPinId: hoveredTravelIdRef.current,
+      selectedTravelPinId: selectedTravelIdRef.current,
+      travelShowNewsAlerts: travelShowNewsAlertsRef.current,
       newsCategories: newsCategoriesRef.current,
       newsTimeWindow: newsTimeWindowRef.current,
       hoveredNewsPinId: hoveredNewsIdRef.current,
@@ -180,6 +192,7 @@ export default function BangladeshMap() {
       countryBorder: countryBorderGeoJsonRef.current,
       centroids: districtCentroidsGeoJsonRef.current,
       foodPins: foodGeoJsonRef.current,
+      travelPins: travelGeoJsonRef.current,
       newsPins: newsGeoJsonRef.current,
       alertPins: alertGeoJsonRef.current,
       developingEventPins: developingEventPinsRef.current,
@@ -196,6 +209,8 @@ export default function BangladeshMap() {
     hoveredDistrictRef,
     hoveredFoodIdRef,
     selectedFoodIdRef,
+    hoveredTravelIdRef,
+    selectedTravelIdRef,
     hoveredNewsIdRef,
     selectedNewsIdRef,
     hoveredAlertIdRef,
@@ -213,6 +228,13 @@ export default function BangladeshMap() {
     containerRef,
     foodGeoJsonRef,
     selectedFoodIdRef,
+  });
+
+  useTravelPinsSync({
+    map: mapInstance,
+    containerRef,
+    travelGeoJsonRef,
+    selectedTravelIdRef,
   });
 
   useNewsPinsSync({
@@ -368,6 +390,7 @@ export default function BangladeshMap() {
         if (
           selectedDistrictRef.current &&
           !selectedFoodIdRef.current &&
+          !selectedTravelIdRef.current &&
           !selectedNewsIdRef.current &&
           !selectedAlertIdRef.current &&
           !urlCamera

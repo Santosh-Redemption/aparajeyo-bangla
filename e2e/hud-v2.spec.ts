@@ -239,16 +239,16 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await expect(page.getByTestId('layer-toggle-priority')).toHaveCount(0);
     await expect(page.getByTestId('layer-toggle-food')).toHaveCount(0);
 
-    // Dock is a WAI-ARIA radiogroup with Food and News (Map removed from dock)
+    // Dock contains a WAI-ARIA radiogroup with Food, News, and Travel (Map removed from dock)
     const dock = page.getByTestId('lens-dock');
-    await expect(dock).toHaveAttribute('role', 'radiogroup');
     const radios = dock.locator('[role="radio"]');
-    await expect(radios).toHaveCount(2);
+    await expect(radios).toHaveCount(3);
     await expect(page.getByTestId('lens-option-map')).toHaveCount(0);
     await expect(dock.locator('[role="radio"][aria-checked="true"]')).toHaveCount(0);
 
     const foodOpt = page.getByTestId('lens-option-food');
     const newsOpt = page.getByTestId('lens-option-news');
+    const travelOpt = page.getByTestId('lens-option-travel');
 
     // Hovering Food reveals label and previews food layer on the map
     await foodOpt.hover();
@@ -275,12 +275,17 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
       )
       .toBe('none');
 
-    // Arrow key cycling: Food <-> News
+    // Arrow key cycling: Food -> News -> Travel -> Food
     await foodOpt.focus();
     await page.keyboard.press('ArrowRight');
     await expect(newsOpt).toHaveAttribute('aria-checked', 'true');
     await expect(dock.locator('[role="radio"][aria-checked="true"]')).toHaveCount(1);
     await expect(page.getByTestId('food-filter-bar')).toHaveCount(0);
+
+    await page.keyboard.press('ArrowRight');
+    await expect(travelOpt).toHaveAttribute('aria-checked', 'true');
+    await expect(dock.locator('[role="radio"][aria-checked="true"]')).toHaveCount(1);
+    await expect(page.getByTestId('travel-filter-bar')).toBeVisible();
 
     await page.keyboard.press('ArrowRight');
     await expect(foodOpt).toHaveAttribute('aria-checked', 'true');
@@ -1188,10 +1193,10 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
       };
     });
 
-    await page.goto('/');
+    await page.goto('/?travelStatus=hidden');
     await waitForMapReady(page);
 
-    // Hidden registry entries (Travel) must not render in dock, layers, or panel
+    // Hidden registry entries (Travel when overridden to hidden) must not render in dock, layers, or panel
     await expect(page.getByTestId('lens-option-travel')).toHaveCount(0);
     await expect(page.getByTestId('lens-dock')).not.toContainText(/Travel|ভ্রমণ/);
     await expect(page.getByTestId('overlay-option-weather')).toBeVisible();
@@ -1230,5 +1235,154 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
       expect(Object.keys(evt.props)).not.toContain('query');
       expect(JSON.stringify(evt.props)).not.toContain('Dhaka');
     }
+  });
+
+  test('Travel v0.1: activates Travel lens, renders filter strip & co-rendered News alerts toggle, and hydrates deep-linked POI detail with attributions & youtube-nocookie', async ({
+    page,
+  }) => {
+    const pinId = '11111111-1111-4111-8111-111111111111';
+    let viewRecorded = false;
+
+    await page.route('**/api/v1/pins?overlay=travel*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: {
+          ETag: 'W/"travel-pins-1"',
+          'Access-Control-Expose-Headers': 'ETag',
+        },
+        body: JSON.stringify({
+          type: 'FeatureCollection',
+          metadata: {
+            overlay: 'travel',
+            district_id: 'BD2022',
+            total_count: 1,
+            truncated: false,
+            dataset_version: '2026-12-15',
+            attribution_text: '© OpenStreetMap contributors (ODbL-1.0)',
+          },
+          features: [
+            {
+              type: 'Feature',
+              id: pinId,
+              geometry: { type: 'Point', coordinates: [91.9798, 21.4272] },
+              properties: {
+                id: pinId,
+                pin_type: 'travel_poi',
+                district_id: 'BD2022',
+                upazila_id: 'BD20220024',
+                name_en: "Cox's Bazar Sea Beach",
+                name_bn: 'কক্সবাজার সমুদ্র সৈকত',
+                category: 'beach_coast',
+                has_video: true,
+                thumbnail_url: 'http://localhost:8081/sig/320/beach.webp',
+                source: 'osm',
+                view_count: 15400,
+                rating: null,
+              },
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.route(`**/api/v1/pins/travel/${pinId}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: {
+          ETag: 'W/"travel-detail-1"',
+          'Access-Control-Expose-Headers': 'ETag',
+        },
+        body: JSON.stringify({
+          id: pinId,
+          pin_type: 'travel_poi',
+          district_id: 'BD2022',
+          district_name_en: "Cox's Bazar",
+          district_name_bn: 'কক্সবাজার',
+          upazila_id: 'BD20220024',
+          upazila_name_en: "Cox's Bazar Sadar",
+          upazila_name_bn: 'কক্সবাজার সদর',
+          coordinates: [91.9798, 21.4272],
+          name_en: "Cox's Bazar Sea Beach",
+          name_bn: 'কক্সবাজার সমুদ্র সৈকত',
+          category: 'beach_coast',
+          best_seasons: ['winter', 'year_round'],
+          description_en: 'Longest natural unbroken sea beach in the world.',
+          description_bn: 'বিশ্বের দীর্ঘতম অখণ্ড প্রাকৃতিক সমুদ্র সৈকত।',
+          address_en: 'Marine Drive, Laboni Point',
+          address_bn: 'মেরিন ড্রাইভ, লাবণী পয়েন্ট',
+          opening_hours: '24/7',
+          entry_fee_note: 'Free public access',
+          phone: null,
+          website: null,
+          photos: [
+            {
+              thumb_url: 'http://localhost:8081/sig/320/beach.webp',
+              url: 'http://localhost:8081/sig/1280/beach.webp',
+              width: 1920,
+              height: 1080,
+              source: 'wikimedia',
+              credit: {
+                author: 'Rahim Photographer',
+                license: 'CC BY-SA 4.0',
+                license_url: 'https://creativecommons.org/licenses/by-sa/4.0/',
+                source_page_url: 'https://commons.wikimedia.org/wiki/File:Coxs_Bazar.jpg',
+              },
+            },
+          ],
+          youtube_video_ids: ['dQw4w9WgXcQ'],
+          videos: [
+            {
+              video_id: 'dQw4w9WgXcQ',
+              title: "Cox's Bazar Winter Travel Guide",
+              channel_id: 'UC1234567890123456789012',
+              channel_title: 'Bengal Trails',
+              published_at: '2026-11-20T10:00:00+06:00',
+              duration_seconds: 620,
+              start_seconds: 45,
+            },
+          ],
+          source: 'osm',
+          source_id: 'way/123456',
+          osm_attribution: {
+            text: '© OpenStreetMap contributors',
+            url: 'https://www.openstreetmap.org/copyright',
+            license: 'ODbL-1.0',
+          },
+          rating: null,
+          review_count: null,
+          view_count: 15400,
+          updated_at: '2026-12-15T08:00:00+06:00',
+        }),
+      });
+    });
+
+    await page.route(`**/api/v1/pins/travel/${pinId}/view`, async (route) => {
+      viewRecorded = true;
+      await route.fulfill({ status: 204 });
+    });
+
+    await page.goto(`/?overlay=travel&district=BD2022&pin=${pinId}`);
+    await waitForMapReady(page, [91.9798, 21.4272]);
+
+    await expect(page.getByTestId('lens-option-travel')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('travel-filter-bar')).toBeVisible();
+    await expect(page.getByTestId('travel-news-alerts-toggle')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+
+    const placePanel = page.getByTestId('place-panel');
+    await expect(placePanel).toBeVisible();
+    await expect(placePanel).toContainText(/Cox's Bazar Sea Beach|কক্সবাজার সমুদ্র সৈকত/);
+    await expect(placePanel).toContainText('Rahim Photographer');
+    await expect(placePanel).toContainText('CC BY-SA 4.0');
+    await expect(placePanel).toContainText('ODbL-1.0');
+    await expect(placePanel.locator('iframe')).toHaveAttribute(
+      'src',
+      'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=45'
+    );
+    await expect.poll(() => viewRecorded).toBe(true);
   });
 });

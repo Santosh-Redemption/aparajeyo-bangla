@@ -17,6 +17,7 @@ export * from './alerts';
 export * from './developingEvent';
 export * from './labels';
 export * from './food';
+export * from './travel';
 
 /**
  * Returns every custom map layer in canonical stacking order driven by `MAP_REGISTRY`:

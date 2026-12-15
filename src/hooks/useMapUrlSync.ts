@@ -57,13 +57,15 @@ export function applyV2NewsAndAlertsUrlState(parsed: ParsedV2UrlState): void {
     }
 
     if (parsed.selectedNewsPinId) {
-      patch.lens = 'news';
+      patch.lens = parsed.lens === 'travel' ? 'travel' : 'news';
       patch.overlays = { ...state.overlays, alerts: false };
       patch.selection = { kind: 'story', id: parsed.selectedNewsPinId };
       patch.selectedNewsPinId = parsed.selectedNewsPinId;
       patch.panel = { ...state.panel, open: false, detent: 'peek' };
       patch.selectedFoodPinId = null;
       patch.foodFlyToCoordinates = null;
+      patch.selectedTravelPinId = null;
+      patch.travelFlyToCoordinates = null;
       patch.selectedAlertId = null;
       patch.alertFlyToCoordinates = null;
     } else if (parsed.selectedAlertId) {
@@ -72,6 +74,8 @@ export function applyV2NewsAndAlertsUrlState(parsed: ParsedV2UrlState): void {
       patch.panel = { ...state.panel, open: false, detent: 'peek' };
       patch.selectedFoodPinId = null;
       patch.foodFlyToCoordinates = null;
+      patch.selectedTravelPinId = null;
+      patch.travelFlyToCoordinates = null;
       patch.selectedNewsPinId = null;
       patch.newsFlyToCoordinates = null;
       patch.selection = null;
@@ -106,6 +110,12 @@ function buildFullV2RelativeUrl(
       foodCategories: s.foodCategories,
       foodHasVideoOnly: s.foodHasVideoOnly,
       foodDistrictPcode: s.foodDistrictPcode,
+      travelCategories: s.travelCategories,
+      travelSeasons: s.travelSeasons,
+      travelHasVideoOnly: s.travelHasVideoOnly,
+      travelShowNewsAlerts: s.travelShowNewsAlerts,
+      travelDistrictPcode: s.travelDistrictPcode,
+      travelSort: s.travelSort,
       alertsOn: s.overlays.alerts,
       weatherOn: Boolean(s.overlays.weather),
       weatherMetric: s.weatherMetric,
@@ -168,7 +178,13 @@ export function useMapUrlSync(enabled: boolean): void {
       const filtersChanged =
         !sameStringArray(state.foodCategories, prev.foodCategories) ||
         state.foodHasVideoOnly !== prev.foodHasVideoOnly ||
-        state.foodDistrictPcode !== prev.foodDistrictPcode;
+        state.foodDistrictPcode !== prev.foodDistrictPcode ||
+        !sameStringArray(state.travelCategories, prev.travelCategories) ||
+        !sameStringArray(state.travelSeasons, prev.travelSeasons) ||
+        state.travelHasVideoOnly !== prev.travelHasVideoOnly ||
+        state.travelShowNewsAlerts !== prev.travelShowNewsAlerts ||
+        state.travelDistrictPcode !== prev.travelDistrictPcode ||
+        state.travelSort !== prev.travelSort;
       const districtChangedInPanel =
         state.panel.open && state.selectedDistrictCode !== prev.selectedDistrictCode;
 

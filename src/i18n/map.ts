@@ -86,10 +86,15 @@ export const MAP_COPY = {
     en: 'Search news or districts',
     bn: 'খবর বা জেলা খুঁজুন',
   },
+  'search.placeholder.travel': {
+    en: 'Search destinations or districts',
+    bn: 'ভ্রমণস্থান বা জেলা খুঁজুন',
+  },
   'search.clear': { en: 'Clear search', bn: 'খোঁজ মুছুন' },
   'search.group.districts': { en: 'Districts', bn: 'জেলা' },
   'search.group.news': { en: 'News', bn: 'খবর' },
   'search.group.food': { en: 'Food spots', bn: 'খাবারের জায়গা' },
+  'search.group.travel': { en: 'Destinations', bn: 'ভ্রমণস্থান' },
   'search.inputLabel': { en: 'Search the map', bn: 'মানচিত্রে খুঁজুন' },
   'search.listLabel': { en: 'Search results', bn: 'খোঁজের ফলাফল' },
   'search.resultsOne': { en: '1 result', bn: '১টি ফলাফল' },
@@ -101,6 +106,10 @@ export const MAP_COPY = {
   'search.foodUnavailable': {
     en: 'Food spots couldn’t load, so they aren’t in these results.',
     bn: 'খাবারের জায়গা লোড হয়নি, তাই এই ফলাফলে নেই।',
+  },
+  'search.travelUnavailable': {
+    en: 'Travel destinations couldn’t load, so they aren’t in these results.',
+    bn: 'ভ্রমণস্থান লোড হয়নি, তাই এই ফলাফলে নেই।',
   },
 
   // Food Groups, Filters & Ranked List (SPEC.md §2.6 + v0.4)
@@ -171,6 +180,7 @@ export const MAP_COPY = {
 
   // Map Tooltips
   'tooltip.foodSpots': { en: '{n} food spots', bn: '{n}টি খাবারের জায়গা' },
+  'tooltip.travelSpots': { en: '{n} destinations', bn: '{n}টি ভ্রমণস্থান' },
   'tooltip.expandCluster': {
     en: 'Click to expand cluster',
     bn: 'বিস্তারিত দেখতে ক্লিক করুন',
@@ -185,6 +195,7 @@ export const MAP_COPY = {
   'panel.section.alerts': { en: 'Alerts', bn: 'সতর্কতা' },
   'panel.section.news': { en: 'News', bn: 'খবর' },
   'panel.section.food': { en: 'Food', bn: 'খাবার' },
+  'panel.section.travel': { en: 'Travel', bn: 'ভ্রমণ' },
   'panel.loading': { en: 'Loading…', bn: 'লোড হচ্ছে…' },
   'panel.loadingDistrict': { en: 'Loading {district}…', bn: '{district} লোড হচ্ছে…' },
   'panel.divisionLine': { en: '{division} Division · Bangladesh', bn: '{division} বিভাগ · বাংলাদেশ' },
@@ -195,13 +206,23 @@ export const MAP_COPY = {
     en: 'Show food in {district}',
     bn: '{district} — খাবার দেখুন',
   },
+  'panel.showTravelInDistrict': {
+    en: 'Show destinations in {district}',
+    bn: '{district} — ভ্রমণস্থান দেখুন',
+  },
   'panel.summary.alerts': { en: '{n} alerts', bn: '{n}টি সতর্কতা' },
   'panel.summary.news': { en: '{n} news', bn: '{n}টি খবর' },
   'panel.summary.food': { en: '{n} food', bn: '{n}টি খাবার' },
+  'panel.summary.travel': { en: '{n} places', bn: '{n}টি ভ্রমণস্থান' },
   'panel.food.topCategories': { en: 'Popular categories', bn: 'জনপ্রিয় ধরন' },
   'panel.food.empty': {
     en: 'No food spots listed for this district yet.',
     bn: 'এই জেলায় এখনো কোনো খাবারের জায়গা তালিকাভুক্ত নেই।',
+  },
+  'panel.travel.topCategories': { en: 'Destination types', bn: 'ভ্রমণস্থানের ধরন' },
+  'panel.travel.empty': {
+    en: 'No travel destinations listed for this district yet.',
+    bn: 'এই জেলায় এখনো কোনো ভ্রমণস্থান তালিকাভুক্ত নেই।',
   },
   'place.detailsAccordion': { en: 'Hours & contact', bn: 'সময় ও যোগাযোগ' },
   'place.coordsCopied': { en: 'Coordinates copied', bn: 'স্থানাঙ্ক কপি হয়েছে' },
@@ -386,6 +407,89 @@ export const MAP_COPY = {
     en: 'Forecast: Open-Meteo · Tiers: BMD thresholds (BST)',
     bn: 'পূর্বাভাস: Open-Meteo · শ্রেণিবিন্যাস: বিএমডি মানদণ্ড (BST)',
   },
+
+  // Travel Overlay, Filter Strip, Ranked List, Map Key & Place Panel (v0.1)
+  'travel.group.all': { en: 'All', bn: 'সব' },
+  'travel.group.more': { en: 'Filters', bn: 'ফিল্টার' },
+  'travel.categoriesHeading': { en: 'Categories', bn: 'ধরনসমূহ' },
+  'travel.seasonsHeading': { en: 'Best season', bn: 'সেরা ঋতু' },
+  'travel.videoFilter': { en: 'Travel vlogs', bn: 'ভ্রমণ ভিডিও' },
+  'travel.newsAlertsToggle': { en: 'Travel alerts', bn: 'ভ্রমণ সতর্কতা' },
+  'travel.listToggle': { en: 'List', bn: 'তালিকা' },
+  'travel.sortGroupLabel': { en: 'Sort destinations', bn: 'সাজানোর ধরন' },
+  'travel.clearDistrict': { en: 'Clear district filter', bn: 'জেলা ফিল্টার সরান' },
+  'travel.stale': { en: 'Showing earlier results', bn: 'আগের তথ্য দেখানো হচ্ছে' },
+  'travel.retry': { en: 'Retry', bn: 'আবার চেষ্টা করুন' },
+  'travel.truncated': {
+    en: 'Showing {shown} destinations · Zoom in for more',
+    bn: '{shown}টি ভ্রমণস্থান দেখানো হচ্ছে · আরও দেখতে জুম করুন',
+  },
+  'travel.empty': {
+    en: 'No destinations match. Zoom out or clear filters.',
+    bn: 'মিলছে এমন কোনো ভ্রমণস্থান নেই। জুম আউট করুন বা ফিল্টার সরান।',
+  },
+  'travel.listAriaLabel': { en: 'Travel destinations list', bn: 'ভ্রমণস্থানের তালিকা' },
+  'travel.closeList': { en: 'Close list', bn: 'তালিকা বন্ধ করুন' },
+  'travel.placesCount': { en: '{n} destinations', bn: '{n}টি ভ্রমণস্থান' },
+  'travel.loadingPlaces': { en: 'Loading destinations…', bn: 'ভ্রমণস্থান লোড হচ্ছে…' },
+  'travel.showMoreRemaining': {
+    en: 'Show more ({n} remaining)',
+    bn: 'আরও দেখুন ({n}টি বাকি)',
+  },
+  'travel.viewsUnit': { en: 'views', bn: 'ভিউ' },
+  'travel.videoBadge': { en: 'Vlog', bn: 'ভিডিও' },
+  'travel.hasVideoBadge': { en: 'Travel vlog', bn: 'ভ্রমণ ভিডিও' },
+  'travel.toast.invalidDistrict': {
+    en: 'Invalid district filter cleared',
+    bn: 'জেলা ফিল্টারটি সঠিক নয়, সরানো হয়েছে',
+  },
+  'travel.toast.invalidCategory': {
+    en: 'Category filter reset',
+    bn: 'ধরন ফিল্টার রিসেট করা হয়েছে',
+  },
+  'travel.toast.invalidSeason': {
+    en: 'Season filter reset',
+    bn: 'ঋতু ফিল্টার রিসেট করা হয়েছে',
+  },
+  'travel.error.unavailable': {
+    en: 'Travel destinations temporarily unavailable',
+    bn: 'ভ্রমণস্থানের তথ্য এই মুহূর্তে লোড করা যাচ্ছে না',
+  },
+  'travel.key.pin': { en: 'Destination', bn: 'ভ্রমণস্থান' },
+  'travel.key.cluster': { en: 'Cluster of destinations', bn: 'একাধিক ভ্রমণস্থান' },
+  'travel.key.videoBadge': { en: 'Has travel vlog', bn: 'ভ্রমণ ভিডিও আছে' },
+  'travel.key.newsAlert': { en: 'Live travel disruption', bn: 'চলমান ভ্রমণ সতর্কতা' },
+  'travel.key.glyph.coast_water': { en: 'Coast, rivers & islands', bn: 'সৈকত, নদী ও দ্বীপ' },
+  'travel.key.glyph.nature_hills': { en: 'Hills, forests & wildlife', bn: 'পাহাড় ও বনভূমি' },
+  'travel.key.glyph.heritage_landmark': { en: 'Heritage & museums', bn: 'ঐতিহ্য ও জাদুঘর' },
+  'travel.key.glyph.cultural_park': { en: 'Cultural, parks & resorts', bn: 'সাংস্কৃতিক ও পার্ক' },
+  'travel.key.glyph.other': { en: 'Other destinations', bn: 'অন্যান্য স্থান' },
+  'travel.key.credits': {
+    en: 'Data: OpenStreetMap (ODbL), Overture Maps (CDLA-Permissive-2.0), Wikimedia Commons',
+    bn: 'তথ্যসূত্র: OpenStreetMap (ODbL), Overture Maps (CDLA-Permissive-2.0), Wikimedia Commons',
+  },
+  'travel.place.ariaLabel': { en: 'Travel destination details', bn: 'ভ্রমণস্থানের বিস্তারিত' },
+  'travel.place.loadingTitle': { en: 'Loading destination…', bn: 'ভ্রমণস্থান লোড হচ্ছে…' },
+  'travel.place.loadingBody': {
+    en: 'Loading destination details…',
+    bn: 'ভ্রমণস্থানের তথ্য লোড হচ্ছে…',
+  },
+  'travel.place.notFoundTitle': { en: 'Destination not found', bn: 'ভ্রমণস্থান পাওয়া যায়নি' },
+  'travel.place.notFoundBody': {
+    en: 'This destination is no longer available.',
+    bn: 'এই ভ্রমণস্থানটি আর পাওয়া যাচ্ছে না।',
+  },
+  'travel.place.unavailableTitle': {
+    en: 'Travel service unavailable',
+    bn: 'ভ্রমণ সেবা অনুপলব্ধ',
+  },
+  'travel.place.unavailableBody': {
+    en: "Can't reach the travel service.",
+    bn: 'ভ্রমণ সেবায় পৌঁছানো যাচ্ছে না।',
+  },
+  'travel.place.bestSeasons': { en: 'Best time to visit', bn: 'ভ্রমণের সেরা সময়' },
+  'travel.place.entryFee': { en: 'Entry / ticket', bn: 'প্রবেশ / টিকিট' },
+  'travel.place.videosHeading': { en: 'Travel vlogs ({n})', bn: 'ভ্রমণ ভিডিও ({n})' },
 } as const satisfies Record<string, BilingualCopy>;
 
 export type MapCopyKey = keyof typeof MAP_COPY;

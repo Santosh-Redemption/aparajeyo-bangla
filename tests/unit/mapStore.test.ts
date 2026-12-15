@@ -467,8 +467,41 @@ describe('useMapStore v2.2 News & Official Alerts mutations and drawer mutual ex
     assert.equal(store.getState().weatherMetric, 'temp');
     assert.equal(store.getState().weatherHour, 14);
 
-    // Switching to food or news lens turns weather overlay off cleanly
+    // Switching to food, travel, or news lens turns weather overlay off cleanly
     store.getState().setLens('news');
     assert.equal(store.getState().overlays.weather, false);
+  });
+
+  it('manages Travel v0.1 lens, destination selection, filters, and co-rendered News travel alert clicks', () => {
+    const store = useMapStore;
+
+    assert.equal(store.getState().travelShowNewsAlerts, true);
+
+    store.getState().selectTravelPlace('travel-poi-1', 'map', [91.97, 21.43]);
+    assert.equal(store.getState().lens, 'travel');
+    assert.deepEqual(store.getState().selection, {
+      kind: 'travel_place',
+      id: 'travel-poi-1',
+    });
+    assert.equal(store.getState().selectedTravelPinId, 'travel-poi-1');
+    assert.equal(store.getState().panel.open, true);
+    assert.equal(store.getState().panel.section, 'travel');
+
+    // Clicking a co-rendered News travel alert keeps lens === 'travel' while opening NewsPinDrawer
+    store.getState().openCoRenderedTravelAlertPin('news-alert-1', [91.98, 21.44]);
+    assert.equal(store.getState().lens, 'travel');
+    assert.equal(store.getState().selectedNewsPinId, 'news-alert-1');
+    assert.equal(store.getState().selectedTravelPinId, null);
+
+    // Turning off travelShowNewsAlerts clears any open co-rendered News travel alert drawer
+    store.getState().setTravelShowNewsAlerts(false);
+    assert.equal(store.getState().travelShowNewsAlerts, false);
+    assert.equal(store.getState().selectedNewsPinId, null);
+
+    // Category and season toggles
+    store.getState().toggleTravelCategory('beach_coast');
+    store.getState().toggleTravelSeason('winter');
+    assert.deepEqual(store.getState().travelCategories, ['beach_coast']);
+    assert.deepEqual(store.getState().travelSeasons, ['winter']);
   });
 });

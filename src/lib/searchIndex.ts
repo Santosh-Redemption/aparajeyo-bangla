@@ -1,4 +1,9 @@
 import { getFoodDisplayName, type FoodPinFeature } from '@/features/food';
+import {
+  getTravelDisplayName,
+  type TravelPinFeature,
+  type TravelSearchItem,
+} from '@/features/travel';
 import { DISTRICT_CODES } from '@/lib/geo/districtCodes';
 import type { MapLens } from '@/store/useMapStore';
 import type { Language, NewsCluster } from '@/types';
@@ -6,7 +11,7 @@ import type { Language, NewsCluster } from '@/types';
 /** Maximum options rendered per search section (SPEC.md §2.8). */
 export const SEARCH_MAX_PER_GROUP = 4;
 
-export type SearchGroupType = 'districts' | 'food' | 'news';
+export type SearchGroupType = 'districts' | 'food' | 'travel' | 'news';
 
 export interface DistrictSearchResult {
   type: 'districts';
@@ -24,6 +29,14 @@ export interface FoodSearchResult {
   coords: [number, number] | null;
 }
 
+export interface TravelSearchResult {
+  type: 'travel';
+  id: string;
+  primary: string;
+  secondary: string | null;
+  coords: [number, number] | null;
+}
+
 export interface NewsSearchResult {
   type: 'news';
   id: string;
@@ -32,7 +45,11 @@ export interface NewsSearchResult {
   secondary: string | null;
 }
 
-export type SearchResult = DistrictSearchResult | FoodSearchResult | NewsSearchResult;
+export type SearchResult =
+  | DistrictSearchResult
+  | FoodSearchResult
+  | TravelSearchResult
+  | NewsSearchResult;
 
 export interface SearchGroup {
   type: SearchGroupType;
@@ -143,6 +160,66 @@ export function searchFoodPins(
   return rankAndLimit(scored, limit);
 }
 
+/** Travel destinations match loaded map pins and optional API search items. */
+export function searchTravelPins(
+  pins: readonly TravelPinFeature[],
+  query: string,
+  language: Language,
+  limit = SEARCH_MAX_PER_GROUP,
+  apiItems: readonly TravelSearchItem[] = []
+): TravelSearchResult[] {
+  const q = normalizeSearchText(query);
+  if (!q) return [];
+  const seen = new Set<string>();
+  const out: TravelSearchResult[] = [];
+
+  for (const item of apiItems) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    const primary = getTravelDisplayName(item, language);
+    const other = language === 'bn' ? item.name_en : item.name_bn;
+    const coords = Array.isArray(item.coordinates)
+      ? ([item.coordinates[0], item.coordinates[1]] as [number, number])
+      : null;
+    out.push({
+      type: 'travel',
+      id: item.id,
+      primary,
+      secondary: other && other !== primary ? other : null,
+      coords,
+    });
+    if (out.length >= limit) return out;
+  }
+
+  const scored: Array<{ score: number; label: string; item: TravelSearchResult }> = [];
+  for (const pin of pins) {
+    const p = pin.properties;
+    if (!p || seen.has(p.id)) continue;
+    const score = bestScore([p.name_en, p.name_bn], q);
+    if (score === null) continue;
+    seen.add(p.id);
+    const primary = getTravelDisplayName(p, language);
+    const other = language === 'bn' ? p.name_en : p.name_bn;
+    const coords =
+      pin.geometry && Array.isArray(pin.geometry.coordinates)
+        ? ([pin.geometry.coordinates[0], pin.geometry.coordinates[1]] as [number, number])
+        : null;
+    scored.push({
+      score,
+      label: primary,
+      item: {
+        type: 'travel',
+        id: p.id,
+        primary,
+        secondary: other && other !== primary ? other : null,
+        coords,
+      },
+    });
+  }
+
+  return [...out, ...rankAndLimit(scored, Math.max(0, limit - out.length))];
+}
+
 /** News headlines match either language's headline. */
 export function searchNews(
   stories: readonly NewsCluster[],
@@ -176,12 +253,14 @@ export function searchNews(
 export function searchGroupOrder(lens: MapLens): SearchGroupType[] {
   switch (lens) {
     case 'food':
-      return ['food', 'districts', 'news'];
+      return ['food', 'districts', 'travel', 'news'];
+    case 'travel':
+      return ['travel', 'districts', 'food', 'news'];
     case 'news':
-      return ['news', 'districts', 'food'];
+      return ['news', 'districts', 'food', 'travel'];
     case 'map':
     default:
-      return ['districts', 'food', 'news'];
+      return ['districts', 'food', 'travel', 'news'];
   }
 }
 
@@ -190,8 +269,11 @@ export interface BuildSearchGroupsInput {
   lens: MapLens;
   language: Language;
   foodPins: readonly FoodPinFeature[];
+  travelPins?: readonly TravelPinFeature[];
+  travelApiItems?: readonly TravelSearchItem[];
   news: readonly NewsCluster[];
   includeFood?: boolean;
+  includeTravel?: boolean;
   includeNews?: boolean;
 }
 
@@ -201,13 +283,19 @@ export function buildSearchGroups({
   lens,
   language,
   foodPins,
+  travelPins = [],
+  travelApiItems = [],
   news,
   includeFood = true,
+  includeTravel = true,
   includeNews = true,
 }: BuildSearchGroupsInput): SearchGroup[] {
   const byType: Record<SearchGroupType, SearchResult[]> = {
     districts: searchDistricts(query, language),
     food: includeFood ? searchFoodPins(foodPins, query, language) : [],
+    travel: includeTravel
+      ? searchTravelPins(travelPins, query, language, SEARCH_MAX_PER_GROUP, travelApiItems)
+      : [],
     news: includeNews ? searchNews(news, query, language) : [],
   };
   return searchGroupOrder(lens)

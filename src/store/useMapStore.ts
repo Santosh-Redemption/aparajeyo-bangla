@@ -6,6 +6,13 @@ import type {
   FoodPinSort,
   LngLat,
 } from '@/features/food';
+import type {
+  TravelCategory,
+  TravelClientErrorCode,
+  TravelPinFeature,
+  TravelPinSort,
+  TravelSeason,
+} from '@/features/travel';
 import type { WeatherOverlayResponse } from '@/features/weather';
 import type { WeatherUiMetric } from '@/lib/weatherUi';
 import {
@@ -42,7 +49,7 @@ import { districtSlugToPcode } from '@/lib/districtPcodes';
 export const STORAGE_KEY_THEME = 'ab.theme';
 export const STORAGE_KEY_LANG = 'ab.lang';
 
-export type MapLens = 'map' | 'food' | 'news';
+export type MapLens = 'map' | 'food' | 'news' | 'travel';
 
 export interface MapOverlays {
   alerts: boolean;
@@ -54,9 +61,10 @@ export type MapSelection =
   | null
   | { kind: 'district'; slug: string }
   | { kind: 'place'; id: string }
+  | { kind: 'travel_place'; id: string }
   | { kind: 'story'; id: string };
 
-export type PanelSection = 'overview' | 'weather' | 'alerts' | 'news' | 'food';
+export type PanelSection = 'overview' | 'weather' | 'alerts' | 'news' | 'food' | 'travel';
 export type PanelDetent = 'peek' | 'half' | 'full';
 export type SelectionSource = 'map' | 'weather' | 'alert' | 'news' | 'search' | 'url';
 
@@ -76,6 +84,16 @@ export interface FoodPinsStatus {
   attributionText: string | null;
   staleCode: FoodClientErrorCode | null;
   error: { code: FoodClientErrorCode; message: string } | null;
+}
+
+export interface TravelPinsStatus {
+  loading: boolean;
+  totalCount: number;
+  truncated: boolean;
+  datasetVersion: string | null;
+  attributionText: string | null;
+  staleCode: TravelClientErrorCode | null;
+  error: { code: TravelClientErrorCode; message: string } | null;
 }
 
 export interface NewsStatus {
@@ -102,6 +120,8 @@ export function sectionForLens(lens: MapLens): PanelSection {
   switch (lens) {
     case 'food':
       return 'food';
+    case 'travel':
+      return 'travel';
     case 'news':
       return 'news';
     case 'map':
@@ -190,6 +210,22 @@ export interface MapState {
   foodReloadNonce: number;
   foodToastMessage: string | null;
 
+  // Travel overlay state (v0.1)
+  selectedTravelPinId: string | null;
+  hoveredTravelPinId: string | null;
+  travelFlyToCoordinates: LngLat | null;
+  travelCategories: TravelCategory[];
+  travelSeasons: TravelSeason[];
+  travelHasVideoOnly: boolean;
+  travelShowNewsAlerts: boolean;
+  travelDistrictPcode: string | null;
+  travelSort: TravelPinSort;
+  travelPins: TravelPinFeature[];
+  isTravelListOpen: boolean;
+  travelPinsStatus: TravelPinsStatus;
+  travelReloadNonce: number;
+  travelNewsAlertsSlice: NewsDaySliceFeatureCollection | null;
+
   // News overlay state
   selectedNewsPinId: string | null;
   hoveredNewsPinId: string | null;
@@ -235,6 +271,7 @@ export interface MapState {
   setOverlay: <K extends keyof MapOverlays>(key: K, value: MapOverlays[K]) => void;
   selectDistrict: (slug: string, source?: SelectionSource) => void;
   selectPlace: (id: string, source?: SelectionSource, coords?: LngLat | null) => void;
+  selectTravelPlace: (id: string, source?: SelectionSource, coords?: LngLat | null) => void;
   /**
    * Select a news story. When `districtSlug` is given (e.g. from search), the story's
    * district panel opens on its News section so the story is visible in context.
@@ -274,6 +311,28 @@ export interface MapState {
   setFoodPinsStatus: (patch: Partial<FoodPinsStatus>) => void;
   triggerFoodReload: () => void;
   setFoodToastMessage: (msg: string | null) => void;
+
+  // Travel overlay actions (v0.1)
+  openTravelPin: (pinId: string, coords?: LngLat | null) => void;
+  closeTravelPin: () => void;
+  setHoveredTravelPinId: (pinId: string | null) => void;
+  setTravelFlyToCoordinates: (coords: LngLat | null) => void;
+  toggleTravelCategory: (category: TravelCategory) => void;
+  setTravelCategories: (categories: TravelCategory[]) => void;
+  clearTravelCategories: () => void;
+  toggleTravelSeason: (season: TravelSeason) => void;
+  setTravelSeasons: (seasons: TravelSeason[]) => void;
+  clearTravelSeasons: () => void;
+  setTravelDistrictPcode: (pcode: string | null) => void;
+  setTravelHasVideoOnly: (hasVideoOnly: boolean) => void;
+  setTravelShowNewsAlerts: (show: boolean) => void;
+  setTravelSort: (sort: TravelPinSort) => void;
+  setTravelPins: (pins: TravelPinFeature[]) => void;
+  setIsTravelListOpen: (open: boolean) => void;
+  setTravelPinsStatus: (patch: Partial<TravelPinsStatus>) => void;
+  triggerTravelReload: () => void;
+  setTravelNewsAlertsSlice: (fc: NewsDaySliceFeatureCollection | null) => void;
+  openCoRenderedTravelAlertPin: (pinId: string, coords?: LngLat | null) => void;
 
   // News overlay actions
   openNewsPin: (pinId: string, coords?: LngLat | null) => void;
@@ -431,6 +490,29 @@ export const useMapStore = create<MapState>((set, get) => ({
   foodReloadNonce: 0,
   foodToastMessage: null,
 
+  selectedTravelPinId: null,
+  hoveredTravelPinId: null,
+  travelFlyToCoordinates: null,
+  travelCategories: [],
+  travelSeasons: [],
+  travelHasVideoOnly: false,
+  travelShowNewsAlerts: true,
+  travelDistrictPcode: null,
+  travelSort: 'default',
+  travelPins: [],
+  isTravelListOpen: false,
+  travelPinsStatus: {
+    loading: false,
+    totalCount: 0,
+    truncated: false,
+    datasetVersion: null,
+    attributionText: null,
+    staleCode: null,
+    error: null,
+  },
+  travelReloadNonce: 0,
+  travelNewsAlertsSlice: null,
+
   selectedNewsPinId: null,
   hoveredNewsPinId: null,
   newsFlyToCoordinates: null,
@@ -495,22 +577,28 @@ export const useMapStore = create<MapState>((set, get) => ({
 
       const nextSection = sectionForLens(nextLens);
       const leavingFood = state.lens === 'food' && nextLens !== 'food';
+      const leavingTravel = state.lens === 'travel' && nextLens !== 'travel';
       const leavingNews = state.lens === 'news' && nextLens !== 'news';
       if (leavingNews && state.activeDevelopingEventId !== null) {
         developingEventDetailSeq += 1;
       }
-      const newsCleanup = leavingNews
-        ? {
-            selectedNewsPinId: null,
-            hoveredNewsPinId: null,
-            newsFlyToCoordinates: null,
-            newsStatus: { ...state.newsStatus, sseConnected: false },
-            ...CLEARED_DEVELOPING_EVENT_STATE,
-          }
-        : {};
+      const newsCleanup =
+        leavingNews || (leavingTravel && nextLens !== 'news')
+          ? {
+              selectedNewsPinId: null,
+              hoveredNewsPinId: null,
+              newsFlyToCoordinates: null,
+              ...(leavingNews
+                ? {
+                    newsStatus: { ...state.newsStatus, sseConnected: false },
+                    ...CLEARED_DEVELOPING_EVENT_STATE,
+                  }
+                : {}),
+            }
+          : {};
 
       const nextOverlays =
-        (nextLens === 'food' || nextLens === 'news') &&
+        (nextLens === 'food' || nextLens === 'news' || nextLens === 'travel') &&
         (state.overlays.alerts || state.overlays.weather)
           ? { overlays: { ...state.overlays, alerts: false, weather: false } }
           : {};
@@ -527,6 +615,10 @@ export const useMapStore = create<MapState>((set, get) => ({
           foodFlyToCoordinates: null,
           hoveredFoodPinId: leavingFood ? null : state.hoveredFoodPinId,
           isFoodListOpen: leavingFood ? false : state.isFoodListOpen,
+          selectedTravelPinId: null,
+          travelFlyToCoordinates: null,
+          hoveredTravelPinId: leavingTravel ? null : state.hoveredTravelPinId,
+          isTravelListOpen: leavingTravel ? false : state.isTravelListOpen,
           selectedAlertId: null,
           alertFlyToCoordinates: null,
           ...newsCleanup,
@@ -534,10 +626,11 @@ export const useMapStore = create<MapState>((set, get) => ({
       }
 
       // Keep an open district selected, updating its section to follow the new lens
-      // and minimizing the district card when checking Food or News on the map
+      // and minimizing the district card when checking Food, Travel, or News on the map
       if (state.selection?.kind === 'district') {
         const shouldMinimize =
-          state.panel.open && (nextLens === 'food' || nextLens === 'news');
+          state.panel.open &&
+          (nextLens === 'food' || nextLens === 'news' || nextLens === 'travel');
         return {
           lens: nextLens,
           previewLens: null,
@@ -550,6 +643,8 @@ export const useMapStore = create<MapState>((set, get) => ({
           },
           hoveredFoodPinId: leavingFood ? null : state.hoveredFoodPinId,
           isFoodListOpen: leavingFood ? false : state.isFoodListOpen,
+          hoveredTravelPinId: leavingTravel ? null : state.hoveredTravelPinId,
+          isTravelListOpen: leavingTravel ? false : state.isTravelListOpen,
           selectedAlertId: null,
           alertFlyToCoordinates: null,
           ...newsCleanup,
@@ -565,6 +660,10 @@ export const useMapStore = create<MapState>((set, get) => ({
         foodFlyToCoordinates: leavingFood ? null : state.foodFlyToCoordinates,
         hoveredFoodPinId: leavingFood ? null : state.hoveredFoodPinId,
         isFoodListOpen: leavingFood ? false : state.isFoodListOpen,
+        selectedTravelPinId: leavingTravel ? null : state.selectedTravelPinId,
+        travelFlyToCoordinates: leavingTravel ? null : state.travelFlyToCoordinates,
+        hoveredTravelPinId: leavingTravel ? null : state.hoveredTravelPinId,
+        isTravelListOpen: leavingTravel ? false : state.isTravelListOpen,
         selectedAlertId: null,
         alertFlyToCoordinates: null,
         ...newsCleanup,
@@ -613,6 +712,10 @@ export const useMapStore = create<MapState>((set, get) => ({
             foodFlyToCoordinates: null,
             hoveredFoodPinId: null,
             isFoodListOpen: false,
+            selectedTravelPinId: null,
+            travelFlyToCoordinates: null,
+            hoveredTravelPinId: null,
+            isTravelListOpen: false,
             selectedNewsPinId: null,
             hoveredNewsPinId: null,
             newsFlyToCoordinates: null,
@@ -649,6 +752,10 @@ export const useMapStore = create<MapState>((set, get) => ({
             foodFlyToCoordinates: null,
             hoveredFoodPinId: null,
             isFoodListOpen: false,
+            selectedTravelPinId: null,
+            travelFlyToCoordinates: null,
+            hoveredTravelPinId: null,
+            isTravelListOpen: false,
             selectedNewsPinId: null,
             hoveredNewsPinId: null,
             newsFlyToCoordinates: null,
@@ -690,6 +797,8 @@ export const useMapStore = create<MapState>((set, get) => ({
         selectedDistrictPcode: districtSlugToPcode(slug),
         selectedFoodPinId: null,
         foodFlyToCoordinates: null,
+        selectedTravelPinId: null,
+        travelFlyToCoordinates: null,
         selectedNewsPinId: null,
         newsFlyToCoordinates: null,
         selectedAlertId: null,
@@ -712,6 +821,35 @@ export const useMapStore = create<MapState>((set, get) => ({
       panel: { ...state.panel, open: true, section: 'food', minimized: false, source },
       selectedFoodPinId: id,
       foodFlyToCoordinates: coords,
+      selectedTravelPinId: null,
+      travelFlyToCoordinates: null,
+      hoveredTravelPinId: null,
+      isTravelListOpen: false,
+      selectedNewsPinId: null,
+      newsFlyToCoordinates: null,
+      selectedAlertId: null,
+      alertFlyToCoordinates: null,
+      ...CLEARED_DEVELOPING_EVENT_STATE,
+    }));
+  },
+
+  selectTravelPlace: (id, source, coords = null) => {
+    track('place_opened', { source: source ?? 'map' });
+    developingEventDetailSeq += 1;
+    set((state) => ({
+      lens: 'travel',
+      overlays:
+        state.overlays.alerts || state.overlays.weather
+          ? { ...state.overlays, alerts: false, weather: false }
+          : state.overlays,
+      selection: { kind: 'travel_place', id },
+      panel: { ...state.panel, open: true, section: 'travel', minimized: false, source },
+      selectedTravelPinId: id,
+      travelFlyToCoordinates: coords,
+      selectedFoodPinId: null,
+      foodFlyToCoordinates: null,
+      hoveredFoodPinId: null,
+      isFoodListOpen: false,
       selectedNewsPinId: null,
       newsFlyToCoordinates: null,
       selectedAlertId: null,
@@ -733,6 +871,10 @@ export const useMapStore = create<MapState>((set, get) => ({
       foodFlyToCoordinates: null,
       hoveredFoodPinId: null,
       isFoodListOpen: false,
+      selectedTravelPinId: null,
+      travelFlyToCoordinates: null,
+      hoveredTravelPinId: null,
+      isTravelListOpen: false,
       selectedAlertId: null,
       alertFlyToCoordinates: null,
       ...(districtSlug
@@ -769,6 +911,8 @@ export const useMapStore = create<MapState>((set, get) => ({
       selectedDistrictPcode: null,
       selectedFoodPinId: null,
       foodFlyToCoordinates: null,
+      selectedTravelPinId: null,
+      travelFlyToCoordinates: null,
       selectedNewsPinId: null,
       newsFlyToCoordinates: null,
       selectedAlertId: null,
@@ -875,6 +1019,94 @@ export const useMapStore = create<MapState>((set, get) => ({
     set((state) => ({ foodReloadNonce: state.foodReloadNonce + 1 })),
   setFoodToastMessage: (foodToastMessage) => set({ foodToastMessage }),
 
+  // ── Travel Overlay Actions (v0.1) ───────────────────────────────────────
+
+  openTravelPin: (pinId, coords = null) => {
+    get().selectTravelPlace(pinId, 'map', coords);
+  },
+
+  closeTravelPin: () =>
+    set((state) => ({
+      selectedTravelPinId: null,
+      travelFlyToCoordinates: null,
+      selection: state.selection?.kind === 'travel_place' ? null : state.selection,
+      panel:
+        state.selection?.kind === 'travel_place'
+          ? { ...state.panel, open: false, detent: 'peek' }
+          : state.panel,
+    })),
+
+  setHoveredTravelPinId: (hoveredTravelPinId) => set({ hoveredTravelPinId }),
+  setTravelFlyToCoordinates: (travelFlyToCoordinates) => set({ travelFlyToCoordinates }),
+  toggleTravelCategory: (category) =>
+    set((state) => {
+      const exists = state.travelCategories.includes(category);
+      const next = exists
+        ? state.travelCategories.filter((c) => c !== category)
+        : [...state.travelCategories, category];
+      return { travelCategories: next };
+    }),
+  setTravelCategories: (travelCategories) => set({ travelCategories: [...travelCategories] }),
+  clearTravelCategories: () => set({ travelCategories: [] }),
+  toggleTravelSeason: (season) =>
+    set((state) => {
+      const exists = state.travelSeasons.includes(season);
+      const next = exists
+        ? state.travelSeasons.filter((s) => s !== season)
+        : [...state.travelSeasons, season];
+      return { travelSeasons: next };
+    }),
+  setTravelSeasons: (travelSeasons) => set({ travelSeasons: [...travelSeasons] }),
+  clearTravelSeasons: () => set({ travelSeasons: [] }),
+  setTravelDistrictPcode: (pcode) =>
+    set({ travelDistrictPcode: pcode ? pcode.toUpperCase() : null }),
+  setTravelHasVideoOnly: (travelHasVideoOnly) => set({ travelHasVideoOnly }),
+  setTravelShowNewsAlerts: (travelShowNewsAlerts) =>
+    set((state) => ({
+      travelShowNewsAlerts,
+      ...(travelShowNewsAlerts === false && state.lens === 'travel'
+        ? {
+            selectedNewsPinId: null,
+            hoveredNewsPinId: null,
+            newsFlyToCoordinates: null,
+            selection: state.selection?.kind === 'story' ? null : state.selection,
+          }
+        : {}),
+    })),
+  setTravelSort: (travelSort) => set({ travelSort }),
+  setTravelPins: (travelPins) => set({ travelPins }),
+  setIsTravelListOpen: (isTravelListOpen) => set({ isTravelListOpen }),
+  setTravelPinsStatus: (patch) =>
+    set((state) => ({
+      travelPinsStatus: { ...state.travelPinsStatus, ...patch },
+    })),
+  triggerTravelReload: () =>
+    set((state) => ({ travelReloadNonce: state.travelReloadNonce + 1 })),
+  setTravelNewsAlertsSlice: (travelNewsAlertsSlice) => set({ travelNewsAlertsSlice }),
+  openCoRenderedTravelAlertPin: (pinId, coords = null) => {
+    developingEventDetailSeq += 1;
+    set((state) => ({
+      lens: 'travel',
+      overlays:
+        state.overlays.alerts || state.overlays.weather
+          ? { ...state.overlays, alerts: false, weather: false }
+          : state.overlays,
+      selection: { kind: 'story', id: pinId },
+      panel: { ...state.panel, open: false, detent: 'peek' },
+      selectedDistrictCode: null,
+      selectedDistrictPcode: null,
+      selectedNewsPinId: pinId,
+      newsFlyToCoordinates: coords,
+      selectedFoodPinId: null,
+      foodFlyToCoordinates: null,
+      selectedTravelPinId: null,
+      travelFlyToCoordinates: null,
+      selectedAlertId: null,
+      alertFlyToCoordinates: null,
+      ...CLEARED_DEVELOPING_EVENT_STATE,
+    }));
+  },
+
   openNewsPin: (pinId, coords = null) => {
     developingEventDetailSeq += 1;
     set((state) => ({
@@ -891,6 +1123,10 @@ export const useMapStore = create<MapState>((set, get) => ({
       newsFlyToCoordinates: coords,
       selectedFoodPinId: null,
       foodFlyToCoordinates: null,
+      selectedTravelPinId: null,
+      travelFlyToCoordinates: null,
+      hoveredTravelPinId: null,
+      isTravelListOpen: false,
       selectedAlertId: null,
       alertFlyToCoordinates: null,
       ...CLEARED_DEVELOPING_EVENT_STATE,
@@ -915,6 +1151,7 @@ export const useMapStore = create<MapState>((set, get) => ({
         : {
             newsDate,
             newsDaySlice: null,
+            travelNewsAlertsSlice: null,
             newsNationalClusters: [],
           }
     ),
@@ -1114,6 +1351,10 @@ export const useMapStore = create<MapState>((set, get) => ({
       alertFlyToCoordinates: coords,
       selectedFoodPinId: null,
       foodFlyToCoordinates: null,
+      selectedTravelPinId: null,
+      travelFlyToCoordinates: null,
+      hoveredTravelPinId: null,
+      isTravelListOpen: false,
       selectedNewsPinId: null,
       newsFlyToCoordinates: null,
       selectedDistrictCode: null,
@@ -1259,6 +1500,10 @@ export const useMapStore = create<MapState>((set, get) => ({
       selectedDistrictPcode: null,
       selectedFoodPinId: null,
       foodFlyToCoordinates: null,
+      selectedTravelPinId: null,
+      travelFlyToCoordinates: null,
+      hoveredTravelPinId: null,
+      isTravelListOpen: false,
       selectedNewsPinId: null,
       hoveredNewsPinId: null,
       newsFlyToCoordinates: null,

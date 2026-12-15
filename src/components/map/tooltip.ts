@@ -18,6 +18,8 @@ export {
   renderFoodPinTooltip,
   renderNewsClusterTooltip,
   renderNewsPinTooltip,
+  renderTravelClusterTooltip,
+  renderTravelPinTooltip,
   showClampedTooltip,
   type DistrictTooltipData,
   type FoodClusterTooltipData,
@@ -29,6 +31,8 @@ export {
   type TooltipPoint,
   type TooltipPosition,
   type TooltipSize,
+  type TravelClusterTooltipData,
+  type TravelPinTooltipData,
 } from '@/lib/mapTooltip';
 
 export interface AlertPinTooltipData {

@@ -596,12 +596,12 @@ export function extractEventIdFromAlert(
  * alert belongs to the currently visible `DevelopingEventBanner` spotlight.
  */
 export function shouldSuppressCriticalAlertForSpotlight(params: {
-  lens: 'map' | 'food' | 'news';
+  lens: 'map' | 'food' | 'news' | 'travel';
   spotlightEventId: string | null;
   activeDevelopingEventId: string | null;
   leadAlert: Pick<AlertDetail, 'external_id' | 'source_url'> | null;
 }): boolean {
-  if (params.lens === 'food') return false;
+  if (params.lens === 'food' || params.lens === 'travel') return false;
   if (!params.spotlightEventId || params.activeDevelopingEventId !== null || !params.leadAlert) {
     return false;
   }

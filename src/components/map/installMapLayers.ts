@@ -11,6 +11,8 @@ import {
   FOOD_CLUSTER_SOURCE_OPTIONS,
   NEWS_CLUSTER_SOURCE_OPTIONS,
   NEWS_PIN_LAYER_IDS,
+  TRAVEL_CLUSTER_SOURCE_OPTIONS,
+  TRAVEL_LAYER_IDS,
   WEATHER_LAYER_IDS,
   buildAllMapLayers,
   buildWeatherFillColorExpression,
@@ -24,7 +26,12 @@ import {
   type MapLayerContext,
 } from './layers';
 import { getAlertBadgeImageId, registerAlertBadgeIcons } from './alertBadgeIcons';
-import { getFoodVideoBadgeImageId, registerFoodMapIcons } from './icons';
+import {
+  getFoodVideoBadgeImageId,
+  getTravelVideoBadgeImageId,
+  registerFoodMapIcons,
+  registerTravelMapIcons,
+} from './icons';
 
 export const FOOD_LAYER_IDS = [
   'food-clusters',
@@ -53,6 +60,7 @@ export const CUSTOM_MAP_LAYER_IDS = [
   ...DEVELOPING_EVENT_LAYER_IDS,
   'civic-labels',
   ...FOOD_LAYER_IDS,
+  ...TRAVEL_LAYER_IDS,
 ] as const;
 
 /**
@@ -86,6 +94,10 @@ export function buildTransformedStyle(
         'food-pois': {
           ...FOOD_CLUSTER_SOURCE_OPTIONS,
           data: data.foodPins || EMPTY_GEOJSON,
+        },
+        'travel-pois': {
+          ...TRAVEL_CLUSTER_SOURCE_OPTIONS,
+          data: data.travelPins || EMPTY_GEOJSON,
         },
         'news-pins': {
           ...NEWS_CLUSTER_SOURCE_OPTIONS,
@@ -121,8 +133,12 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
   const showWeather = Boolean(ctx.overlays.weather);
   const weatherMetric = ctx.weatherMetric ?? 'rain';
   const showNews = ctx.lens === 'news';
+  const showTravelNewsAlerts =
+    ctx.lens === 'travel' && Boolean(ctx.travelShowNewsAlerts);
+  const showNewsPins = showNews || showTravelNewsAlerts;
   const showLabels = ctx.overlays.labels === 'auto';
   const showFood = ctx.lens === 'food';
+  const showTravel = ctx.lens === 'travel';
 
   if (map.getLayer('weather-districts-fill')) {
     map.setLayoutProperty(
@@ -157,6 +173,7 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
 
   registerAlertBadgeIcons(map, ctx.theme);
   registerFoodMapIcons(map, ctx.theme);
+  registerTravelMapIcons(map, ctx.theme);
 
   if (map.getLayer('districts-alert-outline')) {
     const outlineState = resolveV2AlertOutlineState(ctx);
@@ -210,8 +227,8 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
 
   const newsTimeWindow = ctx.newsTimeWindow ?? null;
   const newsCategories = ctx.newsCategories ?? [];
-  const newsClusterVisibility = showNews ? 'visible' : 'none';
-  const newsPinVisibility = showNews ? 'visible' : 'none';
+  const newsClusterVisibility = showNewsPins ? 'visible' : 'none';
+  const newsPinVisibility = showNewsPins ? 'visible' : 'none';
   for (const id of ['news-clusters', 'news-cluster-count'] as const) {
     if (map.getLayer(id)) {
       map.setLayoutProperty(id, 'visibility', newsClusterVisibility);
@@ -229,7 +246,11 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     }
   }
 
-  const newsFilters = getNewsLayerFilters(newsCategories, newsTimeWindow);
+  const newsFilters = getNewsLayerFilters(
+    newsCategories,
+    newsTimeWindow,
+    showTravelNewsAlerts
+  );
   if (map.getLayer('news-pins-exact')) {
     map.setFilter('news-pins-exact', newsFilters.exact as never);
   }
@@ -370,6 +391,31 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     );
   }
 
+  const travelVisibility = showTravel ? 'visible' : 'none';
+  for (const id of TRAVEL_LAYER_IDS) {
+    if (map.getLayer(id)) {
+      map.setLayoutProperty(id, 'visibility', travelVisibility);
+    }
+  }
+
+  if (map.getLayer('travel-pois-video-badge')) {
+    map.setLayoutProperty(
+      'travel-pois-video-badge',
+      'icon-image',
+      getTravelVideoBadgeImageId(ctx.theme)
+    );
+  }
+
+  if (map.getLayer('travel-pois-label')) {
+    map.setLayoutProperty(
+      'travel-pois-label',
+      'text-field',
+      ctx.language === 'bn'
+        ? ['coalesce', ['get', 'name_bn'], ['get', 'name_en'], '']
+        : ['coalesce', ['get', 'name_en'], ['get', 'name_bn'], '']
+    );
+  }
+
   if (map.getLayer('districts-selected-fill')) {
     map.setFilter('districts-selected-fill', [
       '==',
@@ -409,6 +455,28 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     try {
       map.setFeatureState(
         { source: 'food-pois', id: ctx.hoveredFoodPinId },
+        { hover: true }
+      );
+    } catch {
+      // Ignore if feature is currently inside a cluster
+    }
+  }
+
+  if (ctx.selectedTravelPinId && map.getSource('travel-pois')) {
+    try {
+      map.setFeatureState(
+        { source: 'travel-pois', id: ctx.selectedTravelPinId },
+        { selected: true }
+      );
+    } catch {
+      // Ignore if feature is currently inside a cluster
+    }
+  }
+
+  if (ctx.hoveredTravelPinId && map.getSource('travel-pois')) {
+    try {
+      map.setFeatureState(
+        { source: 'travel-pois', id: ctx.hoveredTravelPinId },
         { hover: true }
       );
     } catch {
@@ -499,6 +567,7 @@ export function installMapLayers(
   const borderData = data.countryBorder || EMPTY_GEOJSON;
   const centData = data.centroids || EMPTY_GEOJSON;
   const foodData = data.foodPins || EMPTY_GEOJSON;
+  const travelData = data.travelPins || EMPTY_GEOJSON;
   const newsData = data.newsPins || EMPTY_GEOJSON;
 
   if (!map.getSource('bangladesh-districts')) {
@@ -534,6 +603,13 @@ export function installMapLayers(
     });
   }
 
+  if (!map.getSource('travel-pois')) {
+    map.addSource('travel-pois', {
+      ...TRAVEL_CLUSTER_SOURCE_OPTIONS,
+      data: travelData,
+    });
+  }
+
   if (!map.getSource('news-pins')) {
     map.addSource('news-pins', {
       ...NEWS_CLUSTER_SOURCE_OPTIONS,
@@ -564,6 +640,7 @@ export function installMapLayers(
 
   registerAlertBadgeIcons(map, ctx.theme);
   registerFoodMapIcons(map, ctx.theme);
+  registerTravelMapIcons(map, ctx.theme);
 
   for (const layer of buildAllMapLayers(ctx)) {
     if (!map.getLayer(layer.id)) {

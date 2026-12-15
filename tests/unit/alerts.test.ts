@@ -218,7 +218,8 @@ describe('Dynamic dataStatus resolution & Official Alerts v2.2 helpers', () => {
       assert.equal(getDataStatus('alerts'), 'live');
       assert.equal(getDataStatus('alerts', undefined, '?alertsStatus=sample'), 'sample');
       assert.equal(getDataStatus('alerts', { alerts: 'hidden' }), 'hidden');
-      assert.equal(getDataStatus('travel'), 'hidden');
+      assert.equal(getDataStatus('travel'), 'live');
+      assert.equal(getDataStatus('travel', undefined, '?travelStatus=hidden'), 'hidden');
     } finally {
       if (prev === undefined) delete process.env.NEXT_PUBLIC_NEWS_API_BASE_URL;
       else process.env.NEXT_PUBLIC_NEWS_API_BASE_URL = prev;

@@ -4,6 +4,13 @@ import {
   type FoodPinSort,
 } from '@/features/food';
 import {
+  TRAVEL_CATEGORIES,
+  TRAVEL_SEASONS,
+  type TravelCategory,
+  type TravelPinSort,
+  type TravelSeason,
+} from '@/features/travel';
+import {
   formatBstMinute,
   isValidBstDate,
   parseBstTimeParam,
@@ -18,6 +25,7 @@ import {
 import { districtPcodeToSlug, districtSlugToPcode } from '@/lib/districtPcodes';
 import { isFoodPinSort } from '@/lib/foodFormat';
 import { isValidAdm2Pcode } from '@/lib/foodGeo';
+import { isTravelPinSort } from '@/lib/travelMeta';
 import {
   formatWeatherHourParam,
   parseWeatherHourParam,
@@ -49,6 +57,7 @@ export interface ParsedV2UrlState {
   selectedDistrictCode: string | null;
   selectedDistrictPcode: string | null;
   selectedFoodPinId: string | null;
+  selectedTravelPinId: string | null;
   selectedNewsPinId: string | null;
   selectedAlertId: string | null;
   newsDate: string | null;
@@ -59,6 +68,12 @@ export interface ParsedV2UrlState {
   foodHasVideoOnly: boolean;
   foodDistrictPcode: string | null;
   foodSort: FoodPinSort;
+  travelCategories: TravelCategory[];
+  travelSeasons: TravelSeason[];
+  travelHasVideoOnly: boolean;
+  travelShowNewsAlerts: boolean;
+  travelDistrictPcode: string | null;
+  travelSort: TravelPinSort;
   camera: UrlCameraState | null;
 }
 
@@ -70,6 +85,12 @@ export interface SerializableV2UrlState {
   foodCategories: FoodCategory[];
   foodHasVideoOnly: boolean;
   foodDistrictPcode: string | null;
+  travelCategories?: TravelCategory[];
+  travelSeasons?: TravelSeason[];
+  travelHasVideoOnly?: boolean;
+  travelShowNewsAlerts?: boolean;
+  travelDistrictPcode?: string | null;
+  travelSort?: TravelPinSort;
   alertsOn?: boolean;
   weatherOn?: boolean;
   weatherMetric?: WeatherUiMetric;
@@ -82,20 +103,24 @@ export interface SerializableV2UrlState {
   developingEventDate?: string | null;
 }
 
-const VALID_LENSES = new Set<MapLens>(['map', 'food', 'news']);
+const VALID_LENSES = new Set<MapLens>(['map', 'food', 'news', 'travel']);
 const VALID_SECTIONS = new Set<MapPanelState['section']>([
   'overview',
   'weather',
   'alerts',
   'news',
   'food',
+  'travel',
 ]);
 const VALID_CATEGORIES = new Set<string>(FOOD_CATEGORIES);
+const VALID_TRAVEL_CATEGORIES = new Set<string>(TRAVEL_CATEGORIES);
+const VALID_TRAVEL_SEASONS = new Set<string>(TRAVEL_SEASONS);
 
 const MANAGED_URL_KEYS = [
   'lens',
   'd',
   'place',
+  'tplace',
   'story',
   'alert',
   's',
@@ -103,6 +128,12 @@ const MANAGED_URL_KEYS = [
   'c',
   'v',
   'fd',
+  'tc',
+  'ts',
+  'tv',
+  'td',
+  'ta',
+  'tsort',
   'll',
   'z',
   'date',
@@ -231,6 +262,7 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
 
   // Selection parsing
   const rawPlace = params.get('place')?.trim() || null;
+  const rawTplace = params.get('tplace')?.trim() || null;
   const rawStory = params.get('story')?.trim() || null;
   const rawAlert = params.get('alert')?.trim() || null;
   const rawPin = params.get('pin')?.trim() || null;
@@ -243,15 +275,23 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
       ? (rawSection as MapPanelState['section'])
       : null;
 
+  const isTravelPinContext = legacyOverlay === 'travel' || rawLens === 'travel';
+  const travelPlaceId = rawTplace || (isTravelPinContext ? rawPin : null);
   const placeId =
     rawPlace ||
-    (legacyOverlay !== 'news' && legacyOverlay !== 'alerts' && legacyOverlay !== 'weather'
+    (legacyOverlay !== 'news' &&
+    legacyOverlay !== 'alerts' &&
+    legacyOverlay !== 'weather' &&
+    !isTravelPinContext
       ? rawPin
       : null);
   const storyId = rawStory || (legacyOverlay === 'news' ? rawPin : null);
   const alertId = rawAlert || (legacyOverlay === 'alerts' ? rawPin : null);
   if (developingEventId) {
     lens = 'news';
+    weatherOn = false;
+  } else if (travelPlaceId) {
+    lens = 'travel';
     weatherOn = false;
   } else if (placeId) {
     lens = 'food';
@@ -296,6 +336,47 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
   const rawSort = params.get('sort')?.trim() ?? null;
   const foodSort: FoodPinSort = rawSort && isFoodPinSort(rawSort) ? rawSort : 'default';
 
+  // Travel filters parsing
+  const travelCategorySet = new Set<TravelCategory>();
+  const rawTc = params.get('tc');
+  if (rawTc) {
+    for (const token of rawTc.split(',')) {
+      const cat = token.trim() as TravelCategory;
+      if (VALID_TRAVEL_CATEGORIES.has(cat)) {
+        travelCategorySet.add(cat);
+      }
+    }
+  }
+  const travelCategories = TRAVEL_CATEGORIES.filter((cat) => travelCategorySet.has(cat));
+
+  const travelSeasonSet = new Set<TravelSeason>();
+  const rawTs = params.get('ts');
+  if (rawTs) {
+    for (const token of rawTs.split(',')) {
+      const season = token.trim() as TravelSeason;
+      if (VALID_TRAVEL_SEASONS.has(season)) {
+        travelSeasonSet.add(season);
+      }
+    }
+  }
+  const travelSeasons = TRAVEL_SEASONS.filter((s) => travelSeasonSet.has(s));
+
+  const rawTravelVideo = params.get('tv')?.trim().toLowerCase();
+  const travelHasVideoOnly = rawTravelVideo === '1' || rawTravelVideo === 'true';
+
+  const rawTravelAlerts = params.get('ta')?.trim().toLowerCase();
+  const travelShowNewsAlerts = !(rawTravelAlerts === '0' || rawTravelAlerts === 'false');
+
+  const tdInfo = parseDistrictSlugOrPcode(params.get('td'));
+  let travelDistrictPcode = tdInfo.pcode;
+  if (!travelDistrictPcode && legacyOverlay === 'travel' && legacyDistrictInfo.pcode) {
+    travelDistrictPcode = legacyDistrictInfo.pcode;
+  }
+
+  const rawTravelSort = params.get('tsort')?.trim() ?? null;
+  const travelSort: TravelPinSort =
+    rawTravelSort && isTravelPinSort(rawTravelSort) ? rawTravelSort : 'default';
+
   // Resolve active selection + panel state
   let selection: MapSelection = null;
   let panelOpen = false;
@@ -303,12 +384,18 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
   let selectedDistrictCode: string | null = null;
   let selectedDistrictPcode: string | null = null;
   let selectedFoodPinId: string | null = null;
+  let selectedTravelPinId: string | null = null;
   let selectedNewsPinId: string | null = null;
   let selectedAlertId: string | null = null;
 
   if (developingEventId) {
     panelOpen = false;
     panelSection = 'news';
+  } else if (travelPlaceId) {
+    selection = { kind: 'travel_place', id: travelPlaceId };
+    panelOpen = true;
+    panelSection = 'travel';
+    selectedTravelPinId = travelPlaceId;
   } else if (placeId) {
     selection = { kind: 'place', id: placeId };
     panelOpen = true;
@@ -344,7 +431,11 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
           : sectionForLens(lens));
     selectedDistrictCode = dInfo.slug;
     selectedDistrictPcode = dInfo.pcode;
-  } else if (legacyDistrictInfo.slug && legacyOverlay !== 'food') {
+  } else if (
+    legacyDistrictInfo.slug &&
+    legacyOverlay !== 'food' &&
+    legacyOverlay !== 'travel'
+  ) {
     selection = { kind: 'district', slug: legacyDistrictInfo.slug };
     panelOpen = true;
     panelSection =
@@ -364,6 +455,12 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
       selectedDistrictCode = slug;
       selectedDistrictPcode = foodDistrictPcode;
     }
+  } else if (travelDistrictPcode && !tdInfo.pcode && legacyOverlay === 'travel') {
+    const slug = districtPcodeToSlug(travelDistrictPcode);
+    if (slug) {
+      selectedDistrictCode = slug;
+      selectedDistrictPcode = travelDistrictPcode;
+    }
   }
 
   const camera = parseCameraParams(params.get('ll'), params.get('z'));
@@ -380,6 +477,7 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
     selectedDistrictCode,
     selectedDistrictPcode,
     selectedFoodPinId,
+    selectedTravelPinId,
     selectedNewsPinId,
     selectedAlertId,
     newsDate,
@@ -390,6 +488,12 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
     foodHasVideoOnly,
     foodDistrictPcode,
     foodSort,
+    travelCategories,
+    travelSeasons,
+    travelHasVideoOnly,
+    travelShowNewsAlerts,
+    travelDistrictPcode,
+    travelSort,
     camera,
   };
 }
@@ -425,7 +529,8 @@ export function serializeV2UrlSearch(
     !state.developingEventId &&
     !state.selectedAlertId &&
     !activeNewsPinId &&
-    state.selection?.kind !== 'place';
+    state.selection?.kind !== 'place' &&
+    state.selection?.kind !== 'travel_place';
 
   if (state.developingEventId) {
     params.set('lens', 'news');
@@ -436,7 +541,7 @@ export function serializeV2UrlSearch(
   } else if (state.selectedAlertId) {
     params.set('alert', state.selectedAlertId);
   } else if (activeNewsPinId) {
-    params.set('lens', 'news');
+    params.set('lens', state.lens === 'travel' ? 'travel' : 'news');
     params.set('story', activeNewsPinId);
     if (state.selectedDistrictCode) {
       params.set('d', state.selectedDistrictCode);
@@ -473,6 +578,9 @@ export function serializeV2UrlSearch(
     } else if (state.selection.kind === 'place') {
       params.set('lens', 'food');
       params.set('place', state.selection.id);
+    } else if (state.selection.kind === 'travel_place') {
+      params.set('lens', 'travel');
+      params.set('tplace', state.selection.id);
     }
   } else if (state.alertsOn && state.lens === 'map') {
     params.set('overlay', 'alerts');
@@ -505,6 +613,33 @@ export function serializeV2UrlSearch(
       const fdSlug = districtPcodeToSlug(state.foodDistrictPcode);
       if (fdSlug) params.set('fd', fdSlug);
     }
+  }
+
+  const travelCategories = state.travelCategories ?? [];
+  const travelSeasons = state.travelSeasons ?? [];
+  const travelHasVideoOnly = Boolean(state.travelHasVideoOnly);
+  const travelShowNewsAlerts = state.travelShowNewsAlerts ?? true;
+  const travelDistrictPcode = state.travelDistrictPcode ?? null;
+  const travelSort = state.travelSort ?? 'default';
+
+  const hasTravelFilters =
+    travelCategories.length > 0 ||
+    travelSeasons.length > 0 ||
+    travelHasVideoOnly ||
+    !travelShowNewsAlerts ||
+    travelDistrictPcode !== null ||
+    travelSort !== 'default';
+
+  if (state.lens === 'travel' || hasTravelFilters) {
+    if (travelCategories.length > 0) params.set('tc', travelCategories.join(','));
+    if (travelSeasons.length > 0) params.set('ts', travelSeasons.join(','));
+    if (travelHasVideoOnly) params.set('tv', '1');
+    if (!travelShowNewsAlerts) params.set('ta', '0');
+    if (travelDistrictPcode) {
+      const tdSlug = districtPcodeToSlug(travelDistrictPcode);
+      if (tdSlug) params.set('td', tdSlug);
+    }
+    if (travelSort !== 'default') params.set('tsort', travelSort);
   }
 
   if (

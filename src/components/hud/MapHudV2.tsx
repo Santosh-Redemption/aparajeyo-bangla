@@ -46,6 +46,11 @@ const FoodFilterStripV2 = dynamic(
   { ssr: false }
 );
 
+const TravelFilterStripV2 = dynamic(
+  () => import('@/components/hud/TravelFilterStripV2'),
+  { ssr: false }
+);
+
 const AlertsFilterStripV2 = dynamic(
   () => import('@/components/hud/AlertsFilterStripV2'),
   { ssr: false }
@@ -61,6 +66,11 @@ const FoodRankedList = dynamic(
   { ssr: false }
 );
 
+const TravelRankedList = dynamic(
+  () => import('@/components/map/TravelRankedList').then((m) => m.TravelRankedList),
+  { ssr: false }
+);
+
 const DistrictPanelV2 = dynamic(
   () => import('@/components/drawer/DistrictPanelV2').then((m) => m.DistrictPanelV2),
   { ssr: false }
@@ -68,6 +78,11 @@ const DistrictPanelV2 = dynamic(
 
 const PlacePanelV2 = dynamic(
   () => import('@/components/drawer/PlacePanelV2').then((m) => m.PlacePanelV2),
+  { ssr: false }
+);
+
+const TravelPlacePanelV2 = dynamic(
+  () => import('@/components/drawer/TravelPlacePanelV2').then((m) => m.TravelPlacePanelV2),
   { ssr: false }
 );
 
@@ -181,6 +196,7 @@ export default function MapHudV2({
   const selectedDistrictPcode = useMapStore((s) => s.selectedDistrictPcode);
   const panelOpen = useMapStore((s) => s.panel.open);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
+  const selectedTravelPinId = useMapStore((s) => s.selectedTravelPinId);
   const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
   const selectedAlertId = useMapStore((s) => s.selectedAlertId);
   const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
@@ -188,6 +204,7 @@ export default function MapHudV2({
   const closeAlertDetail = useMapStore((s) => s.closeAlertDetail);
   const exitDevelopingEvent = useMapStore((s) => s.exitDevelopingEvent);
   const isFoodListOpen = useMapStore((s) => s.isFoodListOpen);
+  const isTravelListOpen = useMapStore((s) => s.isTravelListOpen);
   const panelDetent = useMapStore((s) => s.panel.detent);
   const panelMinimized = useMapStore((s) => Boolean(s.panel.minimized));
   const setPanelDetent = useMapStore((s) => s.setPanelDetent);
@@ -202,6 +219,7 @@ export default function MapHudV2({
   const [layersOpen, setLayersOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [foodMoreOpen, setFoodMoreOpen] = useState(false);
+  const [travelMoreOpen, setTravelMoreOpen] = useState(false);
   const [alertsMoreOpen, setAlertsMoreOpen] = useState(false);
   const [developingOthersOpen, setDevelopingOthersOpen] = useState(false);
   const [searchDropdownOpen, setSearchDropdownOpen] = useState(false);
@@ -275,6 +293,7 @@ export default function MapHudV2({
       setLayersOpen(false);
       setBellOpen(false);
       setFoodMoreOpen(false);
+      setTravelMoreOpen(false);
       setAlertsMoreOpen(false);
       setDevelopingOthersOpen(false);
     }
@@ -286,6 +305,7 @@ export default function MapHudV2({
       setOverflowOpen(false);
       setBellOpen(false);
       setFoodMoreOpen(false);
+      setTravelMoreOpen(false);
       setAlertsMoreOpen(false);
       setDevelopingOthersOpen(false);
     }
@@ -297,6 +317,7 @@ export default function MapHudV2({
       setOverflowOpen(false);
       setLayersOpen(false);
       setFoodMoreOpen(false);
+      setTravelMoreOpen(false);
       setAlertsMoreOpen(false);
       setDevelopingOthersOpen(false);
     }
@@ -308,6 +329,19 @@ export default function MapHudV2({
       setOverflowOpen(false);
       setLayersOpen(false);
       setBellOpen(false);
+      setTravelMoreOpen(false);
+      setAlertsMoreOpen(false);
+      setDevelopingOthersOpen(false);
+    }
+  };
+
+  const handleTravelMoreChange = (next: boolean) => {
+    setTravelMoreOpen(next);
+    if (next) {
+      setOverflowOpen(false);
+      setLayersOpen(false);
+      setBellOpen(false);
+      setFoodMoreOpen(false);
       setAlertsMoreOpen(false);
       setDevelopingOthersOpen(false);
     }
@@ -320,6 +354,7 @@ export default function MapHudV2({
       setLayersOpen(false);
       setBellOpen(false);
       setFoodMoreOpen(false);
+      setTravelMoreOpen(false);
       setDevelopingOthersOpen(false);
     }
   };
@@ -331,6 +366,7 @@ export default function MapHudV2({
       setLayersOpen(false);
       setBellOpen(false);
       setFoodMoreOpen(false);
+      setTravelMoreOpen(false);
       setAlertsMoreOpen(false);
     }
   };
@@ -340,6 +376,7 @@ export default function MapHudV2({
     setLayersOpen(false);
     setBellOpen(false);
     setFoodMoreOpen(false);
+    setTravelMoreOpen(false);
     setAlertsMoreOpen(false);
     setDevelopingOthersOpen(false);
   };
@@ -348,7 +385,9 @@ export default function MapHudV2({
   const isMobile = viewport.width < 768;
   const isDesktopWide = viewport.width >= 1024;
   const isShortViewport = viewport.height < 500;
-  const isPlaceOpen = selectedFoodPinId !== null;
+  const isFoodPlaceOpen = selectedFoodPinId !== null;
+  const isTravelPlaceOpen = selectedTravelPinId !== null;
+  const isPlaceOpen = isFoodPlaceOpen || isTravelPlaceOpen;
   const isNewsOpen = selectedNewsPinId !== null;
   const isAlertOpen = selectedAlertId !== null;
   const isDevelopingEventOpen = activeDevelopingEventId !== null;
@@ -362,10 +401,11 @@ export default function MapHudV2({
   const isPanelOpen = isDistrictOpen || isPlaceOpen;
   const isAnyDrawerOpen = isPanelOpen || isNewsOpen || isAlertOpen || isDevelopingEventOpen;
   const effectiveDetent = effectiveSheetDetent(panelDetent, isShortViewport);
-  const hasFilters = lens === 'food';
+  const hasFilters = lens === 'food' || lens === 'travel';
   const showAlertsFilters = overlays.alerts && alertsStatus !== 'hidden';
   const showWeatherFilters = Boolean(overlays.weather) && weatherStatus !== 'hidden';
-  const isLegendVisible = overlays.alerts || showWeatherFilters || lens === 'food';
+  const isLegendVisible =
+    overlays.alerts || showWeatherFilters || lens === 'food' || lens === 'travel';
   const gutterPx = isMobile ? 12 : 16;
 
   const handleClosePanel = useCallback(() => {
@@ -411,7 +451,11 @@ export default function MapHudV2({
       exitDevelopingEvent();
       return;
     }
-    if (st.panel.open || st.selectedFoodPinId !== null) {
+    if (
+      st.panel.open ||
+      st.selectedFoodPinId !== null ||
+      st.selectedTravelPinId !== null
+    ) {
       requestCloseV2Panel();
       return;
     }
@@ -423,6 +467,7 @@ export default function MapHudV2({
     layersOpen ||
     bellOpen ||
     foodMoreOpen ||
+    travelMoreOpen ||
     alertsMoreOpen ||
     developingOthersOpen;
 
@@ -437,6 +482,7 @@ export default function MapHudV2({
       setLayersOpen(false);
       setBellOpen(false);
       setFoodMoreOpen(false);
+      setTravelMoreOpen(false);
       setAlertsMoreOpen(false);
       setDevelopingOthersOpen(false);
     },
@@ -519,11 +565,13 @@ export default function MapHudV2({
       (isPanelOpen && effectiveDetent !== 'peek'))
   );
   const showKey = isLegendVisible && !(isMobile && isAnyDrawerOpen);
-  const selectionKey = isPlaceOpen
-    ? `place:${selectedFoodPinId}`
-    : isDistrictOpen && selectedDistrictCode
-      ? `district:${selectedDistrictCode}`
-      : null;
+  const selectionKey = isTravelPlaceOpen
+    ? `travel:${selectedTravelPinId}`
+    : isFoodPlaceOpen
+      ? `place:${selectedFoodPinId}`
+      : isDistrictOpen && selectedDistrictCode
+        ? `district:${selectedDistrictCode}`
+        : null;
 
   return (
     <div
@@ -555,16 +603,21 @@ export default function MapHudV2({
               />
             </div>
 
-          {/* Filters zone (>=1024px: same row, between search and app; food, weather, or alerts) */}
+          {/* Filters zone (>=1024px: same row, between search and app; food, travel, weather, or alerts) */}
           {isDesktopWide && (hasFilters || showWeatherFilters || showAlertsFilters) && (
             <div
               data-hud-zone="filters"
               className="pointer-events-auto min-w-0 flex-1"
             >
-              {hasFilters ? (
+              {lens === 'food' ? (
                 <FoodFilterStripV2
                   moreOpen={foodMoreOpen}
                   onMoreOpenChange={handleFoodMoreChange}
+                />
+              ) : lens === 'travel' ? (
+                <TravelFilterStripV2
+                  moreOpen={travelMoreOpen}
+                  onMoreOpenChange={handleTravelMoreChange}
                 />
               ) : showWeatherFilters ? (
                 <WeatherFilterStripV2 />
@@ -690,17 +743,26 @@ export default function MapHudV2({
           </div>
         </div>
 
-        {/* Filters zone (<1024px: stacked directly below search; food lens only) */}
+        {/* Filters zone (<1024px: stacked directly below search; food or travel lens) */}
         {!isDesktopWide && hasFilters && (
           <div
-            data-testid="mobile-food-filters-row"
+            data-testid={
+              lens === 'travel' ? 'mobile-travel-filters-row' : 'mobile-food-filters-row'
+            }
             data-hud-zone="filters"
             className="pointer-events-auto w-full min-w-0"
           >
-            <FoodFilterStripV2
-              moreOpen={foodMoreOpen}
-              onMoreOpenChange={handleFoodMoreChange}
-            />
+            {lens === 'travel' ? (
+              <TravelFilterStripV2
+                moreOpen={travelMoreOpen}
+                onMoreOpenChange={handleTravelMoreChange}
+              />
+            ) : (
+              <FoodFilterStripV2
+                moreOpen={foodMoreOpen}
+                onMoreOpenChange={handleFoodMoreChange}
+              />
+            )}
           </div>
         )}
 
@@ -869,8 +931,9 @@ export default function MapHudV2({
       {/* 24-hour BST Weather Time-Bar (when Weather overlay is active) */}
       {showWeatherFilters && lens === 'map' && <WeatherTimeBar />}
 
-      {/* Ranked food list (v0.4; lazy-loaded and mounted only when opened) */}
+      {/* Ranked food & travel lists (lazy-loaded and mounted only when opened) */}
       {isFoodListOpen && <FoodRankedList />}
+      {isTravelListOpen && <TravelRankedList />}
 
       {/* Aparajeyo Assistant ("Ora") companion launcher & panel (Ticket 0019 + Ora Companion; z-[35] stays below z-[39]/z-40 drawers) */}
       <CompanionDock
@@ -900,7 +963,7 @@ export default function MapHudV2({
           <ChatPanel
             lang={language}
             selectedDistrictPcode={selectedDistrictPcode}
-            lens={lens}
+            lens={lens === 'travel' ? 'map' : lens}
             navigate={navigateFromChat}
             onClose={closeChat}
             className={isMobile ? 'rounded-none' : undefined}
@@ -931,7 +994,9 @@ export default function MapHudV2({
         onModalChange={setIsSheetFullModal}
         data-testid={isPlaceOpen ? 'place-panel' : 'district-drawer'}
       >
-        {isPlaceOpen ? (
+        {isTravelPlaceOpen ? (
+          <TravelPlacePanelV2 headingId="map-panel-heading" onRequestClose={handleClosePanel} />
+        ) : isFoodPlaceOpen ? (
           <PlacePanelV2 headingId="map-panel-heading" onRequestClose={handleClosePanel} />
         ) : (
           <DistrictPanelV2 headingId="map-panel-heading" onRequestClose={handleClosePanel} />

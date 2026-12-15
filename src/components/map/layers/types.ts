@@ -1,4 +1,5 @@
 import { FOOD_OVERLAY_SPEC, type FoodPinsFeatureCollection } from '@/features/food';
+import type { TravelPinsFeatureCollection } from '@/features/travel';
 import {
   ALERT_OVERLAY_SPEC,
   NEWS_OVERLAY_SPEC,
@@ -43,6 +44,14 @@ export const FOOD_CLUSTER_SOURCE_OPTIONS = {
   clusterRadius: 38,
 };
 
+export const TRAVEL_CLUSTER_SOURCE_OPTIONS = {
+  type: 'geojson' as const,
+  promoteId: 'id' as const,
+  cluster: true,
+  clusterMaxZoom: 12,
+  clusterRadius: 38,
+};
+
 export const NEWS_CLUSTER_SOURCE_OPTIONS = {
   type: 'geojson' as const,
   promoteId: NEWS_OVERLAY_SPEC.promote_id,
@@ -67,6 +76,9 @@ export interface MapLayerContext {
   selectedDistrictCode: string | null;
   hoveredFoodPinId?: string | null;
   selectedFoodPinId?: string | null;
+  hoveredTravelPinId?: string | null;
+  selectedTravelPinId?: string | null;
+  travelShowNewsAlerts?: boolean;
   newsCategories?: ContractNewsCategory[];
   newsTimeWindow?: NewsTimeWindow | null;
   hoveredNewsPinId?: string | null;
@@ -85,6 +97,7 @@ export interface MapDataSnapshot {
   countryBorder?: GeoJSON.FeatureCollection | null;
   centroids: GeoJSON.FeatureCollection | null;
   foodPins: FoodPinsFeatureCollection | null;
+  travelPins?: TravelPinsFeatureCollection | null;
   newsPins?: NewsDaySliceFeatureCollection | null;
   alertPins?: AlertOverlayFeatureCollection | null;
   developingEventPins?: GeoJSON.FeatureCollection | null;

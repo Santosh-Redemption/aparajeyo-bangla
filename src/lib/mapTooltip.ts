@@ -40,6 +40,21 @@ export interface FoodPinTooltipData {
   language: Language;
 }
 
+export interface TravelClusterTooltipData {
+  count: number;
+  language: Language;
+}
+
+export interface TravelPinTooltipData {
+  displayName: string;
+  categoryLabel: string;
+  categoryColor: string;
+  hasVideo: boolean;
+  viewCountLabel: string;
+  ratingLabel: string | null;
+  language: Language;
+}
+
 export interface NewsClusterTooltipData {
   count: number;
   language: Language;
@@ -233,6 +248,83 @@ export function renderFoodPinTooltip<TNode extends TooltipElementLike<TNode> = H
   if (data.hasVideo) {
     subRow.appendChild(
       makeEl(doc, 'span', 'text-rose-400 font-semibold', `· ${t('food.hasVideoBadge', data.language)}`)
+    );
+  }
+
+  const statsRow = makeEl(
+    doc,
+    'div',
+    'text-[11px] text-slate-400 mt-1 flex items-center gap-2 tabular-nums'
+  );
+  statsRow.appendChild(makeEl(doc, 'span', '', data.viewCountLabel));
+  if (data.ratingLabel) {
+    statsRow.appendChild(makeEl(doc, 'span', 'text-slate-600', '·'));
+    statsRow.appendChild(
+      makeEl(doc, 'span', 'text-amber-400 font-semibold tabular-nums', `★ ${data.ratingLabel}`)
+    );
+  }
+
+  container.replaceChildren(titleRow, subRow, statsRow);
+}
+
+/**
+ * Renders the travel cluster hover tooltip strictly via `textContent` (never `innerHTML`).
+ */
+export function renderTravelClusterTooltip<TNode extends TooltipElementLike<TNode> = HTMLElement>(
+  container: TNode,
+  data: TravelClusterTooltipData,
+  doc: TooltipDocumentLike<TNode> = document as unknown as TooltipDocumentLike<TNode>
+): void {
+  const countRow = makeEl(
+    doc,
+    'div',
+    'text-xs font-bold text-violet-300',
+    t('tooltip.travelSpots', data.language, { n: data.count })
+  );
+  const hintRow = makeEl(
+    doc,
+    'div',
+    'text-[11px] text-slate-400 mt-0.5',
+    t('tooltip.expandCluster', data.language)
+  );
+  container.replaceChildren(countRow, hintRow);
+}
+
+/**
+ * Renders the travel POI hover tooltip strictly via `textContent` (never `innerHTML`).
+ */
+export function renderTravelPinTooltip<TNode extends TooltipElementLike<TNode> = HTMLElement>(
+  container: TNode,
+  data: TravelPinTooltipData,
+  doc: TooltipDocumentLike<TNode> = document as unknown as TooltipDocumentLike<TNode>
+): void {
+  const titleRow = makeEl(doc, 'div', 'flex items-center gap-2');
+  const dot = makeEl(doc, 'span', 'inline-block w-2.5 h-2.5 rounded-full shrink-0');
+  dot.style.backgroundColor = data.categoryColor;
+  titleRow.appendChild(dot);
+  titleRow.appendChild(
+    makeEl(
+      doc,
+      'span',
+      `font-bold text-sm text-slate-100 truncate ${latinCaps(data.language, 'tracking-wide')}`.trim(),
+      data.displayName
+    )
+  );
+
+  const subRow = makeEl(
+    doc,
+    'div',
+    'text-[11px] text-slate-300 mt-1 flex items-center gap-2 flex-wrap'
+  );
+  subRow.appendChild(makeEl(doc, 'span', '', data.categoryLabel));
+  if (data.hasVideo) {
+    subRow.appendChild(
+      makeEl(
+        doc,
+        'span',
+        'text-violet-300 font-semibold',
+        `· ${t('travel.hasVideoBadge', data.language)}`
+      )
     );
   }
 

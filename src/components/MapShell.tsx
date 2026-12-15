@@ -74,6 +74,7 @@ export default function MapShell() {
       params.has('pin') ||
       params.has('d') ||
       params.has('place') ||
+      params.has('tplace') ||
       params.has('story') ||
       params.has('alert') ||
       params.has('overlay') ||
@@ -98,6 +99,7 @@ export default function MapShell() {
         if (
           state.selectedDistrictCode ||
           state.selectedFoodPinId ||
+          state.selectedTravelPinId ||
           state.selectedNewsPinId ||
           state.selectedAlertId
         ) {
