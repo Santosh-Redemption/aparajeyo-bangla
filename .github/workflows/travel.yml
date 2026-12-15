@@ -1,0 +1,145 @@
+name: travel
+
+on:
+  pull_request:
+    paths:
+      - "src/features/travel/**"
+      - "Docs/contracts/travel_map/**"
+      - ".github/workflows/travel.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/features/travel/**"
+      - "Docs/contracts/travel_map/**"
+      - ".github/workflows/travel.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: travel-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: "1.4.4"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  travel-api-and-guardrails:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "${{ env.BUN_VERSION }}"
+      - name: Install JS/TS dependencies
+        run: bun install --frozen-lockfile
+      - name: Verify contract lock and vendored parity
+        run: bash src/features/travel/scripts/sync-contract.sh --check
+      - name: Run Travel compliance guardrails
+        run: bash src/features/travel/scripts/compliance-grep.sh
+      - name: Verify Travel path boundary
+        env:
+          BASE_REF: ${{ github.base_ref || 'main' }}
+        run: bash src/features/travel/scripts/check-boundary.sh "origin/$BASE_REF"
+      - name: Run guardrail script test suites
+        run: |
+          bash src/features/travel/scripts/tests/sync-contract.test.sh
+          bash src/features/travel/scripts/tests/check-boundary.test.sh
+          bash src/features/travel/scripts/tests/compliance-grep.test.sh
+      - name: Validate contract mock payloads
+        run: bun run src/features/travel/scripts/validate-mocks.ts
+      - name: Run Travel API unit, contract, HTTP, media, and client tests
+        run: >-
+          bun test
+          src/features/travel/api/tests/types
+          src/features/travel/api/tests/contract
+          src/features/travel/api/tests/media/imgproxy.test.ts
+          src/features/travel/api/tests/unit
+          src/features/travel/api/tests/http
+          src/features/travel/api/tests/client
+      - name: Lint Travel TypeScript sources
+        run: bun ./node_modules/eslint/bin/eslint.js src/features/travel
+      - name: Typecheck Travel TypeScript sources
+        run: |
+          set +e
+          tsc_out=$(bun ./node_modules/typescript/bin/tsc --noEmit -p tsconfig.json 2>&1)
+          tsc_status=$?
+          set -e
+          printf '%s\n' "$tsc_out"
+          if echo "$tsc_out" | grep -E '^src/features/travel/'; then
+            echo "TypeScript errors found in src/features/travel/**" >&2
+            exit 1
+          fi
+          if [[ $tsc_status -ne 0 ]] && [[ -z "$tsc_out" ]]; then
+            echo "tsc exited $tsc_status with no output" >&2
+            exit "$tsc_status"
+          fi
+
+  travel-workers-unit-golden:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: src/features/travel/workers
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Sync worker environment
+        run: uv sync --frozen
+      - name: Lint Python workers with ruff
+        run: uv run --no-sync ruff check .
+      - name: Typecheck Python workers with mypy
+        run: uv run --no-sync mypy .
+      - name: Run worker unit tests
+        run: uv run --no-sync pytest -m unit
+      - name: Run worker golden precision benchmark
+        run: uv run --no-sync pytest -m golden
+
+  travel-integration:
+    runs-on: ubuntu-latest
+    needs: [travel-api-and-guardrails, travel-workers-unit-golden]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "${{ env.BUN_VERSION }}"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Install JS/TS dependencies
+        run: bun install --frozen-lockfile
+      - name: Sync worker environment
+        working-directory: src/features/travel/workers
+        run: uv sync --frozen
+      - name: Verify Travel SQL migrations (up -> rollback-all -> up)
+        run: bash src/features/travel/scripts/test-migrations.sh
+      - name: Start test PostGIS, Valkey, Garage S3, and imgproxy stacks
+        run: |
+          docker compose -f src/features/travel/docker-compose.test.yml up -d --wait
+          docker compose -f src/features/travel/docker-compose.media.test.yml up -d --wait
+          bash src/features/travel/scripts/bootstrap-garage-test.sh
+      - name: Run Travel Bun PostGIS, Valkey, and live imgproxy integration tests
+        run: >-
+          bun test
+          src/features/travel/api/tests/repo
+          src/features/travel/api/tests/cache
+          src/features/travel/api/tests/media/imgproxy_live.test.ts
+      - name: Run Travel Python worker live integration and E2E tests
+        working-directory: src/features/travel/workers
+        run: uv run --no-sync pytest -m integration
+      - name: Tear down test stacks
+        if: always()
+        run: |
+          docker compose -f src/features/travel/docker-compose.media.test.yml down -v || true
+          docker compose -f src/features/travel/docker-compose.test.yml down -v || true

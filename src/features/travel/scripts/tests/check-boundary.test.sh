@@ -111,4 +111,15 @@ else
   fail "c7 expected exit 0, got exit $status"
 fi
 
+# c8: modifying a teammate workflow (.github/workflows/food.yml) fails.
+fresh
+write .github/workflows/food.yml
+commit
+check
+if [[ $status -eq 1 && "$out" == *.github/workflows/food.yml* ]]; then
+  pass "c8 teammate workflow .github/workflows/food.yml exits 1 and names it"
+else
+  fail "c8 expected exit 1 naming .github/workflows/food.yml, got exit $status"
+fi
+
 exit $((failures > 0))
