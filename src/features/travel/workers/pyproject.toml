@@ -26,6 +26,7 @@ dev = [
 travel-poi-import = "travel_poi_import.run:main"
 travel-photo-sync = "travel_photo_sync.run:main"
 travel-photo-purge = "travel_photo_sync.purge:main"
+travel-youtube-index = "travel_youtube_index.run:main"
 
 [tool.ruff]
 target-version = "py312"
