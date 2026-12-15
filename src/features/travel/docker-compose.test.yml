@@ -1,0 +1,33 @@
+# Disposable test servers for Travel integration tests:
+#   docker compose -f docker-compose.test.yml up -d --wait
+# Explicit project name and loopback-only ports keep this isolated from Food/dev stacks.
+name: aparajeyo-travel-test
+
+services:
+  postgres:
+    image: postgis/postgis:17-3.5
+    container_name: aparajeyo-travel-test-postgres
+    environment:
+      POSTGRES_USER: travel
+      # No password to commit. Safe only because the port is bound strictly to 127.0.0.1.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:55434:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U travel"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  valkey:
+    image: valkey/valkey:8.1-alpine
+    container_name: aparajeyo-travel-test-valkey
+    ports:
+      - "127.0.0.1:56381:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

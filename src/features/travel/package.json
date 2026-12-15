@@ -10,6 +10,8 @@
     "test:unit": "bun test api/tests/unit",
     "test:http": "bun test api/tests/http",
     "test:client": "bun test api/tests/client",
+    "test:migrations": "bash scripts/test-migrations.sh",
+    "test:repo": "bun test api/tests/repo",
     "check:boundary": "bash scripts/check-boundary.sh",
     "check:compliance": "bash scripts/compliance-grep.sh",
     "test:scripts": "bash scripts/tests/sync-contract.test.sh && bash scripts/tests/check-boundary.test.sh && bash scripts/tests/compliance-grep.test.sh",
