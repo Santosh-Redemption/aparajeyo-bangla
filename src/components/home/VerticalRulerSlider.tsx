@@ -120,7 +120,7 @@ export default function VerticalRulerSlider({
       onPointerCancel={handlePointerEnd}
       onKeyDown={handleKeyDown}
       style={{ touchAction: 'none' }}
-      className="absolute right-3 top-14 bottom-20 w-14 z-30 select-none cursor-grab active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-emerald)] rounded-lg"
+      className="absolute right-3 top-24 bottom-20 w-14 z-30 select-none cursor-grab active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-emerald)] rounded-lg"
     >
       {/* Tick marks */}
       {ALL_TICKS.map((tick) => {

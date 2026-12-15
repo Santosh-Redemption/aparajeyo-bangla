@@ -6,6 +6,8 @@ export interface CalibrationLayerSpec {
   id: CalibrationId;
   titleEn: string;
   titleBn: string;
+  descEn: string;
+  descBn: string;
   baseline: number;
   target: number;
   min: number;
@@ -26,8 +28,10 @@ export interface CalibrationLayerSpec {
 export const CALIBRATION_LAYERS: CalibrationLayerSpec[] = [
   {
     id: 'noise',
-    titleEn: 'Noise Floor',
-    titleBn: 'গুজব ছাঁকনি',
+    titleEn: 'Food & Local Spots',
+    titleBn: 'খাবার ও স্থানীয় স্থান',
+    descEn: 'OSM & Overture venues, curated food videos, ratings, and moderated guest reviews.',
+    descBn: 'ওএসএম খাবারের স্থান, বাছাইকৃত ফুড ভিডিও, রেটিং ও পরিমার্জিত রিভিউ।',
     baseline: 1.0,
     target: 0.5,
     min: 0.2,
@@ -37,17 +41,19 @@ export const CALIBRATION_LAYERS: CalibrationLayerSpec[] = [
     tooLowThreshold: 0.35,
     tooHighThreshold: 1.3,
     labels: {
-      untouched: { en: 'Raw Feed', bn: 'অপরিশোধিত ফিড' },
-      target: { en: 'Filtered', bn: 'পরিশোধিত' },
-      tooHigh: { en: 'Noisy', bn: 'অতিরিক্ত কোলাহল' },
-      tooLow: { en: 'Too strict', bn: 'অতি কঠোর' },
-      intermediate: { en: 'Calibrating', bn: 'সমন্বয় হচ্ছে' },
+      untouched: { en: 'All Venues', bn: 'সব স্থান' },
+      target: { en: 'Top Rated', bn: 'শীর্ষ বাছাই' },
+      tooHigh: { en: 'Unfiltered', bn: 'অপরিশোধিত' },
+      tooLow: { en: 'Strict Picks', bn: 'কঠোর বাছাই' },
+      intermediate: { en: 'Ranking', bn: 'ক্রমবিন্যাস হচ্ছে' },
     },
   },
   {
     id: 'priority',
-    titleEn: 'Priority Reach',
-    titleBn: 'অগ্রাধিকার বিস্তার',
+    titleEn: 'Weather & Safety Alerts',
+    titleBn: 'আবহাওয়া ও নিরাপত্তা সতর্কতা',
+    descEn: '48h rain & feels-like comfort choropleth paired with official BMD & USGS alerts.',
+    descBn: '৪৮ ঘণ্টার বৃষ্টি ও তাপমাত্রা আরাম সূচকের সাথে বিএমডি ও সরকারি সতর্কতা।',
     baseline: 1.0,
     target: 2.0,
     min: 0.2,
@@ -58,7 +64,7 @@ export const CALIBRATION_LAYERS: CalibrationLayerSpec[] = [
     tooHighThreshold: 2.3,
     labels: {
       untouched: { en: 'Standby', bn: 'অপেক্ষমাণ' },
-      target: { en: 'Amplified', bn: 'বিস্তারিত' },
+      target: { en: 'Live Watch', bn: 'সক্রিয় নজরদারি' },
       tooHigh: { en: 'Alert Fatigue', bn: 'সতর্কতা ক্লান্তি' },
       tooLow: { en: 'Blind Spot', bn: 'অন্ধকার অঞ্চল' },
       intermediate: { en: 'Calibrating', bn: 'সমন্বয় হচ্ছে' },
@@ -66,8 +72,10 @@ export const CALIBRATION_LAYERS: CalibrationLayerSpec[] = [
   },
   {
     id: 'news',
-    titleEn: 'News Synthesis',
-    titleBn: 'সংবাদ সমন্বয়',
+    titleEn: 'Verified News & Ora',
+    titleBn: 'যাচাইকৃত সংবাদ ও অরা',
+    descEn: 'Multi-outlet clusters, 24h BST time-bar, and Ora bilingual Q&A with cited links.',
+    descBn: 'বহু-গণমাধ্যম সংবাদ গুচ্ছ, ২৪ ঘণ্টার টাইম-বার এবং সূত্রসহ সহকারী অরা।',
     baseline: 1.0,
     target: 1.4,
     min: 0.2,
@@ -78,10 +86,10 @@ export const CALIBRATION_LAYERS: CalibrationLayerSpec[] = [
     tooHighThreshold: 2.1,
     labels: {
       untouched: { en: 'Unclustered', bn: 'বিচ্ছিন্ন' },
-      target: { en: 'Verified', bn: 'যাচাইকৃত' },
+      target: { en: 'Cited & Live', bn: 'সূত্রসহ যাচাইকৃত' },
       tooHigh: { en: 'Over-merged', bn: 'অতি-সংযুক্ত' },
       tooLow: { en: 'Fragmented', bn: 'খণ্ডিত' },
-      intermediate: { en: 'Calibrating', bn: 'সমন্বয় হচ্ছে' },
+      intermediate: { en: 'Corroborating', bn: 'যাচাই হচ্ছে' },
     },
   },
 ];

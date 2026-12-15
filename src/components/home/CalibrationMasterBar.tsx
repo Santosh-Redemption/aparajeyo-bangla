@@ -100,12 +100,12 @@ export default function CalibrationMasterBar({
 
   const copy = outOfCalibration
     ? isBangla
-      ? 'সংকেত ভারসাম্য সমন্বয় হচ্ছে…'
-      : 'Recalibrating signal balance…'
+      ? 'ম্যাপ স্তরের ভারসাম্য সমন্বয় হচ্ছে…'
+      : 'Recalibrating map layers…'
     : showCheck
     ? isBangla
-      ? 'এক মানচিত্র। তিনটি নাগরিক স্তর সমন্বিত।'
-      : 'One map. Three civic layers set.'
+      ? 'এক মানচিত্র। খাবার, আবহাওয়া, সতর্কতা, সংবাদ ও অরা সমন্বিত।'
+      : 'One map. Food, weather, alerts, news & Ora in sync.'
     : isBangla
     ? 'এক মানচিত্র।'
     : 'One map.';

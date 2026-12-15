@@ -65,8 +65,8 @@ export default function CalibrationCard({
   const isNeutralWave =
     visualState === 'untouched' || visualState === 'too-low' || visualState === 'intermediate';
 
-  // Map spring value [min..max] to vertical card horizon percentage [83%..12%] matching top-14..bottom-20
-  const horizonTop = useTransform(springValue, [spec.min, spec.max], ['83%', '12%']);
+  // Map spring value [min..max] to vertical card horizon percentage [83%..22%] matching top-24..bottom-20
+  const horizonTop = useTransform(springValue, [spec.min, spec.max], ['83%', '22%']);
   const targetRatio = (spec.target - spec.min) / (spec.max - spec.min);
   const targetGuideTop = `${((1 - targetRatio) * 100).toFixed(2)}%`;
 
@@ -196,7 +196,7 @@ export default function CalibrationCard({
 
       {/* Subtle horizontal dashed target guide whenever value differs from target */}
       {showTargetGuide && (
-        <div className="pointer-events-none absolute inset-x-5 top-14 bottom-20 z-10">
+        <div className="pointer-events-none absolute inset-x-5 top-24 bottom-20 z-10">
           <div
             style={{ top: targetGuideTop }}
             className="absolute inset-x-0 border-t border-dashed border-black/18 dark:border-white/22"
@@ -212,16 +212,24 @@ export default function CalibrationCard({
         <CalibrationMedallion id={spec.id} visualState={visualState} />
       </motion.div>
 
-      {/* ─── Layer 2: Top Header Row ─── */}
-      <div className="relative z-20 pointer-events-none">
+      {/* ─── Layer 2: Top Header Row + Feature Description ─── */}
+      <div className="relative z-20 pointer-events-none pr-10">
         <h3
           className={cn(
-            'text-sm font-medium text-neutral-800 dark:text-neutral-200',
+            'text-sm font-semibold text-neutral-900 dark:text-neutral-100',
             isBangla && 'font-bangla'
           )}
         >
           {isBangla ? spec.titleBn : spec.titleEn}
         </h3>
+        <p
+          className={cn(
+            'mt-1 text-xs leading-snug text-neutral-600 dark:text-neutral-400 max-w-[28ch]',
+            isBangla && 'font-bangla'
+          )}
+        >
+          {isBangla ? spec.descBn : spec.descEn}
+        </p>
       </div>
 
       {/* ─── Layer 3: Right-Edge Vertical Tactile Ruler Slider ─── */}

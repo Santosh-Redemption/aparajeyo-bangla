@@ -31,8 +31,8 @@ const PIPELINE_STEPS = [
     numBn: '০১',
     titleEn: 'Collect',
     titleBn: 'সংগ্রহ',
-    captionEn: 'Every district report is anchored to its BBS geocode.',
-    captionBn: 'প্রতিটি জেলা প্রতিবেদন তার নিজস্ব বিবিএস জিওকোডে সংযুক্ত হয়।',
+    captionEn: 'OSM/Overture food POIs, 48h weather, local news, and official alerts anchor by district P-code.',
+    captionBn: 'ওএসএম খাবারের স্থান, ৪৮ ঘণ্টার আবহাওয়া, সংবাদ ও সরকারি সতর্কতা জেলা পি-কোডে সংযুক্ত হয়।',
   },
   {
     index: 1 as StepIndex,
@@ -40,8 +40,8 @@ const PIPELINE_STEPS = [
     numBn: '০২',
     titleEn: 'Cross-Check',
     titleBn: 'যাচাই',
-    captionEn: 'National and local outlets corroborate before surfacing.',
-    captionBn: 'জাতীয় ও স্থানীয় গণমাধ্যম যাচাইয়ের পরই তথ্য প্রদর্শিত হয়।',
+    captionEn: 'Outlets corroborate stories, reviews pass moderation, and BMD rain & comfort tiers score hourly.',
+    captionBn: 'গণমাধ্যম সূত্র যাচাই, রিভিউ পরিমার্জন এবং ঘণ্টাভিত্তিক বৃষ্টি ও আরাম সূচক নির্ণয় হয়।',
   },
   {
     index: 2 as StepIndex,
@@ -49,8 +49,8 @@ const PIPELINE_STEPS = [
     numBn: '০৩',
     titleEn: 'Broadcast',
     titleBn: 'সম্প্রচার',
-    captionEn: 'Confirmed priority signals publish directly to the live map.',
-    captionBn: 'নিশ্চিতকৃত জরুরি সংকেত সরাসরি লাইভ মানচিত্রে প্রকাশিত হয়।',
+    captionEn: 'Live layers power MapLibre lenses, 24h BST scrubbers, and Ora cited bilingual answers.',
+    captionBn: 'লাইভ ম্যাপ লেন্স, ২৪ ঘণ্টার টাইম-বার এবং সূত্রসহ দ্বিভাষিক সহকারী অরায় তাৎক্ষণিক প্রকাশিত হয়।',
   },
 ];
 
@@ -136,8 +136,8 @@ export default function CivicPipelineAccordion({
             <EmeraldSweepHeading
               lines={
                 isBangla
-                  ? ['প্রতিটি সংকেত', 'আগে *যাচাই* হয়।']
-                  : ['Every alert', 'is *verified* first.']
+                  ? ['প্রতিটি তথ্য', 'আগে *যাচাই* হয়।']
+                  : ['Every layer', 'is *grounded* first.']
               }
               className={cn(
                 'text-4xl md:text-6xl font-medium tracking-[-0.04em] leading-[1.04]',
@@ -149,13 +149,13 @@ export default function CivicPipelineAccordion({
           <div className="md:col-span-5 md:col-start-8">
             <MaskedEditorialText
               className={cn(
-                'text-sm md:text-base text-neutral-600 dark:text-neutral-400 leading-relaxed max-w-[42ch]',
+                'text-sm md:text-base text-neutral-600 dark:text-neutral-400 leading-relaxed max-w-[44ch]',
                 isBangla && 'font-bangla'
               )}
             >
               {isBangla
-                ? 'মানচিত্রে একটি বীকন জ্বলার আগেই প্রাথমিক স্থানীয় তথ্য ভূ-অবস্থান সংযুক্তি, বহু-গণমাধ্যম যাচাই এবং তাৎক্ষণিক গুরুত্ব নির্ণয়ের মধ্য দিয়ে যায়।'
-                : 'Before a single beacon lights up the map, raw local signals move through geospatial anchoring, multi-outlet corroboration, and live severity scoring.'}
+                ? 'খাবারের স্থান ও ৪৮ ঘণ্টার আবহাওয়া থেকে শুরু করে বহু-গণমাধ্যমের সংবাদ ও বিএমডি/ইউএসজিএস সতর্কতা—মানচিত্রে বা অরার উত্তরে আসার আগেই প্রতিটি তথ্য যাচাই ও ভূ-সংযুক্ত হয়।'
+                : 'From OSM food spots and 48-hour weather forecasts to multi-outlet news and official BMD/USGS alerts—every layer is geospatially anchored, verified, and citable by Ora.'}
             </MaskedEditorialText>
           </div>
         </div>
@@ -180,11 +180,11 @@ export default function CivicPipelineAccordion({
                 onKeyDown={
                   !isActive
                     ? (e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          handleSelectStep(step.index);
-                        }
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleSelectStep(step.index);
                       }
+                    }
                     : undefined
                 }
                 className={cn(
@@ -302,7 +302,7 @@ export default function CivicPipelineAccordion({
                         exit={{ opacity: 0, y: 4 }}
                         transition={{ duration: 0.28, ease: 'easeOut' }}
                         className={cn(
-                          'text-xs max-w-[34ch] text-right leading-relaxed transition-colors duration-500',
+                          'text-xs max-w-[42ch] text-right leading-relaxed transition-colors duration-500',
                           isPanel3Flooded
                             ? 'text-emerald-950/85 dark:text-emerald-50/90'
                             : 'text-neutral-600 dark:text-neutral-400',

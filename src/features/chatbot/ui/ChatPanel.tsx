@@ -76,30 +76,50 @@ export function ChatPanel(props: ChatPanelProps) {
       lang={lang}
       aria-label={t.title}
       className={
-        "flex h-full max-h-[100dvh] w-full flex-col overflow-hidden rounded-2xl border border-slate-200/70 bg-white/95 text-slate-900 shadow-2xl backdrop-blur-xl dark:border-slate-800/70 dark:bg-slate-950/90 dark:text-slate-100 " +
+        "flex h-full max-h-[100dvh] w-full flex-col overflow-hidden rounded-2xl border border-amber-950/15 bg-[#FFFDF9]/95 text-[#18110A] shadow-2xl backdrop-blur-xl dark:border-amber-500/20 dark:bg-[#120D09]/92 dark:text-[#FAF4EC] " +
         (className ?? "")
       }
     >
-      <header className="flex items-center justify-between gap-2 border-b border-slate-200/70 px-4 py-3 dark:border-slate-800/70">
-        <h2 className="text-sm font-semibold">{t.title}</h2>
+      <header className="flex items-center justify-between gap-2 border-b border-amber-950/10 bg-amber-500/[0.06] px-4 py-3 dark:border-amber-500/15 dark:bg-amber-500/[0.08]">
+        <div className="flex items-center gap-2">
+          <svg
+            aria-hidden="true"
+            width="18"
+            height="18"
+            viewBox="0 0 64 64"
+            fill="none"
+            className="shrink-0"
+          >
+            <path
+              d="M 18 14 C 13 10, 8 15, 11 23 C 8 28, 8 36, 10 42 C 12 52, 22 57, 32 57 C 42 57, 52 52, 54 42 C 56 36, 56 28, 53 23 C 56 15, 51 10, 46 14 C 42 12, 37 11.5, 32 11.5 C 27 11.5, 22 12, 18 14 Z"
+              fill="#DF6B0E"
+            />
+            <rect x="30.6" y="13" width="2.8" height="6" rx="1.4" fill="#1A1008" />
+            <rect x="24.8" y="14.5" width="2.3" height="4.6" rx="1.15" transform="rotate(-14 26 16.8)" fill="#1A1008" />
+            <rect x="36.9" y="14.5" width="2.3" height="4.6" rx="1.15" transform="rotate(14 38 16.8)" fill="#1A1008" />
+            <rect x="22.5" y="28.5" width="4.8" height="10.2" rx="2.4" fill="#FFFBEB" stroke="#1A1008" strokeWidth="1.4" />
+            <rect x="36.7" y="28.5" width="4.8" height="10.2" rx="2.4" fill="#FFFBEB" stroke="#1A1008" strokeWidth="1.4" />
+          </svg>
+          <h2 className="text-sm font-semibold">{t.title}</h2>
+        </div>
         {onClose && (
-          <button type="button" onClick={onClose} aria-label={t.close} className="rounded-md px-2 py-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <button type="button" onClick={onClose} aria-label={t.close} className="rounded-md px-2 py-1 text-amber-950/60 hover:bg-amber-900/10 hover:text-amber-950 dark:text-amber-200/70 dark:hover:bg-amber-500/15 dark:hover:text-amber-100">
             ×
           </button>
         )}
       </header>
 
       {(warmup.state === "waking" || warmup.state === "unreachable") && (
-        <p data-testid="warmup-banner" role="status" className="bg-sky-50 px-4 py-2 text-xs text-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
+        <p data-testid="warmup-banner" role="status" className="bg-amber-50 px-4 py-2 text-xs text-amber-950 dark:bg-amber-950/50 dark:text-amber-200">
           {warmup.state === "waking" ? t.waking : t.unreachable}
         </p>
       )}
 
       <ol aria-live="polite" className="custom-scrollbar flex-1 space-y-3 overflow-y-auto px-4 py-3 text-sm">
-        {messages.length === 0 && <li className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">{t.empty}</li>}
+        {messages.length === 0 && <li className="py-6 text-center text-xs text-amber-950/60 dark:text-amber-200/65">{t.empty}</li>}
         {messages.map((m) =>
           m.role === "user" ? (
-            <li key={m.id} className="ml-8 rounded-2xl rounded-br-sm bg-emerald-600 px-3 py-2 text-white">
+            <li key={m.id} className="ml-8 rounded-2xl rounded-br-sm bg-[#C24E0A] px-3 py-2 text-[#FFFDF7] dark:bg-[#E07410] dark:text-[#160E06]">
               <span className="whitespace-pre-wrap">{m.text}</span>
             </li>
           ) : (
@@ -116,7 +136,7 @@ export function ChatPanel(props: ChatPanelProps) {
         )}
       </ol>
 
-      <form onSubmit={submit} className="flex items-end gap-2 border-t border-slate-200/70 p-3 dark:border-slate-800/70">
+      <form onSubmit={submit} className="flex items-end gap-2 border-t border-amber-950/10 p-3 dark:border-amber-500/15">
         <textarea
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -125,12 +145,12 @@ export function ChatPanel(props: ChatPanelProps) {
           rows={2}
           placeholder={t.placeholder}
           aria-label={t.placeholder}
-          className="min-h-10 flex-1 resize-none rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-slate-700"
+          className="min-h-10 flex-1 resize-none rounded-xl border border-amber-950/20 bg-transparent px-3 py-2 text-sm outline-none focus:border-[#D9650E] dark:border-amber-500/25 dark:focus:border-[#F0851B]"
         />
         <button
           type="submit"
           disabled={!canSend}
-          className="rounded-xl bg-emerald-600 px-3 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+          className="rounded-xl bg-[#C24E0A] px-3 py-2 text-sm font-semibold text-[#FFFDF7] transition-colors hover:bg-[#A64006] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#E07410] dark:text-[#160E06] dark:hover:bg-[#F0851B]"
         >
           {t.send}
         </button>
@@ -154,7 +174,7 @@ function AssistantBubble(props: {
   const options = m.done?.clarification?.options ?? [];
 
   return (
-    <li data-testid="assistant-bubble" data-phase={m.phase} data-queued={m.queued ? "true" : undefined} className="mr-8 rounded-2xl rounded-bl-sm bg-slate-100 px-3 py-2 dark:bg-slate-900">
+    <li data-testid="assistant-bubble" data-phase={m.phase} data-queued={m.queued ? "true" : undefined} className="mr-8 rounded-2xl rounded-bl-sm border border-amber-950/10 bg-[#F7F1E8] px-3 py-2 text-[#1A120B] dark:border-amber-500/15 dark:bg-[#1D150E] dark:text-[#F8F1E7]">
       {m.sources.length > 0 && (
         <ul aria-label={t.sources} className="mb-2 flex flex-wrap gap-1.5">
           {m.sources.map((s) => (
@@ -164,9 +184,9 @@ function AssistantBubble(props: {
                 data-testid="source-chip"
                 disabled={!s.deep_link}
                 onClick={() => props.onOpen(s)}
-                className="inline-flex max-w-[16rem] items-center gap-1 rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[11px] hover:border-emerald-500 disabled:cursor-default dark:border-slate-700 dark:bg-slate-950"
+                className="inline-flex max-w-[16rem] items-center gap-1 rounded-full border border-amber-950/20 bg-white px-2 py-0.5 text-[11px] hover:border-[#D9650E] disabled:cursor-default dark:border-amber-500/25 dark:bg-[#120D09] dark:hover:border-[#F0851B]"
               >
-                <span className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">{s.n}</span>
+                <span className="font-semibold tabular-nums text-[#B84908] dark:text-[#FBBF24]">{s.n}</span>
                 <span className="truncate">{title(s)}</span>
               </button>
             </li>
@@ -199,7 +219,7 @@ function AssistantBubble(props: {
               key={o.reply}
               type="button"
               onClick={() => props.onPick(o.reply)}
-              className="rounded-full border border-emerald-600/40 px-2.5 py-1 text-xs text-emerald-800 hover:bg-emerald-600/10 dark:text-emerald-200"
+              className="rounded-full border border-[#C24E0A]/40 px-2.5 py-1 text-xs text-[#9A3805] hover:bg-[#D9650E]/10 dark:border-[#F0851B]/45 dark:text-[#FDE68A] dark:hover:bg-[#F0851B]/15"
             >
               {lang === "bn" ? o.label_bn : o.label_en}
             </button>
@@ -208,7 +228,7 @@ function AssistantBubble(props: {
       )}
 
       {attributions.length > 0 && (
-        <footer data-testid="attribution" className="mt-2 border-t border-slate-200 pt-1 text-[10px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+        <footer data-testid="attribution" className="mt-2 border-t border-amber-950/10 pt-1 text-[10px] text-amber-950/60 dark:border-amber-500/15 dark:text-amber-200/65">
           {attributions.join(" · ")}
         </footer>
       )}

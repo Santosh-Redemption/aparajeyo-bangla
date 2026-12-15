@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'motion/react';
-import { MapPin, AlertTriangle, Newspaper, ArrowRight, Shield } from 'lucide-react';
+import { MapPin, AlertTriangle, Newspaper, ArrowRight, Shield, Utensils, CloudRain } from 'lucide-react';
 import { getDivisionOverviews } from '@/services/dataService';
 import type { DivisionOverview, Language } from '@/types';
 import { cn } from '@/lib/utils';
@@ -83,8 +83,8 @@ export default function DivisionExplorer({ language }: DivisionExplorerProps) {
 
           <MaskedEditorialText className="text-sm text-neutral-600 dark:text-neutral-400">
             {isBangla
-              ? 'যেকোনো বিভাগ নির্বাচন করে সক্রিয় সতর্কতা, সংবাদ ও জেলার সংখ্যা জানুন।'
-              : 'Select any division to inspect active alerts, district counts, and recent local headlines.'}
+              ? 'যেকোনো বিভাগ নির্বাচন করে সক্রিয় সতর্কতা, সংবাদ, স্থানীয় খাবার, ৪৮ ঘণ্টার আবহাওয়া ও অরা সহকারী দেখুন।'
+              : 'Select any division to inspect active alerts, field headlines, local food spots, 48h weather, and Ora.'}
           </MaskedEditorialText>
         </motion.div>
 
@@ -249,6 +249,50 @@ export default function DivisionExplorer({ language }: DivisionExplorerProps) {
                         : 'No recent localized news recorded.'}
                     </p>
                   )}
+                </div>
+
+                {/* Bottom-Left: Food & Local Spots lens card */}
+                <div className="p-4 rounded-2xl border bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 space-y-2 flex flex-col justify-between">
+                  <div className="space-y-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                      <Utensils size={12} className="text-emerald-600 dark:text-emerald-400" />
+                      {isBangla ? 'খাবার ও স্থানীয় স্থান' : 'Food & Local Spots'}
+                    </span>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                      {isBangla
+                        ? `${selectedDivision.nameBn} বিভাগের বাছাইকৃত রেস্তোরাঁ, স্ট্রিট ফুড, ফুড ভ্লগ ভিডিও ও কমিউনিটি রিভিউ খুঁজুন।`
+                        : `Browse rated restaurants, street-food pins, curated food videos, and guest reviews across ${selectedDivision.division}.`}
+                    </p>
+                  </div>
+                  <Link
+                    href={`/?lens=food&d=${selectedDivision.keyDistrictCode}`}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline pt-1"
+                  >
+                    <span>{isBangla ? 'খাবারের ম্যাপ খুলুন' : 'Open Food Lens'}</span>
+                    <ArrowRight size={12} className="stroke-[2.4]" />
+                  </Link>
+                </div>
+
+                {/* Bottom-Right: 48h Weather & Ora Assistant card */}
+                <div className="p-4 rounded-2xl border bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 space-y-2 flex flex-col justify-between">
+                  <div className="space-y-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                      <CloudRain size={12} className="text-[#D9650E] dark:text-amber-400" />
+                      {isBangla ? '৪৮ ঘণ্টার আবহাওয়া ও অরা' : '48h Weather & Ora Assistant'}
+                    </span>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                      {isBangla
+                        ? `${selectedDivision.nameBn}-এর ঘণ্টাভিত্তিক বৃষ্টি ও আরাম সূচক দেখুন অথবা বাংলা ও ইংরেজিতে অরাকে জিজ্ঞাসা করুন।`
+                        : `Scrub hourly BMD rain & feels-like comfort across ${selectedDivision.division}, or ask Ora for cited answers.`}
+                    </p>
+                  </div>
+                  <Link
+                    href={`/?overlay=weather&d=${selectedDivision.keyDistrictCode}`}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#C24E0A] dark:text-amber-400 hover:underline pt-1"
+                  >
+                    <span>{isBangla ? 'আবহাওয়া ও অরা খুলুন' : 'Open Weather & Ora'}</span>
+                    <ArrowRight size={12} className="stroke-[2.4]" />
+                  </Link>
                 </div>
               </div>
             </motion.div>

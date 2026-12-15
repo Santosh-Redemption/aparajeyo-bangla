@@ -4,6 +4,7 @@ import {
   COMPANION_NAME,
   COMPANION_STATES,
   COMPANION_STATE_META,
+  ROYAL_BENGAL_PALETTE,
   resolveCompanionState,
   type CompanionStateInputs,
 } from '../../src/components/companion';
@@ -68,5 +69,13 @@ describe('Ora Chatbot HUD Companion', () => {
       }),
       'processing'
     );
+  });
+
+  it('uses Royal Bengal Tiger tawny-orange, obsidian stripe, and ivory eye colors', () => {
+    assert.equal(ROYAL_BENGAL_PALETTE.coatLight, '#DF6B0E');
+    assert.equal(ROYAL_BENGAL_PALETTE.coatDark, '#F08218');
+    assert.equal(ROYAL_BENGAL_PALETTE.stripe, '#1A1008');
+    assert.equal(ROYAL_BENGAL_PALETTE.eyeFill, '#FFFBEB');
+    assert.equal(ROYAL_BENGAL_PALETTE.eyeStroke, '#1A1008');
   });
 });

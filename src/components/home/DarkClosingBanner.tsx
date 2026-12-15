@@ -149,8 +149,8 @@ export default function DarkClosingBanner({ language }: DarkClosingBannerProps) 
             )}
           >
             {isBangla
-              ? '৬৪ জেলা · ৮ বিভাগ · তাৎক্ষণিক নাগরিক মানচিত্র'
-              : '64 DISTRICTS · 8 DIVISIONS · REAL-TIME CIVIC CARTOGRAPHY'}
+              ? '৬৪ জেলা · খাবার · সংবাদ · আবহাওয়া · সতর্কতা · অরা সহকারী'
+              : '64 DISTRICTS · FOOD · NEWS · WEATHER · ALERTS · ORA ASSISTANT'}
           </span>
 
           <EmeraldSweepHeading
@@ -200,10 +200,22 @@ export default function DarkClosingBanner({ language }: DarkClosingBannerProps) 
               {isBangla ? '৮টি বিভাগ' : '8 Divisions'}
             </a>
             <Link
+              href="/?lens=food"
+              className={cn('hover:text-white transition-colors', isBangla && 'font-bangla')}
+            >
+              {isBangla ? 'খাবারের ম্যাপ' : 'Food Map'}
+            </Link>
+            <Link
+              href="/?overlay=weather"
+              className={cn('hover:text-white transition-colors', isBangla && 'font-bangla')}
+            >
+              {isBangla ? 'আবহাওয়া' : 'Weather'}
+            </Link>
+            <Link
               href="/?view=priority"
               className={cn('hover:text-white transition-colors', isBangla && 'font-bangla')}
             >
-              {isBangla ? 'জরুরি ফিড' : 'Priority Feed'}
+              {isBangla ? 'জরুরি সতর্কতা' : 'Safety Alerts'}
             </Link>
             <a
               href="#pipeline"

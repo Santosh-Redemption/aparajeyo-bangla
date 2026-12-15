@@ -25,7 +25,7 @@ export function AnswerText(props: { text: string; sources: Source[]; onOpen: (s:
         data-testid="citation"
         onClick={() => props.onOpen(source)}
         title={props.label(source)}
-        className="mx-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded bg-emerald-600/15 px-1 align-super text-[10px] font-semibold text-emerald-700 hover:bg-emerald-600/25 dark:text-emerald-300"
+        className="mx-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded bg-[#D9650E]/15 px-1 align-super text-[10px] font-semibold text-[#A64006] hover:bg-[#D9650E]/25 dark:bg-[#F0851B]/20 dark:text-[#FCD34D] dark:hover:bg-[#F0851B]/30"
       >
         {source.n}
       </button>,

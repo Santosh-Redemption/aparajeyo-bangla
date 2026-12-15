@@ -156,7 +156,7 @@ export default function CivicCalibrationSection({
   return (
     <section
       ref={sectionRef}
-      aria-label={isBangla ? 'বহু-সংকেত সমন্বয়' : 'Civic signal calibration'}
+      aria-label={isBangla ? 'বহু-স্তর মানচিত্র সমন্বয়' : 'Platform map layers calibration'}
       className="relative w-full bg-[var(--surface-paper)] dark:bg-[var(--surface-dark)] transition-colors duration-200"
     >
       <EditorialSectionDivider />
@@ -168,8 +168,8 @@ export default function CivicCalibrationSection({
             <EmeraldSweepHeading
               lines={
                 isBangla
-                  ? ['বহু সংকেত।', 'এক *জীবন্ত* মানচিত্র।']
-                  : ['Many signals.', 'One *living* map.']
+                  ? ['বহু স্তর।', 'এক *জীবন্ত* মানচিত্র।']
+                  : ['Many layers.', 'One *living* map.']
               }
               className={cn(
                 'text-4xl md:text-6xl font-medium tracking-[-0.04em] leading-[1.04]',
@@ -186,8 +186,8 @@ export default function CivicCalibrationSection({
               )}
             >
               {isBangla
-                ? 'বর্ষার ঢল, যানজটের চাপ ও স্থানীয় জরুরি ঘটনা কখনো বিচ্ছিন্নভাবে ঘটে না। একসাথে তিনটি লাইভ স্তরের ভারসাম্য রাখুন—গুজব ছেঁকে সত্যিকারের সংকট স্পষ্ট করুন।'
-                : 'Monsoon surges, transit choke points, and breaking local dispatches never happen in isolation. Balance three live layers at once—filtering rumor noise while amplifying verified emergencies.'}
+                ? 'স্থানীয় খাবারের স্থান, ৪৮ ঘণ্টার বৃষ্টি ও আবহাওয়ার পূর্বাভাস, সরকারি নিরাপত্তা সতর্কতা এবং যাচাইকৃত সংবাদ এক মানচিত্রে যুক্ত। প্রতিটি লাইভ স্তর সমন্বয় করুন বা অরাকে জিজ্ঞাসা করুন।'
+                : 'Local food spots, 48-hour rain & comfort forecasts, official safety alerts, and verified dispatches share one canvas. Tune every live lens at once—or ask Ora in Bangla or English.'}
             </MaskedEditorialText>
           </div>
         </div>

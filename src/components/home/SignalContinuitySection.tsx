@@ -86,8 +86,8 @@ export default function SignalContinuitySection({
             <EmeraldSweepHeading
               lines={
                 isBangla
-                  ? ['এক জেলা সংকেত।', '*সত্য* অটুট থাকে।']
-                  : ['One district alert.', 'The *truth* holds.']
+                  ? ['এক জেলা সীমানা।', 'প্রতিটি *স্তর* সংযুক্ত।']
+                  : ['One district polygon.', 'Every *layer* holds.']
               }
               className={cn(
                 'text-4xl md:text-6xl font-medium tracking-[-0.04em] leading-[1.04]',
@@ -99,13 +99,13 @@ export default function SignalContinuitySection({
           <div className="md:col-span-5 md:col-start-8">
             <MaskedEditorialText
               className={cn(
-                'text-sm md:text-base text-neutral-600 dark:text-neutral-400 leading-relaxed max-w-[42ch]',
+                'text-sm md:text-base text-neutral-600 dark:text-neutral-400 leading-relaxed max-w-[44ch]',
                 isBangla && 'font-bangla'
               )}
             >
               {isBangla
-                ? 'বিক্ষিপ্ত সামাজিক মাধ্যমে জরুরি স্থানীয় ঘটনা কয়েক ঘণ্টার মধ্যেই খণ্ডিত হয়ে পড়ে। অপরাজেয় বাংলা প্রতিটি আপডেটকে বিবিএস জেলা সীমানায় সংযুক্ত রাখে—প্রথম প্রতিবেদন থেকে চূড়ান্ত ফলাফল পর্যন্ত।'
-                : 'Urgent local stories fracture within hours across scattered feeds. Aparajeyo Bangla anchors every update to its BBS district polygon so verified provenance holds from first report to outcome.'}
+                ? 'খাবারের রিভিউ, আবহাওয়ার চার্ট, স্থানীয় সংবাদ ও সরকারি সতর্কতা আলাদা মাধ্যমে বিচ্ছিন্ন হয়ে থাকে। অপরাজেয় বাংলা সব স্তরকে বিবিএস জেলা সীমানা ও ২৪ ঘণ্টার সময়রেখায় যুক্ত রাখে—যেখানে অরা সূত্রসহ উত্তর দেয়।'
+                : 'Food reviews, weather charts, breaking local stories, and agency alerts fracture across separate apps. Aparajeyo Bangla anchors every layer to its BBS district polygon and 24h BST timeline—ready to scrub or ask Ora.'}
             </MaskedEditorialText>
           </div>
         </div>

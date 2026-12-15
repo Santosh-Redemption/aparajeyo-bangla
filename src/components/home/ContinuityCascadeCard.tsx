@@ -19,10 +19,10 @@ const COL2_NODES = [
   { x: 288, y: 228 },
 ];
 const COL3_NODES = [
-  { x: 500, y: 48, labelEn: 'Map Beacon', labelBn: 'মানচিত্র বীকন' },
-  { x: 500, y: 122, labelEn: 'Priority Ticker', labelBn: 'জরুরি টিকার' },
-  { x: 500, y: 198, labelEn: 'District Drawer', labelBn: 'জেলা প্যানেল' },
-  { x: 500, y: 272, labelEn: 'Civic Log', labelBn: 'নাগরিক লগ' },
+  { x: 484, y: 48, labelEn: 'Food & Reviews', labelBn: 'খাবার ও রিভিউ' },
+  { x: 484, y: 122, labelEn: 'Verified News', labelBn: 'যাচাইকৃত সংবাদ' },
+  { x: 484, y: 198, labelEn: 'Rain & Alerts', labelBn: 'বৃষ্টি ও সতর্কতা' },
+  { x: 484, y: 272, labelEn: 'Ora Assistant', labelBn: 'অরা সহকারী' },
 ];
 
 function cubicBetween(x1: number, y1: number, x2: number, y2: number) {
@@ -50,23 +50,23 @@ export default function ContinuityCascadeCard({
       ? 'অপরাজেয় সূত্র'
       : 'Aparajeyo Thread'
     : isBangla
-    ? 'বিক্ষিপ্ত সংবাদ'
-    : 'Scattered Feeds';
+      ? 'বিক্ষিপ্ত সংবাদ'
+      : 'Scattered Feeds';
 
   const statusText = isThread
     ? isBangla
       ? 'যাচাইকৃত'
       : 'Verified'
     : isBangla
-    ? 'বিচ্ছিন্ন'
-    : 'Fragments';
+      ? 'বিচ্ছিন্ন'
+      : 'Fragments';
 
   const threadBgStyle = isThread
     ? {
-        background: isDark
-          ? 'linear-gradient(135deg, #06281E 0%, #0A4634 48%, #0F6A4E 100%)'
-          : 'linear-gradient(135deg, #E8F9C8 0%, #86EFAC 45%, #34D399 100%)',
-      }
+      background: isDark
+        ? 'linear-gradient(135deg, #06281E 0%, #0A4634 48%, #0F6A4E 100%)'
+        : 'linear-gradient(135deg, #E8F9C8 0%, #86EFAC 45%, #34D399 100%)',
+    }
     : undefined;
 
   const branch1Paths = COL2_NODES.map((n) =>
@@ -171,8 +171,8 @@ export default function ContinuityCascadeCard({
                     ? 'rgba(255,255,255,0.16)'
                     : 'rgba(0,90,67,0.14)'
                   : isDark
-                  ? 'rgba(255,255,255,0.08)'
-                  : 'rgba(0,0,0,0.08)'
+                    ? 'rgba(255,255,255,0.08)'
+                    : 'rgba(0,0,0,0.08)'
               }
               strokeWidth="1.4"
               strokeDasharray="4 4"
@@ -193,8 +193,8 @@ export default function ContinuityCascadeCard({
                     ? 'rgba(255,255,255,0.88)'
                     : 'rgba(255,255,255,0.92)'
                   : isDark
-                  ? 'rgba(110,231,183,0.45)'
-                  : 'rgba(16,185,129,0.42)'
+                    ? 'rgba(110,231,183,0.45)'
+                    : 'rgba(16,185,129,0.42)'
               }
               strokeWidth={isThread ? '2.2' : '1.8'}
               strokeLinecap="round"
@@ -215,8 +215,8 @@ export default function ContinuityCascadeCard({
                     ? 'rgba(255,255,255,0.88)'
                     : 'rgba(255,255,255,0.92)'
                   : isDark
-                  ? 'rgba(148,163,184,0.35)'
-                  : 'rgba(100,116,139,0.32)'
+                    ? 'rgba(148,163,184,0.35)'
+                    : 'rgba(100,116,139,0.32)'
               }
               strokeWidth={isThread ? '2' : '1.5'}
               strokeLinecap="round"
@@ -266,8 +266,8 @@ export default function ContinuityCascadeCard({
                         ? 'rgba(255,255,255,0.45)'
                         : 'rgba(0,90,67,0.38)'
                       : isDark
-                      ? 'rgba(255,255,255,0.25)'
-                      : 'rgba(0,0,0,0.2)'
+                        ? 'rgba(255,255,255,0.25)'
+                        : 'rgba(0,0,0,0.2)'
                   }
                   strokeWidth="1.4"
                   strokeDasharray="4 4"
@@ -332,8 +332,8 @@ export default function ContinuityCascadeCard({
                         ? 'rgba(255,255,255,0.45)'
                         : 'rgba(0,90,67,0.38)'
                       : isDark
-                      ? 'rgba(255,255,255,0.25)'
-                      : 'rgba(0,0,0,0.2)'
+                        ? 'rgba(255,255,255,0.25)'
+                        : 'rgba(0,0,0,0.2)'
                   }
                   strokeWidth="1.3"
                   strokeDasharray="4 4"
@@ -364,15 +364,15 @@ export default function ContinuityCascadeCard({
                         isThread
                           ? `url(#${activeGradId})`
                           : isDark
-                          ? '#525252'
-                          : '#9ca3af'
+                            ? '#525252'
+                            : '#9ca3af'
                       }
                       stroke={
                         isThread
                           ? '#FFFFFF'
                           : isDark
-                          ? 'rgba(255,255,255,0.3)'
-                          : 'rgba(255,255,255,0.7)'
+                            ? 'rgba(255,255,255,0.3)'
+                            : 'rgba(255,255,255,0.7)'
                       }
                       strokeWidth="1.5"
                     />
@@ -418,11 +418,11 @@ export default function ContinuityCascadeCard({
         >
           {isThread
             ? isBangla
-              ? 'জেলা বহুভুজ ও গণমাধ্যম সূত্রের সাথে স্থায়ী সংযোগ'
-              : 'Anchored to district polygons & verified outlets'
+              ? 'খাবার, সংবাদ, আবহাওয়া, সতর্কতা ও অরা—একই জেলা সীমানায় সংযুক্ত'
+              : 'Food, news, weather, alerts & Ora bound to each district polygon'
             : isBangla
-            ? 'সূত্রহীন শেয়ারে মূল প্রসঙ্গ হারিয়ে যায়'
-            : 'Context decays across unlinked social reposts'}
+            ? 'আলাদা অ্যাপ ও ফিডে আঞ্চলিক প্রেক্ষাপট হারিয়ে যায়'
+            : 'Regional context scatters across disconnected apps & feeds'}
         </span>
       </div>
     </div>

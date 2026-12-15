@@ -43,6 +43,16 @@ const SHAPES = {
     'M 32 26.2 C 35.2 26.2, 37.8 28.8, 37.8 32 C 37.8 35.2, 35.2 37.8, 32 37.8 C 28.8 37.8, 26.2 35.2, 26.2 32 C 26.2 28.8, 28.8 26.2, 32 26.2 Z',
 } as const;
 
+export const ROYAL_BENGAL_PALETTE = {
+  coatLight: '#DF6B0E',
+  coatDark: '#F08218',
+  stripe: '#1A1008',
+  eyeFill: '#FFFBEB',
+  eyeStroke: '#1A1008',
+  criticalLight: '#B91C1C',
+  criticalDark: '#F87171',
+} as const;
+
 const ORBIT_RIBBONS = [
   {
     id: 'amber',
@@ -51,20 +61,20 @@ const ORBIT_RIBBONS = [
     frontD: 'M 40 7 C 56 9, 62 24, 58 40 C 54 53, 36 59, 18 54',
   },
   {
-    id: 'emerald',
-    color: '#10B981',
+    id: 'flame',
+    color: '#EA580C',
     backD: 'M 60 28 C 58 48, 42 59, 24 57',
     frontD: 'M 24 57 C 8 55, 2 40, 6 24 C 10 11, 28 5, 46 10',
   },
   {
-    id: 'sky',
-    color: '#38BDF8',
+    id: 'ivory',
+    color: '#FBBF24',
     backD: 'M 14 10 C 30 2, 50 8, 57 24',
     frontD: 'M 57 24 C 62 38, 52 54, 34 58 C 18 61, 5 50, 5 34',
   },
   {
-    id: 'crimson',
-    color: '#EF4444',
+    id: 'tawny',
+    color: '#C2410C',
     backD: 'M 50 54 C 34 62, 14 56, 7 40',
     frontD: 'M 7 40 C 2 26, 12 10, 30 6 C 46 3, 59 14, 59 30',
   },
@@ -92,9 +102,14 @@ export function TigerCompanion({
   const gooFilterId = `ora-goo-${uid}`;
 
   const isDark = theme === 'dark';
-  const bodyColor = isDark ? '#f1f5f9' : '#111827';
-  const cutoutColor = isDark ? '#0f172a' : '#ffffff';
-  const criticalColor = isDark ? '#f87171' : '#b91c1c';
+  const bodyColor = isDark ? ROYAL_BENGAL_PALETTE.coatDark : ROYAL_BENGAL_PALETTE.coatLight;
+  const stripeColor = ROYAL_BENGAL_PALETTE.stripe;
+  const eyeFillColor = ROYAL_BENGAL_PALETTE.eyeFill;
+  const eyeStrokeColor = ROYAL_BENGAL_PALETTE.eyeStroke;
+  const notifyRingColor = isDark ? '#0f172a' : '#ffffff';
+  const criticalColor = isDark
+    ? ROYAL_BENGAL_PALETTE.criticalDark
+    : ROYAL_BENGAL_PALETTE.criticalLight;
   const targetBodyColor = state === 'critical' ? criticalColor : bodyColor;
 
   // Store quickTo setters for zero-overhead pointer tracking with 3D perspective foreshortening
@@ -603,14 +618,14 @@ export function TigerCompanion({
           cx="26"
           cy="44"
           r="1.6"
-          fill={cutoutColor}
+          fill={stripeColor}
           opacity={0}
         />
 
-        {/* Expressive Face Details (negative-space stripes + 3D perspective pill eyes) */}
+        {/* Expressive Face Details (Bengal obsidian stripes + kohl-rimmed ivory eyes) */}
         <g id="ora-face">
           <g id="ora-stripes">
-            <rect x="30.6" y="12.6" width="2.8" height="6.2" rx="1.4" fill={cutoutColor} />
+            <rect x="30.6" y="12.6" width="2.8" height="6.2" rx="1.4" fill={stripeColor} />
             <rect
               x="25.2"
               y="14.2"
@@ -618,7 +633,7 @@ export function TigerCompanion({
               height="4.8"
               rx="1.2"
               transform="rotate(-14 26.4 16.6)"
-              fill={cutoutColor}
+              fill={stripeColor}
             />
             <rect
               x="36.4"
@@ -627,10 +642,10 @@ export function TigerCompanion({
               height="4.8"
               rx="1.2"
               transform="rotate(14 37.6 16.6)"
-              fill={cutoutColor}
+              fill={stripeColor}
             />
-            <rect x="10.2" y="37.2" width="5.2" height="2.3" rx="1.15" fill={cutoutColor} />
-            <rect x="48.6" y="37.2" width="5.2" height="2.3" rx="1.15" fill={cutoutColor} />
+            <rect x="10.2" y="37.2" width="5.2" height="2.3" rx="1.15" fill={stripeColor} />
+            <rect x="48.6" y="37.2" width="5.2" height="2.3" rx="1.15" fill={stripeColor} />
           </g>
 
           <g id="ora-eyes">
@@ -641,7 +656,9 @@ export function TigerCompanion({
               width="4.8"
               height="10.5"
               rx="2.4"
-              fill={cutoutColor}
+              fill={eyeFillColor}
+              stroke={eyeStrokeColor}
+              strokeWidth="1.35"
             />
             <rect
               id="ora-eye-right"
@@ -650,7 +667,9 @@ export function TigerCompanion({
               width="4.8"
               height="10.5"
               rx="2.4"
-              fill={cutoutColor}
+              fill={eyeFillColor}
+              stroke={eyeStrokeColor}
+              strokeWidth="1.35"
             />
           </g>
         </g>
@@ -676,8 +695,8 @@ export function TigerCompanion({
           cx="49"
           cy="17"
           r="6"
-          fill="#0284c7"
-          stroke={cutoutColor}
+          fill="#10B981"
+          stroke={notifyRingColor}
           strokeWidth="2.2"
           opacity={0}
         />

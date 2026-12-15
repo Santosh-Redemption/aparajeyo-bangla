@@ -115,8 +115,8 @@ export default function HeroSection({ language }: HeroSectionProps) {
             signal.tone === 'crimson'
               ? 'border-[var(--brand-crimson)]'
               : signal.tone === 'amber'
-              ? 'border-amber-500'
-              : 'border-[var(--brand-emerald)]';
+                ? 'border-amber-500'
+                : 'border-[var(--brand-emerald)]';
 
           return (
             <button
@@ -177,13 +177,13 @@ export default function HeroSection({ language }: HeroSectionProps) {
           <MaskedEditorialText
             delay={0.14}
             className={cn(
-              'mt-5 text-base md:text-lg text-neutral-600 dark:text-neutral-300 max-w-[34ch] leading-relaxed',
+              'mt-5 text-base md:text-lg text-neutral-600 dark:text-neutral-300 max-w-[36ch] leading-relaxed',
               isBangla && 'font-bangla'
             )}
           >
             {isBangla
-              ? 'জরুরি নাগরিক বীকন, বহু-গণমাধ্যমের সংবাদ সমন্বয় এবং লাইভ জেলা টেলিমেট্রি—বাংলাদেশের ৬৪টি জেলার প্রতিটি মানচিত্রে সুনির্দিষ্টভাবে যুক্ত।'
-              : 'Priority civic beacons, multi-outlet news synthesis, and live district telemetry—cartographically anchored across all 64 districts of Bangladesh.'}
+              ? 'স্থানীয় খাবারের স্থান, বহু-গণমাধ্যমে যাচাইকৃত সংবাদ, ৪৮ ঘণ্টার বৃষ্টি ও আবহাওয়া, সরকারি সতর্কতা এবং দ্বিভাষিক সহকারী অরা—৬৪ জেলার মানচিত্রে একীভূত।'
+              : 'Local food spots, verified multi-outlet news, 48h rain & comfort forecasts, official safety alerts, and the Ora bilingual assistant—anchored across all 64 districts.'}
           </MaskedEditorialText>
         </motion.div>
 

@@ -4,7 +4,11 @@ export {
   type CompanionDockProps,
   type CompanionStateInputs,
 } from './CompanionDock';
-export { TigerCompanion, type TigerCompanionProps } from './TigerCompanion';
+export {
+  TigerCompanion,
+  ROYAL_BENGAL_PALETTE,
+  type TigerCompanionProps,
+} from './TigerCompanion';
 export {
   COMPANION_NAME,
   COMPANION_STATES,

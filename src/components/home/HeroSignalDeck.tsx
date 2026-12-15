@@ -50,10 +50,11 @@ function AnimatedVelocity({
   }, [value]);
 
   const formatted = display.toFixed(1);
+  const localizedSuffix = isBangla ? toBanglaDigits(suffix) : suffix;
   return (
     <span className="telemetry-mono">
       {isBangla ? toBanglaDigits(formatted) : formatted}
-      <span className="text-xl text-[var(--brand-emerald)] ml-0.5">{suffix}</span>
+      <span className="text-xl text-[var(--brand-emerald)] ml-0.5">{localizedSuffix}</span>
     </span>
   );
 }
@@ -81,22 +82,22 @@ export default function HeroSignalDeck({
             signal.tone === 'crimson'
               ? 'bg-[var(--brand-crimson)]/10 text-[var(--brand-crimson)] border-[var(--brand-crimson)]/25'
               : signal.tone === 'amber'
-              ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25'
-              : 'bg-[var(--brand-emerald)]/12 text-[var(--brand-emerald)] border-[var(--brand-emerald)]/25';
+                ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25'
+                : 'bg-[var(--brand-emerald)]/12 text-[var(--brand-emerald)] border-[var(--brand-emerald)]/25';
 
           const barGradientClass =
             signal.tone === 'crimson'
               ? 'bg-gradient-to-r from-amber-500 via-[var(--brand-crimson)] to-red-500'
               : signal.tone === 'amber'
-              ? 'bg-gradient-to-r from-amber-400 to-orange-500'
-              : 'bg-gradient-to-r from-emerald-500 to-[var(--brand-emerald)]';
+                ? 'bg-gradient-to-r from-amber-400 to-orange-500'
+                : 'bg-gradient-to-r from-emerald-500 to-[var(--brand-emerald)]';
 
           const beaconColor =
             signal.tone === 'crimson'
               ? 'var(--brand-crimson)'
               : signal.tone === 'amber'
-              ? '#f59e0b'
-              : 'var(--brand-emerald)';
+                ? '#f59e0b'
+                : 'var(--brand-emerald)';
 
           return (
             <motion.div
@@ -261,7 +262,7 @@ export default function HeroSignalDeck({
                     </span>
                     <span className="text-xs font-semibold telemetry-mono text-neutral-800 dark:text-neutral-200">
                       {isBangla
-                        ? `${toBanglaDigits(signal.metricValue.toFixed(1))}${signal.metricSuffix}`
+                        ? `${toBanglaDigits(signal.metricValue.toFixed(1))}${toBanglaDigits(signal.metricSuffix)}`
                         : `${signal.metricValue.toFixed(1)}${signal.metricSuffix}`}
                     </span>
                   </div>
