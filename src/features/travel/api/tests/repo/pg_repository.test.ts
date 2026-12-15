@@ -212,7 +212,7 @@ describe("createPgTravelRepository & seedContractMocks (live PostGIS)", () => {
         ["Ratargul Swamp Forest"],
       );
 
-      // has_video=true excludes Kaptai Lake & Ahsan Manzil, while has_video=false does not filter by video
+      // has_video=true excludes Kaptai Lake & Ahsan Manzil; has_video=false excludes all video POIs
       const videoTrueRes = await app.request(
         "/api/v1/pins?overlay=travel&has_video=true",
       );
@@ -221,6 +221,10 @@ describe("createPgTravelRepository & seedContractMocks (live PostGIS)", () => {
         await videoTrueRes.json(),
       );
       assert.equal(videoTrueBody.metadata.total_count, 5);
+      assert.equal(
+        videoTrueBody.features.every((f) => f.properties.has_video),
+        true,
+      );
 
       const videoFalseRes = await app.request(
         "/api/v1/pins?overlay=travel&has_video=false",
@@ -229,7 +233,15 @@ describe("createPgTravelRepository & seedContractMocks (live PostGIS)", () => {
       const videoFalseBody = TravelPinsFeatureCollectionSchema.parse(
         await videoFalseRes.json(),
       );
-      assert.equal(videoFalseBody.metadata.total_count, 7);
+      assert.equal(videoFalseBody.metadata.total_count, 2);
+      assert.equal(
+        videoFalseBody.features.every((f) => !f.properties.has_video),
+        true,
+      );
+      assert.deepEqual(
+        videoFalseBody.features.map((f) => f.properties.name_bn).sort(),
+        ["আহসান মঞ্জিল", "কাপ্তাই হ্রদ ঝুলন্ত সেতু ঘাট"],
+      );
 
       // Limit + truncated check
       const limitedRes = await app.request(

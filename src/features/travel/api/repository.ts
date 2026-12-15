@@ -441,7 +441,9 @@ export function createPgTravelRepository(
       const hasVideoFilter =
         query.hasVideo === true
           ? sql`AND cardinality(p.youtube_video_ids) > 0`
-          : sql``;
+          : query.hasVideo === false
+            ? sql`AND cardinality(p.youtube_video_ids) = 0`
+            : sql``;
 
       const [datasetVersion, rawRows] = await Promise.all([
         getDatasetVersion(),
