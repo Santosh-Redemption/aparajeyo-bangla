@@ -46,6 +46,9 @@ forbid() { # pattern, path, label, [case_flag: -i or ""], [exempt_glob]
       -g '!node_modules/**'
       -g '!api/node_modules/**'
       -g '!**/.venv/**'
+      -g '!**/.mypy_cache/**'
+      -g '!**/.pytest_cache/**'
+      -g '!**/.ruff_cache/**'
       -g '!**/__pycache__/**'
     )
     [[ -z "$case_flag" ]] || args+=("$case_flag")
@@ -56,6 +59,9 @@ forbid() { # pattern, path, label, [case_flag: -i or ""], [exempt_glob]
       --exclude-dir=fixtures
       --exclude-dir=node_modules
       --exclude-dir=.venv
+      --exclude-dir=.mypy_cache
+      --exclude-dir=.pytest_cache
+      --exclude-dir=.ruff_cache
       --exclude-dir=__pycache__
       --exclude='*.md'
       --exclude='compliance-grep.sh'

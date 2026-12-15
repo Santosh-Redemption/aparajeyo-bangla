@@ -1,0 +1,56 @@
+[project]
+name = "aparajeyo-travel-workers"
+version = "0.1.0"
+description = "Offline ingestion, media sync, and video matching workers for Aparajeyo Travel"
+requires-python = ">=3.12"
+dependencies = [
+    "boto3>=1.35.0",
+    "httpx>=0.28.0",
+    "overturemaps>=2.1.1",
+    "phonenumbers>=8.13",
+    "psycopg[binary]>=3.2.0",
+    "pyarrow>=18.0.0",
+    "shapely>=2.0.6",
+    "valkey>=6.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.14.0",
+    "pytest>=8.3.0",
+    "respx>=0.22.0",
+    "ruff>=0.8.0",
+]
+
+[project.scripts]
+travel-poi-import = "travel_poi_import.run:main"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "PT", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+explicit_package_bases = true
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ["overturemaps", "overturemaps.*", "pyarrow", "pyarrow.*", "shapely", "shapely.*", "boto3", "boto3.*", "valkey", "valkey.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "unit: fast in-memory tests",
+    "integration: tests against live Docker PostGIS and Valkey",
+    "golden: golden accuracy suites",
+]

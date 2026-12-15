@@ -4,6 +4,9 @@ data/*
 node_modules/
 api/node_modules/
 workers/.venv/
+**/.mypy_cache/
+**/.pytest_cache/
+**/.ruff_cache/
 **/__pycache__/
 *.pyc
 *.osm.pbf
