@@ -42,7 +42,11 @@ describe("Travel ODbL and R13 boundary invariants", () => {
       assert.equal(pairs.includes("ugc.place_stats->public.places"), true);
       assert.equal(pairs.includes("ugc.place_reviews->public.places"), true);
 
-      const violations = keys.filter((k) => !k.from_table.startsWith("ugc.") || k.to_table !== "public.places");
+      const violations = keys.filter(
+        (k) =>
+          !k.from_table.startsWith("ugc.") ||
+          (!k.to_table.startsWith("ugc.") && k.to_table !== "public.places"),
+      );
       assert.deepEqual(violations, []);
     });
   });

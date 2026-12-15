@@ -238,6 +238,7 @@ export async function insertTravelPlace(
   const category = overrides.category ?? "beach_coast";
   const cuisines = [...(overrides.cuisines ?? [])];
   const isActive = overrides.is_active ?? true;
+  const missedImports = isActive ? 0 : 2;
   const isHidden = overrides.is_hidden ?? false;
   const isFeatured = overrides.is_featured ?? false;
 
@@ -256,6 +257,7 @@ export async function insertTravelPlace(
       cuisines,
       tags,
       source_license,
+      missed_imports,
       is_active,
       is_hidden,
       is_featured
@@ -274,6 +276,7 @@ export async function insertTravelPlace(
       ${cuisines},
       ${tagsValue},
       'ODbL-1.0',
+      ${missedImports},
       ${isActive},
       ${isHidden},
       ${isFeatured}
