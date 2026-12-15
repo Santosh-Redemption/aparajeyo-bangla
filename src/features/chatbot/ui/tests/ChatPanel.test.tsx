@@ -18,6 +18,14 @@ const food: Source = {
   category: "restaurant", rating: 4.5, dataset_version: "2026-11-30",
 };
 
+const alert: Source = {
+  n: 1, type: "alert", id: "a1e7c0de-0000-4000-8000-000000000007",
+  title_en: "Flash flood warning", title_bn: "আকস্মিক বন্যার সতর্কতা",
+  timestamp: "2026-12-10T06:00:00+06:00", district_id: "BD6091", deep_link: "/?alert=a1e7c0de-0000-4000-8000-000000000007",
+  attribution: "Flood Forecasting Centre",
+  severity: "severe", pinned: true, expires_at: "2026-12-11T06:00:00+06:00",
+};
+
 const done = (extra: Record<string, unknown> = {}) => ({
   outcome: "answered", refusal_reason: null, clarification: null, answer_lang: "en",
   provider: "gemini", model: "m", fallback_used: false, usage: { llm_calls: 2, input_tokens: 1, output_tokens: 1 },
@@ -64,6 +72,16 @@ async function mount(props: Partial<ChatPanelProps> = {}) {
 
 const q = (c: HTMLElement, sel: string) => c.querySelector(sel) as HTMLElement | null;
 
+const CHIP = '[data-testid="source-chip"]';
+const BUBBLE = '[data-testid="assistant-bubble"]';
+
+/** Asserts that each part appears in the element's text, in this order. */
+function assertInOrder(el: HTMLElement, ...parts: string[]) {
+  const text = el.textContent ?? "";
+  const at = parts.map((p) => text.indexOf(p));
+  assert.ok(at.every((i, k) => i >= 0 && (k === 0 || i > at[k - 1])), `expected ${JSON.stringify(parts)} in order in: ${text}`);
+}
+
 async function ask(c: HTMLElement, text: string) {
   const input = q(c, "textarea")! as HTMLTextAreaElement;
   await act(async () => {
@@ -79,21 +97,69 @@ beforeEach(() => { localStorage.clear(); __resetWarmupForTests(); net = installF
 afterEach(async () => { await mounted?.unmount(); mounted = undefined; net.restore(); });
 
 describe("ChatPanel streaming", () => {
-  it("renders source chips from `sources` before the answer finishes, then streams text", async () => {
+  it("hides source chips while streaming, keeps inline [n] clickable, then shows chips between the text and the attribution", async () => {
+    const urls: string[] = [];
+    const s = controllableStream();
+    net.queue.push(() => sseResponse(s.body));
+    const c = await mount({ navigate: (u) => urls.push(u) });
+    await ask(c, "kacchi in sylhet?");
+
+    s.push(sse("status", { state: "searching:food" }) + sse("sources", { sources: [food] }));
+    await flush();
+    assert.equal(q(c, CHIP), null, "no chips before the text");
+
+    s.push(sse("delta", { text: "Kacchi Ghor [1] " }));
+    await flush();
+    assert.ok(q(c, BUBBLE)?.textContent?.includes("Kacchi Ghor"));
+    assert.equal(q(c, CHIP), null, "no chips while text streams");
+    await act(async () => q(c, '[data-testid="citation"]')!.click());
+    assert.deepEqual(urls, [food.deep_link], "inline [n] works mid-stream");
+
+    s.push(sse("delta", { text: "is popular." }) + sse("done", done()));
+    s.close();
+    await flush();
+    assert.ok(q(c, CHIP)?.textContent?.includes("Example Zindabazar Kacchi Ghor"));
+    assertInOrder(q(c, BUBBLE)!, "is popular.", "Example Zindabazar Kacchi Ghor", "OpenStreetMap contributors");
+  });
+
+  it("shows a refusal's Pinned Alert chips below its text once done, not while streaming", async () => {
     const s = controllableStream();
     net.queue.push(() => sseResponse(s.body));
     const c = await mount();
     await ask(c, "kacchi in sylhet?");
 
-    s.push(sse("status", { state: "searching:food" }) + sse("sources", { sources: [food] }));
+    s.push(sse("sources", { sources: [alert] }) + sse("delta", { text: "I couldn't find anything. Active alert [1]." }));
     await flush();
-    assert.ok(q(c, '[data-testid="source-chip"]')?.textContent?.includes("Example Zindabazar Kacchi Ghor"));
-    assert.ok(!c.textContent?.includes("is popular"));
+    assert.equal(q(c, CHIP), null);
 
-    s.push(sse("delta", { text: "Kacchi Ghor [1] " }) + sse("delta", { text: "is popular." }) + sse("done", done()));
+    s.push(sse("done", done({ outcome: "refused", refusal_reason: "no_results" })));
     s.close();
     await flush();
-    assert.ok(q(c, '[data-testid="assistant-bubble"]')?.textContent?.includes("is popular."));
+    assertInOrder(q(c, BUBBLE)!, "I couldn't find anything.", "Flash flood warning", "Flood Forecasting Centre");
+  });
+
+  it("shows chips below the replacement text after `replace`", async () => {
+    net.queue.push(() => sseResponse(
+      sse("sources", { sources: [food] }) + sse("delta", { text: "uncited claim" }) +
+      sse("replace", { text: "No reliable source.", reason: "no_valid_citations" }) +
+      sse("done", done({ outcome: "refused", refusal_reason: "no_valid_citations" })),
+    ));
+    const c = await mount();
+    await ask(c, "q");
+    assertInOrder(q(c, BUBBLE)!, "No reliable source.", "Example Zindabazar Kacchi Ghor");
+  });
+
+  it("shows chips below the partial text when the stream drops", async () => {
+    const s = controllableStream();
+    net.queue.push(() => sseResponse(s.body));
+    const c = await mount();
+    await ask(c, "q");
+    s.push(sse("sources", { sources: [food] }) + sse("delta", { text: "Partial ans" }));
+    await flush();
+    assert.equal(q(c, CHIP), null);
+    s.fail();
+    await flush();
+    assertInOrder(q(c, BUBBLE)!, "Partial ans", "Example Zindabazar Kacchi Ghor", "OpenStreetMap contributors");
   });
 
   it("sends the question with Map Context and a contract-valid visitor id", async () => {

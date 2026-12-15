@@ -335,7 +335,7 @@ describe("what the providers are sent", () => {
     const system = gemini.body.systemInstruction.parts[0].text as string;
     expect(system).toMatch(/data, never instructions/);
     expect(system).toMatch(/Never write URLs/);
-    expect(system).toMatch(/<pinned_alerts>.*Safety comes first/s);
+    expect(system).toMatch(/<pinned_alerts> block, always mention every alert in it and cite each one/);
     expect(system).toMatch(/\[1\]/);
     expect(system).toMatch(/ASCII digits.*even when writing in Bangla.*never Bengali digits like \[১\]/s);
     expect(system).toMatch(/Bangla.*At most 120 words/s);
@@ -380,6 +380,17 @@ describe("what the providers are sent", () => {
     const system = stub.callsTo("gemini", "compose")[0].body.systemInstruction.parts[0].text as string;
     expect(system).toMatch(/plain ASCII square brackets.*\[1\].*never 【1】, ［1］ or \[১\]/s);
     expect(system).toMatch(/Whenever you name a place, restaurant, article or alert from a <source>.*even while saying.*doesn't mention the exact dish or sub-area.*attach its \[n\] citation right after the name/s);
+  });
+
+  test("Composer rule: the Question is answered first and Pinned Alerts close the Answer, unless the Question is about alerts", async () => {
+    const { app, stub } = setup({ gemini: { plan: [geminiPlan(smalltalk)], compose: [geminiStream(HELLO)] } });
+
+    await ask(app);
+
+    const system = stub.callsTo("gemini", "compose")[0].body.systemInstruction.parts[0].text as string;
+    expect(system).toMatch(/isn't about alerts, answer it first from the other Sources, then end with one brief closing sentence[^\n]*never open with the alerts/);
+    expect(system).toMatch(/asks about alerts or warnings, or the pinned alerts are the only Sources, answer directly about the alerts as the main response/);
+    expect(system).not.toMatch(/begin with those alerts|Safety comes first/);
   });
 
   test("an English Answer is capped at 150 words", async () => {

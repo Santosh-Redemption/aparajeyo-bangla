@@ -74,6 +74,8 @@ describe("Pinned Alerts", () => {
 
     const { sourceBlocks } = llm.composeInputs[0];
     expect(sourceBlocks).toMatch(/<pinned_alerts>\s*<source id=3 type=alert>.*সিলেটের নিম্নাঞ্চলে আকস্মিক বন্যার সতর্কতা.*<\/source>\s*<\/pinned_alerts>/s);
+    // The primary Sources come first; the pinned block is the last thing in the Sources.
+    expect(sourceBlocks).toMatch(/^<source id=1 type=food>.*\n<source id=2 type=food>.*\n<pinned_alerts>\n.*\n<\/pinned_alerts>$/);
     expect(sourceBlocks).not.toMatch(/https?:|\/\?|deep_link|source_url|ffwc\.gov\.bd/);
 
     expect(answerText(events)).toContain("[3]");

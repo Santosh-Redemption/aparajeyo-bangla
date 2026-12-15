@@ -175,25 +175,6 @@ function AssistantBubble(props: {
 
   return (
     <li data-testid="assistant-bubble" data-phase={m.phase} data-queued={m.queued ? "true" : undefined} className="mr-8 rounded-2xl rounded-bl-sm border border-amber-950/10 bg-[#F7F1E8] px-3 py-2 text-[#1A120B] dark:border-amber-500/15 dark:bg-[#1D150E] dark:text-[#F8F1E7]">
-      {m.sources.length > 0 && (
-        <ul aria-label={t.sources} className="mb-2 flex flex-wrap gap-1.5">
-          {m.sources.map((s) => (
-            <li key={s.n}>
-              <button
-                type="button"
-                data-testid="source-chip"
-                disabled={!s.deep_link}
-                onClick={() => props.onOpen(s)}
-                className="inline-flex max-w-[16rem] items-center gap-1 rounded-full border border-amber-950/20 bg-white px-2 py-0.5 text-[11px] hover:border-[#D9650E] disabled:cursor-default dark:border-amber-500/25 dark:bg-[#120D09] dark:hover:border-[#F0851B]"
-              >
-                <span className="font-semibold tabular-nums text-[#B84908] dark:text-[#FBBF24]">{s.n}</span>
-                <span className="truncate">{title(s)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
       {m.text && <AnswerText text={m.text} sources={m.sources} onOpen={props.onOpen} label={title} />}
       {m.phase === "streaming" && !m.text && (
         <span className={"text-xs text-slate-500 dark:text-slate-400" + (m.queued ? " animate-pulse" : "")}>
@@ -225,6 +206,26 @@ function AssistantBubble(props: {
             </button>
           ))}
         </div>
+      )}
+
+      {/* Below the text, and only once the turn settles, so chips never flash first or jump while streaming. */}
+      {m.phase !== "streaming" && m.sources.length > 0 && (
+        <ul aria-label={t.sources} className="mt-2 flex flex-wrap gap-1.5">
+          {m.sources.map((s) => (
+            <li key={s.n}>
+              <button
+                type="button"
+                data-testid="source-chip"
+                disabled={!s.deep_link}
+                onClick={() => props.onOpen(s)}
+                className="inline-flex max-w-[16rem] items-center gap-1 rounded-full border border-amber-950/20 bg-white px-2 py-0.5 text-[11px] hover:border-[#D9650E] disabled:cursor-default dark:border-amber-500/25 dark:bg-[#120D09] dark:hover:border-[#F0851B]"
+              >
+                <span className="font-semibold tabular-nums text-[#B84908] dark:text-[#FBBF24]">{s.n}</span>
+                <span className="truncate">{title(s)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
 
       {attributions.length > 0 && (
