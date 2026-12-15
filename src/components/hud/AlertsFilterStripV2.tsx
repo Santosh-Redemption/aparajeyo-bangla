@@ -4,10 +4,8 @@ import React, { useMemo } from 'react';
 import {
   AlertTriangle,
   ChevronDown,
-  Globe2,
   Loader2,
   RotateCcw,
-  ShieldAlert,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
@@ -16,7 +14,6 @@ import {
   ALERT_CATEGORY_STYLE,
   ALERT_SEVERITIES,
   ALERT_SEVERITY_STYLE,
-  type AlertCategory,
 } from '@/features/news';
 import { getDataStatus } from '@/config/dataStatus';
 import {
@@ -34,25 +31,10 @@ export interface AlertsFilterStripV2Props {
   onMoreOpenChange: (open: boolean) => void;
 }
 
-const PINNED_CATEGORY_ORDER: readonly AlertCategory[] = [
-  'unrest',
-  'law_enforcement',
-  'transport',
-  'weather_cyclone',
-  'flood',
-  'earthquake',
-  'cyber',
-  'power',
-  'health',
-  'agriculture',
-  'fact_check',
-  'multi_hazard',
-];
-
 /**
  * Map UI v2 Official Alerts filter strip:
- * "Alerts · {count} ✕", All reset, High Priority, National pins, category chips,
- * and a Filters ▾ popover with all 12 AlertCategories + 4 AlertSeverities.
+ * Compact "Alerts · {count} ✕" pill and a Filters ▾ popover with all
+ * 12 AlertCategories, 4 AlertSeverities, High Priority, and National switches.
  */
 export default function AlertsFilterStripV2({
   moreOpen,
@@ -101,13 +83,6 @@ export default function AlertsFilterStripV2({
     [activeAlerts, filters]
   );
 
-  const railCategories = useMemo(() => {
-    const withData = PINNED_CATEGORY_ORDER.filter(
-      (cat) => (categoryCounts[cat] ?? 0) > 0 || alertCategories.includes(cat)
-    );
-    return withData.length > 0 ? withData : PINNED_CATEGORY_ORDER.slice(0, 6);
-  }, [categoryCounts, alertCategories]);
-
   if (!overlays.alerts || alertsDataStatus === 'hidden' || alertsStatus.unsupported) {
     return null;
   }
@@ -123,146 +98,53 @@ export default function AlertsFilterStripV2({
   return (
     <div
       data-testid="alerts-filter-bar"
-      className="relative flex w-full min-w-0 flex-col gap-2"
+      className="relative flex w-fit max-w-full min-w-0 flex-col gap-2"
     >
-      <HudSurface className="flex min-h-[44px] w-full min-w-0 items-center gap-1.5 px-2.5 py-1">
-        {/* Horizontally scrollable chip rail with right-edge fade */}
+      <HudSurface className="flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-1">
+        {/* Alerts · {count} + quick close */}
         <div
-          className="relative flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 pr-3"
+          className="flex shrink-0 items-center gap-1.5 border-r pr-2 text-sm font-semibold"
           style={{
-            maskImage: 'linear-gradient(to right, black calc(100% - 16px), transparent 100%)',
-            WebkitMaskImage:
-              'linear-gradient(to right, black calc(100% - 16px), transparent 100%)',
+            borderColor: 'var(--hud-border)',
+            color: 'var(--alert-high)',
           }}
         >
-          {/* Alerts · {count} + quick close */}
-          <div
-            className="flex shrink-0 items-center gap-1.5 border-r pr-2 text-sm font-semibold"
-            style={{
-              borderColor: 'var(--hud-border)',
-              color: 'var(--alert-high)',
-            }}
-          >
-            <AlertTriangle size={15} aria-hidden="true" />
-            <span>{t('overlay.alerts', language)}</span>
-            <span aria-hidden="true" className="text-[var(--hud-text-muted)]">
-              ·
-            </span>
-            {alertsStatus.loading ? (
-              <Loader2 size={13} className="animate-spin text-[var(--hud-text-muted)]" />
-            ) : (
-              <span
-                data-testid="alerts-filter-count"
-                className="tabular-nums text-[var(--hud-text)]"
-              >
-                {filtersActive && visibleCount !== activeAlerts.length
-                  ? `${formatNumber(visibleCount, language)}/${formatNumber(activeAlerts.length, language)}`
-                  : formatNumber(visibleCount, language)}
-              </span>
-            )}
-            <button
-              type="button"
-              data-testid="alerts-overlay-close"
-              onClick={() => setOverlay('alerts', false)}
-              aria-label={isBn ? 'সতর্কতা স্তর বন্ধ করুন' : 'Turn off Alerts overlay'}
-              title={isBn ? 'সতর্কতা বন্ধ করুন' : 'Turn off Alerts'}
-              className="ml-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--hud-text-muted)] hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+          <AlertTriangle size={15} aria-hidden="true" />
+          <span>{t('overlay.alerts', language)}</span>
+          <span aria-hidden="true" className="text-[var(--hud-text-muted)]">
+            ·
+          </span>
+          {alertsStatus.loading ? (
+            <Loader2 size={13} className="animate-spin text-[var(--hud-text-muted)]" />
+          ) : (
+            <span
+              data-testid="alerts-filter-count"
+              className="tabular-nums text-[var(--hud-text)]"
             >
-              <X size={13} aria-hidden="true" />
-            </button>
-          </div>
-
-          {/* All chip */}
-          <Chip
-            data-testid="alerts-filter-all"
-            pressed={!filtersActive}
-            onClick={resetAlertFilters}
-            className={
-              !filtersActive
-                ? 'bg-[var(--hud-text)] border-[var(--hud-text)] text-[var(--bg-primary)]'
-                : undefined
-            }
+              {filtersActive && visibleCount !== activeAlerts.length
+                ? `${formatNumber(visibleCount, language)}/${formatNumber(activeAlerts.length, language)}`
+                : formatNumber(visibleCount, language)}
+            </span>
+          )}
+          <button
+            type="button"
+            data-testid="alerts-overlay-close"
+            onClick={() => setOverlay('alerts', false)}
+            aria-label={isBn ? 'সতর্কতা স্তর বন্ধ করুন' : 'Turn off Alerts overlay'}
+            title={isBn ? 'সতর্কতা বন্ধ করুন' : 'Turn off Alerts'}
+            className="ml-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--hud-text-muted)] hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
           >
-            <span>{isBn ? 'সব' : 'All'}</span>
-          </Chip>
-
-          {/* High Priority toggle */}
-          <Chip
-            data-testid="alerts-filter-high-priority"
-            pressed={alertHighPriorityOnly}
-            onClick={() => setAlertHighPriorityOnly(!alertHighPriorityOnly)}
-            className={
-              alertHighPriorityOnly
-                ? 'bg-[var(--alert-critical)] border-[var(--alert-critical)] text-white'
-                : undefined
-            }
-          >
-            <ShieldAlert size={13} aria-hidden="true" />
-            <span>{isBn ? 'অগ্রাধিকার' : 'High Priority'}</span>
-          </Chip>
-
-          {/* National pins toggle */}
-          <Chip
-            data-testid="alerts-filter-national"
-            pressed={alertShowNational}
-            onClick={() => setAlertShowNational(!alertShowNational)}
-            className={
-              !alertShowNational
-                ? 'opacity-70 border-dashed'
-                : undefined
-            }
-          >
-            <Globe2 size={13} aria-hidden="true" />
-            <span>{isBn ? 'জাতীয়' : 'National'}</span>
-          </Chip>
-
-          {/* Category toggle chips */}
-          {railCategories.map((cat) => {
-            const meta = ALERT_CATEGORY_STYLE[cat];
-            const active = alertCategories.includes(cat);
-            const count = categoryCounts[cat] ?? 0;
-            return (
-              <Chip
-                key={cat}
-                data-testid={`alerts-cat-chip-${cat}`}
-                pressed={active}
-                onClick={() => toggleAlertCategory(cat)}
-                className={
-                  active
-                    ? 'bg-slate-900 border-slate-900 text-white dark:bg-white dark:border-white dark:text-slate-950'
-                    : undefined
-                }
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 rounded-full shrink-0"
-                  style={{ backgroundColor: meta.color }}
-                />
-                <span>{isBn ? meta.label_bn : meta.label_en}</span>
-                {count > 0 && (
-                  <span
-                    className={cn(
-                      'rounded-full px-1.5 text-[11px] font-bold tabular-nums',
-                      active
-                        ? 'bg-white/20 text-white dark:bg-slate-900/15 dark:text-slate-950'
-                        : 'bg-slate-900/8 text-[var(--hud-text-muted)] dark:bg-white/10'
-                    )}
-                  >
-                    {formatNumber(count, language)}
-                  </span>
-                )}
-              </Chip>
-            );
-          })}
+            <X size={13} aria-hidden="true" />
+          </button>
         </div>
 
-        {/* Filters ▾ Popover (anchored outside overflow-x-auto so it is never clipped) */}
+        {/* Filters ▾ Popover */}
         <div className="shrink-0">
           <Popover
             open={moreOpen}
             onOpenChange={onMoreOpenChange}
             side="bottom"
-            align="end"
+            align="start"
             disableEscapeKey
             aria-label={isBn ? 'সতর্কতা ফিল্টার' : 'Alert filters'}
             className="w-[330px] max-w-[calc(100vw-24px)] p-3"
