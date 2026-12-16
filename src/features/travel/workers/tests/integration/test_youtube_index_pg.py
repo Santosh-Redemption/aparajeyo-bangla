@@ -283,9 +283,7 @@ def test_youtube_index_revalidate_and_quota_isolation_pg(
     assert rev.epoch > idx.epoch
 
     with conn.transaction(), conn.cursor() as cur:
-        cur.execute(
-            "SELECT is_available FROM public.youtube_videos WHERE video_id = 'vidAvail001'"
-        )
+        cur.execute("SELECT is_available FROM public.youtube_videos WHERE video_id = 'vidAvail001'")
         vid_row = cur.fetchone()
         assert vid_row is not None
         assert vid_row["is_available"] is False

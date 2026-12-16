@@ -81,9 +81,7 @@ class FakeS3Store:
         ("CC BY-SA 3.0 de", "CC BY-SA 3.0 de"),
     ],
 )
-def test_free_license_allowlist_passes_and_canonicalizes(
-    raw_license: str, expected: str
-) -> None:
+def test_free_license_allowlist_passes_and_canonicalizes(raw_license: str, expected: str) -> None:
     assert canonicalize_free_license(raw_license) == expected
     decision = verify_free_license(raw_license, '<a href="/wiki/User:Test">Photographer</a>')
     assert decision.allowed is True
@@ -120,7 +118,7 @@ def test_license_gate_rejects_nonfree_and_missing_credits(
 
 
 def test_extmetadata_html_sanitization_and_reject_reasons() -> None:
-    assert plain_text('<span>John <script>alert(1)</script><b>Doe</b></span>') == "John Doe"
+    assert plain_text("<span>John <script>alert(1)</script><b>Doe</b></span>") == "John Doe"
     credit = credit_from_extmetadata(
         {
             "LicenseShortName": {"value": "CC BY-SA 4.0"},
@@ -151,11 +149,7 @@ def test_commons_tag_extraction_and_verified_fetch() -> None:
         side_effect=[
             httpx.Response(
                 200,
-                json={
-                    "query": {
-                        "categorymembers": [{"title": "File:Saint Martin Coral.png"}]
-                    }
-                },
+                json={"query": {"categorymembers": [{"title": "File:Saint Martin Coral.png"}]}},
             ),
             httpx.Response(
                 200,
@@ -189,11 +183,7 @@ def test_commons_tag_extraction_and_verified_fetch() -> None:
     respx.get(WIKIDATA_API).mock(
         return_value=httpx.Response(
             200,
-            json={
-                "claims": {
-                    "P18": [{"mainsnak": {"datavalue": {"value": "Lalbagh_Fort.jpg"}}}]
-                }
-            },
+            json={"claims": {"P18": [{"mainsnak": {"datavalue": {"value": "Lalbagh_Fort.jpg"}}}]}},
         )
     )
     respx.get(fake_media_url).mock(

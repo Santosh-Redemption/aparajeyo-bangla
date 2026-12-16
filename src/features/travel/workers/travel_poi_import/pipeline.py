@@ -284,6 +284,75 @@ def _queue_conflation(
     return cur.rowcount > 0
 
 
+def _ensure_stage_table(cur: psycopg.Cursor[DictRow]) -> None:
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS travel_osm_stage.poi_candidates (
+          run_id            integer NOT NULL REFERENCES public.sync_runs(id) ON DELETE CASCADE,
+          source            text NOT NULL,
+          source_id         text NOT NULL,
+          name_en           text,
+          name_bn           text,
+          category          text NOT NULL,
+          geom              geometry(Point, 4326) NOT NULL,
+          tags              jsonb NOT NULL DEFAULT '{}'::jsonb,
+          source_license    text NOT NULL,
+          source_confidence numeric(3,2),
+          is_featured       boolean NOT NULL DEFAULT false,
+          staged_at         timestamptz NOT NULL DEFAULT now(),
+          PRIMARY KEY (run_id, source, source_id)
+        )
+        """
+    )
+
+
+def _stage_candidates(
+    cur: psycopg.Cursor[DictRow],
+    *,
+    run_id: int,
+    candidates: Sequence[TravelPoiCandidate],
+) -> None:
+    _ensure_stage_table(cur)
+    cur.execute("DELETE FROM travel_osm_stage.poi_candidates WHERE run_id = %s", (run_id,))
+    for candidate in candidates:
+        cur.execute(
+            """
+            INSERT INTO travel_osm_stage.poi_candidates (
+              run_id, source, source_id, name_en, name_bn, category,
+              geom, tags, source_license, source_confidence, is_featured
+            )
+            VALUES (
+              %s, %s, %s, %s, %s, %s,
+              ST_SetSRID(ST_MakePoint(%s, %s), 4326), %s::jsonb, %s, %s, %s
+            )
+            ON CONFLICT (run_id, source, source_id) DO UPDATE
+            SET name_en           = EXCLUDED.name_en,
+                name_bn           = EXCLUDED.name_bn,
+                category          = EXCLUDED.category,
+                geom              = EXCLUDED.geom,
+                tags              = EXCLUDED.tags,
+                source_license    = EXCLUDED.source_license,
+                source_confidence = EXCLUDED.source_confidence,
+                is_featured       = EXCLUDED.is_featured,
+                staged_at         = now()
+            """,
+            (
+                run_id,
+                candidate.source,
+                candidate.source_id,
+                candidate.name_en,
+                candidate.name_bn,
+                candidate.category,
+                candidate.lng,
+                candidate.lat,
+                json.dumps(candidate.tags, ensure_ascii=False),
+                candidate.source_license,
+                candidate.source_confidence,
+                candidate.is_featured,
+            ),
+        )
+
+
 def import_travel_candidates(
     conn: psycopg.Connection[DictRow],
     *,
@@ -309,6 +378,7 @@ def import_travel_candidates(
 
     with conn.transaction(), conn.cursor() as cur:
         run_id = start_sync_run(cur, source=SYNC_SOURCE, dataset_version=version, started_at=ts)
+        _stage_candidates(cur, run_id=run_id, candidates=candidates)
 
         for rej in rejected:
             log_travel_reject(
@@ -428,6 +498,7 @@ def import_travel_candidates(
                 if queued:
                     conflation_queued_count += 1
 
+        cur.execute("DELETE FROM travel_osm_stage.poi_candidates WHERE run_id = %s", (run_id,))
         imported_count = inserted_count + updated_count + merged_count
         finish_sync_run(
             cur,

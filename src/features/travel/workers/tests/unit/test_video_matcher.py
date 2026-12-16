@@ -65,9 +65,7 @@ def test_bilingual_chapter_district_boost_and_conflict_penalty() -> None:
         title="লালবাগ কেল্লা ঢাকা ভ্রমণ গাইড",
         description="পুরান ঢাকা ঐতিহাসিক ভ্রমণ",
     )
-    res_bn = score_video_against_place(
-        vid_bn, lalbagh, "Dhaka", "ঢাকা", all_districts=all_districts
-    )
+    res_bn = score_video_against_place(vid_bn, lalbagh, "Dhaka", "ঢাকা", all_districts=all_districts)
     assert res_bn.status == "auto_approved"
     assert res_bn.method == "title_fuzzy"
 

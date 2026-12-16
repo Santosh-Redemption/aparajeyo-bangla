@@ -11,11 +11,9 @@ DEFAULT_TRAVEL_CAP = 2500
 
 
 class QuotaCursor(Protocol):
-    def execute(self, query: str, params: tuple[Any, ...]) -> object:
-        ...
+    def execute(self, query: str, params: tuple[Any, ...]) -> object: ...
 
-    def fetchone(self) -> Any:
-        ...
+    def fetchone(self) -> Any: ...
 
 
 @dataclass(frozen=True)

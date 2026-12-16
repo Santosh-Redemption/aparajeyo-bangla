@@ -77,8 +77,7 @@ def match_travel_videos(
             """
         )
         all_districts = {
-            str(r["id"]): (str(r["name_en"]), str(r["name_bn"]))
-            for r in cur.fetchall()
+            str(r["id"]): (str(r["name_en"]), str(r["name_bn"])) for r in cur.fetchall()
         }
 
         cur.execute(

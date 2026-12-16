@@ -261,21 +261,17 @@ def classify_osm_tags(tags: Mapping[str, Any]) -> ClassificationOutcome:
         return ClassificationOutcome(category="museum_landmark")
 
     # 5. Historical forts, palaces, heritage, archaeological sites
-    if (
-        historic
-        in {
-            "fort",
-            "castle",
-            "palace",
-            "manor",
-            "archaeological_site",
-            "ruins",
-            "heritage",
-            "city_gate",
-            "building",
-        }
-        or (heritage != "" and not amenity)
-    ):
+    if historic in {
+        "fort",
+        "castle",
+        "palace",
+        "manor",
+        "archaeological_site",
+        "ruins",
+        "heritage",
+        "city_gate",
+        "building",
+    } or (heritage != "" and not amenity):
         return ClassificationOutcome(category="heritage_historical")
 
     # 6. Forest & wildlife sanctuaries
@@ -285,11 +281,7 @@ def classify_osm_tags(tags: Mapping[str, Any]) -> ClassificationOutcome:
         or tourism in {"zoo", "safari_park", "wildlife_sanctuary"}
         or (
             natural == "wood"
-            and (
-                _norm_tag(tags, "protect_class") != ""
-                or landuse == "forest"
-                or tourism != ""
-            )
+            and (_norm_tag(tags, "protect_class") != "" or landuse == "forest" or tourism != "")
         )
         or (landuse == "forest" and (boundary != "" or leisure != "" or tourism != ""))
         or (natural == "wetland" and _norm_tag(tags, "wetland") in {"mangrove", "swamp"})
@@ -310,17 +302,19 @@ def classify_osm_tags(tags: Mapping[str, Any]) -> ClassificationOutcome:
         or waterway in {"river", "riverbank", "canal"}
         or natural == "wetland"
         or (
-            _norm_tag(tags, "man_made") == "pier"
-            and (tourism != "" or amenity == "ferry_terminal")
+            _norm_tag(tags, "man_made") == "pier" and (tourism != "" or amenity == "ferry_terminal")
         )
     ):
         return ClassificationOutcome(category="river_haor")
 
     # 9. Parks, botanical gardens & resorts
-    if (
-        leisure in {"park", "garden", "botanical_garden", "water_park", "resort"}
-        or tourism in {"theme_park", "resort", "chalet", "camp_site", "picnic_site"}
-    ):
+    if leisure in {"park", "garden", "botanical_garden", "water_park", "resort"} or tourism in {
+        "theme_park",
+        "resort",
+        "chalet",
+        "camp_site",
+        "picnic_site",
+    }:
         return ClassificationOutcome(category="park_resort")
 
     # 10. General viewpoints / attractions / tourist info -> other

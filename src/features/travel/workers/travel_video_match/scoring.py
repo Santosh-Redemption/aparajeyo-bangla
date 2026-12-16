@@ -197,9 +197,7 @@ def _contains_district(
         norm = normalize_name_key(raw_name)
         if not norm:
             continue
-        if len(norm) >= 4 and (
-            f" {norm} " in f" {full_text_norm} " or norm in full_text_tokens
-        ):
+        if len(norm) >= 4 and (f" {norm} " in f" {full_text_norm} " or norm in full_text_tokens):
             return True
     return False
 
@@ -318,14 +316,10 @@ def score_video_against_place(
     en_tokens = _distinctive_tokens(place.name_en)
     bn_tokens = _distinctive_tokens(place.name_bn)
     en_roman = [
-        tok
-        for tok in transliterate_bn_to_roman(en_norm).split()
-        if tok not in TRAVEL_STOPWORDS
+        tok for tok in transliterate_bn_to_roman(en_norm).split() if tok not in TRAVEL_STOPWORDS
     ]
     bn_roman = [
-        tok
-        for tok in transliterate_bn_to_roman(bn_norm).split()
-        if tok not in TRAVEL_STOPWORDS
+        tok for tok in transliterate_bn_to_roman(bn_norm).split() if tok not in TRAVEL_STOPWORDS
     ]
 
     if not en_tokens and not bn_tokens:
@@ -340,11 +334,7 @@ def score_video_against_place(
             reason="generic_place_name_only",
         )
 
-    chapters = (
-        list(video.chapters)
-        if video.chapters
-        else parse_video_chapters(video.description)
-    )
+    chapters = list(video.chapters) if video.chapters else parse_video_chapters(video.description)
 
     combined_text = f"{video.title}\n{video.description}"
     combined_norm = normalize_name_key(combined_text)
