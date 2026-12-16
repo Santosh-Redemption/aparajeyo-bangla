@@ -1,5 +1,5 @@
 // All SQL of the district community (contract v0.7 §2.7). Rows are mapped to DTOs in community.ts.
-import type { CommunityItemState, CommunityPostSort, CommunityPostType, CommunityReply } from "../types";
+import type { CommunityItemState, CommunityPostSort, CommunityPostType, CommunityReply, CommunityReportReason } from "../types";
 import type { PgPool } from "./db";
 import type { ModerationAudit } from "./moderation";
 
@@ -97,6 +97,13 @@ export interface CommunityPostEdit extends CommunityItemEdit {
 
 export interface CommunityReplyEdit extends CommunityItemEdit {
   hasContactDetails: boolean;
+}
+
+export interface NewCommunityReport {
+  reporterHash: string;
+  /** Null when the address is not known. */
+  ipHash: string | null;
+  reason: CommunityReportReason;
 }
 
 /** What GET /posts asks for, and who asks. */
@@ -228,6 +235,15 @@ export function createCommunityRepository(sql: PgPool) {
     SELECT 1 FROM ugc.community_posts
     WHERE id = community_replies.post_id AND ${isPostVisibleTo(viewer)} AND ${isPostUnexpired()}
   )`;
+
+  /** FROM and WHERE of a post or reply that `person` may vote on or report: a public one of someone else. */
+  const publicItemOfOthers = (kind: "post" | "reply", id: string, person: string) =>
+    kind === "post"
+      ? sql`FROM ugc.community_posts
+            WHERE id = ${id} AND author_token_hash <> ${person} AND ${isPublished()} AND ${isPostUnexpired()}`
+      : sql`FROM ugc.community_replies
+            WHERE id = ${id} AND author_token_hash <> ${person} AND ${isPublished()} AND ${isReplyUnexpired()}
+              AND ${isInLiveThread(person)}`;
 
   /** What an edit of a post and of a reply have in common. */
   const editedColumns = ({ moderation, ...edit }: CommunityItemEdit) => sql`
@@ -384,8 +400,7 @@ export function createCommunityRepository(sql: PgPool) {
         await (isVoted
           ? sql`
             INSERT INTO ugc.community_votes (post_id, voter_token_hash)
-            SELECT id, ${voter} FROM ugc.community_posts
-            WHERE id = ${id} AND author_token_hash <> ${voter} AND ${isPublished()} AND ${isPostUnexpired()}
+            SELECT id, ${voter} ${publicItemOfOthers(kind, id, voter)}
             ON CONFLICT (post_id, voter_token_hash) DO NOTHING`
           : sql`DELETE FROM ugc.community_votes WHERE post_id = ${id} AND voter_token_hash = ${voter}`);
         return;
@@ -393,11 +408,23 @@ export function createCommunityRepository(sql: PgPool) {
       await (isVoted
         ? sql`
           INSERT INTO ugc.community_votes (reply_id, voter_token_hash)
-          SELECT id, ${voter} FROM ugc.community_replies
-          WHERE id = ${id} AND author_token_hash <> ${voter} AND ${isPublished()} AND ${isReplyUnexpired()}
-            AND ${isInLiveThread(voter)}
+          SELECT id, ${voter} ${publicItemOfOthers(kind, id, voter)}
           ON CONFLICT (reply_id, voter_token_hash) DO NOTHING`
         : sql`DELETE FROM ugc.community_votes WHERE reply_id = ${id} AND voter_token_hash = ${voter}`);
+    },
+
+    /**
+     * Stores a report of a public item of someone else, in place of an earlier one by the same reporter.
+     * A trigger hides the item when enough people reported it. False: there is no such item any more.
+     */
+    async createReport(kind: "post" | "reply", id: string, report: NewCommunityReport): Promise<boolean> {
+      const target = sql(kind === "post" ? "post_id" : "reply_id");
+      const { count } = await sql`
+        INSERT INTO ugc.community_reports (${target}, reporter_token_hash, reporter_ip_hash, reason)
+        SELECT id, ${report.reporterHash}, ${report.ipHash}, ${report.reason} ${publicItemOfOthers(kind, id, report.reporterHash)}
+        ON CONFLICT (${target}, reporter_token_hash) DO UPDATE
+          SET reason = excluded.reason, reporter_ip_hash = excluded.reporter_ip_hash, created_at = now()`;
+      return count > 0;
     },
 
     /**

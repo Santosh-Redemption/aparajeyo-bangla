@@ -3,7 +3,7 @@ import { expectTypeOf, test } from "vitest";
 import type { FoodService } from "../../../foodService";
 import type {
   CommunityPostDetail, CommunityPostResponse, CommunityPostsQueryParams, CommunityPostsResponse, CommunityRepliesResponse,
-  CommunityReplyResponse, CommunityVoteResponse,
+  CommunityReplyResponse, CommunityVoteResponse, ReportCommunityItemInput,
   CreateCommunityPostInput, CreateCommunityReplyInput, UpdateCommunityPostInput, UpdateCommunityReplyInput,
   FoodPinDetail, FoodPinsFeatureCollection, FoodReviewsResponse, SubmitFoodReviewInput, SubmitFoodReviewResponse,
 } from "../../../types";
@@ -84,4 +84,11 @@ test("the client accepts only star ratings 1-5", () => {
   expectTypeOf<Parameters<Submit>[1]>().toEqualTypeOf<SubmitFoodReviewInput>();
   // @ts-expect-error 6 is not a FoodReviewRating
   expectTypeOf<Parameters<Submit>[1]>().toMatchTypeOf<{ rating: 6 }>();
+});
+
+test("the community report routes take the contract input (v0.7)", () => {
+  type PostReport = (typeof client.api.v1.food.community.posts)[":id"]["report"]["$post"];
+  type ReplyReport = (typeof client.api.v1.food.community.replies)[":id"]["report"]["$post"];
+  expectTypeOf<InferRequestType<PostReport>["json"]>().toEqualTypeOf<ReportCommunityItemInput>();
+  expectTypeOf<InferRequestType<ReplyReport>["json"]>().toEqualTypeOf<ReportCommunityItemInput>();
 });

@@ -2,7 +2,7 @@
 // ugc.community_posts (migration 0026): the district community lives outside the ODbL tables (R13), and
 // the database itself refuses rows the API must never write.
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
-import { COMMUNITY_POST_TYPES } from "../../../contract/enums";
+import { COMMUNITY_POST_TYPES, COMMUNITY_REPORT_REASONS } from "../../../contract/enums";
 import postgres from "postgres";
 import { createTestDb, type TestDb } from "../support/db";
 import { insertCommunityPost, insertCommunityReply, insertPlace, seedGeo } from "../support/fixtures";
@@ -244,4 +244,70 @@ test("votes written at the same time are all counted, and do not deadlock", asyn
   }
 
   expect([await voteCount("posts", post), await voteCount("replies", reply)]).toEqual([48, 48]);
+});
+
+const report = (sql: postgres.Sql, target: { post_id: string } | { reply_id: string }, overrides: Record<string, string | null> = {}) =>
+  sql`INSERT INTO ugc.community_reports ${sql({
+    ...target, reporter_token_hash: `reporter-${crypto.randomUUID()}`, reporter_ip_hash: `ip-${crypto.randomUUID()}`, reason: "spam", ...overrides,
+  })}`;
+const statusOf = async (kind: "posts" | "replies", id: string) => {
+  const [row] = await db.sql`SELECT moderation_status FROM ${db.sql(`ugc.community_${kind}`)} WHERE id = ${id}`;
+  return row!.moderation_status;
+};
+
+test("a report has exactly one target, a known reason, and a reporter one report for each item", async () => {
+  const post = await insertCommunityPost(db.sql);
+  const reply = await insertCommunityReply(db.sql, post);
+  const once = { reporter_token_hash: "once" };
+  await report(db.sql, { post_id: post }, once);
+  await report(db.sql, { reply_id: reply }, once);
+
+  await expect(report(db.sql, { post_id: post }, once)).rejects.toMatchObject({ code: UNIQUE_VIOLATION });
+  await expect(report(db.sql, { reply_id: reply }, once)).rejects.toMatchObject({ code: UNIQUE_VIOLATION });
+  await expect(report(db.sql, { post_id: post }, { reply_id: reply })).rejects.toMatchObject({ code: CHECK_VIOLATION });
+  await expect(db.sql`INSERT INTO ugc.community_reports (reporter_token_hash, reason) VALUES ('none', 'spam')`)
+    .rejects.toMatchObject({ code: CHECK_VIOLATION });
+  await expect(report(db.sql, { post_id: post }, { reason: "boring" })).rejects.toMatchObject({ code: CHECK_VIOLATION });
+
+  const [row] = await db.sql`SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'community_reports_reason_chk'`;
+  const allowed = [...String(row!.def).matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]);
+  expect(allowed.sort()).toEqual([...COMMUNITY_REPORT_REASONS].sort());
+
+  await db.sql`DELETE FROM ugc.community_posts WHERE id = ${post}`;
+  expect(await db.sql`SELECT 1 FROM ugc.community_reports WHERE post_id = ${post} OR reply_id = ${reply}`).toHaveLength(0);
+});
+
+test("two reports that overlap are both counted: the one that commits last hides the item", async () => {
+  const post = await insertCommunityPost(db.sql);
+  const reply = await insertCommunityReply(db.sql, post);
+  const pool = postgres(db.url, { max: 2, onnotice: () => {} });
+  try {
+    for (const [kind, id, target] of [["posts", post, { post_id: post }], ["replies", reply, { reply_id: reply }]] as const) {
+      await report(db.sql, target);
+      const inserted = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const second = pool.begin(async (tx) => {
+        await report(tx as unknown as postgres.Sql, target);
+        inserted.resolve();
+        await release.promise;
+      });
+      await inserted.promise;
+      const third = report(pool, target).execute(); // it cannot see the second report yet
+      await Bun.sleep(300);
+      release.resolve();
+      await Promise.all([second, third]);
+
+      expect([kind, await statusOf(kind, id)]).toEqual([kind, "pending"]);
+    }
+  } finally {
+    await pool.end();
+  }
+});
+
+test("reports never hide the shell of a deleted post, whose thread others still read", async () => {
+  const post = await insertCommunityPost(db.sql, { deleted_at: CREATED, title: null });
+
+  for (let i = 0; i < 3; i++) await report(db.sql, { post_id: post });
+
+  expect(await statusOf("posts", post)).toBe("approved");
 });

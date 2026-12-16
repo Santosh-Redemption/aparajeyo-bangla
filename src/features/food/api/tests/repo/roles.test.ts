@@ -129,6 +129,11 @@ test("food_api can do everything the community's repository does (v0.7)", async 
     await community.setVote("post", created!.id, "roles-voter", false);
     await community.setVote("reply", replied!.id, "roles-voter", false);
     expect(await community.findLivePost(created!.id, "roles-voter")).toMatchObject({ vote_count: 0, has_voted: false });
+    for (const reason of ["spam", "scam"] as const) { // the second time, it replaces the first
+      const report = { reporterHash: "roles-reporter", ipHash: "roles-network", reason };
+      expect(await community.createReport("post", created!.id, report)).toBe(true);
+      expect(await community.createReport("reply", replied!.id, report)).toBe(true);
+    }
     expect(await community.deleteReply(replied!.id, "roles-author")).toBe(true);
     expect(await community.deletePost(created!.id, "roles-author")).toBe(true);
     expect(await community.findPost(created!.id, null)).toBeNull();
@@ -203,6 +208,25 @@ test("votes are all that food_api can delete in the community, and it cannot cha
   ]) {
     await expect(asRole("food_api", forbidden)).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
   }
+});
+
+test("food_api can only add a report or repeat it: not delete, backdate, retarget or reassign one", async () => {
+  const post = await insertCommunityPost(db.sql);
+  await db.sql`INSERT INTO ugc.community_reports (post_id, reporter_token_hash, reason) VALUES (${post}, 'roles-reporter', 'spam')`;
+
+  for (const forbidden of [
+    (sql: postgres.Sql) => sql`DELETE FROM ugc.community_reports`,
+    (sql: postgres.Sql) => sql`TRUNCATE ugc.community_reports`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_reports SET reporter_token_hash = 'x'`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_reports SET post_id = ${post}`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_reports SET reply_id = NULL`,
+    (sql: postgres.Sql) => sql`INSERT INTO ugc.community_reports (post_id, reporter_token_hash, reason, created_at)
+      VALUES (${post}, 'roles-other', 'spam', '2020-01-01T00:00:00Z')`,
+  ]) {
+    await expect(asRole("food_api", forbidden)).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+  }
+  await expect(asRole("food_worker", (sql) => sql`SELECT 1 FROM ugc.community_reports`))
+    .rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
 });
 
 // v0.6 A1-7 (0023): merge_places runs as food_worker, so the worker may now read reviews and stats and move

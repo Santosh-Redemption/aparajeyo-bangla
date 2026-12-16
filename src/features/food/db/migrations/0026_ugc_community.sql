@@ -2,7 +2,7 @@
 -- Contract v0.7 (Proposed): the district food community. This file grows with the v0.7 tickets and is
 -- frozen when it first reaches production. C-01: the posts table. C-02: the replies table and its trigger.
 -- C-03: the bans table, and the grants to post. C-05: the grants to reply. C-06: the grants to edit, resolve and self-delete.
--- C-07: the votes table and its trigger.
+-- C-07: the votes table and its trigger. C-09: the reports table and its trigger.
 -- R13 (ADR-F10): posts are user-generated content, so they live in ugc, and the only foreign keys out of it
 -- point to public.places(id). Nothing in public references ugc.
 CREATE TABLE ugc.community_posts (
@@ -202,6 +202,56 @@ CREATE TRIGGER community_votes_count
   AFTER INSERT OR DELETE ON ugc.community_votes
   FOR EACH ROW EXECUTE FUNCTION ugc.trg_community_votes_count();
 
+-- Reports, with the two targets of community_votes. One per reporter and item: a repeat replaces the first.
+CREATE TABLE ugc.community_reports (
+  id                  uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  post_id             uuid        NULL REFERENCES ugc.community_posts(id) ON DELETE CASCADE,
+  reply_id            uuid        NULL REFERENCES ugc.community_replies(id) ON DELETE CASCADE,
+  -- HMAC-SHA256 of the reporter's token, as author_token_hash.
+  reporter_token_hash text        NOT NULL,
+  -- The keyed hash of the reporter's address. NULL when it is not known, and then it never counts as a network.
+  reporter_ip_hash    text        NULL,
+  reason              text        NOT NULL
+                                  CONSTRAINT community_reports_reason_chk
+                                  CHECK (reason IN ('spam', 'scam', 'abuse', 'private_info', 'other')),
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT community_reports_one_target_chk CHECK (num_nonnulls(post_id, reply_id) = 1),
+  -- They also serve the trigger's count and ON DELETE CASCADE.
+  CONSTRAINT community_reports_one_per_post UNIQUE (post_id, reporter_token_hash),
+  CONSTRAINT community_reports_one_per_reply UNIQUE (reply_id, reporter_token_hash)
+);
+
+-- Hides an item that 3 tokens on 3 networks reported (ADR-F13): tokens are free, so they alone prove nothing.
+CREATE FUNCTION ugc.trg_community_reports_hide() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ugc, public, pg_temp AS $$
+BEGIN
+  -- Reporters of one item take turns, and NO KEY, for the reasons given in trg_community_replies_activity. The
+  -- count comes in a statement of its own, after the lock, so that it sees what the previous one committed.
+  IF NEW.post_id IS NOT NULL THEN
+    PERFORM 1 FROM ugc.community_posts WHERE id = NEW.post_id FOR NO KEY UPDATE;
+    UPDATE ugc.community_posts i SET moderation_status = 'pending'
+    WHERE i.id = NEW.post_id AND i.moderation_status = 'approved' AND NOT i.report_immune
+      AND i.deleted_at IS NULL AND i.purged_at IS NULL
+      AND (SELECT least(count(DISTINCT r.reporter_token_hash), count(DISTINCT r.reporter_ip_hash))
+           FROM ugc.community_reports r
+           WHERE r.post_id = i.id AND r.created_at > coalesce(i.reports_counted_from, '-infinity')) >= 3;
+  ELSE
+    PERFORM 1 FROM ugc.community_replies WHERE id = NEW.reply_id FOR NO KEY UPDATE;
+    UPDATE ugc.community_replies i SET moderation_status = 'pending'
+    WHERE i.id = NEW.reply_id AND i.moderation_status = 'approved' AND NOT i.report_immune
+      AND i.deleted_at IS NULL AND i.purged_at IS NULL
+      AND (SELECT least(count(DISTINCT r.reporter_token_hash), count(DISTINCT r.reporter_ip_hash))
+           FROM ugc.community_reports r
+           WHERE r.reply_id = i.id AND r.created_at > coalesce(i.reports_counted_from, '-infinity')) >= 3;
+  END IF;
+  RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION ugc.trg_community_reports_hide() FROM PUBLIC;
+
+CREATE TRIGGER community_reports_hide
+  AFTER INSERT OR UPDATE ON ugc.community_reports
+  FOR EACH ROW EXECUTE FUNCTION ugc.trg_community_reports_hide();
+
 -- Authors whom the moderator blocked (ADR-F13), by token hash: there are no bans by IP address, because many
 -- phones share one. An author may have several; any one that has not ended blocks.
 CREATE TABLE ugc.community_bans (
@@ -219,7 +269,8 @@ CREATE INDEX community_bans_author_idx ON ugc.community_bans (author_token_hash)
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'food_api') THEN
-    GRANT SELECT ON ugc.community_posts, ugc.community_replies, ugc.community_votes, ugc.community_bans TO food_api;
+    GRANT SELECT ON ugc.community_posts, ugc.community_replies, ugc.community_votes, ugc.community_reports,
+                    ugc.community_bans TO food_api;
     -- Column by column, as in 0021: a new item can never bring its own votes, replies, immunity or dates.
     GRANT INSERT (client_id, district_id, type, title, body, author_name, author_token_hash, moderation_status,
                   moderation_source, moderation_category, moderation_confidence, moderation_reason, moderation_judge,
@@ -241,12 +292,18 @@ BEGIN
       ON ugc.community_replies TO food_api;
     -- Removing a vote leaves nothing behind. This is the only DELETE that food_api has in ugc.
     GRANT INSERT (post_id, reply_id, voter_token_hash), DELETE ON ugc.community_votes TO food_api;
+    -- A repeated report replaces these three, and nothing removes a report.
+    GRANT INSERT (post_id, reply_id, reporter_token_hash, reporter_ip_hash, reason),
+          UPDATE (reason, reporter_ip_hash, created_at)
+      ON ugc.community_reports TO food_api;
   END IF;
 END $$;
 
 -- migrate:down
 -- Each table takes its indexes, constraints, triggers and grants with it.
 DROP TABLE ugc.community_bans;
+DROP TABLE ugc.community_reports;
+DROP FUNCTION ugc.trg_community_reports_hide();
 DROP TABLE ugc.community_votes;
 DROP FUNCTION ugc.trg_community_votes_count();
 DROP TABLE ugc.community_replies;

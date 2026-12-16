@@ -106,6 +106,7 @@ test("community enums", () => {
   expectTypeOf<(typeof enums.COMMUNITY_POST_TYPES)[number]>().toEqualTypeOf<contract.CommunityPostType>();
   expectTypeOf<(typeof enums.COMMUNITY_POST_SORTS)[number]>().toEqualTypeOf<contract.CommunityPostSort>();
   expectTypeOf<(typeof enums.COMMUNITY_ITEM_STATES)[number]>().toEqualTypeOf<contract.CommunityItemState>();
+  expectTypeOf<(typeof enums.COMMUNITY_REPORT_REASONS)[number]>().toEqualTypeOf<contract.CommunityReportReason>();
   expectTypeOf<(typeof enums.COMMUNITY_ERROR_CODES)[number]>().toEqualTypeOf<contract.CommunityErrorCode>();
 });
 
@@ -151,6 +152,10 @@ test("UpdateCommunityPostInput", () => {
 test("UpdateCommunityReplyInput", () => {
   expectTypeOf<z.input<typeof schemas.UpdateCommunityReplyInputSchema>>()
     .toEqualTypeOf<contract.UpdateCommunityReplyInput>();
+});
+
+test("ReportCommunityItemInput", () => {
+  expectTypeOf<z.input<typeof schemas.ReportCommunityItemInputSchema>>().toEqualTypeOf<contract.ReportCommunityItemInput>();
 });
 
 test("CommunityPostResponse", () => {

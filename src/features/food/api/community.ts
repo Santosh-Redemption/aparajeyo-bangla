@@ -7,11 +7,13 @@ import { z } from "zod";
 import { COMMUNITY_POST_SORTS, COMMUNITY_POST_TYPES } from "../contract/enums";
 import {
   CommunityPostDetailSchema, CommunityPostResponseSchema, CommunityPostsResponseSchema, CommunityRepliesResponseSchema,
-  CommunityReplyResponseSchema, CommunityVoteResponseSchema, CreateCommunityPostInputSchema, CreateCommunityReplyInputSchema, REVIEWER_TOKEN,
+  CommunityReplyResponseSchema, CommunityVoteResponseSchema, CreateCommunityPostInputSchema, CreateCommunityReplyInputSchema,
+  ReportCommunityItemInputSchema, REVIEWER_TOKEN,
   UpdateCommunityPostInputSchema, UpdateCommunityReplyInputSchema,
 } from "../contract/schemas";
 import type {
   CommunityItemState, CommunityPost, CommunityPostSort, CommunityPostsResponse, CommunityRepliesResponse, CommunityReply,
+  CommunityReportReason,
 } from "../types";
 import type { Clock } from "./clock";
 import { checkContact, type ItemModerator } from "./community_moderation";
@@ -129,6 +131,10 @@ const updateReplyValidator = zValidator("json", UpdateCommunityReplyInputSchema,
   if (!result.success) return c.json(INVALID_INPUT, 400);
 });
 
+const reportValidator = zValidator("json", ReportCommunityItemInputSchema, (result, c) => {
+  if (!result.success) return c.json(INVALID_INPUT, 400);
+});
+
 interface Window {
   name: string;
   seconds: number;
@@ -142,10 +148,11 @@ const ONE_DAY = { name: "1d", seconds: 86_400 };
  * Contract §2.7. The limits per IP are looser, because many phones share one carrier address. Creating and
  * editing share one allowance, and so do voting, resolving, reopening and deleting ("vote").
  */
-const RATE_LIMITS: Readonly<Record<"post" | "reply" | "vote", readonly Window[]>> = {
+const RATE_LIMITS: Readonly<Record<"post" | "reply" | "vote" | "report", readonly Window[]>> = {
   post: [{ ...TEN_MINUTES, perToken: 3, perIp: 15 }, { ...ONE_DAY, perToken: 10, perIp: 60 }],
   reply: [{ ...TEN_MINUTES, perToken: 10, perIp: 50 }, { ...ONE_DAY, perToken: 50, perIp: 250 }],
   vote: [{ ...TEN_MINUTES, perToken: 60, perIp: 300 }],
+  report: [{ ...ONE_DAY, perToken: 10, perIp: 50 }],
 };
 
 /** Who reads, and when. `hash` is null without a token. */
@@ -229,10 +236,10 @@ function changeProblem(
   return changesText && viewer.now >= Date.parse(row.edit_window_end) ? "EDIT_WINDOW_CLOSED" : null;
 }
 
-/** Why an item that the repository found for `voterHash` takes no vote from them. Null: it takes one. */
-function voteProblem(row: CommunityPostRow | CommunityReplyRow | null, voterHash: string): ItemProblem | null {
+/** Why an item that the repository found for `personHash` takes no vote or report from them. Null: it takes one. */
+function outsiderProblem(row: CommunityPostRow | CommunityReplyRow | null, personHash: string): ItemProblem | null {
   if (row === null || !hasText(row)) return "COMMUNITY_ITEM_NOT_FOUND";
-  return row.author_token_hash === voterHash ? "OWN_ITEM_NOT_ALLOWED" : null;
+  return row.author_token_hash === personHash ? "OWN_ITEM_NOT_ALLOWED" : null;
 }
 
 /** A field after an edit: an absent key keeps it, and null or a blank text removes it. */
@@ -370,13 +377,29 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
 
     if (await community.isBanned(voterHash)) return c.json(communityErrorBody("AUTHOR_BANNED"), 403);
 
-    const problem = voteProblem(await findLiveItem(kind, id, voterHash), voterHash);
+    const problem = outsiderProblem(await findLiveItem(kind, id, voterHash), voterHash);
     if (problem !== null) return refuseItem(c, problem);
 
     await community.setVote(kind, id, voterHash, c.req.method === "PUT");
     const item = await findLiveItem(kind, id, voterHash);
     if (item === null || !hasText(item)) return refuseItem(c);
     return c.json(CommunityVoteResponseSchema.parse({ vote_count: item.vote_count, has_voted: item.has_voted }), 200);
+  }
+
+  async function reportItem(c: Context, kind: ItemKind, id: string, reporterHash: string, reason: CommunityReportReason) {
+    const decision = await takeAttempt(c, "report", reporterHash);
+    if (!decision.allowed) return rateLimited(c, decision.retryAfterSeconds);
+
+    if (await community.isBanned(reporterHash)) return c.json(communityErrorBody("AUTHOR_BANNED"), 403);
+
+    const problem = outsiderProblem(await findLiveItem(kind, id, reporterHash), reporterHash);
+    if (problem !== null) return refuseItem(c, problem);
+
+    const ip = requestIp(c, config.reviews.clientIpHeader);
+    const isStored = await community.createReport(kind, id, {
+      reporterHash, reason, ipHash: ip === null ? null : reviewerHash(config.reviews.hashSecretHex, { ip }),
+    });
+    return isStored ? c.body(null, 204) : refuseItem(c);
   }
 
   return new Hono()
@@ -576,5 +599,9 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
     })
     .delete("/replies/:id", requireAuthor, idParamValidator, (c) => deleteItem(c, "reply", c.req.valid("param").id, c.get("authorHash")))
     .on(["PUT", "DELETE"], "/posts/:id/vote", whenOn, requireAuthor, idParamValidator, (c) => voteOnItem(c, "post", c.req.valid("param").id, c.get("authorHash")))
-    .on(["PUT", "DELETE"], "/replies/:id/vote", whenOn, requireAuthor, idParamValidator, (c) => voteOnItem(c, "reply", c.req.valid("param").id, c.get("authorHash")));
+    .on(["PUT", "DELETE"], "/replies/:id/vote", whenOn, requireAuthor, idParamValidator, (c) => voteOnItem(c, "reply", c.req.valid("param").id, c.get("authorHash")))
+    .post("/posts/:id/report", whenOn, requireAuthor, idParamValidator, jsonGuard(INVALID_INPUT), reportValidator, (c) =>
+      reportItem(c, "post", c.req.valid("param").id, c.get("authorHash"), c.req.valid("json").reason))
+    .post("/replies/:id/report", whenOn, requireAuthor, idParamValidator, jsonGuard(INVALID_INPUT), reportValidator, (c) =>
+      reportItem(c, "reply", c.req.valid("param").id, c.get("authorHash"), c.req.valid("json").reason));
 }

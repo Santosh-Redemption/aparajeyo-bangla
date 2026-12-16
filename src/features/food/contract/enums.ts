@@ -53,6 +53,9 @@ export const COMMUNITY_POST_SORTS = ["activity", "newest", "top"] as const;
 /** What a client sees of a post or a reply. The database stores the moderation status and the deletion apart. */
 export const COMMUNITY_ITEM_STATES = ["published", "pending", "removed", "deleted"] as const;
 
+/** Why someone reports a post or a reply. */
+export const COMMUNITY_REPORT_REASONS = ["spam", "scam", "abuse", "private_info", "other"] as const;
+
 /** Lengths of community text, in characters after trimming (contract v0.7, Proposed). */
 export const COMMUNITY_TITLE_MIN = 5;
 export const COMMUNITY_TITLE_MAX = 100;

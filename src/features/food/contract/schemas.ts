@@ -1,7 +1,8 @@
 import { z } from "zod";
 import {
   COMMUNITY_ERROR_CODES, COMMUNITY_ITEM_STATES, COMMUNITY_MODES, COMMUNITY_NAME_MAX, COMMUNITY_NAME_MIN,
-  COMMUNITY_POST_BODY_MAX, COMMUNITY_POST_TYPES, COMMUNITY_REPLY_BODY_MAX, COMMUNITY_TITLE_MAX, COMMUNITY_TITLE_MIN,
+  COMMUNITY_POST_BODY_MAX, COMMUNITY_POST_TYPES, COMMUNITY_REPLY_BODY_MAX, COMMUNITY_REPORT_REASONS, COMMUNITY_TITLE_MAX,
+  COMMUNITY_TITLE_MIN,
   FOOD_CATEGORIES, FOOD_CUISINES, FOOD_ERROR_CODES, FOOD_PHOTO_SOURCES, FOOD_REVIEW_RATINGS, FOOD_SEARCH_SORTS,
   PLACE_SOURCES, SEARCH_LIMIT_MAX, SEARCH_LIMIT_MIN, SEARCH_Q_MAX,
 } from "./enums";
@@ -388,6 +389,9 @@ export const UpdateCommunityReplyInputSchema = z.strictObject({
   place_id: z.uuidv4().nullable().optional(),
   contact_ack: z.boolean().optional(),
 }).refine(hasAnEdit, EDIT_RULE);
+
+/** Body of POST …/report. Unknown keys are rejected. */
+export const ReportCommunityItemInputSchema = z.strictObject({ reason: z.enum(COMMUNITY_REPORT_REASONS) });
 
 export const CommunityPostResponseSchema = z.object({ post: CommunityPostSchema });
 export const CommunityReplyResponseSchema = z.object({ reply: CommunityReplySchema });
