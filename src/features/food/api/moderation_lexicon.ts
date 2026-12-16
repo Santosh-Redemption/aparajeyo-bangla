@@ -1,6 +1,6 @@
 // Word lists for moderation.ts. Data only.
 // Profanity and slurs come from thamen-bhai. This file keeps only what it does not cover:
-// threats and sexual violence (out of thamen-bhai's scope), plus the top-level domains of the link check.
+// threats and sexual violence (out of thamen-bhai's scope).
 import type { Entry, FilterOptions } from "thamen-bhai";
 
 const threat = (root: string, variants: string[] = []): Entry => ({
@@ -40,9 +40,3 @@ export const EXTRA_WORDS: NonNullable<FilterOptions["extraWords"]> = {
     threat("kill yourself", ["kill your self", "kill you", "kys", "gonna kill", "gona kill"]),
   ],
 };
-
-/** Top-level domains that make "name.tld" in a review a link. */
-export const LINK_TLDS: readonly string[] = [
-  "com", "net", "org", "info", "biz", "xyz", "io", "co", "me", "bd", "ly", "gl", "link", "site", "online",
-  "shop", "store", "app", "top", "click", "in", "us", "uk", "tk", "gg", "to",
-];

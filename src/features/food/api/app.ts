@@ -9,6 +9,7 @@ import type { SubmitFoodReviewResponse } from "../types";
 import { licensesWith } from "./attribution";
 import { systemClock, type Clock } from "./clock";
 import { createCommunityRoutes } from "./community";
+import { createItemModerator, type ItemModerator } from "./community_moderation";
 import { createCommunityRepository, type CommunityRepository } from "./community_repository";
 import type { Config } from "./config";
 import { cuisineNamedBy } from "./cuisine_synonyms";
@@ -59,6 +60,8 @@ interface FoodAppDeps {
   metrics: Metrics;
   /** Built once at startup (moderation.ts): Layer 1 rules, plus the Judges when AI keys are set. */
   moderator: ReviewModerator;
+  /** The same for posts and replies of the community. */
+  itemModerator: ItemModerator;
 }
 
 /** The author name of a review whose guest gave none. */
@@ -315,6 +318,7 @@ export function buildDeps(config: Config): FoodAppDeps {
   const { logger, metrics } = createTelemetry(config.telemetry, consoleLogger);
   const cache = createValkeyCache(config.valkeyUrl, { logger, metrics, clock: systemClock });
   const sql = createPgPool(config.databaseUrl);
+  const judges = judgesFromConfig(config.moderation);
   return {
     config,
     repo: createFoodRepository(sql),
@@ -326,9 +330,10 @@ export function buildDeps(config: Config): FoodAppDeps {
     logger,
     metrics,
     moderator: createReviewModerator({
-      judges: judgesFromConfig(config.moderation),
+      judges,
       // Shared by every API instance; Valkey errors fall back to asking the Judge again.
       cache: createVerdictCache(cache),
     }),
+    itemModerator: createItemModerator({ judges }),
   };
 }

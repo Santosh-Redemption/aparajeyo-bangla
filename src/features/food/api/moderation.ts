@@ -6,8 +6,9 @@ import { createFilter } from "thamen-bhai";
 import {
   type CachedJudgement, createHybridFilter, type Degraded, gemini, groq, type HybridFilter, type Judge, type Verdict, type VerdictCache,
 } from "thamen-bhai/ai";
+import { BARE_DOMAIN, hasPhoneNumber, normalizeText } from "../contract/contact";
 import type { Config } from "./config";
-import { EXTRA_WORDS, LINK_TLDS } from "./moderation_lexicon";
+import { EXTRA_WORDS } from "./moderation_lexicon";
 
 export type ModerationReason = "profanity" | "link" | "phone";
 export type ModerationResult = { ok: true } | { ok: false; reason: ModerationReason };
@@ -15,37 +16,14 @@ export type ModerationResult = { ok: true } | { ok: false; reason: ModerationRea
 // Bangla, Banglish, Hinglish and English profanity and slurs, with their evasions (leetspeak, split
 // letters, Zalgo marks, look-alike letters, zero-width characters). Without a Judge, mild words
 // (damn, crap, শালা) are allowed: "damn good kacchi" is an ordinary review.
-const profanity = createFilter({ minSeverity: "moderate", extraWords: EXTRA_WORDS });
-
-/** Soft hyphen, zero-width characters (ZWNJ/ZWJ included), bidi marks, word joiners, BOM. */
-const INVISIBLE = /[­​-‏‪-‮⁠-⁤﻿]/g;
-
-/** Compatibility forms (fullwidth, ligatures) become plain letters; invisible characters go. */
-export function normalizeText(text: string): string {
-  return text.normalize("NFKC").replace(INVISIBLE, "");
-}
+export const profanity = createFilter({ minSeverity: "moderate", extraWords: EXTRA_WORDS });
 
 // Spam: links and phone numbers (reviews are not ads).
 const URL_START = /(?:https?:\/\/|www\.)\S/iu;
-const DOMAIN = new RegExp(
-  String.raw`[\p{L}\p{N}-]\.(?:${LINK_TLDS.join("|")})(?![\p{L}\p{N}])`,
-  "iu",
-);
-/** Digits with the separators people put inside phone numbers. */
-const DIGIT_RUN = /\+?\d(?:[\s\-.()]*\d)+/g;
-const BD_MOBILE = /(?:88)?01[3-9]\d{8}/;
-/** Longer than any price, date or time a review would write in one run. */
-const MAX_PLAIN_DIGITS = 11;
-
-const asciiDigits = (text: string) => text.replace(/[০-৯]/gu, (d) => String(d.charCodeAt(0) - 0x09e6));
 
 function spamReason(text: string): ModerationReason | null {
-  if (URL_START.test(text) || DOMAIN.test(text)) return "link";
-  for (const [run] of asciiDigits(text).matchAll(DIGIT_RUN)) {
-    const digits = run.replace(/\D/g, "");
-    if (BD_MOBILE.test(digits) || digits.length > MAX_PLAIN_DIGITS) return "phone";
-  }
-  return null;
+  if (URL_START.test(text) || BARE_DOMAIN.test(text)) return "link";
+  return hasPhoneNumber(text) ? "phone" : null;
 }
 
 export function moderate(text: string): ModerationResult {
@@ -101,9 +79,9 @@ export interface ReviewModeratorOptions {
 /** Written by us, never taken from users: it goes into the Judge's system prompt. */
 const JUDGE_CONTEXT =
   "restaurant reviews and reviewer display names on a Bangladeshi food discovery platform (Aparajeyo Bangla)";
-const JUDGE_TIMEOUT_MS = 2500;
+export const JUDGE_TIMEOUT_MS = 2500;
 
-const NO_FINDINGS: ModerationAudit = {
+export const NO_FINDINGS: ModerationAudit = {
   source: "rules", category: null, confidence: null, reason: null, judge: null, degraded: null,
 };
 
@@ -112,7 +90,7 @@ const blocked = (blockReason: ModerationReason, audit: ModerationAudit): ReviewM
 
 const RULE_BLOCK: ModerationAudit = { ...NO_FINDINGS, confidence: 1, reason: "Layer 1 match" };
 
-function fromVerdict(verdict: Verdict): ReviewModeration {
+export function fromVerdict(verdict: Verdict): ReviewModeration {
   const audit: ModerationAudit = {
     source: verdict.source,
     category: verdict.category ?? null,

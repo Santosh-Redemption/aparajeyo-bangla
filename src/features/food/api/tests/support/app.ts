@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { CommunityMode } from "../../../types";
 import { createFoodApp } from "../../app";
 import { systemClock, type Clock } from "../../clock";
+import { createItemModerator, type ItemModerator } from "../../community_moderation";
 import { createCommunityRepository } from "../../community_repository";
 import { loadGeoCodes } from "../../config";
 import { createPgPool } from "../../db";
@@ -41,6 +42,8 @@ export interface TestAppOptions {
   communityMode?: CommunityMode;
   /** Default: Layer 1 only, as without AI keys. Review tests pass Judges built with customJudge. */
   moderator?: ReviewModerator;
+  /** The same for posts and replies. Default: the rules only. */
+  itemModerator?: ItemModerator;
 }
 
 const FAKE_SIGNER: ImgproxySigner = { sign: (s3Key, width) => `https://img.example.test/${width}/${s3Key}` };
@@ -51,6 +54,7 @@ export function createTestApp({
   clock = systemClock,
   signer = FAKE_SIGNER,
   moderator = createReviewModerator({ judges: [] }),
+  itemModerator = createItemModerator({ judges: [] }),
   wordSimilarity = 0.3,
   communityMode = "off",
 }: TestAppOptions) {
@@ -83,6 +87,7 @@ export function createTestApp({
     logger,
     metrics,
     moderator,
+    itemModerator,
   });
 
   async function close(): Promise<void> {

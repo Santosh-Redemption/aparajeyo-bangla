@@ -1,8 +1,10 @@
 // POST /api/v1/food/community/posts: someone asks their district (contract v0.7 §2.7).
+import { customJudge } from "thamen-bhai/ai";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import {
   CommunityApiErrorResponseSchema, CommunityPostResponseSchema, CommunityPostsResponseSchema,
 } from "../../../contract/schemas";
+import { createItemModerator } from "../../community_moderation";
 import { reviewerHash } from "../../reviewer";
 import { createTestApp, type TestApp, type TestAppOptions } from "../support/app";
 import { fixedClock } from "../support/clock";
@@ -188,12 +190,8 @@ test.each([
   expect(await storedBy(token)).toHaveLength(1);
 });
 
-// C-04 allows some of them where the contract says so.
+// Links and phone numbers: community.contact.test.ts.
 test.each([
-  ["a link in the body", { body: "See https://www.facebook.com/example" }, "COMMUNITY_LINK_NOT_ALLOWED"],
-  ["a link in the title", { title: "Cakes at example.com" }, "COMMUNITY_LINK_NOT_ALLOWED"],
-  ["a phone number in the body", { type: "request", body: "Call ০১৭০০-০০০০০০", contact_ack: true }, "COMMUNITY_PHONE_NOT_ALLOWED"],
-  ["a phone number in the name", { author_name: "Rahim 01700000000" }, "COMMUNITY_PHONE_NOT_ALLOWED"],
   ["profanity in the title", { title: "What the fuck is this kacchi" }, "COMMUNITY_CONTENT_REJECTED"],
   ["a tagged place, until C-12 can check it", { place_id: "f00d7000-0000-4000-8000-000000000001" }, "COMMUNITY_PLACE_INVALID"],
 ])("%s is refused and not stored", async (_what, overrides, code) => {
@@ -268,6 +266,23 @@ test("c5 the rate-limit keys name the action and the window, expire, and hold no
     expect(key).toMatch(/^food:ratelimit:community-post:(10m|1d):(token|ip):[0-9a-f]{64}$/);
     expect(await valkey.client.ttl(key)).toBeGreaterThan(0);
   }
+});
+
+test("C-04 c7 a judged post writes nothing to Valkey except its rate limits: the verdict stays in memory", async () => {
+  let calls = 0;
+  const judge = customJudge("fake:judge", () => {
+    calls++;
+    return { violation: false, confidence: 0.9, reason: "a question" };
+  });
+  const app = appWith({ valkeyUrl: valkey.url, itemModerator: createItemModerator({ judges: [judge] }) });
+  const others = async () => (await valkey.client.keys("*")).filter((key) => !key.startsWith("food:ratelimit:")).sort();
+  const before = await others();
+
+  await created(await post(draft(), { app }));
+  await created(await post(draft(), { app }));
+
+  expect(calls).toBe(1);
+  expect(await others()).toEqual(before);
 });
 
 const ban = (token: string, expiresAt: string | null) => db.sql`

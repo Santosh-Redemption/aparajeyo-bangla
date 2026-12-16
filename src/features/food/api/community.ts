@@ -12,7 +12,7 @@ import type {
   CommunityItemState, CommunityPost, CommunityPostsResponse, CommunityRepliesResponse, CommunityReply,
 } from "../types";
 import type { Clock } from "./clock";
-import { contactProblem, moderateItem } from "./community_moderation";
+import { checkContact, type ItemModerator } from "./community_moderation";
 import {
   type CommunityPostRow, type CommunityReplyRow, type CommunityRepository, PAGE_SIZE, type ReplyPage, type ReplyPosition,
 } from "./community_repository";
@@ -29,6 +29,7 @@ interface CommunityDeps {
   community: CommunityRepository;
   rateLimiter: RateLimiter;
   clock: Clock;
+  itemModerator: ItemModerator;
 }
 
 /** While the community is off, the list still answers, so that a client can tell "off" from an outage. */
@@ -165,7 +166,7 @@ function toCommunityReply(row: CommunityReplyRow, postAuthorHash: string, viewer
   };
 }
 
-export function createCommunityRoutes({ config, community, rateLimiter, clock }: CommunityDeps) {
+export function createCommunityRoutes({ config, community, rateLimiter, clock, itemModerator }: CommunityDeps) {
   const { mode } = config.community;
   const createPost = createPostValidator(config.districtIds);
 
@@ -278,11 +279,10 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock }:
     .post("/posts", whenOn, requireAuthor, jsonGuard(INVALID_INPUT), createPost, async (c) => {
       const authorHash = c.get("authorHash");
       const input = c.req.valid("json");
-      const [title, body, authorName] = [input.title, input.body || null, input.author_name || null];
-      const texts = [title, body, authorName];
+      const texts = { title: input.title, body: input.body || null, authorName: input.author_name || null };
       // The order of the checks is that of spec §3: the first failure answers.
-      const contact = contactProblem(texts);
-      if (contact !== null) return c.json(communityErrorBody(contact), 400);
+      const contact = checkContact(input.type, texts, input.contact_ack === true);
+      if (contact.problem !== null) return c.json(communityErrorBody(contact.problem), 400);
 
       const decision = await takeAttempt(c, "post", authorHash);
       if (!decision.allowed) return rateLimited(c, decision.retryAfterSeconds);
@@ -295,7 +295,7 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock }:
       // Until C-12 can check the place, a tag is refused rather than stored unchecked or dropped in silence.
       if (input.place_id !== undefined) return c.json(communityErrorBody("COMMUNITY_PLACE_INVALID"), 400);
 
-      const moderation = moderateItem(texts);
+      const moderation = await itemModerator.moderateItem(texts);
       if (moderation.action === "block") return c.json(communityErrorBody("COMMUNITY_CONTENT_REJECTED"), 400);
 
       const created = await community.createPost({
@@ -303,9 +303,7 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock }:
         authorHash,
         districtId: input.district_id,
         type: input.type,
-        title,
-        body,
-        authorName,
+        ...texts,
         status: moderation.action === "review" ? "pending" : "approved",
         moderation: moderation.audit,
       });
