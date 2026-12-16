@@ -151,7 +151,7 @@ describe("an empty district", () => {
 
     await rerender({ language: "bn", districtName: "ঢাকা" });
     button(container, "ঢাকা-এ কী খাওয়া উচিত?");
-    button(container, "ঢাকা-এ কেক বানান এমন কাউকে খুঁজছি");
+    button(container, "ঢাকা-এ ঘরে কেক বানান এমন কাউকে খুঁজছি");
     button(container, "ঢাকা-এ আমার প্রিয় খাবারের জায়গা");
   });
 

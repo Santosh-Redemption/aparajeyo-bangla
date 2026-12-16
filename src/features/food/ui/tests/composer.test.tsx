@@ -56,7 +56,7 @@ describe("the composer", () => {
     await rerender({ language: "bn" });
     has(container, "পোস্ট ও উত্তর সবার জন্য উন্মুক্ত। এখানে দেওয়া ফোন নম্বর ও লিংক যে কেউ দেখতে পাবে।");
     has(container, "আমি বুঝেছি যে আমার যোগাযোগের তথ্য সবাই দেখতে পাবে।");
-    has(container, "ব্রাউজারের ডেটা মুছে ফেললে আপনি এই পোস্ট আর সম্পাদনা বা মুছতে পারবেন না।");
+    has(container, "ব্রাউজারের ডেটা মুছে ফেললে আপনি এই পোস্ট আর সম্পাদনা করতে বা মুছতে পারবেন না।");
     await rerender({ language: "en" });
 
     await press(container, "Post");
