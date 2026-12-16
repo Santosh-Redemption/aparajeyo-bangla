@@ -1,26 +1,26 @@
 "use client";
 // The posts of a district, with their filters.
-import type { ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { COMMUNITY_POST_SORTS, COMMUNITY_POST_TYPES } from "../contract/enums";
 import type { CommunityPost, CommunityPostSort, CommunityPostType } from "../types";
+import type { CommunityAccess } from "./access";
 import { STRINGS, type Language } from "./i18n";
 import { Dot } from "./labels";
 import { LoadFailed } from "./LoadFailed";
 import { PostCard } from "./PostCard";
+import type { Filters } from "./storage";
 import { CARD, FIELD, MUTED, pill, PRIMARY, SECONDARY } from "./styles";
-import { type Feed, type Filters, NO_FILTERS } from "./useFeed";
+import { type Feed, NO_FILTERS } from "./useFeed";
 
 interface CommunityFeedProps {
+  access: CommunityAccess;
   feed: Feed;
   districtName: string;
-  /** Whether this browser can prove later that a post is its own. */
-  isAuthor: boolean;
   /** Opens the composer. Absent when nothing can be posted. */
   onCompose: ((prompt?: Prompt) => void) | undefined;
   onOpen: (post: CommunityPost) => void;
   /** Whether an own post has replies that its author has not seen. */
   isUnread: (post: CommunityPost) => boolean;
-  language: Language;
 }
 
 export interface Prompt {
@@ -29,8 +29,14 @@ export interface Prompt {
 }
 
 export function CommunityFeed(props: CommunityFeedProps) {
-  const { feed, isAuthor, onCompose, isUnread, language } = props;
+  const { feed, onCompose, isUnread } = props;
+  const { isAuthor, language, onReady } = props.access;
   const t = STRINGS[language];
+  const { isLoading } = feed;
+  useLayoutEffect(() => {
+    if (!isLoading) onReady();
+  }, [isLoading, onReady]);
+
   return (
     <div className="space-y-3">
       {!isAuthor && <p className={MUTED}>{t.storageBlocked}</p>}
@@ -45,7 +51,7 @@ export function CommunityFeed(props: CommunityFeedProps) {
   );
 }
 
-function Posts({ feed, districtName, onCompose, onOpen, isUnread, language }: CommunityFeedProps) {
+function Posts({ access: { language }, feed, districtName, onCompose, onOpen, isUnread }: CommunityFeedProps) {
   const t = STRINGS[language];
   if (feed.isLoading) return <p role="status" className={MUTED}>{t.loading}</p>;
   if (feed.hasFailed) return <LoadFailed text={t.postsFailed} onRetry={feed.reload} language={language} />;
@@ -75,7 +81,7 @@ function Posts({ feed, districtName, onCompose, onOpen, isUnread, language }: Co
 }
 
 /** Says honestly that nobody has written yet. The prompts are offers to write, never made-up posts. */
-function EmptyDistrict({ districtName, onCompose, language }: Pick<CommunityFeedProps, "districtName" | "onCompose" | "language">) {
+function EmptyDistrict({ districtName, onCompose, language }: Pick<CommunityFeedProps, "districtName" | "onCompose"> & { language: Language }) {
   const t = STRINGS[language];
   return (
     <div className={`${CARD} space-y-2.5 p-4`}>

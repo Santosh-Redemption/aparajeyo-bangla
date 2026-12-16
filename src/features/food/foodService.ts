@@ -16,6 +16,7 @@ import {
   FoodPinDetailSchema,
   FoodPinsFeatureCollectionSchema,
   FoodReviewsResponseSchema,
+  FoodSearchResponseSchema,
   SubmitFoodReviewResponseSchema,
 } from "./contract/schemas";
 import type {
@@ -34,6 +35,8 @@ import type {
   FoodPinSort,
   FoodPinsFeatureCollection,
   FoodReviewsResponse,
+  FoodSearchQueryParams,
+  FoodSearchResponse,
   ReportCommunityItemInput,
   SubmitFoodReviewInput,
   SubmitFoodReviewResponse,
@@ -449,6 +452,16 @@ export function createFoodService({
       });
       if (!res.ok) throw await toApiError(res);
       return FoodPinsFeatureCollectionSchema.parse(await res.json());
+    },
+
+    /**
+     * Searches places by name and filters (`GET /api/v1/food/search`). Needs at least one filter. Show the
+     * answer's attribution_text with the results.
+     */
+    async searchFoodPlaces({ limit, ...query }: FoodSearchQueryParams): Promise<FoodSearchResponse> {
+      const res = await client.api.v1.food.search.$get({ query: { ...query, limit: limit?.toString() } });
+      if (!res.ok) throw await toApiError(res);
+      return FoodSearchResponseSchema.parse(await res.json());
     },
 
     /** Live Rich Pin Card detail (`GET /api/v1/pins/food/:id`). */

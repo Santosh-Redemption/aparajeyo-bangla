@@ -1,6 +1,6 @@
 // Seam S9: the public client, wired to the real application.
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { FoodPinDetailSchema, FoodPinsFeatureCollectionSchema } from "../../../contract/schemas";
+import { FoodPinDetailSchema, FoodPinsFeatureCollectionSchema, FoodSearchResponseSchema } from "../../../contract/schemas";
 import { createFoodService, FoodApiError } from "../../../foodService";
 import type { FoodCategory } from "../../../types";
 import { createTestApp, type TestApp } from "../support/app";
@@ -16,7 +16,7 @@ let anna: string;
 
 beforeAll(async () => {
   db = connectFileDb();
-  zinda = await insertPlace(db.sql, { district_id: DHAKA, name_en: "Zinda Kebab" });
+  zinda = await insertPlace(db.sql, { district_id: DHAKA, name_en: "Zinda Kebab", name_norm: "zinda kebab" });
   anna = await insertPlace(db.sql, { district_id: DHAKA, name_en: "Anna Sweets", category: "cafe" });
   await insertImportRun(db.sql);
   t = createTestApp({ databaseUrl: db.url });
@@ -286,4 +286,15 @@ test.each([
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(new URL(fetch.mock.calls[0]![0].url).pathname).toBe(`/api/v1/pins/food/${anna}/view`);
   expect(fetch.mock.calls[0]![0].method).toBe("POST");
+});
+
+test("searchFoodPlaces returns the search the API serves, and reports a bad request", async () => {
+  const service = createFoodService({ baseUrl: BASE_URL, fetch: t.app.fetch });
+
+  const found = await service.searchFoodPlaces({ q: "zinda kebab", district_id: DHAKA, limit: 5 });
+
+  const res = await t.app.request("/api/v1/food/search?q=zinda+kebab&district_id=BD3026&limit=5");
+  expect(found).toEqual(FoodSearchResponseSchema.parse(await res.json()));
+  expect(found.items.map((item) => item.name_en)).toEqual(["Zinda Kebab"]);
+  await expect(service.searchFoodPlaces({})).rejects.toMatchObject({ name: "FoodApiError", code: "INVALID_QUERY" });
 });

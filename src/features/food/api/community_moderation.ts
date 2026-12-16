@@ -1,44 +1,12 @@
-// S10: what the text of a community item may hold (contract v0.7 §2.7, ADR-F12), and the Judges that decide
-// about the rest. Contact details are allowed where the contract allows them, and never reach a Judge.
+// The Judges that decide about the text of a community item, after the contact rules of contract/contact.ts.
+// Contact details are allowed where the contract allows them, and never reach a Judge (contract v0.7 §2.7, ADR-F12).
 import { createFilter } from "thamen-bhai";
 import { createHybridFilter, type HybridFilter, type Judge } from "thamen-bhai/ai";
-import { readContact } from "../contract/contact";
-import type { CommunityErrorCode, CommunityPostType } from "../types";
+import { checkContact, type ItemKind, type ItemTexts, readContact } from "../contract/contact";
 import { fromVerdict, JUDGE_TIMEOUT_MS, type ModerationAudit, NO_FINDINGS, profanity, type ReviewAction } from "./moderation";
 import { EXTRA_WORDS } from "./moderation_lexicon";
 
-export type ItemKind = CommunityPostType | "reply";
-
-/** The texts of one item. Null: the author left that field empty, or the kind does not have it. */
-export interface ItemTexts {
-  title: string | null;
-  body: string | null;
-  authorName: string | null;
-}
-
-const PHONE_ALLOWED_IN_BODY: Readonly<Record<ItemKind, boolean>> = {
-  question: false, request: true, discussion: false, reply: true,
-};
-
-export type ContactCheck = { problem: CommunityErrorCode } | { problem: null; hasContactDetails: boolean };
-
-/**
- * The rules about links and phone numbers. They need no database and run before the rate limit, so that a
- * mistake the author can correct costs no attempt. `acknowledged`: the author confirmed that everyone can
- * see the contact details.
- */
-export function checkContact(kind: ItemKind, texts: ItemTexts, acknowledged: boolean): ContactCheck {
-  const [title, body, name] = [texts.title, texts.body, texts.authorName].map((text) => readContact(text ?? ""));
-  if (title!.link !== "none" || name!.link !== "none" || body!.link === "refused") {
-    return { problem: "COMMUNITY_LINK_NOT_ALLOWED" };
-  }
-  if (title!.phone || name!.phone || (body!.phone && !PHONE_ALLOWED_IN_BODY[kind])) {
-    return { problem: "COMMUNITY_PHONE_NOT_ALLOWED" };
-  }
-  const hasContactDetails = body!.phone || body!.link === "allowed";
-  if (hasContactDetails && !acknowledged) return { problem: "CONTACT_ACK_REQUIRED" };
-  return { problem: null, hasContactDetails };
-}
+export { checkContact, type ItemKind, type ItemTexts };
 
 /** Whether to publish the item, hold it for the moderator, or refuse it. Refused text is never stored. */
 export interface ItemModeration {

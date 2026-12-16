@@ -37,6 +37,11 @@ export const feed = (items: CommunityPost[], fields: Partial<CommunityPostsRespo
   mode: "on", district_post_count: items.length, items, next_cursor: null, ...fields,
 });
 
+/** A post with its replies, as GET /posts/:id sends them. */
+export const thread = (shown: CommunityPost, replies: CommunityReply[] = [], fields: { mode?: "on" | "read_only"; next_cursor?: string } = {}) => ({
+  mode: fields.mode ?? "on", post: shown, replies: { items: replies, next_cursor: fields.next_cursor ?? null },
+});
+
 export const failure = (status: number, code: string, headers: Record<string, string> = {}) =>
   Response.json({ error: { code, message: "English text of the API, never shown" } }, { status, headers });
 
@@ -55,19 +60,27 @@ export function fakeApi(answers: Record<string, Answer>) {
   const service = createFoodService({
     baseUrl: "http://food.test",
     fetch: async (request) => {
-      const url = new URL(request.url);
-      const text = await request.text();
-      const entry: Sent = {
-        method: request.method, path: url.pathname, query: Object.fromEntries(url.searchParams),
-        token: request.headers.get("X-Author-Token"), body: text ? JSON.parse(text) : undefined,
-      };
-      sent.push(entry);
-      const answer = answers[`${entry.method} ${entry.path}`];
-      if (answer === undefined) throw new TypeError(`no answer for ${entry.method} ${entry.path}`);
-      const result = typeof answer === "function" ? await answer(entry) : answer;
-      return result instanceof Response ? result.clone() : Response.json(result);
+      pending++;
+      try {
+        return await respond(request);
+      } finally {
+        pending--;
+      }
     },
   });
+  async function respond(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const text = await request.text();
+    const entry: Sent = {
+      method: request.method, path: url.pathname, query: Object.fromEntries(url.searchParams),
+      token: request.headers.get("X-Author-Token"), body: text ? JSON.parse(text) : undefined,
+    };
+    sent.push(entry);
+    const answer = answers[`${entry.method} ${entry.path}`];
+    if (answer === undefined) throw new TypeError(`no answer for ${entry.method} ${entry.path}`);
+    const result = typeof answer === "function" ? await answer(entry) : answer;
+    return result instanceof Response ? result.clone() : Response.json(result);
+  }
   return { answers, sent, service, calls: (key: string) => sent.filter((s) => `${s.method} ${s.path}` === key) };
 }
 
@@ -82,8 +95,12 @@ export async function cleanUp() {
 
 const tick = (ms = 0) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
 
+/** Requests without an answer yet. */
+let pending = 0;
+
 export async function settle(ms = 0) {
   await tick(ms);
+  for (let i = 0; pending > 0 && i < 100; i++) await tick(10);
   for (let i = 0; i < 5; i++) await tick();
 }
 
@@ -100,9 +117,9 @@ export async function eventually(check: () => void) {
   check();
 }
 
-export async function mount(api: ReturnType<typeof fakeApi>, props: Partial<DistrictFoodCommunityProps> = {}) {
+export async function mount(api: ReturnType<typeof fakeApi>, props: Partial<DistrictFoodCommunityProps> = {}, host: Element = document.body) {
   const container = document.createElement("div");
-  document.body.appendChild(container);
+  host.appendChild(container);
   const root = createRoot(container);
   let current: DistrictFoodCommunityProps = {
     districtId: DISTRICT, districtName: "Dhaka", language: "en", service: api.service, authorToken: TOKEN,
@@ -153,6 +170,14 @@ export async function press(root: Element, name: string | RegExp) {
   await settle();
 }
 
+/** From Places to the thread of the first post. */
+export async function openThread(root: Element) {
+  await press(root, /^Community/);
+  const card = root.querySelector("li button") as HTMLButtonElement | null;
+  await act(async () => card!.click());
+  await settle();
+}
+
 type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 
 /** The form field with this label. */
@@ -170,6 +195,13 @@ export async function fill(root: Element, label: string | RegExp, value: string)
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")!.set!.call(el, value);
     el.dispatchEvent(new Event(el.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
   });
+  await settle();
+}
+
+/** Ticks the checkbox with this label. */
+export async function check(root: Element, label: string | RegExp) {
+  const box = field(root, label);
+  await act(async () => box.click());
   await settle();
 }
 

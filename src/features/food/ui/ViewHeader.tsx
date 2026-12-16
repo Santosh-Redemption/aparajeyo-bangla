@@ -9,7 +9,7 @@ export function ViewHeader({ title, onBack, language }: { title: string; onBack:
       <button type="button" className={QUIET} onClick={onBack}>
         <span aria-hidden="true">←</span>{STRINGS[language].back}
       </button>
-      <h3 className="min-w-0 truncate text-sm font-semibold text-[var(--hud-text)]">{title}</h3>
+      <h3 data-view-heading tabIndex={-1} className="focus:outline-none min-w-0 truncate text-sm font-semibold text-[var(--hud-text)]">{title}</h3>
     </div>
   );
 }

@@ -1,6 +1,8 @@
 // Finds phone numbers and links in guest text and replaces them with placeholders. Pure, and used by the API
 // and the UI, so that the confirmation checkbox and the server always agree (contract v0.7 §2.7, ADR-F12).
 
+import type { CommunityErrorCode, CommunityPostType } from "../types";
+
 /** Soft hyphen, zero-width characters (ZWNJ/ZWJ included), bidi marks, word joiners, BOM. */
 const INVISIBLE = /[­​-‏‪-‮⁠-⁤﻿]/g;
 
@@ -90,4 +92,58 @@ export function readContact(text: string): ContactReading {
     return "[phone]";
   });
   return { phone, link, redacted };
+}
+
+export type ItemKind = CommunityPostType | "reply";
+
+/** The texts of one item. Null: the author left that field empty, or the kind does not have it. */
+export interface ItemTexts {
+  title: string | null;
+  body: string | null;
+  authorName: string | null;
+}
+
+const PHONE_ALLOWED_IN_BODY: Readonly<Record<ItemKind, boolean>> = {
+  question: false, request: true, discussion: false, reply: true,
+};
+
+export type ContactCheck = { problem: CommunityErrorCode } | { problem: null; hasContactDetails: boolean };
+
+/**
+ * The rules about links and phone numbers. They need no database and run before the rate limit, so that a
+ * mistake the author can correct costs no attempt. `acknowledged`: the author confirmed that everyone can
+ * see the contact details.
+ */
+export function checkContact(kind: ItemKind, texts: ItemTexts, acknowledged: boolean): ContactCheck {
+  const [title, body, name] = [texts.title, texts.body, texts.authorName].map((text) => readContact(text ?? ""));
+  if (title!.link !== "none" || name!.link !== "none" || body!.link === "refused") {
+    return { problem: "COMMUNITY_LINK_NOT_ALLOWED" };
+  }
+  if (title!.phone || name!.phone || (body!.phone && !PHONE_ALLOWED_IN_BODY[kind])) {
+    return { problem: "COMMUNITY_PHONE_NOT_ALLOWED" };
+  }
+  const hasContactDetails = body!.phone || body!.link === "allowed";
+  if (hasContactDetails && !acknowledged) return { problem: "CONTACT_ACK_REQUIRED" };
+  return { problem: null, hasContactDetails };
+}
+
+/** A piece of guest text. `href` is set when the piece is a link to an allowed host, and only then. */
+export interface TextPiece {
+  text: string;
+  href?: string;
+}
+
+/** Splits guest text into plain pieces and allowed links, with every character kept. */
+export function splitAllowedLinks(text: string): TextPiece[] {
+  const pieces: TextPiece[] = [];
+  let end = 0;
+  for (const match of text.matchAll(LINK)) {
+    const address = match[0].replace(TRAILING_PUNCTUATION, "");
+    if (!isAllowedLink(address)) continue;
+    if (match.index > end) pieces.push({ text: text.slice(end, match.index) });
+    pieces.push({ text: address, href: new URL(address).href });
+    end = match.index + address.length;
+  }
+  if (end < text.length) pieces.push({ text: text.slice(end) });
+  return pieces;
 }

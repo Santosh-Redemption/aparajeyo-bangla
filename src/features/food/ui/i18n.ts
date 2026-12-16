@@ -1,7 +1,18 @@
 // The community's copy. Bangla needs a native review before launch (spec §6).
-import type { CommunityPostSort, CommunityPostType } from "../types";
+import type { FoodClientErrorCode } from "../foodService";
+import type { CommunityErrorCode, CommunityPostSort, CommunityPostType, CommunityReportReason } from "../types";
 
 export type Language = "en" | "bn";
+
+/** Every failure of a community request. */
+export type ErrorCode = CommunityErrorCode | FoodClientErrorCode;
+
+/** The codes that a community request never gets, or that tell the guest nothing more. */
+const otherErrors = (text: string) => ({
+  INVALID_ID: text, INVALID_DISTRICT: text, INVALID_BBOX: text, INVALID_CATEGORY: text, INVALID_QUERY: text,
+  FOOD_PLACE_NOT_FOUND: text, NOT_FOUND: text, INTERNAL_ERROR: text, INVALID_REVIEW: text,
+  REVIEW_INAPPROPRIATE_CONTENT: text, INVALID_UPAZILA: text, INVALID_CUISINE: text,
+});
 
 const en = {
   switcher: "Places or community",
@@ -24,6 +35,38 @@ const en = {
   postType: "Type of post",
   title: "Title",
   details: "Details (optional)",
+  yourName: "Your name (optional)",
+  yourReply: "Your reply",
+  tagPlace: "Tag a place (optional)",
+  searchPlaces: "Search places in this district",
+  noPlaces: "No places found.",
+  placesFailed: "Could not search places.",
+  removePlace: (name: string) => `Remove ${name}`,
+  publicNotice: "Posts and replies are public. Anyone can see phone numbers and links you share here.",
+  contactAck: "I understand that everyone can see my contact details.",
+  controlNotice: "If you clear your browser data, you can no longer edit or delete this post.",
+  post: "Post",
+  rateLimited: (minutes: string) => `Too many tries. Please wait ${minutes} min and try again.`,
+  errors: {
+    ...otherErrors("Something went wrong. Please try again."),
+    RATE_LIMITED: "Too many tries. Please wait and try again.",
+    UPSTREAM_UNAVAILABLE: "Could not reach the server. Please try again.",
+    INVALID_COMMUNITY_INPUT: "Please check the text. A title needs at least 5 characters, a name at least 2, and a reply cannot be empty.",
+    AUTHOR_TOKEN_REQUIRED: "Your browser could not show who you are. Please reload the page and try again.",
+    COMMUNITY_CONTENT_REJECTED: "This text can't be posted. Please rephrase it.",
+    COMMUNITY_LINK_NOT_ALLOWED: "Only https:// links to Facebook, Messenger, Instagram and WhatsApp are allowed, and none in a title or name.",
+    COMMUNITY_PHONE_NOT_ALLOWED: "Phone numbers are allowed only in the text of a request or a reply.",
+    CONTACT_ACK_REQUIRED: "Please confirm that everyone can see your contact details.",
+    COMMUNITY_PLACE_INVALID: "This place can't be tagged here. Choose another one, or remove it.",
+    AUTHOR_BANNED: "You can't post here right now.",
+    NOT_ITEM_AUTHOR: "Only its author can do this.",
+    OWN_ITEM_NOT_ALLOWED: "You can't upvote or report what you wrote yourself.",
+    COMMUNITY_ITEM_NOT_FOUND: "This is no longer available.",
+    THREAD_CLOSED: "This post takes no new replies.",
+    EDIT_WINDOW_CLOSED: "The 15 minutes for editing are over.",
+    COMMUNITY_UNAVAILABLE: "The community does not take this right now.",
+  } satisfies Record<ErrorCode, string>,
+  sending: "Sending…",
   empty: (district: string) => `No posts in ${district} yet. Be the first to ask or share.`,
   prompts: {
     question: (district: string) => `What should I eat in ${district}?`,
@@ -40,8 +83,31 @@ const en = {
   newReplies: "New replies",
   thread: "Post",
   threadFailed: "Could not load this post.",
-  votes: (count: string) => `${count} upvotes`,
-  replies: (count: string) => `${count} replies`,
+  repliesFailed: "Could not load the replies.",
+  upvote: (count: string) => `Upvote (${count})`,
+  reply: "Reply",
+  report: "Report",
+  reportWhy: "Why are you reporting this?",
+  reasons: {
+    spam: "Spam", scam: "Scam or fraud", abuse: "Abuse or hate", private_info: "Someone's private information", other: "Something else",
+  } satisfies Record<CommunityReportReason, string>,
+  sendReport: "Send report",
+  edit: "Edit",
+  save: "Save",
+  resolve: "Mark as resolved",
+  reopen: "Reopen",
+  delete: "Delete",
+  deleteForGood: "Delete for good",
+  deleteWarning: "This erases your text and name at once, and cannot be undone. Replies by others stay.",
+  deleteControlNotice: "If you clear your browser data, you can no longer edit or delete what you wrote here.",
+  reported: "Thank you. A moderator will look at it if others report it too.",
+  cancel: "Cancel",
+  op: "OP",
+  opTitle: "Wrote the post",
+  edited: "edited",
+  expires: (date: string) => `Disappears on ${date}`,
+  votes: (count: string) => (count === "1" ? "1 upvote" : `${count} upvotes`),
+  replies: (count: string) => (count === "1" ? "1 reply" : `${count} replies`),
 };
 
 export type Strings = typeof en;
@@ -67,6 +133,38 @@ const bn: Strings = {
   postType: "পোস্টের ধরন",
   title: "শিরোনাম",
   details: "বিস্তারিত (ঐচ্ছিক)",
+  yourName: "আপনার নাম (ঐচ্ছিক)",
+  yourReply: "আপনার উত্তর",
+  tagPlace: "জায়গা যোগ করুন (ঐচ্ছিক)",
+  searchPlaces: "এই জেলার জায়গা খুঁজুন",
+  noPlaces: "কোনো জায়গা পাওয়া যায়নি।",
+  placesFailed: "জায়গা খোঁজা যায়নি।",
+  removePlace: (name) => `${name} সরিয়ে দিন`,
+  publicNotice: "পোস্ট ও উত্তর সবার জন্য উন্মুক্ত। এখানে দেওয়া ফোন নম্বর ও লিংক যে কেউ দেখতে পাবে।",
+  contactAck: "আমি বুঝেছি যে আমার যোগাযোগের তথ্য সবাই দেখতে পাবে।",
+  controlNotice: "ব্রাউজারের ডেটা মুছে ফেললে আপনি এই পোস্ট আর সম্পাদনা বা মুছতে পারবেন না।",
+  post: "পোস্ট করুন",
+  rateLimited: (minutes) => `অনেকবার চেষ্টা হয়েছে। ${minutes} মিনিট পরে আবার চেষ্টা করুন।`,
+  errors: {
+    ...otherErrors("কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।"),
+    RATE_LIMITED: "অনেকবার চেষ্টা হয়েছে। একটু পরে আবার চেষ্টা করুন।",
+    UPSTREAM_UNAVAILABLE: "সার্ভারের সঙ্গে সংযোগ করা যায়নি। আবার চেষ্টা করুন।",
+    INVALID_COMMUNITY_INPUT: "লেখাটি দেখে নিন। শিরোনামে অন্তত ৫টি ও নামে অন্তত ২টি অক্ষর লাগবে, আর উত্তর খালি রাখা যাবে না।",
+    AUTHOR_TOKEN_REQUIRED: "আপনার ব্রাউজার থেকে পরিচয় নিশ্চিত করা যায়নি। পেজটি রিলোড করে আবার চেষ্টা করুন।",
+    COMMUNITY_CONTENT_REJECTED: "এই লেখা পোস্ট করা যাবে না। অন্যভাবে লিখুন।",
+    COMMUNITY_LINK_NOT_ALLOWED: "শুধু ফেসবুক, মেসেঞ্জার, ইনস্টাগ্রাম ও হোয়াটসঅ্যাপের https:// লিংক দেওয়া যাবে। শিরোনাম বা নামে কোনো লিংক দেওয়া যাবে না।",
+    COMMUNITY_PHONE_NOT_ALLOWED: "ফোন নম্বর শুধু অনুরোধ বা উত্তরের লেখায় দেওয়া যাবে।",
+    CONTACT_ACK_REQUIRED: "আপনার যোগাযোগের তথ্য সবাই দেখতে পাবে, তা নিশ্চিত করুন।",
+    COMMUNITY_PLACE_INVALID: "এই জায়গাটি এখানে যোগ করা যাবে না। অন্যটি বেছে নিন অথবা সরিয়ে দিন।",
+    AUTHOR_BANNED: "আপনি এখন এখানে পোস্ট করতে পারবেন না।",
+    NOT_ITEM_AUTHOR: "শুধু লেখক এটি করতে পারেন।",
+    OWN_ITEM_NOT_ALLOWED: "নিজের লেখায় আপভোট বা রিপোর্ট করা যাবে না।",
+    COMMUNITY_ITEM_NOT_FOUND: "এটি আর পাওয়া যাচ্ছে না।",
+    THREAD_CLOSED: "এই পোস্টে নতুন উত্তর দেওয়া যাবে না।",
+    EDIT_WINDOW_CLOSED: "সম্পাদনার ১৫ মিনিট শেষ হয়ে গেছে।",
+    COMMUNITY_UNAVAILABLE: "কমিউনিটি এখন এটি নিচ্ছে না।",
+  },
+  sending: "পাঠানো হচ্ছে…",
   empty: (district) => `${district}-এ এখনো কোনো পোস্ট নেই। প্রথম প্রশ্ন বা পরামর্শটি আপনিই দিন।`,
   prompts: {
     question: (district) => `${district}-এ কী খাওয়া উচিত?`,
@@ -83,6 +181,29 @@ const bn: Strings = {
   newReplies: "নতুন উত্তর",
   thread: "পোস্ট",
   threadFailed: "পোস্টটি লোড করা যায়নি।",
+  repliesFailed: "উত্তরগুলো লোড করা যায়নি।",
+  upvote: (count) => `আপভোট (${count})`,
+  reply: "উত্তর দিন",
+  report: "রিপোর্ট",
+  reportWhy: "কেন রিপোর্ট করছেন?",
+  reasons: {
+    spam: "স্প্যাম", scam: "প্রতারণা", abuse: "গালাগাল বা বিদ্বেষ", private_info: "কারও ব্যক্তিগত তথ্য", other: "অন্য কিছু",
+  },
+  sendReport: "রিপোর্ট পাঠান",
+  edit: "সম্পাদনা",
+  save: "সংরক্ষণ করুন",
+  resolve: "সমাধান হয়েছে বলে চিহ্নিত করুন",
+  reopen: "আবার খুলুন",
+  delete: "মুছুন",
+  deleteForGood: "চিরতরে মুছুন",
+  deleteWarning: "এতে আপনার লেখা ও নাম সঙ্গে সঙ্গে মুছে যাবে, আর ফেরানো যাবে না। অন্যদের উত্তর থেকে যাবে।",
+  deleteControlNotice: "ব্রাউজারের ডেটা মুছে ফেললে আপনি এখানে লেখা কিছু আর সম্পাদনা বা মুছতে পারবেন না।",
+  reported: "ধন্যবাদ। অন্যরাও রিপোর্ট করলে একজন মডারেটর এটি দেখবেন।",
+  cancel: "বাতিল",
+  op: "OP",
+  opTitle: "পোস্টটি যিনি লিখেছেন",
+  edited: "সম্পাদিত",
+  expires: (date) => `${date} তারিখে মুছে যাবে`,
   votes: (count) => `${count}টি আপভোট`,
   replies: (count) => `${count}টি উত্তর`,
 };
@@ -97,4 +218,6 @@ export const formatCount = (count: number, language: Language) => new Intl.Numbe
 export const formatTime = (iso: string, language: Language) =>
   new Intl.DateTimeFormat(locale(language), {
     timeZone: "Asia/Dhaka", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true,
+    // Bangla says the part of the day; it has no AM and PM.
+    ...(language === "bn" ? { dayPeriod: "short" } : {}),
   }).format(new Date(iso));

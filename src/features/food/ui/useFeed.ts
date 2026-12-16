@@ -1,17 +1,11 @@
 "use client";
 // The feed's data: its filters, its pages and the district's count.
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FoodService } from "../foodService";
-import type { CommunityMode, CommunityPost, CommunityPostSort, CommunityPostsQueryParams, CommunityPostType } from "../types";
+import type { CommunityMode, CommunityPost, CommunityPostsQueryParams } from "../types";
+import type { Filters } from "./storage";
 
 export type CommunityClient = ReturnType<FoodService["community"]>;
-
-export interface Filters {
-  type: CommunityPostType | null;
-  isOpen: boolean;
-  isMine: boolean;
-  sort: CommunityPostSort;
-}
 
 export const NO_FILTERS: Filters = { type: null, isOpen: false, isMine: false, sort: "activity" };
 
@@ -57,9 +51,9 @@ const withoutRepeats = (shown: CommunityPost[], next: CommunityPost[]) => {
   return [...shown, ...next.filter(({ id }) => !ids.has(id))];
 };
 
-export function useFeed(client: CommunityClient, districtId: string) {
+export function useFeed(client: CommunityClient, districtId: string, initial: { filters: Filters; shown: number }) {
   const [summary, setSummary] = useState<Summary | null>(null);
-  const [request, setRequest] = useState<FeedRequest>({ filters: NO_FILTERS });
+  const [request, setRequest] = useState<FeedRequest>({ filters: initial.filters, ...limitFor(initial.shown) });
   const [pages, setPages] = useState<Pages | null>(null);
   /** The reader's own posts in any answer so far, by ID, for the "new replies" dot. */
   const [own, setOwn] = useState<Readonly<Record<string, CommunityPost>>>({});
@@ -84,6 +78,30 @@ export function useFeed(client: CommunityClient, districtId: string) {
   }, [client, districtId, request]);
 
   const posts = pages?.posts ?? [];
+  const shown = useRef(initial.shown);
+  useEffect(() => {
+    if (pages !== null) shown.current = pages.posts.length;
+  }, [pages]);
+
+  /** Asks for the same posts again. */
+  const reload = useCallback(() => setRequest((current) => ({ filters: current.filters, ...limitFor(shown.current) })), []);
+
+  /** Shows the newer copy of a post, or drops one that the list no longer holds: a pending one is not public. */
+  const replace = useCallback((post: CommunityPost) => {
+    if (post.is_mine) setOwn((before) => ({ ...before, [post.id]: post }));
+    setPages((current) => current && {
+      ...current,
+      posts: current.posts.flatMap((each) => {
+        if (each.id !== post.id) return [each];
+        const { isMine, isOpen } = current.request.filters;
+        return (isMine || post.state === "published" || post.state === "deleted") && !(isOpen && post.is_resolved) ? [post] : [];
+      }),
+    });
+  }, []);
+
+  const forget = useCallback(
+    (postId: string) => setOwn((before) => Object.fromEntries(Object.entries(before).filter(([id]) => id !== postId))), [],
+  );
 
   async function loadMore() {
     if (!pages?.cursor || pages.more === "loading") return;
@@ -107,8 +125,10 @@ export function useFeed(client: CommunityClient, districtId: string) {
     summary,
     filters,
     setFilters: (next: Filters) => setRequest({ filters: next }),
-    /** Asks for the same posts again. */
-    reload: () => setRequest({ filters, ...limitFor(posts.length) }),
+    reload,
+    replace,
+    /** After its author deleted it. The list itself comes from the API again: it can keep a post with replies. */
+    forget,
     posts,
     own,
     isLoading: pages?.request !== request,

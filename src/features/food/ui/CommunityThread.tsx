@@ -1,53 +1,69 @@
 "use client";
-// One post.
-import { useEffect, useState } from "react";
+// One post with its replies.
+import { useLayoutEffect } from "react";
 import type { CommunityPost } from "../types";
-import { STRINGS, type Language } from "./i18n";
-import { PostLabels } from "./labels";
+import type { CommunityAccess } from "./access";
+import { FailureText } from "./failure";
+import { STRINGS } from "./i18n";
 import { LoadFailed } from "./LoadFailed";
-import { CARD, MUTED } from "./styles";
-import type { CommunityClient } from "./useFeed";
+import { PostItem } from "./PostItem";
+import { ReplyForm } from "./ReplyForm";
+import { ReplyItem } from "./ReplyItem";
+import { MUTED, SECONDARY } from "./styles";
+import { useThread } from "./useThread";
 import { ViewHeader } from "./ViewHeader";
 
 interface CommunityThreadProps {
-  client: CommunityClient;
+  access: CommunityAccess;
   postId: string;
-  /** Told each time the post is read. */
+  /** Told each time the post is read or changes. */
   onRead: (post: CommunityPost) => void;
+  /** Told when the post is not there any more. */
+  onGone: () => void;
+  /** Told when its author has deleted it here. */
+  onDeleted: () => void;
   onBack: () => void;
-  language: Language;
 }
 
-export function CommunityThread({ client, postId, onRead, onBack, language }: CommunityThreadProps) {
-  const t = STRINGS[language];
-  const [attempt, setAttempt] = useState(0);
-  const [post, setPost] = useState<CommunityPost | null>(null);
-  const [failedAttempt, setFailedAttempt] = useState(-1);
+/** As the API decides it: not a resolved request, a deleted post, or one that only its author can see. */
+const takesReplies = ({ state, type, is_resolved }: CommunityPost) => state === "published" && !(type === "request" && is_resolved);
 
-  useEffect(() => {
-    let isCurrent = true;
-    client.getPost(postId).then(
-      (detail) => {
-        if (!isCurrent) return;
-        setPost(detail.post);
-        onRead(detail.post);
-      },
-      () => isCurrent && setFailedAttempt(attempt),
-    );
-    return () => { isCurrent = false; };
-  }, [client, postId, attempt, onRead]);
+export function CommunityThread({ access, postId, onRead, onGone, onDeleted, onBack }: CommunityThreadProps) {
+  const { canWrite, language, onReady } = access;
+  const t = STRINGS[language];
+  const { thread, failure, retry, loadMore, changePost, changeReply, removeReply, addReply } = useThread(access, postId, onRead, onGone);
+
+  const isLoaded = thread !== null;
+  useLayoutEffect(() => {
+    if (isLoaded) onReady();
+  }, [isLoaded, onReady]);
 
   return (
     <div className="space-y-3">
       <ViewHeader title={t.thread} onBack={onBack} language={language} />
-      {post ? (
-        <article className={`${CARD} space-y-1.5 p-4`}>
-          <PostLabels post={post} language={language} />
-          <h4 className="text-base font-semibold break-words text-[var(--hud-text)]">{post.title}</h4>
-        </article>
-      ) : failedAttempt === attempt ? (
-        <LoadFailed text={t.threadFailed} onRetry={() => setAttempt(attempt + 1)} language={language} />
-      ) : <p role="status" className={MUTED}>{t.loading}</p>}
+      {thread ? (
+        <>
+          <PostItem access={access} post={thread.post} onChange={changePost} onDeleted={onDeleted} />
+          <ul className="space-y-2.5">
+            {thread.replies.map((reply) => (
+              <li key={reply.id}>
+                <ReplyItem
+                  access={access} reply={reply} onChange={(fields) => changeReply(reply.id, fields)} onDeleted={() => removeReply(reply.id)}
+                />
+              </li>
+            ))}
+          </ul>
+          {thread.more === "failed" ? <LoadFailed text={t.repliesFailed} onRetry={loadMore} language={language} /> : thread.cursor !== null && (
+            <button type="button" disabled={thread.more === "loading"} className={`${SECONDARY} w-full`} onClick={loadMore}>
+              {thread.more === "loading" ? t.loading : t.showMore}
+            </button>
+          )}
+          {!takesReplies(thread.post) ? <p className={MUTED}>{t.errors.THREAD_CLOSED}</p>
+            : canWrite && <ReplyForm access={access} postId={postId} onReplied={addReply} />}
+        </>
+      ) : failure?.code === "COMMUNITY_ITEM_NOT_FOUND" ? <FailureText failure={failure} language={language} />
+        : failure ? <LoadFailed text={t.threadFailed} onRetry={retry} language={language} />
+          : <p role="status" className={MUTED}>{t.loading}</p>}
     </div>
   );
 }
