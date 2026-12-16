@@ -1,20 +1,31 @@
-'use client';
+import MapPageClient from './MapPageClient';
+import { NEWS_PORTAL_URL, SiteJsonLd, pageMetadata } from './seo';
 
-import dynamic from 'next/dynamic';
+export const metadata = pageMetadata(
+  '/',
+  'বাংলাদেশের জেলা মানচিত্র: সংবাদ, আবহাওয়া ও সতর্কতা | অপরাজেয় বাংলা',
+  'অপরাজেয় বাংলা (Aparajeyo Bangla): ৬৪ জেলার ইন্টারঅ্যাক্টিভ মানচিত্রে স্থানীয় সংবাদ, ৪৮ ঘণ্টার আবহাওয়া, সরকারি সতর্কতা ও খাবারের স্থান দেখুন।',
+);
 
-const MapShell = dynamic(() => import('@/components/MapShell'), {
-  ssr: false,
-  loading: () => (
-    <div className="w-screen h-screen flex items-center justify-center bg-bg-primary">
-      <div className="text-center">
-        <div className="inline-block w-8 h-8 border-2 border-accent-cyan border-t-transparent rounded-full animate-spin mb-4" />
-        <p className="text-text-secondary text-sm font-medium">Loading Aparajeyo Bangla…</p>
-        <p className="text-text-muted text-xs mt-1 font-bangla">অপরাজেয় বাংলা লোড হচ্ছে…</p>
-      </div>
-    </div>
-  ),
-});
-
-export default function Home() {
-  return <MapShell />;
+export default function Page() {
+  return (
+    <>
+      <SiteJsonLd />
+      {/* Screen-reader and no-JS summary of the map. Links skip the tab order so focus never lands off-screen. */}
+      <section className="sr-only" aria-labelledby="site-summary-heading">
+        <h1 id="site-summary-heading">অপরাজেয় বাংলা: বাংলাদেশের ৬৪ জেলার নাগরিক তথ্য মানচিত্র</h1>
+        <p>
+          অপরাজেয় বাংলা (Aparajeyo Bangla) বাংলাদেশের ৬৪ জেলার একটি অনলাইন নাগরিক তথ্য মানচিত্র। এটি
+          স্থানীয় সংবাদ, আবহাওয়া, সরকারি সতর্কতা ও খাবারের স্থান এক জায়গায় দেখায়।
+        </p>
+        <a href="/home" tabIndex={-1}>
+          অপরাজেয় বাংলা সম্পর্কে জানুন
+        </a>{' '}
+        <a href={NEWS_PORTAL_URL} tabIndex={-1}>
+          অপরাজেয় বাংলা সংবাদ পোর্টাল
+        </a>
+      </section>
+      <MapPageClient />
+    </>
+  );
 }

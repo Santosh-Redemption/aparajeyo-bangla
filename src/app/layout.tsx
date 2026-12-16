@@ -7,6 +7,7 @@ import {
   Tiro_Bangla,
 } from "next/font/google";
 import localFont from "next/font/local";
+import { SITE_URL } from "./seo";
 import "./globals.css";
 
 const megazoid = localFont({
@@ -15,6 +16,7 @@ const megazoid = localFont({
   style: "normal",
   variable: "--font-megazoid",
   display: "swap",
+  preload: false,
 });
 
 const bricolage = Bricolage_Grotesque({
@@ -22,10 +24,12 @@ const bricolage = Bricolage_Grotesque({
   weight: ["400", "500", "600", "700"],
   subsets: ["latin"],
   display: "swap",
+  preload: false,
 });
 
 const instrumentSerif = Instrument_Serif({
   variable: "--font-serif-latin",
+  preload: false,
   weight: ["400"],
   style: ["normal", "italic"],
   subsets: ["latin"],
@@ -37,6 +41,7 @@ const jetbrainsMono = JetBrains_Mono({
   weight: ["400", "500"],
   subsets: ["latin"],
   display: "swap",
+  preload: false,
 });
 
 const anekBangla = Anek_Bangla({
@@ -48,6 +53,7 @@ const anekBangla = Anek_Bangla({
 
 const tiroBangla = Tiro_Bangla({
   variable: "--font-bn-serif",
+  preload: false,
   weight: ["400"],
   style: ["normal", "italic"],
   subsets: ["bengali", "latin"],
@@ -55,9 +61,10 @@ const tiroBangla = Tiro_Bangla({
 });
 
 export const metadata: Metadata = {
-  title: "Aparajeyo Bangla — Civic Intelligence Map",
+  metadataBase: new URL(SITE_URL),
+  title: "অপরাজেয় বাংলা (Aparajeyo Bangla): বাংলাদেশের নাগরিক তথ্য মানচিত্র",
   description:
-    "Real-time civic intelligence, news aggregation, and priority-issue broadcasting map for Bangladesh.",
+    "অপরাজেয় বাংলা (Aparajeyo Bangla) বাংলাদেশের ৬৪ জেলার নাগরিক তথ্য মানচিত্র।",
 };
 
 export default function RootLayout({
@@ -67,7 +74,7 @@ export default function RootLayout({
 }) {
   return (
     <html
-      lang="en"
+      lang="bn"
       className={`${megazoid.variable} ${bricolage.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable} ${anekBangla.variable} ${tiroBangla.variable} scroll-smooth antialiased`}
     >
       <body className="min-h-screen overflow-x-clip overflow-y-auto">{children}</body>

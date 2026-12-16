@@ -223,6 +223,12 @@ export default function DarkClosingBanner({ language }: DarkClosingBannerProps) 
             >
               {isBangla ? 'পদ্ধতি' : 'Methodology'}
             </a>
+            <a
+              href="https://news.aparajeyobangla.live"
+              className={cn('hover:text-white transition-colors', isBangla && 'font-bangla')}
+            >
+              {isBangla ? 'সংবাদ পোর্টাল' : 'News Portal'}
+            </a>
             <span className="text-neutral-500">
               © 2026 {isBangla ? 'অপরাজেয় বাংলা' : 'Aparajeyo Bangla'}
             </span>
