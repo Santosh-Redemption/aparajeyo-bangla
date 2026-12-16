@@ -359,6 +359,15 @@ export const CreateCommunityPostInputSchema = z.strictObject({
   contact_ack: z.boolean().optional(),
 });
 
+/** Body of POST /posts/:id/replies. Unknown keys are rejected. */
+export const CreateCommunityReplyInputSchema = z.strictObject({
+  client_id: z.uuid(),
+  body: communityText(1, COMMUNITY_REPLY_BODY_MAX),
+  author_name: CommunityNameInputSchema.optional(),
+  place_id: z.uuidv4().optional(),
+  contact_ack: z.boolean().optional(),
+});
+
 export const CommunityPostResponseSchema = z.object({ post: CommunityPostSchema });
 export const CommunityReplyResponseSchema = z.object({ reply: CommunityReplySchema });
 export const CommunityVoteResponseSchema = z.object({ vote_count: CommunityCountSchema, has_voted: z.boolean() });

@@ -100,6 +100,16 @@ test("food_api can do everything the community's repository does (v0.7)", async 
     expect(await community.findPosts("BD3026")).toHaveLength(await community.countPosts("BD3026"));
     expect(await community.findPost(post, null)).toMatchObject({ id: post, reply_count: 1 });
     expect((await community.findReplies(post, null, { limit: 20, after: null })).rows).toHaveLength(1);
+
+    const answer = {
+      clientId: crypto.randomUUID(), authorHash: "roles-author", postId: created!.id, body: "Call 01700000000", authorName: null,
+      hasContactDetails: true, status: "approved", moderation: draft.moderation,
+    } as const;
+    const replied = await community.createReply(answer);
+    expect(replied).toMatchObject({ post_id: created!.id, state: "published", is_op: true });
+    expect(await community.createReply(answer)).toBeNull();
+    expect(await community.findOwnReply("roles-author", answer.clientId)).toEqual(replied);
+    expect(await community.findPost(created!.id, null)).toMatchObject({ reply_count: 1 });
   } finally {
     await sql.end();
   }
@@ -121,6 +131,27 @@ test("food_api cannot write a post's counters, move or retype it, delete it, or 
       VALUES (gen_random_uuid(), 'BD3026', 'question', 'Vote for me', 'roles-author', 'approved', 99)`,
     (sql: postgres.Sql) => sql`INSERT INTO ugc.community_bans (author_token_hash, reason, banned_by) VALUES ('x', 'x', 'x')`,
     (sql: postgres.Sql) => sql`DELETE FROM ugc.community_bans`,
+  ]) {
+    await expect(asRole("food_api", forbidden)).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+  }
+});
+
+test("food_api cannot bring a reply's votes, immunity or dates, change a reply, or delete it", async () => {
+  const post = await insertCommunityPost(db.sql);
+  await insertCommunityReply(db.sql, post);
+  const insertWith = (column: string, value: string | number | boolean) => (sql: postgres.Sql) => sql`
+    INSERT INTO ugc.community_replies (client_id, post_id, body, author_token_hash, moderation_status, ${sql(column)})
+    VALUES (gen_random_uuid(), ${post}, 'Go early.', 'roles-author', 'approved', ${value})`;
+
+  for (const forbidden of [
+    insertWith("vote_count", 99),
+    insertWith("report_immune", true),
+    insertWith("created_at", "2999-01-01T00:00:00Z"),
+    insertWith("moderated_by", "someone"),
+    insertWith("user_id", "someone"),
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_replies SET vote_count = 99`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_replies SET post_id = ${post}`,
+    (sql: postgres.Sql) => sql`DELETE FROM ugc.community_replies`,
   ]) {
     await expect(asRole("food_api", forbidden)).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
   }

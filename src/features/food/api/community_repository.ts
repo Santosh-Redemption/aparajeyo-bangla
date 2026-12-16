@@ -32,6 +32,8 @@ export interface CommunityReplyRow {
   state: CommunityReply["state"];
   /** Never sent: it tells whose reply this is. */
   author_token_hash: string;
+  /** Whether the post's author wrote it. */
+  is_op: boolean;
   body: string | null;
   author_name: string | null;
   vote_count: number;
@@ -43,6 +45,9 @@ export interface CommunityReplyRow {
   position: string;
 }
 
+/** A reply as its author stored it. Unlike the replies of a thread, it can be a deleted one. */
+export type OwnCommunityReplyRow = Omit<CommunityReplyRow, "state"> & { state: CommunityItemState };
+
 /** A post that passed every check, ready to be stored. */
 export interface NewCommunityPost {
   clientId: string;
@@ -52,6 +57,19 @@ export interface NewCommunityPost {
   title: string;
   body: string | null;
   authorName: string | null;
+  status: "approved" | "pending";
+  moderation: ModerationAudit;
+}
+
+/** A reply that passed every check, ready to be stored. */
+export interface NewCommunityReply {
+  clientId: string;
+  authorHash: string;
+  postId: string;
+  body: string;
+  authorName: string | null;
+  /** Decides when the reply expires (ADR-F12). */
+  hasContactDetails: boolean;
   status: "approved" | "pending";
   moderation: ModerationAudit;
 }
@@ -93,6 +111,15 @@ export function createCommunityRepository(sql: PgPool) {
     ${dhaka("created_at + interval '15 minutes'")} AS edit_window_end,
     ${dhaka("last_activity_at")} AS last_activity_at,
     CASE WHEN type = 'request' THEN ${dhaka("last_activity_at + interval '60 days'")} END AS expires_at`;
+
+  const replyColumns = () => sql`
+    id, post_id, ${stateColumn()}, author_token_hash, body, author_name, vote_count,
+    author_token_hash = (SELECT p.author_token_hash FROM ugc.community_posts p WHERE p.id = community_replies.post_id) AS is_op,
+    ${dhaka("edited_at")} AS edited_at,
+    ${dhaka("created_at")} AS created_at,
+    ${dhaka("created_at + interval '15 minutes'")} AS edit_window_end,
+    CASE WHEN has_contact_details THEN ${dhaka("created_at + interval '60 days'")} END AS expires_at,
+    to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS position`;
 
   return {
     /** The published posts of a district, latest activity first. */
@@ -175,18 +202,43 @@ export function createCommunityRepository(sql: PgPool) {
         ? sql``
         : sql`AND (community_replies.created_at, id) > (${page.after.at}::text::timestamptz, ${page.after.id}::uuid)`;
       const rows = await sql<CommunityReplyRow[]>`
-        SELECT id, post_id, ${stateColumn()}, author_token_hash, body, author_name, vote_count,
-               ${dhaka("edited_at")} AS edited_at,
-               ${dhaka("created_at")} AS created_at,
-               ${dhaka("created_at + interval '15 minutes'")} AS edit_window_end,
-               CASE WHEN has_contact_details THEN ${dhaka("created_at + interval '60 days'")} END AS expires_at,
-               to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS position
+        SELECT ${replyColumns()}
         FROM ugc.community_replies
         WHERE post_id = ${postId} AND deleted_at IS NULL AND purged_at IS NULL
           AND (moderation_status = 'approved' OR author_token_hash = ${viewer}) ${after}
         ORDER BY community_replies.created_at, id
         LIMIT ${page.limit + 1}`;
       return { rows: rows.slice(0, page.limit), hasMore: rows.length > page.limit };
+    },
+
+    /** The reply this author stored with a client_id, on any post. Null also when it was purged. */
+    async findOwnReply(authorHash: string, clientId: string): Promise<OwnCommunityReplyRow | null> {
+      const [row] = await sql<OwnCommunityReplyRow[]>`
+        SELECT ${replyColumns()} FROM ugc.community_replies
+        WHERE author_token_hash = ${authorHash} AND client_id = ${clientId} AND purged_at IS NULL`;
+      return row ?? null;
+    },
+
+    /**
+     * Stores a reply, if its post takes one at this moment: a published post that is not a resolved request.
+     * Null when it does not, or when this author has already used the client_id.
+     */
+    async createReply(reply: NewCommunityReply): Promise<CommunityReplyRow | null> {
+      const { moderation } = reply;
+      const [row] = await sql<CommunityReplyRow[]>`
+        INSERT INTO ugc.community_replies (
+          client_id, author_token_hash, post_id, body, author_name, has_contact_details, moderation_status,
+          moderation_source, moderation_category, moderation_confidence, moderation_reason, moderation_judge,
+          moderation_degraded
+        )
+        SELECT ${reply.clientId}::uuid, ${reply.authorHash}, id, ${reply.body}, ${reply.authorName},
+               ${reply.hasContactDetails}::boolean, ${reply.status}, ${moderation.source}, ${moderation.category},
+               ${moderation.confidence}::double precision, ${moderation.reason}, ${moderation.judge}, ${moderation.degraded}
+        FROM ugc.community_posts
+        WHERE id = ${reply.postId} AND ${isPublished()} AND NOT (type = 'request' AND resolved_at IS NOT NULL)
+        ON CONFLICT (author_token_hash, client_id) DO NOTHING
+        RETURNING ${replyColumns()}`;
+      return row ?? null;
     },
   };
 }

@@ -6,7 +6,7 @@ import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import {
   CommunityPostDetailSchema, CommunityPostResponseSchema, CommunityPostsResponseSchema, CommunityRepliesResponseSchema,
-  CreateCommunityPostInputSchema, REVIEWER_TOKEN,
+  CommunityReplyResponseSchema, CreateCommunityPostInputSchema, CreateCommunityReplyInputSchema, REVIEWER_TOKEN,
 } from "../contract/schemas";
 import type {
   CommunityItemState, CommunityPost, CommunityPostsResponse, CommunityRepliesResponse, CommunityReply,
@@ -14,7 +14,8 @@ import type {
 import type { Clock } from "./clock";
 import { checkContact, type ItemModerator } from "./community_moderation";
 import {
-  type CommunityPostRow, type CommunityReplyRow, type CommunityRepository, PAGE_SIZE, type ReplyPage, type ReplyPosition,
+  type CommunityPostRow, type CommunityReplyRow, type CommunityRepository, type OwnCommunityReplyRow, PAGE_SIZE,
+  type ReplyPage, type ReplyPosition,
 } from "./community_repository";
 import type { Config } from "./config";
 import { communityErrorBody, errorBody } from "./errors";
@@ -90,6 +91,10 @@ const createPostValidator = (districtIds: ReadonlySet<string>) =>
     },
   );
 
+const createReplyValidator = zValidator("json", CreateCommunityReplyInputSchema, (result, c) => {
+  if (!result.success) return c.json(INVALID_INPUT, 400);
+});
+
 interface Window {
   name: string;
   seconds: number;
@@ -103,8 +108,9 @@ const ONE_DAY = { name: "1d", seconds: 86_400 };
  * Contract §2.7. The limits per IP are looser, because many phones share one carrier address. Creating and
  * editing share one allowance.
  */
-const RATE_LIMITS: Readonly<Record<"post", readonly Window[]>> = {
+const RATE_LIMITS: Readonly<Record<"post" | "reply", readonly Window[]>> = {
   post: [{ ...TEN_MINUTES, perToken: 3, perIp: 15 }, { ...ONE_DAY, perToken: 10, perIp: 60 }],
+  reply: [{ ...TEN_MINUTES, perToken: 10, perIp: 50 }, { ...ONE_DAY, perToken: 50, perIp: 250 }],
 };
 
 /** Who reads, and when. `hash` is null without a token. */
@@ -152,18 +158,26 @@ function toCommunityPost(row: CommunityPostRow, viewer: Viewer): CommunityPost {
   };
 }
 
-function toCommunityReply(row: CommunityReplyRow, postAuthorHash: string, viewer: Viewer): CommunityReply {
+function toCommunityReply(row: CommunityReplyRow, viewer: Viewer): CommunityReply {
   return {
     id: row.id,
     post_id: row.post_id,
     state: row.state,
     ...seenBy(viewer, row.post_id, row),
-    is_op: row.author_token_hash === postAuthorHash,
+    is_op: row.is_op,
     vote_count: row.vote_count,
     edited_at: row.edited_at,
     created_at: row.created_at,
     expires_at: row.expires_at,
   };
+}
+
+/** Why a post takes no reply from someone to whom findPost gave `post`. Null: it takes one. */
+function replyProblem(post: CommunityPostRow | null): "COMMUNITY_ITEM_NOT_FOUND" | "THREAD_CLOSED" | null {
+  if (post === null) return "COMMUNITY_ITEM_NOT_FOUND";
+  // Also closed: a deleted post, and the caller's own pending or removed one, which no one else can see.
+  const isOpen = post.state === "published" && !(post.type === "request" && post.is_resolved);
+  return isOpen ? null : "THREAD_CLOSED";
 }
 
 export function createCommunityRoutes({ config, community, rateLimiter, clock, itemModerator }: CommunityDeps) {
@@ -227,7 +241,7 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
     const { rows, hasMore } = await community.findReplies(id, viewerHash, page);
     const last = rows.at(-1);
     const replies: CommunityRepliesResponse = {
-      items: rows.map((row) => toCommunityReply(row, post.author_token_hash, viewer)),
+      items: rows.map((row) => toCommunityReply(row, viewer)),
       next_cursor: hasMore && last !== undefined ? encodeReplyCursor({ at: last.position, id: last.id }) : null,
     };
     return { post: toCommunityPost(post, viewer), replies };
@@ -261,6 +275,17 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
     row === null || row.state === "deleted"
       ? c.json(communityErrorBody("COMMUNITY_ITEM_NOT_FOUND"), 404)
       : c.json(postBody(row, authorHash), 200);
+
+  const replyBody = (row: CommunityReplyRow, authorHash: string) =>
+    CommunityReplyResponseSchema.parse({ reply: toCommunityReply(row, viewerOf(authorHash)) });
+
+  /** As answerRepeat. A client_id belongs to one draft, so using it on another post is a mistake of the client. */
+  function answerRepeatedReply(c: Context, row: OwnCommunityReplyRow, postId: string, authorHash: string) {
+    const { state } = row;
+    if (row.post_id !== postId) return c.json(INVALID_INPUT, 400);
+    if (state === "deleted") return c.json(communityErrorBody("COMMUNITY_ITEM_NOT_FOUND"), 404);
+    return c.json(replyBody({ ...row, state }, authorHash), 200);
+  }
 
   return new Hono()
     .get("/posts", privateRead, postsQueryValidator(config.districtIds), author, async (c) => {
@@ -321,5 +346,49 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
       const thread = await findThread(c.req.valid("param").id, c.get("authorHash"), { limit, after: cursor });
       if (thread === null) return c.json(communityErrorBody("COMMUNITY_ITEM_NOT_FOUND"), 404);
       return c.json(CommunityRepliesResponseSchema.parse(thread.replies), 200);
+    })
+    // The order of the checks is that of POST /posts.
+    .post("/posts/:id/replies", whenOn, requireAuthor, idParamValidator, jsonGuard(INVALID_INPUT), createReplyValidator, async (c) => {
+      const authorHash = c.get("authorHash");
+      const postId = c.req.valid("param").id.toLowerCase(); // as PostgreSQL writes it
+      const input = c.req.valid("json");
+      const texts = { body: input.body, authorName: input.author_name || null };
+      const contact = checkContact("reply", { title: null, ...texts }, input.contact_ack === true);
+      if (contact.problem !== null) return c.json(communityErrorBody(contact.problem), 400);
+
+      const decision = await takeAttempt(c, "reply", authorHash);
+      if (!decision.allowed) return rateLimited(c, decision.retryAfterSeconds);
+
+      if (await community.isBanned(authorHash)) return c.json(communityErrorBody("AUTHOR_BANNED"), 403);
+
+      const repeated = await community.findOwnReply(authorHash, input.client_id);
+      if (repeated !== null) return answerRepeatedReply(c, repeated, postId, authorHash);
+
+      const refuse = (problem: "COMMUNITY_ITEM_NOT_FOUND" | "THREAD_CLOSED") =>
+        problem === "THREAD_CLOSED" ? c.json(communityErrorBody(problem), 409) : c.json(communityErrorBody(problem), 404);
+      const problem = replyProblem(await community.findPost(postId, authorHash));
+      if (problem !== null) return refuse(problem);
+
+      // As for posts, until C-12.
+      if (input.place_id !== undefined) return c.json(communityErrorBody("COMMUNITY_PLACE_INVALID"), 400);
+
+      const moderation = await itemModerator.moderateItem({ title: null, ...texts });
+      if (moderation.action === "block") return c.json(communityErrorBody("COMMUNITY_CONTENT_REJECTED"), 400);
+
+      const created = await community.createReply({
+        clientId: input.client_id,
+        authorHash,
+        postId,
+        ...texts,
+        hasContactDetails: contact.hasContactDetails,
+        status: moderation.action === "review" ? "pending" : "approved",
+        moderation: moderation.audit,
+      });
+      if (created !== null) return c.json(replyBody(created, authorHash), 201);
+      // A simultaneous request with the same client_id was first, or the thread closed in the meantime. With
+      // neither, the client_id belongs to a purged reply.
+      const first = await community.findOwnReply(authorHash, input.client_id);
+      if (first !== null) return answerRepeatedReply(c, first, postId, authorHash);
+      return refuse(replyProblem(await community.findPost(postId, authorHash)) ?? "COMMUNITY_ITEM_NOT_FOUND");
     });
 }

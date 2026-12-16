@@ -137,6 +137,11 @@ test("CreateCommunityPostInput", () => {
     .toEqualTypeOf<contract.CreateCommunityPostInput>();
 });
 
+test("CreateCommunityReplyInput", () => {
+  expectTypeOf<z.input<typeof schemas.CreateCommunityReplyInputSchema>>()
+    .toEqualTypeOf<contract.CreateCommunityReplyInput>();
+});
+
 test("CommunityPostResponse", () => {
   expectTypeOf<z.infer<typeof schemas.CommunityPostResponseSchema>>().toEqualTypeOf<contract.CommunityPostResponse>();
 });

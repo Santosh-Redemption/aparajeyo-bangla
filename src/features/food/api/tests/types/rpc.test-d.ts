@@ -2,7 +2,8 @@ import { hc, type InferRequestType, type InferResponseType } from "hono/client";
 import { expectTypeOf, test } from "vitest";
 import type { FoodService } from "../../../foodService";
 import type {
-  CommunityPostDetail, CommunityPostResponse, CommunityPostsResponse, CommunityRepliesResponse, CreateCommunityPostInput,
+  CommunityPostDetail, CommunityPostResponse, CommunityPostsResponse, CommunityRepliesResponse, CommunityReplyResponse,
+  CreateCommunityPostInput, CreateCommunityReplyInput,
   FoodPinDetail, FoodPinsFeatureCollection, FoodReviewsResponse, SubmitFoodReviewInput, SubmitFoodReviewResponse,
 } from "../../../types";
 import type { FoodApiApp } from "../../app";
@@ -48,6 +49,13 @@ test("the community post route takes the contract input and answers the contract
   expectTypeOf<InferRequestType<Create>["json"]>().toEqualTypeOf<CreateCommunityPostInput>();
   expectTypeOf<InferResponseType<Create, 201>>().toEqualTypeOf<CommunityPostResponse>();
   expectTypeOf<InferResponseType<Create, 200>>().toEqualTypeOf<CommunityPostResponse>();
+});
+
+test("the community reply route takes the contract input and answers the contract response (v0.7)", () => {
+  type Create = (typeof client.api.v1.food.community.posts)[":id"]["replies"]["$post"];
+  expectTypeOf<InferRequestType<Create>["json"]>().toEqualTypeOf<CreateCommunityReplyInput>();
+  expectTypeOf<InferResponseType<Create, 201>>().toEqualTypeOf<CommunityReplyResponse>();
+  expectTypeOf<InferResponseType<Create, 200>>().toEqualTypeOf<CommunityReplyResponse>();
 });
 
 test("the client accepts only star ratings 1-5", () => {
