@@ -2,7 +2,7 @@
 
 # Aparajeyo Bangla — অপরাজেয় বাংলা
 
-**Bilingual (`bn` / `en`) civic intelligence, corroborated news, AI companion, and interactive 64-district geospatial platform for Bangladesh.**
+**Verify what is happening across all 64 districts of Bangladesh in 60 seconds—news corroborated across 91 outlets, developing crisis timelines, and official safety alerts on one bilingual (`bn` / `en`) live map.**
 
 [![Next.js](https://img.shields.io/badge/Next.js-16.4-000000?style=flat-square&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19.3-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
@@ -38,7 +38,9 @@
 
 ## Overview
 
-**Aparajeyo Bangla** brings Bangladesh's fragmented regional information—public-safety alerts, corroborated local news, multi-day developing stories, food discovery, hourly weather forecasts, and grounded AI assistance—onto one interactive, vendor-independent vector map. Built on **UN OCHA HDX COD-AB v03** boundaries, the platform covers all **8 Divisions**, **64 Districts** (`ADM2_PCODE`), and **507 Upazilas and City Corporations** (`ADM3_PCODE`) with Bangla-first (`bn` / `en`) localization.
+When a crisis, roadblock, flood warning, or viral claim hits Bangladesh, verified facts get buried across undated Facebook posts, single-outlet spin, and scattered official portals. **Aparajeyo Bangla** cross-checks **91 active Bangladeshi news outlets** (`0–100` Corroboration Index), multi-day developing event timelines, and official safety & fact-check alerts (`BMD`, `USGS`, `BAMIS`, `CIRT`, `DMP`, `Rumor Scanner`, `Dismislab`, `FactWatch`) on one vendor-independent vector map—covering all **8 Divisions**, **64 Districts** (`ADM2_PCODE`), and **507 Upazilas and City Corporations** (`ADM3_PCODE`) with Bangla-first (`bn` / `en`) localization.
+
+**Try it in 1 click:** [Live News & Developing Crises](https://aparajeyobangla.live/?lens=news) · [Official & Fact-Check Alerts](https://aparajeyobangla.live/?s=alerts) · [48h District Weather](https://aparajeyobangla.live/?s=weather) · [Food Discovery](https://aparajeyobangla.live/?lens=food)
 
 ---
 
@@ -46,12 +48,12 @@
 
 | Feature | Status | What It Does |
 |---|---|---|
-| **Interactive 64-District Vector Map (`/`)** | **Live** | Full-screen MapLibre GL v6 map with authentic 64-district GeoJSON boundaries, Bangla-first (`bn`/`en`) switching, dark and light themes, district intelligence panels, geolocation controls, and shareable URL deep links. |
-| **Food Discovery Overlay (`overlay=food`)** | **Live** | Hyper-local Bangladesh dining discovery aggregating OpenStreetMap, Overture Maps, Foursquare OS Places, AllThePlaces, and local restaurant chains (`Kacchi Bhai`, `Sultan's Dine`, `North End`, `Mr. Baker`, `Tasty Treat`) with full-text search, district rankings (`most_popular`, `most_viewed`, `top_rated`), curated video embeds, licensed photo galleries, view tracking, and moderated guest ratings & reviews. |
 | **News & Developing Events Overlay (`overlay=news`)** | **Live** | Powered by the companion [Aparajeyo News Engine](https://github.com/Santosh-Redemption/news) (`91` active Bangladeshi outlets across international, national, and local scopes) with 24-hour BST timeline scrubbing, an equal-weight Corroboration Index (`0–100`), inline `[Outlet]` citations, multi-day Developing Event timelines, and real-time SSE updates. |
 | **Official Public-Safety Alerts Overlay (`overlay=alerts`)** | **Live** | Real-time weather, seismic, agricultural, cyber, traffic, fact-check, and incident alerts sourced from BMD, USGS, BAMIS, CIRT, DMP, Rumor Scanner, Dismislab, and FactWatch, featuring severity/category filters, alert banners, and instant SSE notifications. |
+| **Interactive 64-District Vector Map (`/`)** | **Live** | Full-screen MapLibre GL v6 map with authentic 64-district GeoJSON boundaries, Bangla-first (`bn`/`en`) switching, dark and light themes, district intelligence panels, geolocation controls, and shareable URL deep links. |
 | **Hourly Weather Overlay (`overlay=weather`)** | **Live** | 48-hour Open-Meteo forecasts across all 64 districts with BMD rainfall tiers, 6-tier feels-like comfort choropleths, and a 60fps 24-hour BST time scrubber. |
-| **Ora (`অরা`) — Bilingual AI Companion** | **Live** | Animated Royal Bengal Tiger assistant (`TigerCompanion` + streaming `ChatPanel`) offering grounded, citation-backed Bangla, English, and Banglish Q&A across food, news, and alerts, streaming answers over SSE with clickable map deep links. |
+| **Ora (`অরা`) — Bilingual AI Companion** | **Live** | Animated Royal Bengal Tiger assistant (`TigerCompanion` + streaming `ChatPanel`) offering grounded, citation-backed Bangla, English, and Banglish Q&A across news, alerts, and food, streaming answers over SSE with clickable map deep links. |
+| **Food Discovery Overlay (`overlay=food`)** | **Live** | Hyper-local Bangladesh dining discovery aggregating OpenStreetMap, Overture Maps, Foursquare OS Places, AllThePlaces, and local restaurant chains (`Kacchi Bhai`, `Sultan's Dine`, `North End`, `Mr. Baker`, `Tasty Treat`) with full-text search, district rankings (`most_popular`, `most_viewed`, `top_rated`), curated video embeds, licensed photo galleries, view tracking, community threads, and moderated guest ratings & reviews. |
 | **Editorial Showcase (`/home`) & Live Docs Portal (`/docs`)** | **Live** | 3D Three.js Bangladesh showcase on `/home` and an interactive documentation, pitch deck, and role-based CMS portal on `/docs`. |
 | **Travel Discovery Overlay (`overlay=travel`)** | **In Development** | Geospatial destination API, Wikimedia media mirroring, and YouTube vlogger matching pipelines are built; the interactive map overlay UI and guest reviews are in development. |
 | **Flood, AQI & Community UGC** | **In Development** | Open-Meteo flood and air quality forecasts, self-hosted Bangladesh vector tiles, expanded Ora domains, and community photo contributions. |
