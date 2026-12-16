@@ -21,7 +21,7 @@ beforeAll(async () => {
 afterAll(() => db?.drop());
 
 /** Runs `work` with the privileges of `role`, in its own transaction. */
-function asRole<T>(role: "food_api" | "food_worker", work: (sql: postgres.Sql) => Promise<T>) {
+function asRole<T>(role: "food_api" | "food_worker" | "directus_food", work: (sql: postgres.Sql) => Promise<T>) {
   return db.sql.begin(async (tx) => {
     await tx.unsafe(`SET LOCAL ROLE ${role}`);
     return work(tx as unknown as postgres.Sql);
@@ -227,6 +227,32 @@ test("food_api can only add a report or repeat it: not delete, backdate, retarge
   }
   await expect(asRole("food_worker", (sql) => sql`SELECT 1 FROM ugc.community_reports`))
     .rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+});
+
+// ADR-F13. The catalog is read, so that a function added later is covered too.
+test("no function in ugc can be executed by PUBLIC, nor a moderator's tool by any other role", async () => {
+  const open = await db.sql`
+    SELECT p.oid::regprocedure::text AS function FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+    WHERE p.pronamespace = 'ugc'::regnamespace AND a.grantee = 0 AND a.privilege_type = 'EXECUTE'`;
+  expect([...open]).toEqual([]);
+
+  const id = await insertCommunityPost(db.sql, { moderation_status: "pending" });
+  for (const role of ["food_api", "food_worker", "directus_food"] as const) {
+    const executable = await db.sql`
+      SELECT p.proname FROM pg_proc p
+      WHERE p.pronamespace = 'ugc'::regnamespace AND p.proname ~ 'community' AND has_function_privilege(${role}, p.oid, 'EXECUTE')`;
+    expect([role, ...executable]).toEqual([role]);
+    const [view] = await db.sql`SELECT has_table_privilege(${role}, 'ugc.community_queue', 'SELECT') AS readable`;
+    expect(view!.readable).toBe(false);
+
+    for (const forbidden of [
+      (sql: postgres.Sql) => sql`SELECT * FROM ugc.community_queue`,
+      (sql: postgres.Sql) => sql`SELECT ugc.moderate_community('post', ${id}, 'approve', 'x')`,
+      (sql: postgres.Sql) => sql`SELECT ugc.ban_community_author('post', ${id}, 'x', 1, 'x')`,
+    ]) {
+      await expect(asRole(role, forbidden)).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+    }
+  }
 });
 
 // v0.6 A1-7 (0023): merge_places runs as food_worker, so the worker may now read reviews and stats and move

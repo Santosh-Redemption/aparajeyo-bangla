@@ -2,7 +2,7 @@
 -- Contract v0.7 (Proposed): the district food community. This file grows with the v0.7 tickets and is
 -- frozen when it first reaches production. C-01: the posts table. C-02: the replies table and its trigger.
 -- C-03: the bans table, and the grants to post. C-05: the grants to reply. C-06: the grants to edit, resolve and self-delete.
--- C-07: the votes table and its trigger. C-09: the reports table and its trigger.
+-- C-07: the votes table and its trigger. C-09: the reports table and its trigger. C-10: the moderator's queue and functions.
 -- R13 (ADR-F10): posts are user-generated content, so they live in ugc, and the only foreign keys out of it
 -- point to public.places(id). Nothing in public references ugc.
 CREATE TABLE ugc.community_posts (
@@ -265,6 +265,132 @@ CREATE TABLE ugc.community_bans (
 );
 CREATE INDEX community_bans_author_idx ON ugc.community_bans (author_token_hash);
 
+-- The moderator's tools (ADR-F13). They run in Supabase Studio as the database owner, and for nobody else.
+-- The queue: the most reported item first, then the oldest. Reports that a decision has settled do not count.
+CREATE VIEW ugc.community_queue AS
+SELECT i.kind, i.id, i.post_id, p.district_id, p.type, p.title, i.body, i.author_name, i.moderation_category, i.moderation_reason,
+       r.reporters, r.report_reasons, i.created_at
+FROM (
+  SELECT 'post' AS kind, id, id AS post_id, body, author_name, moderation_status, moderation_category, moderation_reason,
+         reports_counted_from, created_at, deleted_at, purged_at, false AS has_contact_details
+  FROM ugc.community_posts
+  UNION ALL
+  SELECT 'reply', id, post_id, body, author_name, moderation_status, moderation_category, moderation_reason,
+         reports_counted_from, created_at, deleted_at, purged_at, has_contact_details
+  FROM ugc.community_replies
+) i
+JOIN ugc.community_posts p ON p.id = i.post_id
+CROSS JOIN LATERAL (
+  -- One report for each reporter and item, so the rows are the reporters.
+  SELECT count(*)::int AS reporters, coalesce(array_agg(DISTINCT reason ORDER BY reason), '{}') AS report_reasons
+  FROM ugc.community_reports
+  WHERE (post_id = i.id OR reply_id = i.id)
+    AND created_at > coalesce(i.reports_counted_from, '-infinity')
+) r
+WHERE i.moderation_status = 'pending' AND i.deleted_at IS NULL AND i.purged_at IS NULL
+  AND NOT (i.has_contact_details AND i.created_at <= now() - interval '60 days')
+  -- Of a post, these repeat or add to the above; of a reply, they ask about its thread. A deleted thread is still read.
+  AND p.moderation_status <> 'rejected' AND p.purged_at IS NULL
+  AND NOT (p.type = 'request' AND p.last_activity_at <= now() - interval '60 days')
+ORDER BY r.reporters DESC, i.created_at, i.id;
+REVOKE ALL ON ugc.community_queue FROM PUBLIC;
+
+-- Decides about one item, whether or not it waits in the queue. 'approve' publishes it and makes it immune to
+-- reports. 'reject' erases what its author wrote; the row stays, so that the author sees that it was removed.
+CREATE FUNCTION ugc.moderate_community(kind text, id uuid, decision text, moderator text) RETURNS text
+LANGUAGE plpgsql SET search_path = ugc, public, pg_temp AS $$
+DECLARE
+  v_item record;
+  v_now  timestamptz;
+BEGIN
+  -- IS NOT TRUE, because NULL is wrong too.
+  IF (kind IN ('post', 'reply')) IS NOT TRUE THEN
+    RAISE EXCEPTION 'the kind must be ''post'' or ''reply'', not %', quote_nullable(kind);
+  ELSIF (decision IN ('approve', 'reject')) IS NOT TRUE THEN
+    RAISE EXCEPTION 'the decision must be ''approve'' or ''reject'', not %', quote_nullable(decision);
+  ELSIF (btrim(moderator) <> '') IS NOT TRUE THEN
+    RAISE EXCEPTION 'the moderator''s name is missing';
+  END IF;
+
+  -- The item is locked before the time is taken, so a report that is already stored never counts later.
+  IF kind = 'post' THEN
+    SELECT i.moderation_status, i.deleted_at, i.purged_at INTO v_item
+    FROM ugc.community_posts i WHERE i.id = moderate_community.id FOR NO KEY UPDATE;
+  ELSE
+    SELECT i.moderation_status, i.deleted_at, i.purged_at INTO v_item
+    FROM ugc.community_replies i WHERE i.id = moderate_community.id FOR NO KEY UPDATE;
+  END IF;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'there is no % %', kind, coalesce(id::text, 'without an ID');
+  ELSIF v_item.deleted_at IS NOT NULL THEN
+    RAISE EXCEPTION '% % was deleted by its author', kind, id;
+  ELSIF v_item.purged_at IS NOT NULL THEN
+    RAISE EXCEPTION '% % was purged', kind, id;
+  ELSIF decision = 'approve' AND v_item.moderation_status = 'rejected' THEN
+    RAISE EXCEPTION '% % was rejected, and its text is erased', kind, id;
+  END IF;
+  v_now := clock_timestamp();
+
+  IF kind = 'post' AND decision = 'approve' THEN
+    UPDATE ugc.community_posts i
+    SET moderation_status = 'approved', report_immune = true, reports_counted_from = v_now,
+        moderated_by = moderator, moderated_at = v_now
+    WHERE i.id = moderate_community.id;
+  ELSIF kind = 'post' THEN
+    UPDATE ugc.community_posts i
+    SET moderation_status = 'rejected', title = NULL, body = NULL, author_name = NULL, place_id = NULL,
+        moderation_reason = NULL, moderated_by = moderator, moderated_at = v_now
+    WHERE i.id = moderate_community.id;
+  ELSIF decision = 'approve' THEN
+    UPDATE ugc.community_replies i
+    SET moderation_status = 'approved', report_immune = true, reports_counted_from = v_now,
+        moderated_by = moderator, moderated_at = v_now
+    WHERE i.id = moderate_community.id;
+  ELSE
+    UPDATE ugc.community_replies i
+    SET moderation_status = 'rejected', body = NULL, author_name = NULL, place_id = NULL, has_contact_details = false,
+        moderation_reason = NULL, moderated_by = moderator, moderated_at = v_now
+    WHERE i.id = moderate_community.id;
+  END IF;
+  RETURN format('%s %s: %s by %s', kind, id, CASE decision WHEN 'approve' THEN 'approved' ELSE 'rejected' END, moderator);
+END $$;
+REVOKE ALL ON FUNCTION ugc.moderate_community(text, uuid, text, text) FROM PUBLIC;
+
+-- Bans the author of an item, so that nobody copies a hash by hand. The hash outlives the text, so it works on
+-- rejected, deleted and purged items too. duration_days NULL: no end. It changes no item.
+CREATE FUNCTION ugc.ban_community_author(kind text, id uuid, reason text, duration_days integer, moderator text) RETURNS text
+LANGUAGE plpgsql SET search_path = ugc, public, pg_temp AS $$
+DECLARE
+  v_author_hash text;
+  v_end         timestamptz := now() + make_interval(days => duration_days);
+BEGIN
+  IF (kind IN ('post', 'reply')) IS NOT TRUE THEN
+    RAISE EXCEPTION 'the kind must be ''post'' or ''reply'', not %', quote_nullable(kind);
+  ELSIF (btrim(reason) <> '') IS NOT TRUE THEN
+    RAISE EXCEPTION 'the reason is missing';
+  ELSIF duration_days < 1 THEN
+    RAISE EXCEPTION 'the number of days must be 1 or more, or NULL for no end, not %', duration_days;
+  ELSIF (btrim(moderator) <> '') IS NOT TRUE THEN
+    RAISE EXCEPTION 'the moderator''s name is missing';
+  END IF;
+
+  IF kind = 'post' THEN
+    SELECT i.author_token_hash INTO v_author_hash FROM ugc.community_posts i WHERE i.id = ban_community_author.id;
+  ELSE
+    SELECT i.author_token_hash INTO v_author_hash FROM ugc.community_replies i WHERE i.id = ban_community_author.id;
+  END IF;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'there is no % %', kind, coalesce(id::text, 'without an ID');
+  END IF;
+
+  INSERT INTO ugc.community_bans (author_token_hash, reason, banned_by, expires_at)
+  VALUES (v_author_hash, ban_community_author.reason, moderator, v_end);
+  RETURN format('the author of %s %s is banned %s, by %s', kind, id,
+                coalesce('until ' || to_char(v_end AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD HH24:MI') || ' Dhaka time', 'without an end date'),
+                moderator);
+END $$;
+REVOKE ALL ON FUNCTION ugc.ban_community_author(text, uuid, text, integer, text) FROM PUBLIC;
+
 -- Guarded like 0018.
 DO $$
 BEGIN
@@ -300,6 +426,9 @@ BEGIN
 END $$;
 
 -- migrate:down
+DROP FUNCTION ugc.ban_community_author(text, uuid, text, integer, text);
+DROP FUNCTION ugc.moderate_community(text, uuid, text, text);
+DROP VIEW ugc.community_queue;
 -- Each table takes its indexes, constraints, triggers and grants with it.
 DROP TABLE ugc.community_bans;
 DROP TABLE ugc.community_reports;
