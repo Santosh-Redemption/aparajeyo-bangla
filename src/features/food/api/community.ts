@@ -335,7 +335,7 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
   const postBody = (row: CommunityPostRow, authorHash: string) =>
     CommunityPostResponseSchema.parse({ post: toCommunityPost(row, viewerOf(authorHash)) });
 
-  /** A repeated client_id returns the first result, unless its author has deleted it or it was purged. */
+  /** A repeated client_id returns the first result, unless its author has deleted it, or it was purged or has expired. */
   const answerRepeat = (c: Context, row: CommunityPostRow | null, authorHash: string) =>
     row === null || row.state === "deleted"
       ? c.json(communityErrorBody("COMMUNITY_ITEM_NOT_FOUND"), 404)
@@ -359,7 +359,7 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
   };
 
   const findLiveItem = (kind: ItemKind, id: string, viewerHash: string) =>
-    kind === "post" ? community.findLivePost(id, viewerHash) : community.findLiveReply(id, viewerHash);
+    kind === "post" ? community.findPost(id, viewerHash) : community.findReply(id, viewerHash);
 
   async function deleteItem(c: Context, kind: ItemKind, id: string, authorHash: string) {
     const decision = await takeAttempt(c, "vote", authorHash);
@@ -510,7 +510,7 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
       });
       if (created !== null) return c.json(replyBody(created, authorHash), 201);
       // A simultaneous request with the same client_id was first, or the thread closed in the meantime. With
-      // neither, the client_id belongs to a purged reply.
+      // neither, the client_id belongs to a purged or expired reply.
       const first = await community.findOwnReply(authorHash, input.client_id);
       if (first !== null) return answerRepeatedReply(c, first, postId, authorHash);
       return refuse(replyProblem(await community.findPost(postId, authorHash)) ?? "COMMUNITY_ITEM_NOT_FOUND");
@@ -526,7 +526,7 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
 
       if (await community.isBanned(authorHash)) return c.json(communityErrorBody("AUTHOR_BANNED"), 403);
 
-      const post = await community.findLivePost(id, authorHash);
+      const post = await community.findPost(id, authorHash);
       const problem = changeProblem(post, viewerOf(authorHash), changesText);
       if (post === null || problem !== null) return refuseItem(c, problem);
       if (isResolved !== null && post.type === "discussion") return c.json(INVALID_INPUT, 400);
@@ -570,7 +570,7 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
 
       if (await community.isBanned(authorHash)) return c.json(communityErrorBody("AUTHOR_BANNED"), 403);
 
-      const reply = await community.findLiveReply(id, authorHash);
+      const reply = await community.findReply(id, authorHash);
       const problem = changeProblem(reply, viewerOf(authorHash), true);
       if (reply === null || problem !== null) return refuseItem(c, problem);
 

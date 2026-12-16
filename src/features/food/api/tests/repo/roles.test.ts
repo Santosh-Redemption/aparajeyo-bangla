@@ -120,15 +120,15 @@ test("food_api can do everything the community's repository does (v0.7)", async 
     })).toMatchObject({ title: "Best tehari?", is_resolved: true });
     expect(await community.updateReply(replied!.id, "roles-author", { ...edit, body: "Go late.", hasContactDetails: false }))
       .toMatchObject({ body: "Go late.", expires_at: null });
-    expect(await community.findLivePost(created!.id, "roles-author")).toMatchObject({ title: "Best tehari?" });
-    expect(await community.findLiveReply(replied!.id, "roles-author")).toMatchObject({ body: "Go late." });
+    expect(await community.findPost(created!.id, "roles-author")).toMatchObject({ title: "Best tehari?" });
+    expect(await community.findReply(replied!.id, "roles-author")).toMatchObject({ body: "Go late." });
     await community.setVote("post", created!.id, "roles-voter", true);
     await community.setVote("reply", replied!.id, "roles-voter", true);
-    expect(await community.findLivePost(created!.id, "roles-voter")).toMatchObject({ vote_count: 1, has_voted: true });
-    expect(await community.findLiveReply(replied!.id, "roles-voter")).toMatchObject({ vote_count: 1, has_voted: true });
+    expect(await community.findPost(created!.id, "roles-voter")).toMatchObject({ vote_count: 1, has_voted: true });
+    expect(await community.findReply(replied!.id, "roles-voter")).toMatchObject({ vote_count: 1, has_voted: true });
     await community.setVote("post", created!.id, "roles-voter", false);
     await community.setVote("reply", replied!.id, "roles-voter", false);
-    expect(await community.findLivePost(created!.id, "roles-voter")).toMatchObject({ vote_count: 0, has_voted: false });
+    expect(await community.findPost(created!.id, "roles-voter")).toMatchObject({ vote_count: 0, has_voted: false });
     for (const reason of ["spam", "scam"] as const) { // the second time, it replaces the first
       const report = { reporterHash: "roles-reporter", ipHash: "roles-network", reason };
       expect(await community.createReport("post", created!.id, report)).toBe(true);
@@ -249,6 +249,7 @@ test("no function in ugc can be executed by PUBLIC, nor a moderator's tool by an
       (sql: postgres.Sql) => sql`SELECT * FROM ugc.community_queue`,
       (sql: postgres.Sql) => sql`SELECT ugc.moderate_community('post', ${id}, 'approve', 'x')`,
       (sql: postgres.Sql) => sql`SELECT ugc.ban_community_author('post', ${id}, 'x', 1, 'x')`,
+      (sql: postgres.Sql) => sql`SELECT * FROM ugc.purge_community()`,
     ]) {
       await expect(asRole(role, forbidden)).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
     }

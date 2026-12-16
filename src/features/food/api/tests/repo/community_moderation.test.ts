@@ -230,3 +230,102 @@ test("c5 a ban with a wrong argument is an error, and bans nobody", async () => 
 
   expect(await bans()).toHaveLength(0);
 });
+
+/** Exactly as the runbook calls it. */
+const purge = async () => (await db.sql`SELECT * FROM ugc.purge_community()`)[0]!;
+const NOTHING = { ended_threads: 0, expired_contact_replies: 0, old_rejections: 0, report_hashes: 0 };
+const WRITTEN = { body: "Call 01700000000", author_name: "Rahim" };
+const ERASED = { body: null, author_name: null, place_id: null, moderation_reason: null };
+
+test("C-11 c4 step 1 erases a request idle for 60 days and all its replies, and nothing that is younger or never expires", async () => {
+  const written = { ...WRITTEN, moderation_reason: "mentions a phone", place_id: await insertPlace(db.sql) };
+  const request = await insertCommunityPost(db.sql, { ...written, type: "request", ...idleFor(61) });
+  const replies = [
+    await insertCommunityReply(db.sql, request, { ...written, created_at: daysAgo(61) }),
+    await insertCommunityReply(db.sql, request, { ...written, created_at: daysAgo(61), moderation_status: "pending" }),
+  ];
+  const kept = [
+    await insertCommunityPost(db.sql, { ...written, type: "request", ...idleFor(59) }),
+    await insertCommunityPost(db.sql, { ...written, type: "question", body: "https://m.me/rima", ...idleFor(400) }),
+    await insertCommunityPost(db.sql, { ...written, type: "discussion", body: "https://m.me/rima", ...idleFor(400) }),
+  ];
+  const before = await Promise.all(kept.map((id) => stored("post", id)));
+
+  expect(await purge()).toEqual({ ...NOTHING, ended_threads: 3 });
+
+  const post = await stored("post", request);
+  expect(post).toMatchObject({ ...ERASED, title: null, reply_count: 0 });
+  expect(post.purged_at).toBeInstanceOf(Date);
+  for (const id of replies) {
+    const reply = await stored("reply", id);
+    expect(reply).toMatchObject(ERASED);
+    expect(reply.purged_at).toBeInstanceOf(Date);
+  }
+  expect(await Promise.all(kept.map((id) => stored("post", id)))).toEqual(before);
+  expect(await purge()).toEqual(NOTHING);
+  expect(await stored("post", request)).toEqual(post);
+});
+
+test("C-11 c4 step 1 also erases the replies of a post that was rejected or purged, at once", async () => {
+  const rejected = await insertCommunityPost(db.sql);
+  const purged = await insertCommunityPost(db.sql);
+  const replies = [await insertCommunityReply(db.sql, rejected, WRITTEN), await insertCommunityReply(db.sql, purged, WRITTEN)];
+  await moderate("post", rejected, "reject");
+  await db.sql`UPDATE ugc.community_posts SET purged_at = now() WHERE id = ${purged}`;
+
+  expect(await purge()).toEqual({ ...NOTHING, ended_threads: 2 });
+
+  for (const id of replies) expect(await stored("reply", id)).toMatchObject({ ...ERASED, purged_at: expect.any(Date) });
+  expect((await stored("post", rejected)).purged_at).toBeNull(); // its author still sees that it was removed
+  expect(await purge()).toEqual(NOTHING);
+});
+
+test("C-11 c4 step 2 erases expired contact replies, corrects reply_count and leaves their neighbours", async () => {
+  const post = await insertCommunityPost(db.sql, { ...WRITTEN, ...idleFor(70) });
+  const expired = await insertCommunityReply(db.sql, post, { ...WRITTEN, has_contact_details: true, created_at: daysAgo(61) });
+  const neighbours = [
+    await insertCommunityReply(db.sql, post, { created_at: daysAgo(62) }),
+    await insertCommunityReply(db.sql, post, { ...WRITTEN, has_contact_details: true, created_at: daysAgo(59) }),
+  ];
+  expect((await stored("post", post)).reply_count).toBe(3);
+  const before = await Promise.all(neighbours.map((id) => stored("reply", id)));
+
+  expect(await purge()).toEqual({ ...NOTHING, expired_contact_replies: 1 });
+
+  expect(await stored("reply", expired)).toMatchObject({ ...ERASED, has_contact_details: false, purged_at: expect.any(Date) });
+  expect(await Promise.all(neighbours.map((id) => stored("reply", id)))).toEqual(before);
+  expect(await stored("post", post)).toMatchObject({ ...WRITTEN, reply_count: 2, purged_at: null });
+  expect(await purge()).toEqual(NOTHING);
+});
+
+test("C-11 c4 step 3 purges what was rejected over 30 days ago, and the text of a rejection made by hand", async () => {
+  const rejectedFor = (days: number) => ({ moderation_status: "rejected", moderated_at: daysAgo(days), created_at: daysAgo(days + 1), ...WRITTEN });
+  const byHand = { moderation_status: "rejected", ...WRITTEN, created_at: daysAgo(31) };
+  const gone = [
+    ["post", await insert("post", rejectedFor(31))], ["post", await insert("post", byHand)],
+    ["reply", await insert("reply", rejectedFor(31))], ["reply", await insert("reply", byHand)],
+  ] as const;
+  const recent = [["post", await insert("post", rejectedFor(29))], ["reply", await insert("reply", rejectedFor(29))]] as const;
+
+  expect(await purge()).toEqual({ ...NOTHING, old_rejections: 4 });
+
+  for (const [kind, id] of gone) expect(await stored(kind, id)).toMatchObject({ ...ERASED, purged_at: expect.any(Date) });
+  for (const [kind, id] of recent) expect((await stored(kind, id)).purged_at).toBeNull();
+  expect(await purge()).toEqual(NOTHING);
+});
+
+test("C-11 c4 step 4 forgets the networks of reports older than 90 days, and keeps the reports", async () => {
+  const id = await insertCommunityPost(db.sql);
+  await report("post", id, { created_at: daysAgo(91), reporter_token_hash: "old" });
+  await report("post", id, { created_at: daysAgo(89), reporter_token_hash: "recent", reporter_ip_hash: "a network" });
+  await report("post", id, { created_at: daysAgo(91), reporter_token_hash: "unknown", reporter_ip_hash: null });
+
+  expect(await purge()).toEqual({ ...NOTHING, report_hashes: 1 });
+
+  const reports = await db.sql`SELECT reporter_token_hash, reporter_ip_hash FROM ugc.community_reports ORDER BY reporter_token_hash`;
+  expect([...reports]).toEqual([
+    { reporter_token_hash: "old", reporter_ip_hash: null }, { reporter_token_hash: "recent", reporter_ip_hash: "a network" },
+    { reporter_token_hash: "unknown", reporter_ip_hash: null },
+  ]);
+  expect(await purge()).toEqual(NOTHING);
+});

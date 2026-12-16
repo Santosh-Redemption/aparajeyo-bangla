@@ -3,6 +3,7 @@
 -- frozen when it first reaches production. C-01: the posts table. C-02: the replies table and its trigger.
 -- C-03: the bans table, and the grants to post. C-05: the grants to reply. C-06: the grants to edit, resolve and self-delete.
 -- C-07: the votes table and its trigger. C-09: the reports table and its trigger. C-10: the moderator's queue and functions.
+-- C-11: the purge.
 -- R13 (ADR-F10): posts are user-generated content, so they live in ugc, and the only foreign keys out of it
 -- point to public.places(id). Nothing in public references ugc.
 CREATE TABLE ugc.community_posts (
@@ -391,6 +392,63 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION ugc.ban_community_author(text, uuid, text, integer, text) FROM PUBLIC;
 
+-- Erases what readers no longer get (ADR-F12). Nobody has to run it for expiry to hold, and a second run changes nothing.
+-- It returns how many items it changed: posts and replies in expired requests, with the replies of removed posts;
+-- expired contact replies elsewhere; items rejected over 30 days ago; and reports whose network it forgot.
+CREATE FUNCTION ugc.purge_community()
+RETURNS TABLE (ended_threads integer, expired_contact_replies integer, old_rejections integer, report_hashes integer)
+LANGUAGE plpgsql SET search_path = ugc, public, pg_temp AS $$
+BEGIN
+  -- All replies in one statement, and before the posts: like an author's delete, it locks a reply first and then, in
+  -- the trigger that corrects reply_count, its post. The other way round, the two could wait for each other.
+  WITH due AS (
+    SELECT r.id,
+           CASE
+             WHEN p.moderation_status = 'rejected' OR p.purged_at IS NOT NULL
+               OR (p.type = 'request' AND p.last_activity_at <= now() - interval '60 days') THEN 'ended thread'
+             WHEN r.has_contact_details AND r.created_at <= now() - interval '60 days' THEN 'contact details'
+             -- One that was rejected by hand has no moderated_at, and may still hold its text.
+             WHEN r.moderation_status = 'rejected'
+               AND coalesce(r.moderated_at, r.created_at) <= now() - interval '30 days' THEN 'rejection'
+           END AS why
+    FROM ugc.community_replies r JOIN ugc.community_posts p ON p.id = r.post_id
+    WHERE r.purged_at IS NULL
+  ), erased AS (
+    UPDATE ugc.community_replies r
+    SET body = NULL, author_name = NULL, place_id = NULL, has_contact_details = false, moderation_reason = NULL, purged_at = now()
+    FROM due WHERE r.id = due.id AND due.why IS NOT NULL
+    RETURNING due.why
+  )
+  SELECT count(*) FILTER (WHERE why = 'ended thread'), count(*) FILTER (WHERE why = 'contact details'),
+         count(*) FILTER (WHERE why = 'rejection')
+  INTO ended_threads, expired_contact_replies, old_rejections FROM erased;
+
+  -- Without its replies, an expired request is only older.
+  WITH due AS (
+    SELECT p.id,
+           CASE
+             WHEN p.type = 'request' AND p.last_activity_at <= now() - interval '60 days' THEN 'ended thread'
+             WHEN p.moderation_status = 'rejected'
+               AND coalesce(p.moderated_at, p.created_at) <= now() - interval '30 days' THEN 'rejection'
+           END AS why
+    FROM ugc.community_posts p
+    WHERE p.purged_at IS NULL
+  ), erased AS (
+    UPDATE ugc.community_posts p
+    SET title = NULL, body = NULL, author_name = NULL, place_id = NULL, moderation_reason = NULL, purged_at = now()
+    FROM due WHERE p.id = due.id AND due.why IS NOT NULL
+    RETURNING due.why
+  )
+  SELECT ended_threads + count(*) FILTER (WHERE why = 'ended thread'), old_rejections + count(*) FILTER (WHERE why = 'rejection')
+  INTO ended_threads, old_rejections FROM erased;
+
+  UPDATE ugc.community_reports SET reporter_ip_hash = NULL
+  WHERE reporter_ip_hash IS NOT NULL AND created_at <= now() - interval '90 days';
+  GET DIAGNOSTICS report_hashes = ROW_COUNT;
+  RETURN NEXT;
+END $$;
+REVOKE ALL ON FUNCTION ugc.purge_community() FROM PUBLIC;
+
 -- Guarded like 0018.
 DO $$
 BEGIN
@@ -426,6 +484,7 @@ BEGIN
 END $$;
 
 -- migrate:down
+DROP FUNCTION ugc.purge_community();
 DROP FUNCTION ugc.ban_community_author(text, uuid, text, integer, text);
 DROP FUNCTION ugc.moderate_community(text, uuid, text, text);
 DROP VIEW ugc.community_queue;

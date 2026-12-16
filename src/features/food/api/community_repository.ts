@@ -284,16 +284,8 @@ export function createCommunityRepository(sql: PgPool) {
       return row!.n;
     },
 
-    /** A post by ID, when `viewer` may see it. */
+    /** A post by ID, when it has not expired and `viewer` may see it. */
     async findPost(id: string, viewer: string | null): Promise<CommunityPostRow | null> {
-      const [row] = await sql<CommunityPostRow[]>`
-        SELECT ${postColumns(viewer)} FROM ugc.community_posts
-        WHERE id = ${id} AND ${isPostVisibleTo(viewer)}`;
-      return row ?? null;
-    },
-
-    /** As findPost, for a change of the post: an expired one is not found. Reading by ID follows with C-11. */
-    async findLivePost(id: string, viewer: string): Promise<CommunityPostRow | null> {
       const [row] = await sql<CommunityPostRow[]>`
         SELECT ${postColumns(viewer)} FROM ugc.community_posts
         WHERE id = ${id} AND ${isPostVisibleTo(viewer)} AND ${isPostUnexpired()}`;
@@ -301,7 +293,7 @@ export function createCommunityRepository(sql: PgPool) {
     },
 
     /** A reply by ID, when it has not expired and `viewer` may see it and its thread. */
-    async findLiveReply(id: string, viewer: string): Promise<CommunityReplyRow | null> {
+    async findReply(id: string, viewer: string): Promise<CommunityReplyRow | null> {
       const [row] = await sql<CommunityReplyRow[]>`
         SELECT ${replyColumns(viewer)} FROM ugc.community_replies
         WHERE id = ${id} AND deleted_at IS NULL AND purged_at IS NULL AND ${isReplyUnexpired()}
@@ -347,12 +339,13 @@ export function createCommunityRepository(sql: PgPool) {
       return count > 0;
     },
 
-    /** Changes a reply of this author. Null when it was rejected, deleted or purged in the meantime. */
+    /** Changes a reply of this author. Null when it was rejected, deleted or purged in the meantime, or has expired. */
     async updateReply(id: string, authorHash: string, edit: CommunityReplyEdit): Promise<CommunityReplyRow | null> {
       const [row] = await sql<CommunityReplyRow[]>`
         UPDATE ugc.community_replies
         SET has_contact_details = ${edit.hasContactDetails}, ${editedColumns(edit)}
-        WHERE id = ${id} AND author_token_hash = ${authorHash} AND ${isWhole()}
+        WHERE id = ${id} AND author_token_hash = ${authorHash} AND ${isWhole()} AND ${isReplyUnexpired()}
+          AND ${isInLiveThread(authorHash)}
         RETURNING ${replyColumns(authorHash)}`;
       return row ?? null;
     },
@@ -365,11 +358,11 @@ export function createCommunityRepository(sql: PgPool) {
       return rows.length > 0;
     },
 
-    /** The post this author stored with a client_id, whatever its moderation status. Null also when it was purged. */
+    /** The post this author stored with a client_id, whatever its moderation status. Null also when it was purged or has expired. */
     async findOwnPost(authorHash: string, clientId: string): Promise<CommunityPostRow | null> {
       const [row] = await sql<CommunityPostRow[]>`
         SELECT ${postColumns(authorHash)} FROM ugc.community_posts
-        WHERE author_token_hash = ${authorHash} AND client_id = ${clientId} AND purged_at IS NULL`;
+        WHERE author_token_hash = ${authorHash} AND client_id = ${clientId} AND purged_at IS NULL AND ${isPostUnexpired()}`;
       return row ?? null;
     },
 
@@ -429,7 +422,7 @@ export function createCommunityRepository(sql: PgPool) {
 
     /**
      * One page of a thread, oldest first, and whether another page follows it: the published replies, and
-     * the viewer's own pending and rejected ones.
+     * the viewer's own pending and rejected ones. None that has expired; the thread itself is findPost's matter.
      */
     async findReplies(
       postId: string,
@@ -442,23 +435,24 @@ export function createCommunityRepository(sql: PgPool) {
       const rows = await sql<CommunityReplyRow[]>`
         SELECT ${replyColumns(viewer)}
         FROM ugc.community_replies
-        WHERE post_id = ${postId} AND deleted_at IS NULL AND purged_at IS NULL
+        WHERE post_id = ${postId} AND deleted_at IS NULL AND purged_at IS NULL AND ${isReplyUnexpired()}
           AND (moderation_status = 'approved' OR author_token_hash = ${viewer}) ${after}
         ORDER BY community_replies.created_at, id
         LIMIT ${page.limit + 1}`;
       return { rows: rows.slice(0, page.limit), hasMore: rows.length > page.limit };
     },
 
-    /** The reply this author stored with a client_id, on any post. Null also when it was purged. */
+    /** The reply this author stored with a client_id, on any post. Null also when it was purged or has expired. */
     async findOwnReply(authorHash: string, clientId: string): Promise<OwnCommunityReplyRow | null> {
       const [row] = await sql<OwnCommunityReplyRow[]>`
         SELECT ${replyColumns(authorHash)} FROM ugc.community_replies
-        WHERE author_token_hash = ${authorHash} AND client_id = ${clientId} AND purged_at IS NULL`;
+        WHERE author_token_hash = ${authorHash} AND client_id = ${clientId} AND purged_at IS NULL AND ${isReplyUnexpired()}
+          AND EXISTS (SELECT 1 FROM ugc.community_posts WHERE id = community_replies.post_id AND ${isPostUnexpired()})`;
       return row ?? null;
     },
 
     /**
-     * Stores a reply, if its post takes one at this moment: a published post that is not a resolved request.
+     * Stores a reply, if its post takes one at this moment: a published and unexpired post that is not a resolved request.
      * Null when it does not, or when this author has already used the client_id.
      */
     async createReply(reply: NewCommunityReply): Promise<CommunityReplyRow | null> {
@@ -473,7 +467,8 @@ export function createCommunityRepository(sql: PgPool) {
                ${reply.hasContactDetails}::boolean, ${reply.status}, ${moderation.source}, ${moderation.category},
                ${moderation.confidence}::double precision, ${moderation.reason}, ${moderation.judge}, ${moderation.degraded}
         FROM ugc.community_posts
-        WHERE id = ${reply.postId} AND ${isPublished()} AND NOT (type = 'request' AND resolved_at IS NOT NULL)
+        WHERE id = ${reply.postId} AND ${isPublished()} AND ${isPostUnexpired()}
+          AND NOT (type = 'request' AND resolved_at IS NOT NULL)
         ON CONFLICT (author_token_hash, client_id) DO NOTHING
         RETURNING ${replyColumns(reply.authorHash)}`;
       return row ?? null;
