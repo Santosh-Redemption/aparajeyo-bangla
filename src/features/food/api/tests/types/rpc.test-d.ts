@@ -2,7 +2,7 @@ import { hc, type InferRequestType, type InferResponseType } from "hono/client";
 import { expectTypeOf, test } from "vitest";
 import type { FoodService } from "../../../foodService";
 import type {
-  FoodPinDetail, FoodPinsFeatureCollection, FoodReviewsResponse, SubmitFoodReviewInput, SubmitFoodReviewResponse,
+  CommunityPostsResponse, FoodPinDetail, FoodPinsFeatureCollection, FoodReviewsResponse, SubmitFoodReviewInput, SubmitFoodReviewResponse,
 } from "../../../types";
 import type { FoodApiApp } from "../../app";
 
@@ -28,6 +28,12 @@ test("the review submission route takes the contract input and answers the contr
   expectTypeOf<InferRequestType<ReviewsRoute["$post"]>["json"]>().toEqualTypeOf<SubmitFoodReviewInput>();
   expectTypeOf<InferResponseType<ReviewsRoute["$post"], 201>>().toEqualTypeOf<SubmitFoodReviewResponse>();
   expectTypeOf<InferResponseType<ReviewsRoute["$post"], 200>>().toEqualTypeOf<SubmitFoodReviewResponse>();
+});
+
+test("the community list route is typed as the contract list and needs a district (v0.7)", () => {
+  type List = (typeof client.api.v1.food.community.posts)["$get"];
+  expectTypeOf<InferResponseType<List, 200>>().toEqualTypeOf<CommunityPostsResponse>();
+  expectTypeOf<InferRequestType<List>["query"]>().toEqualTypeOf<{ district_id: string }>();
 });
 
 test("the client accepts only star ratings 1-5", () => {

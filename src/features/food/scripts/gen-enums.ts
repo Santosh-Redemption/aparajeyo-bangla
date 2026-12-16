@@ -4,7 +4,10 @@
 // An optional path replaces contract/food_enums.json.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { FOOD_CATEGORIES, FOOD_CUISINES, FOOD_ERROR_CODES, FOOD_PHOTO_SOURCES, PLACE_SOURCES } from "../contract/enums";
+import {
+  COMMUNITY_ERROR_CODES, COMMUNITY_POST_TYPES, FOOD_CATEGORIES, FOOD_CUISINES, FOOD_ERROR_CODES, FOOD_PHOTO_SOURCES,
+  PLACE_SOURCES,
+} from "../contract/enums";
 
 const args = process.argv.slice(2);
 const file = args.find((arg) => !arg.startsWith("--"))
@@ -15,6 +18,8 @@ const enums = {
   place_sources: PLACE_SOURCES,
   photo_sources: FOOD_PHOTO_SOURCES,
   error_codes: FOOD_ERROR_CODES,
+  community_post_types: COMMUNITY_POST_TYPES,
+  community_error_codes: COMMUNITY_ERROR_CODES,
 };
 const generated = `${JSON.stringify(enums, null, 2)}\n`;
 

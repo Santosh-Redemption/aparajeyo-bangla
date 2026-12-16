@@ -47,5 +47,26 @@
     "RATE_LIMITED",
     "INVALID_UPAZILA",
     "INVALID_CUISINE"
+  ],
+  "community_post_types": [
+    "question",
+    "request",
+    "discussion"
+  ],
+  "community_error_codes": [
+    "INVALID_COMMUNITY_INPUT",
+    "AUTHOR_TOKEN_REQUIRED",
+    "COMMUNITY_CONTENT_REJECTED",
+    "COMMUNITY_LINK_NOT_ALLOWED",
+    "COMMUNITY_PHONE_NOT_ALLOWED",
+    "CONTACT_ACK_REQUIRED",
+    "COMMUNITY_PLACE_INVALID",
+    "AUTHOR_BANNED",
+    "NOT_ITEM_AUTHOR",
+    "OWN_ITEM_NOT_ALLOWED",
+    "COMMUNITY_ITEM_NOT_FOUND",
+    "THREAD_CLOSED",
+    "EDIT_WINDOW_CLOSED",
+    "COMMUNITY_UNAVAILABLE"
   ]
 }

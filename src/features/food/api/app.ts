@@ -9,6 +9,8 @@ import {
 import type { SubmitFoodReviewResponse } from "../types";
 import { licensesWith } from "./attribution";
 import { systemClock } from "./clock";
+import { createCommunityRoutes } from "./community";
+import { createCommunityRepository, type CommunityRepository } from "./community_repository";
 import type { Config } from "./config";
 import { cuisineNamedBy } from "./cuisine_synonyms";
 import { createPgPool } from "./db";
@@ -45,8 +47,9 @@ const REVIEWS_TTL_SECONDS = 3600;
 const SEARCH_TTL_SECONDS = 3600;
 
 interface FoodAppDeps {
-  config: Pick<Config, "districtIds" | "upazilaDistricts" | "corsAllowedOrigins" | "reviews" | "search">;
+  config: Pick<Config, "districtIds" | "upazilaDistricts" | "corsAllowedOrigins" | "reviews" | "search" | "community">;
   repo: FoodRepository;
+  community: CommunityRepository;
   cache: ValkeyCache;
   rateLimiter: RateLimiter;
   signer: ImgproxySigner;
@@ -304,6 +307,8 @@ export function createFoodApp(deps: FoodAppDeps) {
       c.header("X-Cache", hit ? "HIT" : "MISS");
       return sendStored(c, entry);
     })
+    // The district community (contract v0.7).
+    .route("/api/v1/food/community", createCommunityRoutes(deps))
     .get("/api/v1/food/health", (c) => healthHandler(c, deps));
 
   routes.notFound((c) => c.json(errorBody("NOT_FOUND"), 404));
@@ -321,9 +326,11 @@ export type FoodApiApp = ReturnType<typeof createFoodApp>;
 export function buildDeps(config: Config): FoodAppDeps {
   const { logger, metrics } = createTelemetry(config.telemetry, consoleLogger);
   const cache = createValkeyCache(config.valkeyUrl, { logger, metrics, clock: systemClock });
+  const sql = createPgPool(config.databaseUrl);
   return {
     config,
-    repo: createFoodRepository(createPgPool(config.databaseUrl)),
+    repo: createFoodRepository(sql),
+    community: createCommunityRepository(sql),
     cache,
     rateLimiter: createRateLimiter({ cache, clock: systemClock }),
     signer: createImgproxySigner(config.imgproxy),

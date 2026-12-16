@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
+import { COMMUNITY_MODES } from "../contract/enums";
 import { parseJson } from "./json";
 
 export class ConfigError extends Error {
@@ -109,6 +110,11 @@ const ConfigSchema = z
         .pipe(z.number().gt(0).lte(1))
         .default(0.3),
     ),
+    // The launch mode of the district community (contract v0.7): hidden unless it is set on purpose.
+    FOOD_COMMUNITY_MODE: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z.enum(COMMUNITY_MODES, { error: `must be one of ${COMMUNITY_MODES.join(", ")}` }).default("off"),
+    ),
     OTEL_EXPORTER_OTLP_ENDPOINT: OptionalUrl,
     SENTRY_DSN: OptionalUrl,
     // OpenTelemetry's own variable and default.
@@ -161,6 +167,7 @@ export function loadConfig(env: Record<string, string | undefined>) {
     },
     ...loadGeoCodes(c.GEO_CODES_PATH),
     search: { wordSimilarity: c.FOOD_SEARCH_WORD_SIMILARITY },
+    community: { mode: c.FOOD_COMMUNITY_MODE },
     telemetry: {
       otlpEndpoint: c.OTEL_EXPORTER_OTLP_ENDPOINT,
       exportIntervalMs: c.OTEL_METRIC_EXPORT_INTERVAL,

@@ -1,0 +1,94 @@
+-- migrate:up
+-- Contract v0.7 (Proposed): the district food community. This file grows with the v0.7 tickets and is
+-- frozen when it first reaches production. C-01: the posts table.
+-- R13 (ADR-F10): posts are user-generated content, so they live in ugc, and the one foreign key out of it
+-- points to public.places(id). Nothing in public references ugc.
+CREATE TABLE ugc.community_posts (
+  id                    uuid             PRIMARY KEY DEFAULT gen_random_uuid(),
+  -- Made by the client once per draft, so that a repeated submission returns the first post.
+  client_id             uuid             NOT NULL,
+  -- An ADM2 P-code. The API checks it against the geo codes; a foreign key to public.geo_districts
+  -- would break R13.
+  district_id           text             NOT NULL
+                                         CONSTRAINT community_posts_district_chk CHECK (district_id ~ '^BD[0-9]{4}$'),
+  type                  text             NOT NULL
+                                         CONSTRAINT community_posts_type_chk CHECK (type IN ('question', 'request', 'discussion')),
+  title                 text             NULL
+                                         CONSTRAINT community_posts_title_chk CHECK (char_length(title) BETWEEN 5 AND 100),
+  -- NULL is a post without a body; an empty string is never stored.
+  body                  text             NULL
+                                         CONSTRAINT community_posts_body_chk CHECK (char_length(body) BETWEEN 1 AND 1000),
+  -- NULL: no name was given. Clients show "Guest".
+  author_name           text             NULL
+                                         CONSTRAINT community_posts_author_name_chk CHECK (char_length(author_name) BETWEEN 2 AND 50),
+  -- HMAC-SHA256 of the author's token (ADR-F11). Never the token itself, and never an IP address.
+  author_token_hash     text             NOT NULL,
+  -- Phase 4 (Better Auth): the signed-in author. NULL for guests.
+  user_id               text             NULL,
+  -- The tagged place. The post outlives it.
+  place_id              uuid             NULL REFERENCES public.places(id) ON DELETE SET NULL,
+  -- No default: a writer that forgets it must not publish the post.
+  moderation_status     text             NOT NULL
+                                         CONSTRAINT community_posts_moderation_status_chk
+                                         CHECK (moderation_status IN ('pending', 'approved', 'rejected')),
+  -- The moderation audit, with the meanings of 0020.
+  moderation_source     text             NULL
+                                         CONSTRAINT community_posts_moderation_source_chk CHECK (moderation_source IN ('rules', 'ai')),
+  moderation_category   text             NULL,
+  moderation_confidence double precision NULL
+                                         CONSTRAINT community_posts_moderation_confidence_chk
+                                         CHECK (moderation_confidence BETWEEN 0 AND 1),
+  moderation_reason     text             NULL,
+  moderation_judge      text             NULL,
+  moderation_degraded   text             NULL,
+  -- The moderator's own decision (ADR-F13).
+  moderated_by          text             NULL,
+  moderated_at          timestamptz      NULL,
+  -- Set by an approval: reports no longer hide the post. An edit removes it.
+  report_immune         boolean          NOT NULL DEFAULT false,
+  -- Reports made before this no longer count. NULL: all of them count.
+  reports_counted_from  timestamptz      NULL,
+  resolved_at           timestamptz      NULL,
+  -- Kept by triggers, never written by the API.
+  vote_count            integer          NOT NULL DEFAULT 0
+                                         CONSTRAINT community_posts_vote_count_chk CHECK (vote_count >= 0),
+  reply_count           integer          NOT NULL DEFAULT 0
+                                         CONSTRAINT community_posts_reply_count_chk CHECK (reply_count >= 0),
+  created_at            timestamptz      NOT NULL DEFAULT now(),
+  last_activity_at      timestamptz      NOT NULL DEFAULT now(),
+  edited_at             timestamptz      NULL,
+  deleted_at            timestamptz      NULL,
+  purged_at             timestamptz      NULL,
+  CONSTRAINT community_posts_one_per_client_id UNIQUE (author_token_hash, client_id),
+  -- Only a post whose text was erased may have none.
+  CONSTRAINT community_posts_title_present_chk
+    CHECK (title IS NOT NULL OR moderation_status = 'rejected' OR deleted_at IS NOT NULL OR purged_at IS NOT NULL),
+  -- There is nothing to resolve in a discussion.
+  CONSTRAINT community_posts_resolved_chk CHECK (resolved_at IS NULL OR type <> 'discussion')
+);
+
+-- One index per order of the feed.
+CREATE INDEX community_posts_activity_idx
+  ON ugc.community_posts (district_id, last_activity_at DESC, id) WHERE moderation_status = 'approved';
+CREATE INDEX community_posts_newest_idx
+  ON ugc.community_posts (district_id, created_at DESC, id) WHERE moderation_status = 'approved';
+CREATE INDEX community_posts_top_idx
+  ON ugc.community_posts (district_id, vote_count DESC, created_at DESC, id) WHERE moderation_status = 'approved';
+-- An author's own posts, whatever their status.
+CREATE INDEX community_posts_author_idx ON ugc.community_posts (author_token_hash, district_id, created_at DESC);
+-- Merges look tags up by place, and so does ON DELETE SET NULL.
+CREATE INDEX community_posts_place_idx ON ugc.community_posts (place_id) WHERE place_id IS NOT NULL;
+-- The moderation queue.
+CREATE INDEX community_posts_pending_idx ON ugc.community_posts (created_at) WHERE moderation_status = 'pending';
+
+-- Guarded like 0018. The API's role only reads until the ticket that writes (C-03).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'food_api') THEN
+    GRANT SELECT ON ugc.community_posts TO food_api;
+  END IF;
+END $$;
+
+-- migrate:down
+-- The table takes its indexes, constraints and grants with it.
+DROP TABLE ugc.community_posts;

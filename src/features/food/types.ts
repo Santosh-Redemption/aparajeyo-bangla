@@ -1,6 +1,6 @@
 /**
- * Aparajeyo: Food <-> Map Integration Contract Types (v0.2, with the v0.3 review proposal, the v0.4 popularity proposal
- * and the v0.5 place search proposal)
+ * Aparajeyo: Food <-> Map Integration Contract Types (v0.2, with the v0.3 review proposal, the v0.4 popularity proposal,
+ * the v0.5 place search proposal, the v0.6 multi-source proposal and the v0.7 district community proposal)
  *
  * Zero-dependency TypeScript types shared between the Food track
  * (places-media-sync / geospatial-api) and Product B (Interactive Map).
@@ -433,6 +433,224 @@ export interface FoodLicensesResponse {
 }
 
 /* -------------------------------------------------------------------------- */
+/* 2e. District food community (v0.7, Proposed)                               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * v0.7 (Proposed, §12): the launch mode. `off`: hide the community. `read_only`: hide every form and
+ * button that writes, except an author's own delete.
+ */
+export type CommunityMode = "off" | "read_only" | "on";
+
+/**
+ * question: ask locals. request: a custom order, such as a birthday cake. discussion: shown as
+ * "Reviews & Tips" / "রিভিউ ও টিপস". Star ratings stay on the place card (FoodReview).
+ */
+export type CommunityPostType = "question" | "request" | "discussion";
+
+/** activity: latest reply or post first. newest: latest post first. top: most upvoted first. */
+export type CommunityPostSort = "activity" | "newest" | "top";
+
+/**
+ * published: public. pending: waiting for a moderator; sent only to its author. removed: rejected by
+ * a moderator; sent only to its author, without its text. deleted: deleted by its author; a post
+ * that still has replies is sent without its text.
+ */
+export type CommunityItemState = "published" | "pending" | "removed" | "deleted";
+
+/** Query parameters of GET /api/v1/food/community/posts. */
+export interface CommunityPostsQueryParams {
+  /** 6-char ADM2_PCODE. Required: there is no national feed. */
+  district_id: string;
+  type?: CommunityPostType;
+  /** "true": only published questions and requests that are not resolved. */
+  open?: "true";
+  /** "true": only this author's posts, pending and removed ones included. Needs X-Author-Token. */
+  mine?: "true";
+  /** Default "activity". */
+  sort?: CommunityPostSort;
+  /** The previous page's next_cursor. It is valid only with the same sort. */
+  cursor?: string;
+  /** Plain decimal integer, 1-50. Default 20. */
+  limit?: number;
+}
+
+/** The tagged place. Enough for a mini-card and for opening the place on the Map. */
+export interface CommunityPlaceCard {
+  id: string;
+  /** Usually the post's district. It can differ after a merge across a district border. */
+  district_id: string;
+  /** At least one of name_en / name_bn is non-null. */
+  name_en: string | null;
+  name_bn: string | null;
+  category: FoodCategory;
+  /** HMAC-signed imgproxy URL (~320px), or null. */
+  thumbnail_url: string | null;
+  /** Average of approved guest reviews; null when there are none. */
+  rating: number | null;
+  coordinates: LngLat;
+  /** The place's data credit. Show it wherever the card is shown. */
+  attribution_text: string;
+}
+
+export interface CommunityPost {
+  id: string;
+  district_id: string;
+  type: CommunityPostType;
+  state: CommunityItemState;
+  /** 5-100 characters. Null when state is "removed" or "deleted". */
+  title: string | null;
+  /** Up to 1,000 characters of plain text. Null when empty, "removed" or "deleted". */
+  body: string | null;
+  /** 2-50 characters, or null: show "Guest" / "অতিথি". */
+  author_name: string | null;
+  /** 4 hex characters, stable within this thread only. Null when "removed" or "deleted". */
+  author_tag: string | null;
+  /** Null when there is no tag, or when the place is hidden or gone. */
+  place: CommunityPlaceCard | null;
+  /** Always false for a discussion. A resolved request takes no new replies. */
+  is_resolved: boolean;
+  vote_count: number;
+  /** Published replies. Can include expired contact replies until the monthly purge. */
+  reply_count: number;
+  /** Whether this browser's token upvoted the post. */
+  has_voted: boolean;
+  is_mine: boolean;
+  /** For the author while the text can be edited (15 minutes); otherwise null. */
+  editable_until: string | null;
+  /** When the text was last edited, or null. */
+  edited_at: string | null;
+  /** ISO 8601 timestamps in Asia/Dhaka (+06:00), like every timestamp here. */
+  created_at: string;
+  last_activity_at: string;
+  /** Requests only: 60 days after last_activity_at. Null for the other types. */
+  expires_at: string | null;
+}
+
+export interface CommunityReply {
+  id: string;
+  post_id: string;
+  /** Never "deleted": a deleted reply is not sent. */
+  state: Exclude<CommunityItemState, "deleted">;
+  /** 1-500 characters of plain text. Null when state is "removed". */
+  body: string | null;
+  author_name: string | null;
+  /** The same author has the same tag on the post and on every reply of this thread. */
+  author_tag: string | null;
+  /** True when the post's author wrote this reply. */
+  is_op: boolean;
+  place: CommunityPlaceCard | null;
+  vote_count: number;
+  has_voted: boolean;
+  is_mine: boolean;
+  editable_until: string | null;
+  edited_at: string | null;
+  created_at: string;
+  /** A reply with contact details: 60 days after created_at. Otherwise null. */
+  expires_at: string | null;
+}
+
+/** GET /api/v1/food/community/posts. With mode "off": 0, [] and null. */
+export interface CommunityPostsResponse {
+  mode: CommunityMode;
+  /** Published, not deleted, not expired posts of the district. Ignores the filters. */
+  district_post_count: number;
+  items: CommunityPost[];
+  next_cursor: string | null;
+}
+
+/** GET /api/v1/food/community/posts/:id/replies, oldest first. */
+export interface CommunityRepliesResponse {
+  items: CommunityReply[];
+  next_cursor: string | null;
+}
+
+/** GET /api/v1/food/community/posts/:id. With mode "off" the answer is 503, so `post` is never null. */
+export interface CommunityPostDetail {
+  mode: Exclude<CommunityMode, "off">;
+  post: CommunityPost;
+  /** The first page of replies. */
+  replies: CommunityRepliesResponse;
+}
+
+/** Body of POST /api/v1/food/community/posts. Unknown keys are rejected; text is trimmed first. */
+export interface CreateCommunityPostInput {
+  /** A UUID made once per draft. Sending it again returns the first result. */
+  client_id: string;
+  district_id: string;
+  type: CommunityPostType;
+  /** 5-100 characters. No phone numbers or links. */
+  title: string;
+  /** Up to 1,000 characters. */
+  body?: string;
+  /** 2-50 characters. No phone numbers or links. Blank or omitted means no name. */
+  author_name?: string;
+  /** A visible place in district_id. */
+  place_id?: string;
+  /** Must be true when the text has a phone number or a link. */
+  contact_ack?: boolean;
+}
+
+/**
+ * Body of PATCH /api/v1/food/community/posts/:id. At least one key. Every key except is_resolved is
+ * an edit, allowed for 15 minutes. type and district_id can never change, so they are unknown keys.
+ */
+export interface UpdateCommunityPostInput {
+  title?: string;
+  /** null or blank removes the body. */
+  body?: string | null;
+  /** null or blank removes the name. */
+  author_name?: string | null;
+  /** null removes the tag. */
+  place_id?: string | null;
+  /** Questions and requests only. No time limit. */
+  is_resolved?: boolean;
+  contact_ack?: boolean;
+}
+
+/** Body of POST /api/v1/food/community/posts/:id/replies. */
+export interface CreateCommunityReplyInput {
+  client_id: string;
+  /** 1-500 characters. */
+  body: string;
+  author_name?: string;
+  /** A visible place in the post's district. */
+  place_id?: string;
+  contact_ack?: boolean;
+}
+
+/** Body of PATCH /api/v1/food/community/replies/:id. At least one key besides contact_ack. */
+export interface UpdateCommunityReplyInput {
+  body?: string;
+  author_name?: string | null;
+  place_id?: string | null;
+  contact_ack?: boolean;
+}
+
+/** Response of creating (201, or 200 for a repeated client_id) and updating (200) a post. */
+export interface CommunityPostResponse {
+  post: CommunityPost;
+}
+
+/** Response of creating (201, or 200 for a repeated client_id) and updating (200) a reply. */
+export interface CommunityReplyResponse {
+  reply: CommunityReply;
+}
+
+/** Response of PUT and DELETE …/vote (200). */
+export interface CommunityVoteResponse {
+  vote_count: number;
+  has_voted: boolean;
+}
+
+export type CommunityReportReason = "spam" | "scam" | "abuse" | "private_info" | "other";
+
+/** Body of POST …/report. The answer is 204. */
+export interface ReportCommunityItemInput {
+  reason: CommunityReportReason;
+}
+
+/* -------------------------------------------------------------------------- */
 /* 3. Standard Error Envelope                                                 */
 /* -------------------------------------------------------------------------- */
 
@@ -467,6 +685,50 @@ export type FoodErrorCode =
 export interface ApiErrorResponse {
   error: {
     code: FoodErrorCode;
+    message: string;
+    details?: Record<string, unknown>;
+  };
+}
+
+/**
+ * v0.7 (Proposed, §12): the codes that only /api/v1/food/community/* sends. They are a separate closed
+ * union, so an exhaustive switch over FoodErrorCode still compiles. A community route can also send
+ * INVALID_ID, INVALID_DISTRICT, INVALID_QUERY, RATE_LIMITED and INTERNAL_ERROR.
+ */
+export type CommunityErrorCode =
+  /** 400: the body is not JSON, has an unknown key, or a value out of range. */
+  | "INVALID_COMMUNITY_INPUT"
+  /** 400: X-Author-Token is missing or malformed. */
+  | "AUTHOR_TOKEN_REQUIRED"
+  /** 400: the text failed moderation. The reason is never sent. */
+  | "COMMUNITY_CONTENT_REJECTED"
+  /** 400: a link that is not https:// on an allowed host, or a link in a title or name. */
+  | "COMMUNITY_LINK_NOT_ALLOWED"
+  /** 400: a phone number in a title, a name, or the body of a question or discussion. */
+  | "COMMUNITY_PHONE_NOT_ALLOWED"
+  /** 400: the text has contact details and contact_ack is not true. */
+  | "CONTACT_ACK_REQUIRED"
+  /** 400: place_id is unknown, not visible, or in another district. */
+  | "COMMUNITY_PLACE_INVALID"
+  /** 403: a moderator blocked this author from posting. */
+  | "AUTHOR_BANNED"
+  /** 403: the item belongs to another author. */
+  | "NOT_ITEM_AUTHOR"
+  /** 403: authors cannot upvote or report their own items. */
+  | "OWN_ITEM_NOT_ALLOWED"
+  /** 404: no such post or reply, or the caller cannot see it. */
+  | "COMMUNITY_ITEM_NOT_FOUND"
+  /** 409: the thread takes no replies: a resolved request, or a deleted post. */
+  | "THREAD_CLOSED"
+  /** 409: the 15 minutes for editing are over. */
+  | "EDIT_WINDOW_CLOSED"
+  /** 503: the community is off, or read-only for this write. */
+  | "COMMUNITY_UNAVAILABLE";
+
+/** v0.7 (Proposed): the error envelope of the community routes. */
+export interface CommunityApiErrorResponse {
+  error: {
+    code: FoodErrorCode | CommunityErrorCode;
     message: string;
     details?: Record<string, unknown>;
   };

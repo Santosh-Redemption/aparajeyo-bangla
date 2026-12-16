@@ -41,3 +41,27 @@ export const FOOD_ERROR_CODES = [
   // Place search (contract v0.5, Proposed). Only GET /api/v1/food/search sends them.
   "INVALID_UPAZILA", "INVALID_CUISINE",
 ] as const;
+
+/** The launch mode of the district community (contract v0.7, Proposed). Set by FOOD_COMMUNITY_MODE. */
+export const COMMUNITY_MODES = ["off", "read_only", "on"] as const;
+
+export const COMMUNITY_POST_TYPES = ["question", "request", "discussion"] as const;
+
+/** What a client sees of a post or a reply. The database stores the moderation status and the deletion apart. */
+export const COMMUNITY_ITEM_STATES = ["published", "pending", "removed", "deleted"] as const;
+
+/** Lengths of community text, in characters after trimming (contract v0.7, Proposed). */
+export const COMMUNITY_TITLE_MIN = 5;
+export const COMMUNITY_TITLE_MAX = 100;
+export const COMMUNITY_POST_BODY_MAX = 1000;
+export const COMMUNITY_REPLY_BODY_MAX = 500;
+export const COMMUNITY_NAME_MIN = 2;
+export const COMMUNITY_NAME_MAX = 50;
+
+/** Only /api/v1/food/community/* sends these (contract v0.7, Proposed); FOOD_ERROR_CODES stays as it was. */
+export const COMMUNITY_ERROR_CODES = [
+  "INVALID_COMMUNITY_INPUT", "AUTHOR_TOKEN_REQUIRED", "COMMUNITY_CONTENT_REJECTED",
+  "COMMUNITY_LINK_NOT_ALLOWED", "COMMUNITY_PHONE_NOT_ALLOWED", "CONTACT_ACK_REQUIRED", "COMMUNITY_PLACE_INVALID",
+  "AUTHOR_BANNED", "NOT_ITEM_AUTHOR", "OWN_ITEM_NOT_ALLOWED", "COMMUNITY_ITEM_NOT_FOUND",
+  "THREAD_CLOSED", "EDIT_WINDOW_CLOSED", "COMMUNITY_UNAVAILABLE",
+] as const;

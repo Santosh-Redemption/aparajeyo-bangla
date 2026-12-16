@@ -164,3 +164,22 @@ test.each([
 
   expect(validateMocks(dir)).toContainEqual(violation("c1", file));
 });
+
+// v0.7: each community mock is held to its own schema, not to the place detail's.
+test.each([
+  ["food_community_posts.json", "a post without its type", (mock: Mock) => delete mock.items[0].type],
+  ["food_community_posts.json", "a deleted post that still has a title", (mock: Mock) => (mock.items[3].title = "Old title")],
+  ["food_community_posts_mine.json", "a removed post that still has a name", (mock: Mock) => (mock.items[1].author_name = "Rahim")],
+  ["food_community_posts_off.json", "an unknown mode", (mock: Mock) => (mock.mode = "closed")],
+  ["food_community_post_detail.json", "the mode off", (mock: Mock) => (mock.mode = "off")],
+  ["food_community_post_submit.json", "a published post without a title", (mock: Mock) => (mock.post.title = null)],
+  ["food_community_replies.json", "a deleted reply", (mock: Mock) => (mock.items[0].state = "deleted")],
+  ["food_community_reply_submit.json", "a UTC timestamp", (mock: Mock) => (mock.reply.created_at = "2026-12-16T05:20:00Z")],
+  ["food_community_vote.json", "a negative count", (mock: Mock) => (mock.vote_count = -1)],
+])("c1 %s: %s fails its own schema", (file, _what, change) => {
+  const dir = broken(file, edit(change));
+
+  // Only this file, so a mock that is read as another kind cannot pass this test.
+  expect(validateMocks(dir).map((v) => v.file)).toContain(file);
+  expect(validateMocks(dir).filter((v) => v.file !== file)).toEqual([]);
+});

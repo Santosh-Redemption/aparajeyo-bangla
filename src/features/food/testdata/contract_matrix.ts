@@ -1,8 +1,7 @@
 // The contract parity matrix (Guide §7.3 Slice 1.7): every route x status x code the Food API serves.
 // api/tests/contract/parity_matrix.test.ts turns each row into one test case.
 import {
-  FoodPinDetailSchema, FoodPinsFeatureCollectionSchema, FoodReviewsResponseSchema, FoodSearchResponseSchema,
-  SubmitFoodReviewResponseSchema,
+  CommunityPostsResponseSchema, FoodPinDetailSchema, FoodPinsFeatureCollectionSchema, FoodReviewsResponseSchema, FoodSearchResponseSchema, SubmitFoodReviewResponseSchema,
 } from "../contract/schemas";
 import type { FoodErrorCode } from "../types";
 
@@ -12,7 +11,7 @@ export const PLACE_ID = "f00d7000-0000-4000-8000-000000000001";
 const PINS = "/api/v1/pins?overlay=food";
 
 interface Request {
-  route: "pins" | "detail" | "reviews" | "view" | "search" | "any";
+  route: "pins" | "detail" | "reviews" | "view" | "search" | "community" | "any";
   path: string;
   /** A JSON body to POST instead of a GET. */
   post?: unknown;
@@ -33,7 +32,8 @@ export type MatrixRow = Request &
           | typeof FoodPinDetailSchema
           | typeof FoodReviewsResponseSchema
           | typeof SubmitFoodReviewResponseSchema
-          | typeof FoodSearchResponseSchema;
+          | typeof FoodSearchResponseSchema
+          | typeof CommunityPostsResponseSchema;
       }
     | { status: 204 }
     | { status: 304 }
@@ -45,6 +45,7 @@ const DETAIL = `/api/v1/pins/food/${PLACE_ID}`;
 const UNKNOWN_ID = "f00d7000-0000-4000-8000-00000000ffff";
 const REVIEWS = `${DETAIL}/reviews`;
 const SEARCH = "/api/v1/food/search";
+const COMMUNITY = "/api/v1/food/community";
 
 const collection = { route: "pins", status: 200, body: FoodPinsFeatureCollectionSchema } as const;
 
@@ -100,6 +101,13 @@ export const CONTRACT_MATRIX: readonly MatrixRow[] = [
   { route: "search", path: `${SEARCH}?category=pizza`, status: 400, code: "INVALID_CATEGORY" },
   { route: "search", path: `${SEARCH}?cuisine=sushi`, status: 400, code: "INVALID_CUISINE" },
   { route: "search", path: `${SEARCH}?q=tea`, databaseDown: true, status: 500, code: "INTERNAL_ERROR" },
+
+  // v0.7: the district community, switched on. The seeded district has one published post.
+  { route: "community", path: `${COMMUNITY}/posts?district_id=BD3026`, status: 200, body: CommunityPostsResponseSchema },
+  { route: "community", path: `${COMMUNITY}/posts?district_id=BD3026`, revalidate: true, status: 304 },
+  { route: "community", path: `${COMMUNITY}/posts?district_id=BD9999`, status: 400, code: "INVALID_DISTRICT" },
+  { route: "community", path: `${COMMUNITY}/posts?district_id=BD3026&page=2`, status: 400, code: "INVALID_QUERY" },
+  { route: "community", path: `${COMMUNITY}/posts?district_id=BD3026`, databaseDown: true, status: 500, code: "INTERNAL_ERROR" },
 
   { route: "any", path: "/api/v1/unknown", status: 404, code: "NOT_FOUND" },
   { route: "any", path: DETAIL, databaseDown: true, status: 500, code: "INTERNAL_ERROR" },

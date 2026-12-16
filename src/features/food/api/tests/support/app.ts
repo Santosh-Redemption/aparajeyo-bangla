@@ -1,7 +1,9 @@
 // Composes the real application the way server.ts does, against a test database.
 import { fileURLToPath } from "node:url";
+import type { CommunityMode } from "../../../types";
 import { createFoodApp } from "../../app";
 import { systemClock, type Clock } from "../../clock";
+import { createCommunityRepository } from "../../community_repository";
 import { loadGeoCodes } from "../../config";
 import { createPgPool } from "../../db";
 import type { ImgproxySigner } from "../../imgproxy";
@@ -35,6 +37,8 @@ export interface TestAppOptions {
   signer?: ImgproxySigner;
   /** The search threshold, as FOOD_SEARCH_WORD_SIMILARITY sets it. Default: its default, 0.3. */
   wordSimilarity?: number;
+  /** FOOD_COMMUNITY_MODE. Default: its default, "off". */
+  communityMode?: CommunityMode;
   /** Default: Layer 1 only, as without AI keys. Review tests pass Judges built with customJudge. */
   moderator?: ReviewModerator;
 }
@@ -48,6 +52,7 @@ export function createTestApp({
   signer = FAKE_SIGNER,
   moderator = createReviewModerator({ judges: [] }),
   wordSimilarity = 0.3,
+  communityMode = "off",
 }: TestAppOptions) {
   const sql = createPgPool(databaseUrl);
   const logs: LogEntry[] = [];
@@ -67,8 +72,10 @@ export function createTestApp({
       // Tests choose the client IP through this header, as a trusted proxy would.
       reviews: { hashSecretHex: "03".repeat(32), clientIpHeader: "x-forwarded-for" },
       search: { wordSimilarity },
+      community: { mode: communityMode },
     },
     repo: createFoodRepository(sql),
+    community: createCommunityRepository(sql),
     cache,
     rateLimiter: createRateLimiter({ cache, clock }),
     signer,

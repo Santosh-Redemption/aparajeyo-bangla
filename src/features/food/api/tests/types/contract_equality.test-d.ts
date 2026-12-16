@@ -98,3 +98,53 @@ test("FoodSearchItem", () => {
 test("FoodSearchResponse", () => {
   expectTypeOf<z.infer<typeof schemas.FoodSearchResponseSchema>>().toEqualTypeOf<contract.FoodSearchResponse>();
 });
+
+// District community (v0.7, Proposed).
+
+test("community enums", () => {
+  expectTypeOf<(typeof enums.COMMUNITY_MODES)[number]>().toEqualTypeOf<contract.CommunityMode>();
+  expectTypeOf<(typeof enums.COMMUNITY_POST_TYPES)[number]>().toEqualTypeOf<contract.CommunityPostType>();
+  expectTypeOf<(typeof enums.COMMUNITY_ITEM_STATES)[number]>().toEqualTypeOf<contract.CommunityItemState>();
+  expectTypeOf<(typeof enums.COMMUNITY_ERROR_CODES)[number]>().toEqualTypeOf<contract.CommunityErrorCode>();
+});
+
+test("CommunityPlaceCard", () => {
+  expectTypeOf<z.infer<typeof schemas.CommunityPlaceCardSchema>>().toEqualTypeOf<contract.CommunityPlaceCard>();
+});
+
+test("CommunityPost", () => {
+  expectTypeOf<z.infer<typeof schemas.CommunityPostSchema>>().toEqualTypeOf<contract.CommunityPost>();
+});
+
+test("CommunityReply", () => {
+  expectTypeOf<z.infer<typeof schemas.CommunityReplySchema>>().toEqualTypeOf<contract.CommunityReply>();
+});
+
+test("CommunityPostsResponse", () => {
+  expectTypeOf<z.infer<typeof schemas.CommunityPostsResponseSchema>>().toEqualTypeOf<contract.CommunityPostsResponse>();
+});
+
+test("CommunityRepliesResponse", () => {
+  expectTypeOf<z.infer<typeof schemas.CommunityRepliesResponseSchema>>().toEqualTypeOf<contract.CommunityRepliesResponse>();
+});
+
+test("CommunityPostDetail", () => {
+  expectTypeOf<z.infer<typeof schemas.CommunityPostDetailSchema>>().toEqualTypeOf<contract.CommunityPostDetail>();
+});
+
+test("CommunityPostResponse", () => {
+  expectTypeOf<z.infer<typeof schemas.CommunityPostResponseSchema>>().toEqualTypeOf<contract.CommunityPostResponse>();
+});
+
+test("CommunityReplyResponse", () => {
+  expectTypeOf<z.infer<typeof schemas.CommunityReplyResponseSchema>>().toEqualTypeOf<contract.CommunityReplyResponse>();
+});
+
+test("CommunityVoteResponse", () => {
+  expectTypeOf<z.infer<typeof schemas.CommunityVoteResponseSchema>>().toEqualTypeOf<contract.CommunityVoteResponse>();
+});
+
+test("CommunityApiErrorResponse", () => {
+  expectTypeOf<z.infer<typeof schemas.CommunityApiErrorResponseSchema>>()
+    .toEqualTypeOf<contract.CommunityApiErrorResponse>();
+});

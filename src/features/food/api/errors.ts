@@ -22,4 +22,5 @@ const MESSAGES: Readonly<Record<FoodErrorCode, string>> = {
   INVALID_CUISINE: "cuisine must be one or more comma-separated FoodCuisine values.",
 };
 
-export const errorBody = (code: FoodErrorCode) => ({ error: { code, message: MESSAGES[code] } });
+/** `message` replaces the default where a route's own rules differ, such as another query. */
+export const errorBody = (code: FoodErrorCode, message = MESSAGES[code]) => ({ error: { code, message } });

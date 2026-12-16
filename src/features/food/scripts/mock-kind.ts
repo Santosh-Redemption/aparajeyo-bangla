@@ -1,5 +1,11 @@
 // Which contract response a mock file holds, from its name. Shared by validate-mocks and mocks-to-seed.
 import {
+  CommunityPostDetailSchema,
+  CommunityPostResponseSchema,
+  CommunityPostsResponseSchema,
+  CommunityRepliesResponseSchema,
+  CommunityReplyResponseSchema,
+  CommunityVoteResponseSchema,
   FoodPinDetailSchema,
   FoodPinsFeatureCollectionSchema,
   FoodReviewsResponseSchema,
@@ -7,13 +13,23 @@ import {
   SubmitFoodReviewResponseSchema,
 } from "../contract/schemas";
 
-export type MockKind = "pins" | "detail" | "reviews" | "review_submit" | "search";
+export type MockKind = "pins" | "detail" | "reviews" | "review_submit" | "search" | CommunityMockKind;
+type CommunityMockKind =
+  | "community_posts" | "community_post_detail" | "community_post_submit"
+  | "community_replies" | "community_reply_submit" | "community_vote";
 
 export function mockKind(file: string): MockKind {
   if (file.endsWith(".geojson.json")) return "pins";
   if (file.startsWith("food_pin_reviews")) return "reviews";
   if (file.startsWith("food_review_submit")) return "review_submit";
   if (file.startsWith("food_search")) return "search";
+  // v0.7. "posts" is the list, so it is tested apart from the two "post_" kinds.
+  if (file.startsWith("food_community_posts")) return "community_posts";
+  if (file.startsWith("food_community_post_detail")) return "community_post_detail";
+  if (file.startsWith("food_community_post_submit")) return "community_post_submit";
+  if (file.startsWith("food_community_replies")) return "community_replies";
+  if (file.startsWith("food_community_reply_submit")) return "community_reply_submit";
+  if (file.startsWith("food_community_vote")) return "community_vote";
   return "detail";
 }
 
@@ -23,6 +39,12 @@ export const SCHEMA_OF_KIND = {
   reviews: FoodReviewsResponseSchema,
   review_submit: SubmitFoodReviewResponseSchema,
   search: FoodSearchResponseSchema,
+  community_posts: CommunityPostsResponseSchema,
+  community_post_detail: CommunityPostDetailSchema,
+  community_post_submit: CommunityPostResponseSchema,
+  community_replies: CommunityRepliesResponseSchema,
+  community_reply_submit: CommunityReplyResponseSchema,
+  community_vote: CommunityVoteResponseSchema,
 } as const;
 
 /** Pins and detail mocks describe places; only they are subject to the place rules (c2-c8) and seeded. */

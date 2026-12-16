@@ -1,0 +1,93 @@
+{
+  "mode": "on",
+  "post": {
+    "id": "c0de7001-0000-4000-8000-000000000001",
+    "district_id": "BD3026",
+    "type": "question",
+    "state": "published",
+    "title": "Where do locals go for kacchi in Old Dhaka?",
+    "body": "Visiting for two days. Somewhere locals go, not only the famous names.",
+    "author_name": "Nadia",
+    "author_tag": "4F2A",
+    "place": null,
+    "is_resolved": false,
+    "vote_count": 6,
+    "reply_count": 3,
+    "has_voted": false,
+    "is_mine": false,
+    "editable_until": null,
+    "edited_at": null,
+    "created_at": "2026-12-15T10:05:00+06:00",
+    "last_activity_at": "2026-12-16T09:40:00+06:00",
+    "expires_at": null
+  },
+  "replies": {
+    "items": [
+      {
+        "id": "c0de7002-0000-4000-8000-000000000001",
+        "post_id": "c0de7001-0000-4000-8000-000000000001",
+        "state": "published",
+        "body": "Try this one. Go early, the mutton kacchi is gone by 2.",
+        "author_name": "Rahim",
+        "author_tag": "C3E8",
+        "is_op": false,
+        "place": {
+          "id": "f00d1001-0000-4000-8000-000000000001",
+          "district_id": "BD3026",
+          "name_en": "Example Old Dhaka Kacchi House",
+          "name_bn": "উদাহরণ পুরান ঢাকা কাচ্চি হাউস",
+          "category": "restaurant",
+          "thumbnail_url": "https://img.aparajeyo.com/demo_hmac_sig_01/rs:fit:320:0/plain/s3://food-media/photos/food/f00d1001-0000-4000-8000-000000000001/a1b2c3d4.webp",
+          "rating": null,
+          "coordinates": [
+            90.4072,
+            23.7176
+          ],
+          "attribution_text": "© OpenStreetMap contributors"
+        },
+        "vote_count": 4,
+        "has_voted": false,
+        "is_mine": false,
+        "editable_until": null,
+        "edited_at": null,
+        "created_at": "2026-12-15T11:30:00+06:00",
+        "expires_at": null
+      },
+      {
+        "id": "c0de7002-0000-4000-8000-000000000002",
+        "post_id": "c0de7001-0000-4000-8000-000000000001",
+        "state": "published",
+        "body": "Thanks! Is it okay for a family with kids?",
+        "author_name": "Nadia",
+        "author_tag": "4F2A",
+        "is_op": true,
+        "place": null,
+        "vote_count": 0,
+        "has_voted": false,
+        "is_mine": false,
+        "editable_until": null,
+        "edited_at": null,
+        "created_at": "2026-12-15T12:00:00+06:00",
+        "expires_at": null
+      },
+      {
+        "id": "c0de7002-0000-4000-8000-000000000003",
+        "post_id": "c0de7001-0000-4000-8000-000000000001",
+        "state": "published",
+        "body": "হ্যাঁ, উপরে ফ্যামিলি সেকশন আছে। পেজ: https://www.facebook.com/example.kacchi.house",
+        "author_name": "Rahim",
+        "author_tag": "C3E8",
+        "is_op": false,
+        "place": null,
+        "vote_count": 1,
+        "has_voted": false,
+        "is_mine": false,
+        "editable_until": null,
+        "edited_at": null,
+        "created_at": "2026-12-16T09:40:00+06:00",
+        "expires_at": "2027-02-14T09:40:00+06:00"
+      }
+    ],
+    "next_cursor": null
+  }
+}

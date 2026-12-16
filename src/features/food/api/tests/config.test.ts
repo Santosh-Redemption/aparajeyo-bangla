@@ -68,6 +68,17 @@ describe("loadConfig", () => {
     }
   });
 
+  test("the district community is off unless FOOD_COMMUNITY_MODE says otherwise, and a typo stops the start", () => {
+    expect(loadConfig(validEnv()).community).toEqual({ mode: "off" });
+    expect(loadConfig(validEnv({ FOOD_COMMUNITY_MODE: "" })).community.mode).toBe("off");
+    for (const mode of ["off", "read_only", "on"]) {
+      expect(loadConfig(validEnv({ FOOD_COMMUNITY_MODE: mode })).community.mode).toBe(mode);
+    }
+    for (const bad of ["ON", "true", "readonly", " "]) {
+      expect(() => loadConfig(validEnv({ FOOD_COMMUNITY_MODE: bad }))).toThrow(/FOOD_COMMUNITY_MODE/);
+    }
+  });
+
   test("trusts no client IP header unless FOOD_CLIENT_IP_HEADER names one", () => {
     expect(loadConfig(validEnv()).reviews.clientIpHeader).toBeNull();
     expect(loadConfig(validEnv({ FOOD_CLIENT_IP_HEADER: "" })).reviews.clientIpHeader).toBeNull();

@@ -1,5 +1,7 @@
 import { z } from "zod";
 import {
+  COMMUNITY_ERROR_CODES, COMMUNITY_ITEM_STATES, COMMUNITY_MODES, COMMUNITY_NAME_MAX, COMMUNITY_NAME_MIN,
+  COMMUNITY_POST_BODY_MAX, COMMUNITY_POST_TYPES, COMMUNITY_REPLY_BODY_MAX, COMMUNITY_TITLE_MAX, COMMUNITY_TITLE_MIN,
   FOOD_CATEGORIES, FOOD_CUISINES, FOOD_ERROR_CODES, FOOD_PHOTO_SOURCES, FOOD_REVIEW_RATINGS, FOOD_SEARCH_SORTS,
   PLACE_SOURCES, SEARCH_LIMIT_MAX, SEARCH_LIMIT_MIN, SEARCH_Q_MAX,
 } from "./enums";
@@ -241,4 +243,105 @@ export const SourceLicenseSchema = z.object({
 
 export const FoodLicensesResponseSchema = z.object({
   licenses: z.array(SourceLicenseSchema),
+});
+
+// District community (contract v0.7, Proposed). Stored in ugc.community_*, never in an ODbL table (R13).
+
+const CommunityCountSchema = z.number().int().nonnegative();
+const CommunityTimeSchema = z.string().regex(BST_ISO);
+const CommunityNameSchema = z.string().min(COMMUNITY_NAME_MIN).max(COMMUNITY_NAME_MAX).nullable();
+/** Four hex characters that tell the authors of one thread apart. */
+const CommunityAuthorTagSchema = z.string().regex(/^[0-9A-F]{4}$/).nullable();
+
+const TEXT_RULE = { message: "a removed or deleted item has no text, and any other item has it" };
+/** Erased items keep only their shell; `text` is the field that every other item must have. */
+const textMatchesState = (
+  item: { state: string; author_name: string | null; author_tag: string | null },
+  text: string | null,
+  ...optional: (string | null)[]
+) =>
+  item.state === "removed" || item.state === "deleted"
+    ? [text, item.author_name, item.author_tag, ...optional].every((value) => value === null)
+    : text !== null;
+
+export const CommunityPlaceCardSchema = z.object({
+  id: z.uuidv4(),
+  district_id: z.string().regex(ADM2),
+  name_en: z.string().min(1).nullable(),
+  name_bn: z.string().min(1).nullable(),
+  category: z.enum(FOOD_CATEGORIES),
+  thumbnail_url: z.url().nullable(),
+  rating: ReviewAverageSchema,
+  coordinates: LngLatSchema,
+  attribution_text: z.string().min(1),
+}).refine(hasAName, NAME_RULE);
+
+export const CommunityPostSchema = z.object({
+  id: z.uuidv4(),
+  district_id: z.string().regex(ADM2),
+  type: z.enum(COMMUNITY_POST_TYPES),
+  state: z.enum(COMMUNITY_ITEM_STATES),
+  title: z.string().min(COMMUNITY_TITLE_MIN).max(COMMUNITY_TITLE_MAX).nullable(),
+  body: z.string().min(1).max(COMMUNITY_POST_BODY_MAX).nullable(),
+  author_name: CommunityNameSchema,
+  author_tag: CommunityAuthorTagSchema,
+  place: CommunityPlaceCardSchema.nullable(),
+  is_resolved: z.boolean(),
+  vote_count: CommunityCountSchema,
+  reply_count: CommunityCountSchema,
+  has_voted: z.boolean(),
+  is_mine: z.boolean(),
+  editable_until: CommunityTimeSchema.nullable(),
+  edited_at: CommunityTimeSchema.nullable(),
+  created_at: CommunityTimeSchema,
+  last_activity_at: CommunityTimeSchema,
+  expires_at: CommunityTimeSchema.nullable(),
+}).refine((post) => textMatchesState(post, post.title, post.body), TEXT_RULE);
+
+export const CommunityReplySchema = z.object({
+  id: z.uuidv4(),
+  post_id: z.uuidv4(),
+  state: z.enum(COMMUNITY_ITEM_STATES).exclude(["deleted"]),
+  body: z.string().min(1).max(COMMUNITY_REPLY_BODY_MAX).nullable(),
+  author_name: CommunityNameSchema,
+  author_tag: CommunityAuthorTagSchema,
+  is_op: z.boolean(),
+  place: CommunityPlaceCardSchema.nullable(),
+  vote_count: CommunityCountSchema,
+  has_voted: z.boolean(),
+  is_mine: z.boolean(),
+  editable_until: CommunityTimeSchema.nullable(),
+  edited_at: CommunityTimeSchema.nullable(),
+  created_at: CommunityTimeSchema,
+  expires_at: CommunityTimeSchema.nullable(),
+}).refine((reply) => textMatchesState(reply, reply.body), TEXT_RULE);
+
+export const CommunityPostsResponseSchema = z.object({
+  mode: z.enum(COMMUNITY_MODES),
+  district_post_count: CommunityCountSchema,
+  items: z.array(CommunityPostSchema),
+  next_cursor: z.string().min(1).nullable(),
+});
+
+export const CommunityRepliesResponseSchema = z.object({
+  items: z.array(CommunityReplySchema),
+  next_cursor: z.string().min(1).nullable(),
+});
+
+export const CommunityPostDetailSchema = z.object({
+  mode: z.enum(COMMUNITY_MODES).exclude(["off"]),
+  post: CommunityPostSchema,
+  replies: CommunityRepliesResponseSchema,
+});
+
+export const CommunityPostResponseSchema = z.object({ post: CommunityPostSchema });
+export const CommunityReplyResponseSchema = z.object({ reply: CommunityReplySchema });
+export const CommunityVoteResponseSchema = z.object({ vote_count: CommunityCountSchema, has_voted: z.boolean() });
+
+export const CommunityApiErrorResponseSchema = z.object({
+  error: z.object({
+    code: z.enum([...FOOD_ERROR_CODES, ...COMMUNITY_ERROR_CODES]),
+    message: z.string().min(1),
+    details: z.record(z.string(), z.unknown()).optional(),
+  }),
 });

@@ -130,3 +130,21 @@ export async function insertReview(
   const [inserted] = await sql`INSERT INTO ugc.place_reviews ${sql(row)} RETURNING id`;
   return inserted!.id as string;
 }
+
+/** A published question in ugc.community_posts. Each call is a different author unless author_token_hash is given. */
+export async function insertCommunityPost(
+  sql: postgres.Sql,
+  overrides: Record<string, string | number | boolean | null> = {},
+): Promise<string> {
+  const row = {
+    client_id: crypto.randomUUID(),
+    district_id: DHAKA,
+    type: "question",
+    title: "Where is the best kacchi?",
+    author_token_hash: `test-${crypto.randomUUID()}`,
+    moderation_status: "approved",
+    ...overrides,
+  };
+  const [inserted] = await sql`INSERT INTO ugc.community_posts ${sql(row)} RETURNING id`;
+  return inserted!.id as string;
+}
