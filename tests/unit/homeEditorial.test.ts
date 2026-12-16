@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { CALIBRATION_LAYERS, evaluateCalibrationState } from '../../src/components/home/calibrationData';
-import { buildFeaturedHeroSignalsSync } from '../../src/services/dataService';
+import { buildDivisionOverviewsSync, buildFeaturedHeroSignalsSync } from '../../src/services/dataService';
 
 describe('Homepage multi-feature editorial data', () => {
   it('covers food, weather/alerts, and verified news/Ora across calibration layers in EN and BN', () => {
@@ -38,5 +38,12 @@ describe('Homepage multi-feature editorial data', () => {
     assert.notEqual(dhaka.metricLabelEn, sylhet.metricLabelEn);
     assert.notEqual(sylhet.metricLabelEn, chattogram.metricLabelEn);
   });
-});
 
+  it('keeps each division alert count consistent with its top alert', () => {
+    const divisions = buildDivisionOverviewsSync();
+    assert.equal(divisions.length, 8);
+    for (const d of divisions) {
+      assert.equal(d.activePriorityCount > 0, d.topPriority !== undefined, d.division);
+    }
+  });
+});

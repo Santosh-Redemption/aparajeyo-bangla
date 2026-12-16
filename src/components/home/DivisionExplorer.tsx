@@ -1,13 +1,14 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'motion/react';
 import { MapPin, AlertTriangle, Newspaper, ArrowRight, Shield, Utensils, CloudRain } from 'lucide-react';
-import { getDivisionOverviews } from '@/services/dataService';
-import type { DivisionOverview, Language } from '@/types';
+import { buildDivisionOverviewsSync } from '@/services/dataService';
+import type { Language } from '@/types';
 import { cn } from '@/lib/utils';
 import { EditorialSectionDivider, EditorialStamp } from './EditorialFrame';
+import SampleDataBadge from './SampleDataBadge';
 import EmeraldSweepHeading from './motion/EmeraldSweepHeading';
 import MaskedEditorialText from './motion/MaskedEditorialText';
 import { useReplayInView } from './motion/useReplayInView';
@@ -19,31 +20,12 @@ interface DivisionExplorerProps {
 const toBanglaDigits = (n: number | string) =>
   n.toString().replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[parseInt(d, 10)]);
 
-const initialDivisions: DivisionOverview[] = [
-  { division: 'Dhaka', nameBn: 'ঢাকা', keyDistrictCode: 'dhaka', districtCount: 13, activePriorityCount: 2 },
-  { division: 'Chattogram', nameBn: 'চট্টগ্রাম', keyDistrictCode: 'chattogram', districtCount: 11, activePriorityCount: 1 },
-  { division: 'Sylhet', nameBn: 'সিলেট', keyDistrictCode: 'sylhet', districtCount: 4, activePriorityCount: 2 },
-  { division: 'Rajshahi', nameBn: 'রাজশাহী', keyDistrictCode: 'rajshahi', districtCount: 8, activePriorityCount: 0 },
-  { division: 'Khulna', nameBn: 'খুলনা', keyDistrictCode: 'khulna', districtCount: 10, activePriorityCount: 0 },
-  { division: 'Rangpur', nameBn: 'রংপুর', keyDistrictCode: 'rangpur', districtCount: 8, activePriorityCount: 0 },
-  { division: 'Barishal', nameBn: 'বরিশাল', keyDistrictCode: 'barishal', districtCount: 6, activePriorityCount: 0 },
-  { division: 'Mymensingh', nameBn: 'ময়মনসিংহ', keyDistrictCode: 'mymensingh', districtCount: 4, activePriorityCount: 0 },
-];
-
 export default function DivisionExplorer({ language }: DivisionExplorerProps) {
   const isBangla = language === 'bn';
   const sectionRef = useRef<HTMLElement>(null);
   const { isActive } = useReplayInView(sectionRef, { enterThreshold: 0.2 });
-  const [divisions, setDivisions] = useState<DivisionOverview[]>(initialDivisions);
+  const [divisions] = useState(buildDivisionOverviewsSync);
   const [selectedDivisionName, setSelectedDivisionName] = useState<string>('Dhaka');
-
-  useEffect(() => {
-    getDivisionOverviews().then((data) => {
-      if (data && data.length > 0) {
-        setDivisions(data);
-      }
-    });
-  }, []);
 
   const selectedDivision =
     divisions.find((d) => d.division.toLowerCase() === selectedDivisionName.toLowerCase()) ||
@@ -66,14 +48,14 @@ export default function DivisionExplorer({ language }: DivisionExplorerProps) {
           className="text-center max-w-2xl mx-auto space-y-3 flex flex-col items-center"
         >
           <EditorialStamp tone="emerald">
-            {isBangla ? 'বিভাগভিত্তিক লাইভ ওভারভিউ' : 'REGIONAL GRID / 8 DIVISIONS'}
+            {isBangla ? 'বিভাগভিত্তিক নমুনা ওভারভিউ' : 'REGIONAL GRID / 8 DIVISIONS'}
           </EditorialStamp>
 
           <EmeraldSweepHeading
             lines={
               isBangla
-                ? ['৮ বিভাগের *তাৎক্ষণিক* চিত্র']
-                : ['Live situation across *8 divisions*']
+                ? ['৮ বিভাগের *নমুনা* চিত্র']
+                : ['Example view across *8 divisions*']
             }
             className={cn(
               'text-3xl sm:text-4xl md:text-5xl font-medium tracking-[-0.03em] leading-[1.08]',
@@ -122,7 +104,7 @@ export default function DivisionExplorer({ language }: DivisionExplorerProps) {
           })}
         </div>
 
-        {/* Live Summary Panel */}
+        {/* Example Summary Panel */}
         <div className="max-w-4xl mx-auto">
           <AnimatePresence mode="wait">
             <motion.div
@@ -133,6 +115,8 @@ export default function DivisionExplorer({ language }: DivisionExplorerProps) {
               transition={{ duration: 0.25, ease: 'easeOut' }}
               className="p-6 sm:p-8 rounded-3xl border bg-white dark:bg-slate-950/70 border-slate-200 dark:border-slate-800/80 shadow-lg space-y-6"
             >
+              <SampleDataBadge isBangla={isBangla} />
+
               {/* Division Title & Key Metrics */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
                 <div className="flex items-center gap-3">

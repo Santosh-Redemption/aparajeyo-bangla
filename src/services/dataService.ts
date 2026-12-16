@@ -108,8 +108,8 @@ export async function getNewsByCategory(
   return all.filter((n) => n.category === category);
 }
 
-export async function getDivisionOverviews(): Promise<DivisionOverview[]> {
-  await delay(40);
+/** Division preview for /home, built from the mock data above. */
+export function buildDivisionOverviewsSync(): DivisionOverview[] {
   const divisionList = [
     { division: 'Dhaka', nameBn: 'ঢাকা', keyDistrictCode: 'dhaka' },
     { division: 'Chattogram', nameBn: 'চট্টগ্রাম', keyDistrictCode: 'chattogram' },

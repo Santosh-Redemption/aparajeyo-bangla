@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import type { HeroFeaturedSignal, HeroSignalId, Language } from '@/types';
 import { cn } from '@/lib/utils';
 import type { DistrictSilhouette } from './heroGeo';
+import SampleDataBadge from './SampleDataBadge';
 
 interface HeroSignalDeckProps {
   signals: HeroFeaturedSignal[];
@@ -70,10 +71,11 @@ export default function HeroSignalDeck({
 
   return (
     <aside
-      aria-label={isBangla ? 'শীর্ষ জেলার লাইভ সংকেত' : 'Featured district telemetry'}
+      aria-label={isBangla ? 'জেলার নমুনা সংকেত' : 'Example district signals'}
       className="w-full max-w-[340px] lg:w-[310px] lg:absolute lg:right-8 lg:top-1/2 lg:-translate-y-1/2 z-20"
     >
       <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl rounded-2xl border border-white/70 dark:border-white/10 shadow-[0_24px_60px_rgba(0,0,0,0.08)] dark:shadow-[0_24px_60px_rgba(0,0,0,0.5)] p-2 flex flex-col gap-1.5">
+        <SampleDataBadge isBangla={isBangla} className="self-center" />
         {signals.map((signal) => {
           const isActive = signal.id === activeSignalId;
           const silhouette = silhouettes[signal.districtCode];
@@ -218,18 +220,12 @@ export default function HeroSignalDeck({
                       <div
                         className="absolute top-0 bottom-0 w-0.5 bg-neutral-950/60 dark:bg-white/75"
                         style={{ left: `${Math.round(signal.baselineRatio * 100)}%` }}
-                        title="24h baseline"
+                        title={isBangla ? 'নমুনা ভিত্তিরেখা' : 'Example baseline'}
                       />
                     </div>
 
                     <div className="flex items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400">
-                      <div className="flex items-center gap-2">
-                        <span>{isBangla ? '২৪ ঘণ্টা আগে' : '24h Ago'}</span>
-                        <span className="text-neutral-300 dark:text-neutral-600">·</span>
-                        <span className="font-medium text-neutral-700 dark:text-neutral-200">
-                          {isBangla ? 'লাইভ' : 'Live'}
-                        </span>
-                      </div>
+                      <span>{isBangla ? 'নমুনা সময়রেখা' : 'Example timeline'}</span>
 
                       <Link
                         href={`/?district=${signal.districtCode}`}
