@@ -2,7 +2,7 @@
 
 # Aparajeyo Bangla — অপরাজেয় বাংলা
 
-**Verify what is happening across all 64 districts of Bangladesh in 60 seconds—news corroborated across 91 outlets, developing crisis timelines, and official safety alerts on one bilingual (`bn` / `en`) live map.**
+**Verify what is happening across all 64 districts of Bangladesh in 60 seconds—corroborated news from 91 outlets, developing crises, official alerts, 48h weather, local food & travel discovery, and Ora AI (`bn` / `en`) on one live vector map.**
 
 [![Next.js](https://img.shields.io/badge/Next.js-16.4-000000?style=flat-square&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19.3-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
@@ -32,15 +32,21 @@
   <a href="#license--attributions">License</a>
 </p>
 
+<br />
+
+<img src="docs/assets/aparajeyo-demo.gif" alt="Aparajeyo Bangla 64-district live map showing corroborated news, official public-safety alerts, 48h district weather, and food discovery" width="100%" />
+
+<p><sub>Live walkthrough: 64-district news &amp; developing crises, official alerts, 48h district weather, and local food discovery.</sub></p>
+
 </div>
 
 ---
 
 ## Overview
 
-When a crisis, roadblock, flood warning, or viral claim hits Bangladesh, verified facts get buried across undated Facebook posts, single-outlet spin, and scattered official portals. **Aparajeyo Bangla** cross-checks **91 active Bangladeshi news outlets** (`0–100` Corroboration Index), multi-day developing event timelines, and official safety & fact-check alerts (`BMD`, `USGS`, `BAMIS`, `CIRT`, `DMP`, `Rumor Scanner`, `Dismislab`, `FactWatch`) on one vendor-independent vector map—covering all **8 Divisions**, **64 Districts** (`ADM2_PCODE`), and **507 Upazilas and City Corporations** (`ADM3_PCODE`) with Bangla-first (`bn` / `en`) localization.
+When a crisis, roadblock, flood warning, or local discovery question hits Bangladesh, useful facts sit scattered across undated Facebook posts, single-outlet spin, YouTube vlogs, and buried official portals. **Aparajeyo Bangla** brings **100+ Bangladeshi news outlets** (`0–100` Corroboration Index & multi-day developing timelines), **official safety & fact-check alerts** (`BMD`, `USGS`, `BAMIS`, `CIRT`, `DMP`, `Rumor Scanner`, `Dismislab`, `FactWatch`), **48-hour district weather**, **local food discovery & community threads**, **domestic travel pipelines** *(in development)*, and the **Ora (`অরা`) bilingual AI companion** onto one vendor-independent vector map—covering all **8 Divisions**, **64 Districts** (`ADM2_PCODE`), and **507 Upazilas and City Corporations** (`ADM3_PCODE`) with Bangla-first (`bn` / `en`) localization.
 
-**Try it in 1 click:** [Live News & Developing Crises](https://aparajeyobangla.live/?lens=news) · [Official & Fact-Check Alerts](https://aparajeyobangla.live/?s=alerts) · [48h District Weather](https://aparajeyobangla.live/?s=weather) · [Food Discovery](https://aparajeyobangla.live/?lens=food)
+**Try it in 1 click:** [Live News & Developing Crises](https://aparajeyobangla.live/?lens=news) · [Official & Fact-Check Alerts](https://aparajeyobangla.live/?s=alerts) · [48h District Weather](https://aparajeyobangla.live/?s=weather) · [Food Discovery](https://aparajeyobangla.live/?lens=food) · [Travel Discovery](https://aparajeyobangla.live/?lens=travel)
 
 ---
 
