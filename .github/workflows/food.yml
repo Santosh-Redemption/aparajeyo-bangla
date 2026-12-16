@@ -2,12 +2,28 @@
 name: food
 on:
   pull_request:
-    paths: ["src/features/food/**", ".github/workflows/food.yml"]
+    paths:
+      - "src/features/food/**"
+      - ".github/workflows/food.yml"
+      # The ui job installs from the repository root.
+      - "package.json"
+      - "bun.lock"
   push:
     branches: [main]
+    paths:
+      - "src/features/food/**"
+      - ".github/workflows/food.yml"
+      # The ui job installs from the repository root.
+      - "package.json"
+      - "bun.lock"
   schedule:
     - cron: "0 20 * * *" # 02:00 BST nightly: flake gate
   workflow_dispatch: # a manual run, which includes the flake gate
+# A newer push to a pull request cancels its stale run. A run on main is never cancelled once started.
+# The nightly run has its own group, so a push to main cannot drop it while it is queued.
+concurrency:
+  group: food-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 permissions:
   contents: read
   pull-requests: read # gitleaks-action lists the commits of a pull request
@@ -46,6 +62,11 @@ jobs:
           token: ${{ secrets.CONTRACT_REPO_TOKEN || github.token }}
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: "${{ env.BUN_VERSION }}" }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ env.BUN_VERSION }}-${{ github.job }}-${{ hashFiles('bun.lock', 'src/features/food/bun.lock', 'src/features/food/api/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ env.BUN_VERSION }}-${{ github.job }}-
       # contract/ and testdata/ resolve their packages from the feature root, the API from api/.
       - run: bun install --frozen-lockfile
         working-directory: src/features/food
@@ -61,6 +82,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: "${{ env.BUN_VERSION }}" }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ env.BUN_VERSION }}-${{ github.job }}-${{ hashFiles('bun.lock', 'src/features/food/bun.lock', 'src/features/food/api/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ env.BUN_VERSION }}-${{ github.job }}-
       - run: bun install --frozen-lockfile
         working-directory: src/features/food
       - run: bun install --frozen-lockfile
@@ -85,6 +111,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: "${{ env.BUN_VERSION }}" }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ env.BUN_VERSION }}-${{ github.job }}-${{ hashFiles('bun.lock', 'src/features/food/bun.lock', 'src/features/food/api/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ env.BUN_VERSION }}-${{ github.job }}-
       - run: bun install --frozen-lockfile
         working-directory: src/features/food
       - run: bun install --frozen-lockfile
@@ -103,6 +134,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: "${{ env.BUN_VERSION }}" }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ env.BUN_VERSION }}-${{ github.job }}-${{ hashFiles('bun.lock', 'src/features/food/bun.lock', 'src/features/food/api/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ env.BUN_VERSION }}-${{ github.job }}-
       # scripts/ resolves its packages from the feature root, the tests from api/.
       - run: bun install --frozen-lockfile
         working-directory: src/features/food
@@ -118,7 +154,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: "${{ env.BUN_VERSION }}" }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ env.BUN_VERSION }}-${{ github.job }}-${{ hashFiles('bun.lock', 'src/features/food/bun.lock', 'src/features/food/api/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ env.BUN_VERSION }}-${{ github.job }}-
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: src/features/food/workers/uv.lock
       - run: sudo apt-get update && sudo apt-get install -y osm2pgsql
       - run: docker compose -f docker-compose.test.yml up -d --wait
         working-directory: src/features/food
@@ -159,6 +203,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: src/features/food/workers/uv.lock
       - run: uv sync --frozen
       - run: uv run pytest -m golden -q
 
@@ -173,6 +220,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: "${{ env.BUN_VERSION }}" }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ env.BUN_VERSION }}-${{ github.job }}-${{ hashFiles('bun.lock', 'src/features/food/bun.lock', 'src/features/food/api/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ env.BUN_VERSION }}-${{ github.job }}-
       - run: bun install --frozen-lockfile
         working-directory: .
       - run: bun install --frozen-lockfile
@@ -227,7 +279,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2 # the media sweep checks signatures with the API's signer
         with: { bun-version: "${{ env.BUN_VERSION }}" }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ env.BUN_VERSION }}-${{ github.job }}-${{ hashFiles('bun.lock', 'src/features/food/bun.lock', 'src/features/food/api/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ env.BUN_VERSION }}-${{ github.job }}-
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: src/features/food/workers/uv.lock
       - run: bash scripts/load-perf-dataset.sh # starts Postgres and Valkey, then migrates and seeds
       - id: api
         run: bash scripts/ci-compose.sh up -d --build --wait food-api
@@ -272,7 +332,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: "${{ env.BUN_VERSION }}" }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ env.BUN_VERSION }}-${{ github.job }}-${{ hashFiles('bun.lock', 'src/features/food/bun.lock', 'src/features/food/api/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ env.BUN_VERSION }}-${{ github.job }}-
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: src/features/food/workers/uv.lock
       - run: sudo apt-get update && sudo apt-get install -y osm2pgsql
       - run: bun install --frozen-lockfile
         working-directory: src/features/food
