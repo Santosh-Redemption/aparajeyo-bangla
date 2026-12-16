@@ -97,7 +97,10 @@ test("food_api can do everything the community's repository does (v0.7)", async 
     expect(await community.createPost(draft)).toBeNull();
     expect(await community.findOwnPost("roles-author", draft.clientId)).toEqual(created);
     expect(await community.isBanned("roles-author")).toBe(false);
-    expect(await community.findPosts("BD3026", null)).toHaveLength(await community.countPosts("BD3026"));
+    const feed = await community.findPosts({
+      districtId: "BD3026", viewer: null, type: null, isOpen: false, isMine: false, sort: "activity", limit: 50, after: null,
+    });
+    expect(feed.rows).toHaveLength(await community.countPosts("BD3026"));
     expect(await community.findPost(post, null)).toMatchObject({ id: post, reply_count: 1 });
     expect((await community.findReplies(post, null, { limit: 20, after: null })).rows).toHaveLength(1);
 

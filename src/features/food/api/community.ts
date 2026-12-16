@@ -4,19 +4,20 @@ import { zValidator } from "@hono/zod-validator";
 import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
+import { COMMUNITY_POST_SORTS, COMMUNITY_POST_TYPES } from "../contract/enums";
 import {
   CommunityPostDetailSchema, CommunityPostResponseSchema, CommunityPostsResponseSchema, CommunityRepliesResponseSchema,
   CommunityReplyResponseSchema, CommunityVoteResponseSchema, CreateCommunityPostInputSchema, CreateCommunityReplyInputSchema, REVIEWER_TOKEN,
   UpdateCommunityPostInputSchema, UpdateCommunityReplyInputSchema,
 } from "../contract/schemas";
 import type {
-  CommunityItemState, CommunityPost, CommunityPostsResponse, CommunityRepliesResponse, CommunityReply,
+  CommunityItemState, CommunityPost, CommunityPostSort, CommunityPostsResponse, CommunityRepliesResponse, CommunityReply,
 } from "../types";
 import type { Clock } from "./clock";
 import { checkContact, type ItemModerator } from "./community_moderation";
 import {
   type CommunityPostEdit, type CommunityPostRow, type CommunityReplyRow, type CommunityRepository,
-  type OwnCommunityReplyRow, PAGE_SIZE, type ReplyPage, type ReplyPosition,
+  type OwnCommunityReplyRow, PAGE_SIZE, type PostPosition, type ReplyPage,
 } from "./community_repository";
 import type { Config } from "./config";
 import { communityErrorBody, errorBody } from "./errors";
@@ -40,11 +41,48 @@ const OFF: CommunityPostsResponse = { mode: "off", district_post_count: 0, items
 const PAGE_SIZE_MAX = 50;
 const INVALID_QUERY = communityErrorBody("INVALID_QUERY");
 
+/** A cursor is a position in one order of one list, as JSON. It is opaque to clients. */
+const encodeCursor = (position: unknown): string => Buffer.from(JSON.stringify(position)).toString("base64url");
+
+/** Reads what encodeCursor wrote. `schema` names the list, so that the cursor of another one is refused. */
+const cursorOf = <T extends z.ZodType>(schema: T) =>
+  z.string().transform((text, ctx): z.output<T> => {
+    const cursor = parseJson(Buffer.from(text, "base64url").toString("utf8"), schema);
+    if (cursor.ok) return cursor.value;
+    ctx.addIssue("not a cursor of this list");
+    return z.NEVER;
+  });
+
+const positionTime = z.iso.datetime({ precision: 6 }).startsWith("20");
+const VOTES_MAX = 2_147_483_647; // PostgreSQL's integer
+
+const postCursor = cursorOf(z.discriminatedUnion("sort", [
+  z.strictObject({ sort: z.literal("activity"), activity: positionTime, created: positionTime, id: z.uuidv4() }),
+  z.strictObject({ sort: z.literal("newest"), created: positionTime, id: z.uuidv4() }),
+  z.strictObject({ sort: z.literal("top"), votes: z.int().min(0).max(VOTES_MAX), created: positionTime, id: z.uuidv4() }),
+]));
+
+function postPosition(sort: CommunityPostSort, row: CommunityPostRow): PostPosition {
+  const last = { created: row.created_position, id: row.id };
+  if (sort === "newest") return { sort, ...last };
+  return sort === "top" ? { sort, votes: row.vote_count, ...last } : { sort, activity: row.activity_position, ...last };
+}
+
+const [DEFAULT_SORT] = COMMUNITY_POST_SORTS;
+
 /** Strict: an unknown key is an error, so a misspelled filter never returns the unfiltered feed. */
 const postsQueryValidator = (districtIds: ReadonlySet<string>) =>
   zValidator(
     "query",
-    z.strictObject({ district_id: z.string().refine((id) => districtIds.has(id), "unknown district") }),
+    z.strictObject({
+      district_id: z.string().refine((id) => districtIds.has(id), "unknown district"),
+      type: z.enum(COMMUNITY_POST_TYPES).optional(),
+      open: z.literal("true").optional(),
+      mine: z.literal("true").optional(),
+      sort: z.enum(COMMUNITY_POST_SORTS).optional(),
+      cursor: postCursor.optional(),
+      limit: plainLimit(1, PAGE_SIZE_MAX).optional(),
+    }).refine(({ cursor, sort = DEFAULT_SORT }) => cursor === undefined || cursor.sort === sort, "cursor of another sort"),
     (result, c) => {
       if (result.success) return;
       if (result.error.issues.some((issue) => issue.path[0] === "district_id")) {
@@ -58,20 +96,7 @@ const idParamValidator = zValidator("param", z.object({ id: z.uuidv4() }), (resu
   if (!result.success) return c.json(communityErrorBody("INVALID_ID"), 400);
 });
 
-// Opaque to clients. It names its list, so that the cursor of another one is refused.
-const ReplyCursorSchema = z.tuple([
-  z.literal("replies"), z.iso.datetime({ precision: 6 }).startsWith("20"), z.uuidv4(),
-]);
-
-const encodeReplyCursor = ({ at, id }: ReplyPosition): string =>
-  Buffer.from(JSON.stringify(["replies", at, id])).toString("base64url");
-
-const replyCursor = z.string().transform((text, ctx): ReplyPosition => {
-  const cursor = parseJson(Buffer.from(text, "base64url").toString("utf8"), ReplyCursorSchema);
-  if (cursor.ok) return { at: cursor.value[1], id: cursor.value[2] };
-  ctx.addIssue("not a cursor of this list");
-  return z.NEVER;
-});
+const replyCursor = cursorOf(z.tuple([z.literal("replies"), positionTime, z.uuidv4()]));
 
 const repliesQueryValidator = zValidator(
   "query",
@@ -275,7 +300,7 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
     const last = rows.at(-1);
     const replies: CommunityRepliesResponse = {
       items: rows.map((row) => toCommunityReply(row, viewer)),
-      next_cursor: hasMore && last !== undefined ? encodeReplyCursor({ at: last.position, id: last.id }) : null,
+      next_cursor: hasMore && last !== undefined ? encodeCursor(["replies", last.position, last.id]) : null,
     };
     return { post: toCommunityPost(post, viewer), replies };
   }
@@ -356,15 +381,23 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
 
   return new Hono()
     .get("/posts", privateRead, postsQueryValidator(config.districtIds), author, async (c) => {
-      if (mode === "off") return c.json(OFF, 200);
       const viewer = viewerOf(c.get("authorHash"));
-      const { district_id: districtId } = c.req.valid("query");
-      const [rows, count] = await Promise.all([community.findPosts(districtId, viewer.hash), community.countPosts(districtId)]);
+      const { district_id: districtId, type = null, open, mine, sort = DEFAULT_SORT, cursor = null, limit = PAGE_SIZE } = c.req.valid("query");
+      const isMine = mine === "true";
+      if (isMine && viewer.hash === null) return c.json(communityErrorBody("AUTHOR_TOKEN_REQUIRED"), 400);
+      if (mode === "off") return c.json(OFF, 200);
+      const [{ rows, hasMore }, count] = await Promise.all([
+        community.findPosts({
+          districtId, viewer: viewer.hash, type, isOpen: open === "true", isMine, sort, limit, after: cursor,
+        }),
+        community.countPosts(districtId),
+      ]);
+      const last = rows.at(-1);
       const body = CommunityPostsResponseSchema.parse({
         mode,
         district_post_count: count,
         items: rows.map((row) => toCommunityPost(row, viewer)),
-        next_cursor: null, // C-08
+        next_cursor: hasMore && last !== undefined ? encodeCursor(postPosition(sort, last)) : null,
       });
       return c.json(body, 200);
     })
@@ -409,8 +442,9 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
       return c.json(CommunityPostDetailSchema.parse({ mode, ...thread }), 200);
     })
     .get("/posts/:id/replies", privateRead, unlessOff, idParamValidator, repliesQueryValidator, author, async (c) => {
-      const { limit = PAGE_SIZE, cursor = null } = c.req.valid("query");
-      const thread = await findThread(c.req.valid("param").id, c.get("authorHash"), { limit, after: cursor });
+      const { limit = PAGE_SIZE, cursor } = c.req.valid("query");
+      const after = cursor === undefined ? null : { at: cursor[1], id: cursor[2] };
+      const thread = await findThread(c.req.valid("param").id, c.get("authorHash"), { limit, after });
       if (thread === null) return c.json(communityErrorBody("COMMUNITY_ITEM_NOT_FOUND"), 404);
       return c.json(CommunityRepliesResponseSchema.parse(thread.replies), 200);
     })

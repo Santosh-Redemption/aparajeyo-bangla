@@ -104,6 +104,7 @@ test("FoodSearchResponse", () => {
 test("community enums", () => {
   expectTypeOf<(typeof enums.COMMUNITY_MODES)[number]>().toEqualTypeOf<contract.CommunityMode>();
   expectTypeOf<(typeof enums.COMMUNITY_POST_TYPES)[number]>().toEqualTypeOf<contract.CommunityPostType>();
+  expectTypeOf<(typeof enums.COMMUNITY_POST_SORTS)[number]>().toEqualTypeOf<contract.CommunityPostSort>();
   expectTypeOf<(typeof enums.COMMUNITY_ITEM_STATES)[number]>().toEqualTypeOf<contract.CommunityItemState>();
   expectTypeOf<(typeof enums.COMMUNITY_ERROR_CODES)[number]>().toEqualTypeOf<contract.CommunityErrorCode>();
 });

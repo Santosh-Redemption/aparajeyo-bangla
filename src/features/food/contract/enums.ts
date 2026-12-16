@@ -47,6 +47,9 @@ export const COMMUNITY_MODES = ["off", "read_only", "on"] as const;
 
 export const COMMUNITY_POST_TYPES = ["question", "request", "discussion"] as const;
 
+/** The orders of a district's feed. The first is the default. */
+export const COMMUNITY_POST_SORTS = ["activity", "newest", "top"] as const;
+
 /** What a client sees of a post or a reply. The database stores the moderation status and the deletion apart. */
 export const COMMUNITY_ITEM_STATES = ["published", "pending", "removed", "deleted"] as const;
 

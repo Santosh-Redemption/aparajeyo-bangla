@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import postgres from "postgres";
 import type { FoodCuisine, FoodSearchEcho } from "../../../types";
+import { type CommunityRepository, createCommunityRepository, type PostPosition, type PostsQuery } from "../../community_repository";
 import { createFoodRepository, type FoodRepository } from "../../repository";
 import { snapToZ12TileRange } from "../../tiles";
 import { createTestDb, type TestDb } from "../support/db";
@@ -17,6 +18,7 @@ type Statement = { text: string; parameters: unknown[] };
 let db: TestDb;
 let recorded: postgres.Sql;
 let repo: FoodRepository;
+let community: CommunityRepository;
 let placeWithPhotos: string;
 const sent: Statement[] = [];
 
@@ -34,6 +36,7 @@ beforeAll(async () => {
   });
   await recorded`SELECT 1`; // the driver's own start-up queries are not the repository's
   repo = createFoodRepository(recorded);
+  community = createCommunityRepository(recorded);
 });
 afterAll(async () => {
   await recorded?.end();
@@ -69,7 +72,15 @@ async function seedPlans(sql: postgres.Sql): Promise<void> {
            'https://commons.wikimedia.org/wiki/File:Example.jpg', 800, 600
     FROM places;
 
-    ANALYZE geo_districts, geo_upazilas, places, place_photos;
+    -- 20,000 posts, half of them in Dhaka and 1 in 10 still pending, by 2,000 authors.
+    INSERT INTO ugc.community_posts (client_id, district_id, type, title, author_token_hash, moderation_status,
+                                     vote_count, created_at, last_activity_at)
+    SELECT gen_random_uuid(), CASE WHEN n % 2 = 0 THEN '${DHAKA}' ELSE 'BD90' || lpad((n % 64)::text, 2, '0') END,
+           'question', 'Question ' || n, 'author-' || n % 2000, CASE WHEN n % 10 = 1 THEN 'pending' ELSE 'approved' END,
+           n % 50, now() - n * interval '1 minute', now() - (n % 9000) * interval '1 minute'
+    FROM generate_series(1, 20000) AS n;
+
+    ANALYZE geo_districts, geo_upazilas, places, place_photos, ugc.community_posts;
   `);
 }
 
@@ -163,4 +174,30 @@ test("c7 a cuisine named by q is matched with the indexable && operator, never =
   const search = sent.map((s) => s.text).find((text) => text.includes("FROM places p"));
   expect(search).toMatch(/p\.cuisines && ARRAY\[\$\d+\]::text\[\]/);
   expect(search).not.toMatch(/= ANY \(p\.cuisines\)/);
+});
+
+// The district community (contract v0.7, C-08).
+const AT = "2026-12-10T08:00:00.000000Z";
+const ID = "c0de7001-0000-4000-8000-000000000001";
+const feed = (query: Pick<PostsQuery, "sort"> & Partial<PostsQuery>): PostsQuery =>
+  ({ districtId: DHAKA, viewer: "author-2", type: null, isOpen: false, isMine: false, limit: 20, after: null, ...query });
+const POSITIONS: PostPosition[] = [
+  { sort: "activity", activity: AT, created: AT, id: ID },
+  { sort: "newest", created: AT, id: ID },
+  { sort: "top", votes: 25, created: AT, id: ID },
+];
+
+test.each(POSITIONS)("c8 the first and the later pages of the community feed use the index of their order (%j)", async (after) => {
+  const { sort } = after;
+
+  for (const query of [feed({ sort }), feed({ sort, after }), feed({ sort, after, isOpen: true, type: "question" })]) {
+    expect(await indexesUsedBy(() => community.findPosts(query))).toContain(`community_posts_${sort}_idx`);
+  }
+});
+
+test("c8 an author's own posts use the author index in every order", async () => {
+  for (const after of POSITIONS) {
+    const used = await indexesUsedBy(() => community.findPosts(feed({ sort: after.sort, after, isMine: true })));
+    expect(used).toContain("community_posts_author_idx");
+  }
 });

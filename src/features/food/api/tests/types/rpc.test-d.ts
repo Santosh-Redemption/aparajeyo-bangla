@@ -2,8 +2,8 @@ import { hc, type InferRequestType, type InferResponseType } from "hono/client";
 import { expectTypeOf, test } from "vitest";
 import type { FoodService } from "../../../foodService";
 import type {
-  CommunityPostDetail, CommunityPostResponse, CommunityPostsResponse, CommunityRepliesResponse, CommunityReplyResponse,
-  CommunityVoteResponse,
+  CommunityPostDetail, CommunityPostResponse, CommunityPostsQueryParams, CommunityPostsResponse, CommunityRepliesResponse,
+  CommunityReplyResponse, CommunityVoteResponse,
   CreateCommunityPostInput, CreateCommunityReplyInput, UpdateCommunityPostInput, UpdateCommunityReplyInput,
   FoodPinDetail, FoodPinsFeatureCollection, FoodReviewsResponse, SubmitFoodReviewInput, SubmitFoodReviewResponse,
 } from "../../../types";
@@ -33,10 +33,12 @@ test("the review submission route takes the contract input and answers the contr
   expectTypeOf<InferResponseType<ReviewsRoute["$post"], 200>>().toEqualTypeOf<SubmitFoodReviewResponse>();
 });
 
-test("the community list route is typed as the contract list and needs a district (v0.7)", () => {
+test("the community list route takes the contract's query and answers the contract list (v0.7)", () => {
   type List = (typeof client.api.v1.food.community.posts)["$get"];
   expectTypeOf<InferResponseType<List, 200>>().toEqualTypeOf<CommunityPostsResponse>();
-  expectTypeOf<InferRequestType<List>["query"]>().toEqualTypeOf<{ district_id: string }>();
+  // In a URL, limit is text. Mapped, because an intersection never equals a plain object type.
+  type Query = { [K in keyof CommunityPostsQueryParams]: K extends "limit" ? string : CommunityPostsQueryParams[K] };
+  expectTypeOf<InferRequestType<List>["query"]>().toEqualTypeOf<Query>();
 });
 
 test("the community thread routes are typed as the contract's detail and page of replies (v0.7)", () => {
