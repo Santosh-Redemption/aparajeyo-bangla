@@ -2,6 +2,7 @@
 -- Contract v0.7 (Proposed): the district food community. This file grows with the v0.7 tickets and is
 -- frozen when it first reaches production. C-01: the posts table. C-02: the replies table and its trigger.
 -- C-03: the bans table, and the grants to post. C-05: the grants to reply. C-06: the grants to edit, resolve and self-delete.
+-- C-07: the votes table and its trigger.
 -- R13 (ADR-F10): posts are user-generated content, so they live in ugc, and the only foreign keys out of it
 -- point to public.places(id). Nothing in public references ugc.
 CREATE TABLE ugc.community_posts (
@@ -159,6 +160,48 @@ CREATE TRIGGER community_replies_activity
   AFTER INSERT OR DELETE OR UPDATE OF moderation_status, deleted_at, purged_at ON ugc.community_replies
   FOR EACH ROW EXECUTE FUNCTION ugc.trg_community_replies_activity();
 
+-- Upvotes. Two nullable foreign keys instead of a kind and an ID, so that both stay real ones (ADR-F10).
+CREATE TABLE ugc.community_votes (
+  id               uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  post_id          uuid        NULL REFERENCES ugc.community_posts(id) ON DELETE CASCADE,
+  reply_id         uuid        NULL REFERENCES ugc.community_replies(id) ON DELETE CASCADE,
+  -- HMAC-SHA256 of the voter's token, as author_token_hash.
+  voter_token_hash text        NOT NULL,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT community_votes_one_target_chk CHECK (num_nonnulls(post_id, reply_id) = 1),
+  -- One vote per voter and item. NULLs are distinct, so each constraint sees only its own kind. They also
+  -- serve the counts and ON DELETE CASCADE.
+  CONSTRAINT community_votes_one_per_post UNIQUE (post_id, voter_token_hash),
+  CONSTRAINT community_votes_one_per_reply UNIQUE (reply_id, voter_token_hash)
+);
+
+-- Keeps vote_count equal to the item's votes. A vote never moves last_activity_at.
+CREATE FUNCTION ugc.trg_community_votes_count() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ugc, public, pg_temp AS $$
+DECLARE
+  v_post_id  uuid := CASE WHEN TG_OP = 'DELETE' THEN OLD.post_id ELSE NEW.post_id END;
+  v_reply_id uuid := CASE WHEN TG_OP = 'DELETE' THEN OLD.reply_id ELSE NEW.reply_id END;
+BEGIN
+  -- Voters of one item take turns, and NO KEY, for the reasons given in trg_community_replies_activity.
+  IF v_post_id IS NOT NULL THEN
+    PERFORM 1 FROM ugc.community_posts WHERE id = v_post_id FOR NO KEY UPDATE;
+    UPDATE ugc.community_posts
+    SET vote_count = (SELECT count(*) FROM ugc.community_votes WHERE post_id = v_post_id)
+    WHERE id = v_post_id;
+  ELSE
+    PERFORM 1 FROM ugc.community_replies WHERE id = v_reply_id FOR NO KEY UPDATE;
+    UPDATE ugc.community_replies
+    SET vote_count = (SELECT count(*) FROM ugc.community_votes WHERE reply_id = v_reply_id)
+    WHERE id = v_reply_id;
+  END IF;
+  RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION ugc.trg_community_votes_count() FROM PUBLIC;
+
+CREATE TRIGGER community_votes_count
+  AFTER INSERT OR DELETE ON ugc.community_votes
+  FOR EACH ROW EXECUTE FUNCTION ugc.trg_community_votes_count();
+
 -- Authors whom the moderator blocked (ADR-F13), by token hash: there are no bans by IP address, because many
 -- phones share one. An author may have several; any one that has not ended blocks.
 CREATE TABLE ugc.community_bans (
@@ -176,7 +219,7 @@ CREATE INDEX community_bans_author_idx ON ugc.community_bans (author_token_hash)
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'food_api') THEN
-    GRANT SELECT ON ugc.community_posts, ugc.community_replies, ugc.community_bans TO food_api;
+    GRANT SELECT ON ugc.community_posts, ugc.community_replies, ugc.community_votes, ugc.community_bans TO food_api;
     -- Column by column, as in 0021: a new item can never bring its own votes, replies, immunity or dates.
     GRANT INSERT (client_id, district_id, type, title, body, author_name, author_token_hash, moderation_status,
                   moderation_source, moderation_category, moderation_confidence, moderation_reason, moderation_judge,
@@ -196,12 +239,16 @@ BEGIN
                   moderation_category, moderation_confidence, moderation_reason, moderation_judge,
                   moderation_degraded, report_immune, edited_at, deleted_at)
       ON ugc.community_replies TO food_api;
+    -- Removing a vote leaves nothing behind. This is the only DELETE that food_api has in ugc.
+    GRANT INSERT (post_id, reply_id, voter_token_hash), DELETE ON ugc.community_votes TO food_api;
   END IF;
 END $$;
 
 -- migrate:down
 -- Each table takes its indexes, constraints, triggers and grants with it.
 DROP TABLE ugc.community_bans;
+DROP TABLE ugc.community_votes;
+DROP FUNCTION ugc.trg_community_votes_count();
 DROP TABLE ugc.community_replies;
 DROP FUNCTION ugc.trg_community_replies_activity();
 DROP TABLE ugc.community_posts;

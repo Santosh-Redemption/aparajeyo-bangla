@@ -16,6 +16,8 @@ export interface CommunityPostRow {
   author_name: string | null;
   is_resolved: boolean;
   vote_count: number;
+  /** Whether the reader of the row upvoted it. */
+  has_voted: boolean;
   reply_count: number;
   edited_at: string | null;
   created_at: string;
@@ -37,6 +39,7 @@ export interface CommunityReplyRow {
   body: string | null;
   author_name: string | null;
   vote_count: number;
+  has_voted: boolean;
   edited_at: string | null;
   created_at: string;
   edit_window_end: string;
@@ -131,17 +134,19 @@ export function createCommunityRepository(sql: PgPool) {
          WHEN moderation_status = 'pending' THEN 'pending'
          ELSE 'removed' END AS state`;
 
-  const postColumns = () => sql`
+  const postColumns = (viewer: string | null) => sql`
     id, district_id, type, ${stateColumn()}, author_token_hash, title, body, author_name,
     resolved_at IS NOT NULL AS is_resolved, vote_count, reply_count,
+    EXISTS (SELECT 1 FROM ugc.community_votes v WHERE v.post_id = community_posts.id AND v.voter_token_hash = ${viewer}) AS has_voted,
     ${dhaka("edited_at")} AS edited_at,
     ${dhaka("created_at")} AS created_at,
     ${dhaka("created_at + interval '15 minutes'")} AS edit_window_end,
     ${dhaka("last_activity_at")} AS last_activity_at,
     CASE WHEN type = 'request' THEN ${dhaka("last_activity_at + interval '60 days'")} END AS expires_at`;
 
-  const replyColumns = () => sql`
+  const replyColumns = (viewer: string | null) => sql`
     id, post_id, ${stateColumn()}, author_token_hash, body, author_name, vote_count,
+    EXISTS (SELECT 1 FROM ugc.community_votes v WHERE v.reply_id = community_replies.id AND v.voter_token_hash = ${viewer}) AS has_voted,
     author_token_hash = (SELECT p.author_token_hash FROM ugc.community_posts p WHERE p.id = community_replies.post_id) AS is_op,
     ${dhaka("edited_at")} AS edited_at,
     ${dhaka("created_at")} AS created_at,
@@ -159,6 +164,12 @@ export function createCommunityRepository(sql: PgPool) {
     OR (moderation_status = 'approved' AND deleted_at IS NOT NULL AND purged_at IS NULL AND reply_count > 0)
   )`;
 
+  /** Replies of a thread that has not expired and that `viewer` may see. */
+  const isInLiveThread = (viewer: string | null) => sql`EXISTS (
+    SELECT 1 FROM ugc.community_posts
+    WHERE id = community_replies.post_id AND ${isPostVisibleTo(viewer)} AND ${isPostUnexpired()}
+  )`;
+
   /** What an edit of a post and of a reply have in common. */
   const editedColumns = ({ moderation, ...edit }: CommunityItemEdit) => sql`
     body = ${edit.body}, author_name = ${edit.authorName},
@@ -174,10 +185,10 @@ export function createCommunityRepository(sql: PgPool) {
     body = NULL, author_name = NULL, place_id = NULL, moderation_reason = NULL, deleted_at = coalesce(deleted_at, now())`;
 
   return {
-    /** The published posts of a district, latest activity first. */
-    async findPosts(districtId: string): Promise<CommunityPostRow[]> {
+    /** The published posts of a district, latest activity first, as `viewer` sees them. */
+    async findPosts(districtId: string, viewer: string | null): Promise<CommunityPostRow[]> {
       return sql<CommunityPostRow[]>`
-        SELECT ${postColumns()}
+        SELECT ${postColumns(viewer)}
         FROM ugc.community_posts
         WHERE district_id = ${districtId} AND ${isPublished()}
         ORDER BY community_posts.last_activity_at DESC, community_posts.created_at DESC, id
@@ -194,7 +205,7 @@ export function createCommunityRepository(sql: PgPool) {
     /** A post by ID, when `viewer` may see it. */
     async findPost(id: string, viewer: string | null): Promise<CommunityPostRow | null> {
       const [row] = await sql<CommunityPostRow[]>`
-        SELECT ${postColumns()} FROM ugc.community_posts
+        SELECT ${postColumns(viewer)} FROM ugc.community_posts
         WHERE id = ${id} AND ${isPostVisibleTo(viewer)}`;
       return row ?? null;
     },
@@ -202,7 +213,7 @@ export function createCommunityRepository(sql: PgPool) {
     /** As findPost, for a change of the post: an expired one is not found. The reads follow with C-11. */
     async findLivePost(id: string, viewer: string): Promise<CommunityPostRow | null> {
       const [row] = await sql<CommunityPostRow[]>`
-        SELECT ${postColumns()} FROM ugc.community_posts
+        SELECT ${postColumns(viewer)} FROM ugc.community_posts
         WHERE id = ${id} AND ${isPostVisibleTo(viewer)} AND ${isPostUnexpired()}`;
       return row ?? null;
     },
@@ -210,13 +221,10 @@ export function createCommunityRepository(sql: PgPool) {
     /** A reply by ID, when it has not expired and `viewer` may see it and its thread. */
     async findLiveReply(id: string, viewer: string): Promise<CommunityReplyRow | null> {
       const [row] = await sql<CommunityReplyRow[]>`
-        SELECT ${replyColumns()} FROM ugc.community_replies
+        SELECT ${replyColumns(viewer)} FROM ugc.community_replies
         WHERE id = ${id} AND deleted_at IS NULL AND purged_at IS NULL AND ${isReplyUnexpired()}
           AND (moderation_status = 'approved' OR author_token_hash = ${viewer})
-          AND EXISTS (
-            SELECT 1 FROM ugc.community_posts
-            WHERE id = community_replies.post_id AND ${isPostVisibleTo(viewer)} AND ${isPostUnexpired()}
-          )`;
+          AND ${isInLiveThread(viewer)}`;
       return row ?? null;
     },
 
@@ -234,7 +242,7 @@ export function createCommunityRepository(sql: PgPool) {
         UPDATE ugc.community_posts
         SET resolved_at = ${resolvedAt} ${edit === null ? sql`` : sql`, title = ${edit.title}, ${editedColumns(edit)}`}
         WHERE id = ${id} AND author_token_hash = ${authorHash} AND ${isWhole()} AND ${isPostUnexpired()}
-        RETURNING ${postColumns()}`;
+        RETURNING ${postColumns(authorHash)}`;
       return row ?? null;
     },
 
@@ -263,7 +271,7 @@ export function createCommunityRepository(sql: PgPool) {
         UPDATE ugc.community_replies
         SET has_contact_details = ${edit.hasContactDetails}, ${editedColumns(edit)}
         WHERE id = ${id} AND author_token_hash = ${authorHash} AND ${isWhole()}
-        RETURNING ${replyColumns()}`;
+        RETURNING ${replyColumns(authorHash)}`;
       return row ?? null;
     },
 
@@ -278,7 +286,7 @@ export function createCommunityRepository(sql: PgPool) {
     /** The post this author stored with a client_id, whatever its moderation status. Null also when it was purged. */
     async findOwnPost(authorHash: string, clientId: string): Promise<CommunityPostRow | null> {
       const [row] = await sql<CommunityPostRow[]>`
-        SELECT ${postColumns()} FROM ugc.community_posts
+        SELECT ${postColumns(authorHash)} FROM ugc.community_posts
         WHERE author_token_hash = ${authorHash} AND client_id = ${clientId} AND purged_at IS NULL`;
       return row ?? null;
     },
@@ -297,8 +305,33 @@ export function createCommunityRepository(sql: PgPool) {
           ${moderation.reason}, ${moderation.judge}, ${moderation.degraded}
         )
         ON CONFLICT (author_token_hash, client_id) DO NOTHING
-        RETURNING ${postColumns()}`;
+        RETURNING ${postColumns(post.authorHash)}`;
       return row ?? null;
+    },
+
+    /**
+     * Adds or removes this voter's upvote, whichever is asked for and however often. A vote is added only to
+     * a published and unexpired item of someone else, in a thread that the voter can see.
+     */
+    async setVote(kind: "post" | "reply", id: string, voter: string, isVoted: boolean): Promise<void> {
+      if (kind === "post") {
+        await (isVoted
+          ? sql`
+            INSERT INTO ugc.community_votes (post_id, voter_token_hash)
+            SELECT id, ${voter} FROM ugc.community_posts
+            WHERE id = ${id} AND author_token_hash <> ${voter} AND ${isPublished()} AND ${isPostUnexpired()}
+            ON CONFLICT (post_id, voter_token_hash) DO NOTHING`
+          : sql`DELETE FROM ugc.community_votes WHERE post_id = ${id} AND voter_token_hash = ${voter}`);
+        return;
+      }
+      await (isVoted
+        ? sql`
+          INSERT INTO ugc.community_votes (reply_id, voter_token_hash)
+          SELECT id, ${voter} FROM ugc.community_replies
+          WHERE id = ${id} AND author_token_hash <> ${voter} AND ${isPublished()} AND ${isReplyUnexpired()}
+            AND ${isInLiveThread(voter)}
+          ON CONFLICT (reply_id, voter_token_hash) DO NOTHING`
+        : sql`DELETE FROM ugc.community_votes WHERE reply_id = ${id} AND voter_token_hash = ${voter}`);
     },
 
     /**
@@ -315,7 +348,7 @@ export function createCommunityRepository(sql: PgPool) {
         ? sql``
         : sql`AND (community_replies.created_at, id) > (${page.after.at}::text::timestamptz, ${page.after.id}::uuid)`;
       const rows = await sql<CommunityReplyRow[]>`
-        SELECT ${replyColumns()}
+        SELECT ${replyColumns(viewer)}
         FROM ugc.community_replies
         WHERE post_id = ${postId} AND deleted_at IS NULL AND purged_at IS NULL
           AND (moderation_status = 'approved' OR author_token_hash = ${viewer}) ${after}
@@ -327,7 +360,7 @@ export function createCommunityRepository(sql: PgPool) {
     /** The reply this author stored with a client_id, on any post. Null also when it was purged. */
     async findOwnReply(authorHash: string, clientId: string): Promise<OwnCommunityReplyRow | null> {
       const [row] = await sql<OwnCommunityReplyRow[]>`
-        SELECT ${replyColumns()} FROM ugc.community_replies
+        SELECT ${replyColumns(authorHash)} FROM ugc.community_replies
         WHERE author_token_hash = ${authorHash} AND client_id = ${clientId} AND purged_at IS NULL`;
       return row ?? null;
     },
@@ -350,7 +383,7 @@ export function createCommunityRepository(sql: PgPool) {
         FROM ugc.community_posts
         WHERE id = ${reply.postId} AND ${isPublished()} AND NOT (type = 'request' AND resolved_at IS NOT NULL)
         ON CONFLICT (author_token_hash, client_id) DO NOTHING
-        RETURNING ${replyColumns()}`;
+        RETURNING ${replyColumns(reply.authorHash)}`;
       return row ?? null;
     },
   };

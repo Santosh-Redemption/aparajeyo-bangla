@@ -3,6 +3,7 @@ import { expectTypeOf, test } from "vitest";
 import type { FoodService } from "../../../foodService";
 import type {
   CommunityPostDetail, CommunityPostResponse, CommunityPostsResponse, CommunityRepliesResponse, CommunityReplyResponse,
+  CommunityVoteResponse,
   CreateCommunityPostInput, CreateCommunityReplyInput, UpdateCommunityPostInput, UpdateCommunityReplyInput,
   FoodPinDetail, FoodPinsFeatureCollection, FoodReviewsResponse, SubmitFoodReviewInput, SubmitFoodReviewResponse,
 } from "../../../types";
@@ -65,6 +66,15 @@ test("the community edit routes take the contract inputs and answer the contract
   type EditReply = (typeof client.api.v1.food.community.replies)[":id"]["$patch"];
   expectTypeOf<InferRequestType<EditReply>["json"]>().toEqualTypeOf<UpdateCommunityReplyInput>();
   expectTypeOf<InferResponseType<EditReply, 200>>().toEqualTypeOf<CommunityReplyResponse>();
+});
+
+test("the community vote routes answer the contract response (v0.7)", () => {
+  type PostVote = (typeof client.api.v1.food.community.posts)[":id"]["vote"];
+  type ReplyVote = (typeof client.api.v1.food.community.replies)[":id"]["vote"];
+  expectTypeOf<InferResponseType<PostVote["$put"], 200>>().toEqualTypeOf<CommunityVoteResponse>();
+  expectTypeOf<InferResponseType<PostVote["$delete"], 200>>().toEqualTypeOf<CommunityVoteResponse>();
+  expectTypeOf<InferResponseType<ReplyVote["$put"], 200>>().toEqualTypeOf<CommunityVoteResponse>();
+  expectTypeOf<InferResponseType<ReplyVote["$delete"], 200>>().toEqualTypeOf<CommunityVoteResponse>();
 });
 
 test("the client accepts only star ratings 1-5", () => {

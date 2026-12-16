@@ -6,7 +6,7 @@ import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import {
   CommunityPostDetailSchema, CommunityPostResponseSchema, CommunityPostsResponseSchema, CommunityRepliesResponseSchema,
-  CommunityReplyResponseSchema, CreateCommunityPostInputSchema, CreateCommunityReplyInputSchema, REVIEWER_TOKEN,
+  CommunityReplyResponseSchema, CommunityVoteResponseSchema, CreateCommunityPostInputSchema, CreateCommunityReplyInputSchema, REVIEWER_TOKEN,
   UpdateCommunityPostInputSchema, UpdateCommunityReplyInputSchema,
 } from "../contract/schemas";
 import type {
@@ -144,7 +144,7 @@ function seenBy(viewer: Viewer, postId: string, row: CommunityPostRow | Communit
     author_name: isWhole ? row.author_name : null,
     author_tag: isWhole ? authorTag(viewer.secretHex, postId, row.author_token_hash) : null,
     place: null, // C-12
-    has_voted: false, // C-07
+    has_voted: row.has_voted,
     is_mine: isMine,
     editable_until: isEditable ? row.edit_window_end : null,
   };
@@ -190,8 +190,9 @@ function replyProblem(post: CommunityPostRow | null): "COMMUNITY_ITEM_NOT_FOUND"
   return isOpen ? null : "THREAD_CLOSED";
 }
 
-const ITEM_PROBLEMS = { COMMUNITY_ITEM_NOT_FOUND: 404, NOT_ITEM_AUTHOR: 403, EDIT_WINDOW_CLOSED: 409 } as const;
+const ITEM_PROBLEMS = { COMMUNITY_ITEM_NOT_FOUND: 404, NOT_ITEM_AUTHOR: 403, OWN_ITEM_NOT_ALLOWED: 403, EDIT_WINDOW_CLOSED: 409 } as const;
 
+type ItemKind = "post" | "reply";
 type ItemProblem = keyof typeof ITEM_PROBLEMS;
 
 /** Why `viewer` cannot change an item that the repository found for them. Null: they can. Only text has a time limit. */
@@ -201,6 +202,12 @@ function changeProblem(
   if (row === null || !hasText(row)) return "COMMUNITY_ITEM_NOT_FOUND";
   if (row.author_token_hash !== viewer.hash) return "NOT_ITEM_AUTHOR";
   return changesText && viewer.now >= Date.parse(row.edit_window_end) ? "EDIT_WINDOW_CLOSED" : null;
+}
+
+/** Why an item that the repository found for `voterHash` takes no vote from them. Null: it takes one. */
+function voteProblem(row: CommunityPostRow | CommunityReplyRow | null, voterHash: string): ItemProblem | null {
+  if (row === null || !hasText(row)) return "COMMUNITY_ITEM_NOT_FOUND";
+  return row.author_token_hash === voterHash ? "OWN_ITEM_NOT_ALLOWED" : null;
 }
 
 /** A field after an edit: an absent key keeps it, and null or a blank text removes it. */
@@ -319,13 +326,32 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
     return c.json(communityErrorBody(code), ITEM_PROBLEMS[code]);
   };
 
-  async function deleteItem(c: Context, kind: "post" | "reply", id: string, authorHash: string) {
+  const findLiveItem = (kind: ItemKind, id: string, viewerHash: string) =>
+    kind === "post" ? community.findLivePost(id, viewerHash) : community.findLiveReply(id, viewerHash);
+
+  async function deleteItem(c: Context, kind: ItemKind, id: string, authorHash: string) {
     const decision = await takeAttempt(c, "vote", authorHash);
     if (!decision.allowed) return rateLimited(c, decision.retryAfterSeconds);
     const isDeleted = await (kind === "post" ? community.deletePost(id, authorHash) : community.deleteReply(id, authorHash));
     if (isDeleted) return c.body(null, 204);
-    const others = await (kind === "post" ? community.findLivePost(id, authorHash) : community.findLiveReply(id, authorHash));
+    const others = await findLiveItem(kind, id, authorHash);
     return refuseItem(c, others === null ? "COMMUNITY_ITEM_NOT_FOUND" : "NOT_ITEM_AUTHOR");
+  }
+
+  /** PUT and DELETE of a vote. Both can be repeated, and both answer with what is stored afterwards. */
+  async function voteOnItem(c: Context, kind: ItemKind, id: string, voterHash: string) {
+    const decision = await takeAttempt(c, "vote", voterHash);
+    if (!decision.allowed) return rateLimited(c, decision.retryAfterSeconds);
+
+    if (await community.isBanned(voterHash)) return c.json(communityErrorBody("AUTHOR_BANNED"), 403);
+
+    const problem = voteProblem(await findLiveItem(kind, id, voterHash), voterHash);
+    if (problem !== null) return refuseItem(c, problem);
+
+    await community.setVote(kind, id, voterHash, c.req.method === "PUT");
+    const item = await findLiveItem(kind, id, voterHash);
+    if (item === null || !hasText(item)) return refuseItem(c);
+    return c.json(CommunityVoteResponseSchema.parse({ vote_count: item.vote_count, has_voted: item.has_voted }), 200);
   }
 
   return new Hono()
@@ -333,7 +359,7 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
       if (mode === "off") return c.json(OFF, 200);
       const viewer = viewerOf(c.get("authorHash"));
       const { district_id: districtId } = c.req.valid("query");
-      const [rows, count] = await Promise.all([community.findPosts(districtId), community.countPosts(districtId)]);
+      const [rows, count] = await Promise.all([community.findPosts(districtId, viewer.hash), community.countPosts(districtId)]);
       const body = CommunityPostsResponseSchema.parse({
         mode,
         district_post_count: count,
@@ -514,5 +540,7 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
       if (updated === null) return refuseItem(c);
       return c.json(replyBody(updated, authorHash), 200);
     })
-    .delete("/replies/:id", requireAuthor, idParamValidator, (c) => deleteItem(c, "reply", c.req.valid("param").id, c.get("authorHash")));
+    .delete("/replies/:id", requireAuthor, idParamValidator, (c) => deleteItem(c, "reply", c.req.valid("param").id, c.get("authorHash")))
+    .on(["PUT", "DELETE"], "/posts/:id/vote", whenOn, requireAuthor, idParamValidator, (c) => voteOnItem(c, "post", c.req.valid("param").id, c.get("authorHash")))
+    .on(["PUT", "DELETE"], "/replies/:id/vote", whenOn, requireAuthor, idParamValidator, (c) => voteOnItem(c, "reply", c.req.valid("param").id, c.get("authorHash")));
 }

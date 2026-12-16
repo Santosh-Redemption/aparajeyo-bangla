@@ -97,7 +97,7 @@ test("food_api can do everything the community's repository does (v0.7)", async 
     expect(await community.createPost(draft)).toBeNull();
     expect(await community.findOwnPost("roles-author", draft.clientId)).toEqual(created);
     expect(await community.isBanned("roles-author")).toBe(false);
-    expect(await community.findPosts("BD3026")).toHaveLength(await community.countPosts("BD3026"));
+    expect(await community.findPosts("BD3026", null)).toHaveLength(await community.countPosts("BD3026"));
     expect(await community.findPost(post, null)).toMatchObject({ id: post, reply_count: 1 });
     expect((await community.findReplies(post, null, { limit: 20, after: null })).rows).toHaveLength(1);
 
@@ -119,6 +119,13 @@ test("food_api can do everything the community's repository does (v0.7)", async 
       .toMatchObject({ body: "Go late.", expires_at: null });
     expect(await community.findLivePost(created!.id, "roles-author")).toMatchObject({ title: "Best tehari?" });
     expect(await community.findLiveReply(replied!.id, "roles-author")).toMatchObject({ body: "Go late." });
+    await community.setVote("post", created!.id, "roles-voter", true);
+    await community.setVote("reply", replied!.id, "roles-voter", true);
+    expect(await community.findLivePost(created!.id, "roles-voter")).toMatchObject({ vote_count: 1, has_voted: true });
+    expect(await community.findLiveReply(replied!.id, "roles-voter")).toMatchObject({ vote_count: 1, has_voted: true });
+    await community.setVote("post", created!.id, "roles-voter", false);
+    await community.setVote("reply", replied!.id, "roles-voter", false);
+    expect(await community.findLivePost(created!.id, "roles-voter")).toMatchObject({ vote_count: 0, has_voted: false });
     expect(await community.deleteReply(replied!.id, "roles-author")).toBe(true);
     expect(await community.deletePost(created!.id, "roles-author")).toBe(true);
     expect(await community.findPost(created!.id, null)).toBeNull();
@@ -173,6 +180,23 @@ test("food_api cannot bring a reply's votes, immunity or dates, move it to anoth
     (sql: postgres.Sql) => sql`UPDATE ugc.community_replies SET purged_at = now()`,
     (sql: postgres.Sql) => sql`UPDATE ugc.community_replies SET reports_counted_from = now()`,
     (sql: postgres.Sql) => sql`DELETE FROM ugc.community_replies`,
+  ]) {
+    await expect(asRole("food_api", forbidden)).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+  }
+});
+
+test("votes are all that food_api can delete in the community, and it cannot change or backdate one", async () => {
+  const post = await insertCommunityPost(db.sql);
+  const deletable = await db.sql`
+    SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'ugc' AND c.relkind = 'r' AND has_table_privilege('food_api', c.oid, 'DELETE')`;
+  expect([...deletable]).toEqual([{ relname: "community_votes" }]);
+
+  for (const forbidden of [
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_votes SET voter_token_hash = 'x'`,
+    (sql: postgres.Sql) => sql`INSERT INTO ugc.community_votes (post_id, voter_token_hash, created_at)
+      VALUES (${post}, 'roles-voter', '2020-01-01T00:00:00Z')`,
+    (sql: postgres.Sql) => sql`TRUNCATE ugc.community_votes`,
   ]) {
     await expect(asRole("food_api", forbidden)).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
   }

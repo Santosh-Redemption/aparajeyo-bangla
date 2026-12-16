@@ -181,3 +181,67 @@ test("the API's role can read replies", async () => {
   });
   expect(rows).toHaveLength(1);
 });
+
+const vote = (sql: postgres.Sql, target: { post_id: string } | { reply_id: string }, voter = `voter-${crypto.randomUUID()}`) =>
+  sql`INSERT INTO ugc.community_votes ${sql({ ...target, voter_token_hash: voter })}`;
+const voteCount = async (kind: "posts" | "replies", id: string) => {
+  const [row] = await db.sql`SELECT vote_count FROM ${db.sql(`ugc.community_${kind}`)} WHERE id = ${id}`;
+  return row!.vote_count;
+};
+
+test("a vote counts for its post or its reply only, and stops counting when it is removed", async () => {
+  const post = await insertCommunityPost(db.sql, { created_at: CREATED, last_activity_at: CREATED });
+  const reply = await insertCommunityReply(db.sql, post, { created_at: FIRST_REPLY });
+
+  await vote(db.sql, { post_id: post }, "one");
+  await vote(db.sql, { post_id: post }, "two");
+  await vote(db.sql, { reply_id: reply }, "one");
+  expect([await voteCount("posts", post), await voteCount("replies", reply)]).toEqual([2, 1]);
+
+  await db.sql`DELETE FROM ugc.community_votes WHERE voter_token_hash = 'one' AND (post_id = ${post} OR reply_id = ${reply})`;
+  expect([await voteCount("posts", post), await voteCount("replies", reply)]).toEqual([1, 0]);
+  expect(await activityOf(post)).toEqual([1, FIRST_REPLY]);
+});
+
+test("a vote has exactly one target, and a voter one vote for each", async () => {
+  const post = await insertCommunityPost(db.sql);
+  const reply = await insertCommunityReply(db.sql, post);
+  await vote(db.sql, { post_id: post }, "once");
+  await vote(db.sql, { reply_id: reply }, "once");
+
+  await expect(vote(db.sql, { post_id: post }, "once")).rejects.toMatchObject({ code: UNIQUE_VIOLATION });
+  await expect(vote(db.sql, { reply_id: reply }, "once")).rejects.toMatchObject({ code: UNIQUE_VIOLATION });
+  await expect(vote(db.sql, { post_id: post, reply_id: reply }, "both")).rejects.toMatchObject({ code: CHECK_VIOLATION });
+  await expect(db.sql`INSERT INTO ugc.community_votes (voter_token_hash) VALUES ('none')`).rejects.toMatchObject({ code: CHECK_VIOLATION });
+});
+
+test("deleting a post takes the votes for it and for its replies", async () => {
+  const post = await insertCommunityPost(db.sql);
+  const reply = await insertCommunityReply(db.sql, post);
+  await vote(db.sql, { post_id: post });
+  await vote(db.sql, { reply_id: reply });
+
+  await db.sql`DELETE FROM ugc.community_posts WHERE id = ${post}`;
+
+  expect(await db.sql`SELECT 1 FROM ugc.community_votes WHERE post_id = ${post} OR reply_id = ${reply}`).toHaveLength(0);
+});
+
+test("votes written at the same time are all counted, and do not deadlock", async () => {
+  const post = await insertCommunityPost(db.sql);
+  const reply = await insertCommunityReply(db.sql, post);
+  const pool = postgres(db.url, { max: 8, onnotice: () => {} });
+  try {
+    for (const target of [{ post_id: post }, { reply_id: reply }]) {
+      const voters = Array.from({ length: 48 }, () => `voter-${crypto.randomUUID()}`);
+      await Promise.all(voters.map((voter) => pool.begin((tx) => vote(tx as unknown as postgres.Sql, target, voter))));
+      await Promise.all([
+        ...voters.slice(0, 24).map((voter) => pool`DELETE FROM ugc.community_votes WHERE voter_token_hash = ${voter}`),
+        ...Array.from({ length: 24 }, () => vote(pool, target)),
+      ]);
+    }
+  } finally {
+    await pool.end();
+  }
+
+  expect([await voteCount("posts", post), await voteCount("replies", reply)]).toEqual([48, 48]);
+});
