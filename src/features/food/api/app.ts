@@ -8,7 +8,7 @@ import {
 } from "../contract/schemas";
 import type { SubmitFoodReviewResponse } from "../types";
 import { licensesWith } from "./attribution";
-import { systemClock } from "./clock";
+import { systemClock, type Clock } from "./clock";
 import { createCommunityRoutes } from "./community";
 import { createCommunityRepository, type CommunityRepository } from "./community_repository";
 import type { Config } from "./config";
@@ -50,6 +50,8 @@ interface FoodAppDeps {
   config: Pick<Config, "districtIds" | "upazilaDistricts" | "corsAllowedOrigins" | "reviews" | "search" | "community">;
   repo: FoodRepository;
   community: CommunityRepository;
+  /** Decides what has ended by now, such as the 15 minutes of an edit. */
+  clock: Clock;
   cache: ValkeyCache;
   rateLimiter: RateLimiter;
   signer: ImgproxySigner;
@@ -331,6 +333,7 @@ export function buildDeps(config: Config): FoodAppDeps {
     config,
     repo: createFoodRepository(sql),
     community: createCommunityRepository(sql),
+    clock: systemClock,
     cache,
     rateLimiter: createRateLimiter({ cache, clock: systemClock }),
     signer: createImgproxySigner(config.imgproxy),

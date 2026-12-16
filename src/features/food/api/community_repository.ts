@@ -1,5 +1,5 @@
 // All SQL of the district community (contract v0.7 §2.7). Rows are mapped to DTOs in community.ts.
-import type { CommunityPostType } from "../types";
+import type { CommunityItemState, CommunityPostType, CommunityReply } from "../types";
 import type { PgPool } from "./db";
 
 /** A row of ugc.community_posts as the API sends it. The CHECK constraints of 0026 enforce the types. */
@@ -7,7 +7,10 @@ export interface CommunityPostRow {
   id: string;
   district_id: string;
   type: CommunityPostType;
-  title: string;
+  state: CommunityItemState;
+  /** Never sent: it tells whose post this is. */
+  author_token_hash: string;
+  title: string | null;
   body: string | null;
   author_name: string | null;
   is_resolved: boolean;
@@ -15,31 +18,73 @@ export interface CommunityPostRow {
   reply_count: number;
   edited_at: string | null;
   created_at: string;
+  /** The end of the author's 15 minutes, whoever asks and whether or not it has passed. */
+  edit_window_end: string;
   last_activity_at: string;
   expires_at: string | null;
 }
 
-/** The contract's default page size. Cursors, filters and the other orders come with C-08. */
-const PAGE_SIZE = 20;
+/** A row of ugc.community_replies as the API sends it. */
+export interface CommunityReplyRow {
+  id: string;
+  post_id: string;
+  state: CommunityReply["state"];
+  /** Never sent: it tells whose reply this is. */
+  author_token_hash: string;
+  body: string | null;
+  author_name: string | null;
+  vote_count: number;
+  edited_at: string | null;
+  created_at: string;
+  edit_window_end: string;
+  expires_at: string | null;
+  /** created_at in UTC to the microsecond: where the next page starts. Never sent as it is. */
+  position: string;
+}
+
+/** The last reply of a page. The next page starts after it. */
+export interface ReplyPosition {
+  at: string;
+  id: string;
+}
+
+export interface ReplyPage {
+  limit: number;
+  after: ReplyPosition | null;
+}
+
+/** The contract's default page size. Cursors, filters and the other orders of the feed come with C-08. */
+export const PAGE_SIZE = 20;
 
 export function createCommunityRepository(sql: PgPool) {
   /** A timestamptz expression as the contract writes it: ISO 8601 in Asia/Dhaka. */
   const dhaka = (expression: string) =>
     sql.unsafe(`to_char((${expression}) AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD"T"HH24:MI:SS"+06:00"')`);
 
-  /** Posts that everyone can see. Expiry is added in C-11. */
+  /** Items that everyone can see. Expiry is added in C-11. */
   const isPublished = () => sql`moderation_status = 'approved' AND deleted_at IS NULL AND purged_at IS NULL`;
+
+  /** The moderation status and the deletion as the one state that clients see. */
+  const stateColumn = () => sql`
+    CASE WHEN deleted_at IS NOT NULL THEN 'deleted'
+         WHEN moderation_status = 'approved' THEN 'published'
+         WHEN moderation_status = 'pending' THEN 'pending'
+         ELSE 'removed' END AS state`;
+
+  const postColumns = () => sql`
+    id, district_id, type, ${stateColumn()}, author_token_hash, title, body, author_name,
+    resolved_at IS NOT NULL AS is_resolved, vote_count, reply_count,
+    ${dhaka("edited_at")} AS edited_at,
+    ${dhaka("created_at")} AS created_at,
+    ${dhaka("created_at + interval '15 minutes'")} AS edit_window_end,
+    ${dhaka("last_activity_at")} AS last_activity_at,
+    CASE WHEN type = 'request' THEN ${dhaka("last_activity_at + interval '60 days'")} END AS expires_at`;
 
   return {
     /** The published posts of a district, latest activity first. */
     async findPosts(districtId: string): Promise<CommunityPostRow[]> {
       return sql<CommunityPostRow[]>`
-        SELECT id, district_id, type, title, body, author_name, resolved_at IS NOT NULL AS is_resolved,
-               vote_count, reply_count,
-               ${dhaka("edited_at")} AS edited_at,
-               ${dhaka("created_at")} AS created_at,
-               ${dhaka("last_activity_at")} AS last_activity_at,
-               CASE WHEN type = 'request' THEN ${dhaka("last_activity_at + interval '60 days'")} END AS expires_at
+        SELECT ${postColumns()}
         FROM ugc.community_posts
         WHERE district_id = ${districtId} AND ${isPublished()}
         ORDER BY community_posts.last_activity_at DESC, community_posts.created_at DESC, id
@@ -51,6 +96,49 @@ export function createCommunityRepository(sql: PgPool) {
       const [row] = await sql<{ n: number }[]>`
         SELECT count(*)::int AS n FROM ugc.community_posts WHERE district_id = ${districtId} AND ${isPublished()}`;
       return row!.n;
+    },
+
+    /**
+     * A post by ID, when `viewer` (an author_token_hash, or null) may see it: a published one, the viewer's
+     * own pending or rejected one, or the shell of a deleted one that still has replies.
+     */
+    async findPost(id: string, viewer: string | null): Promise<CommunityPostRow | null> {
+      const [row] = await sql<CommunityPostRow[]>`
+        SELECT ${postColumns()} FROM ugc.community_posts
+        WHERE id = ${id} AND (
+          ${isPublished()}
+          OR (author_token_hash = ${viewer} AND deleted_at IS NULL AND purged_at IS NULL)
+          OR (moderation_status = 'approved' AND deleted_at IS NOT NULL AND purged_at IS NULL AND reply_count > 0)
+        )`;
+      return row ?? null;
+    },
+
+    /**
+     * One page of a thread, oldest first, and whether another page follows it: the published replies, and
+     * the viewer's own pending and rejected ones.
+     */
+    async findReplies(
+      postId: string,
+      viewer: string | null,
+      page: ReplyPage,
+    ): Promise<{ rows: CommunityReplyRow[]; hasMore: boolean }> {
+      // ::text first: as a timestamptz parameter, the driver would round the position to a millisecond.
+      const after = page.after === null
+        ? sql``
+        : sql`AND (community_replies.created_at, id) > (${page.after.at}::text::timestamptz, ${page.after.id}::uuid)`;
+      const rows = await sql<CommunityReplyRow[]>`
+        SELECT id, post_id, ${stateColumn()}, author_token_hash, body, author_name, vote_count,
+               ${dhaka("edited_at")} AS edited_at,
+               ${dhaka("created_at")} AS created_at,
+               ${dhaka("created_at + interval '15 minutes'")} AS edit_window_end,
+               CASE WHEN has_contact_details THEN ${dhaka("created_at + interval '60 days'")} END AS expires_at,
+               to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS position
+        FROM ugc.community_replies
+        WHERE post_id = ${postId} AND deleted_at IS NULL AND purged_at IS NULL
+          AND (moderation_status = 'approved' OR author_token_hash = ${viewer}) ${after}
+        ORDER BY community_replies.created_at, id
+        LIMIT ${page.limit + 1}`;
+      return { rows: rows.slice(0, page.limit), hasMore: rows.length > page.limit };
     },
   };
 }

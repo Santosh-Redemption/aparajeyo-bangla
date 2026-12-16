@@ -2,7 +2,7 @@ import { hc, type InferRequestType, type InferResponseType } from "hono/client";
 import { expectTypeOf, test } from "vitest";
 import type { FoodService } from "../../../foodService";
 import type {
-  CommunityPostsResponse, FoodPinDetail, FoodPinsFeatureCollection, FoodReviewsResponse, SubmitFoodReviewInput, SubmitFoodReviewResponse,
+  CommunityPostDetail, CommunityPostsResponse, CommunityRepliesResponse, FoodPinDetail, FoodPinsFeatureCollection, FoodReviewsResponse, SubmitFoodReviewInput, SubmitFoodReviewResponse,
 } from "../../../types";
 import type { FoodApiApp } from "../../app";
 
@@ -34,6 +34,12 @@ test("the community list route is typed as the contract list and needs a distric
   type List = (typeof client.api.v1.food.community.posts)["$get"];
   expectTypeOf<InferResponseType<List, 200>>().toEqualTypeOf<CommunityPostsResponse>();
   expectTypeOf<InferRequestType<List>["query"]>().toEqualTypeOf<{ district_id: string }>();
+});
+
+test("the community thread routes are typed as the contract's detail and page of replies (v0.7)", () => {
+  type Thread = (typeof client.api.v1.food.community.posts)[":id"];
+  expectTypeOf<InferResponseType<Thread["$get"], 200>>().toEqualTypeOf<CommunityPostDetail>();
+  expectTypeOf<InferResponseType<Thread["replies"]["$get"], 200>>().toEqualTypeOf<CommunityRepliesResponse>();
 });
 
 test("the client accepts only star ratings 1-5", () => {

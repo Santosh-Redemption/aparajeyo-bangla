@@ -148,3 +148,21 @@ export async function insertCommunityPost(
   const [inserted] = await sql`INSERT INTO ugc.community_posts ${sql(row)} RETURNING id`;
   return inserted!.id as string;
 }
+
+/** A published reply in ugc.community_replies. Each call is a different author unless author_token_hash is given. */
+export async function insertCommunityReply(
+  sql: postgres.Sql,
+  postId: string,
+  overrides: Record<string, string | number | boolean | null> = {},
+): Promise<string> {
+  const row = {
+    client_id: crypto.randomUUID(),
+    post_id: postId,
+    body: "Go early.",
+    author_token_hash: `test-${crypto.randomUUID()}`,
+    moderation_status: "approved",
+    ...overrides,
+  };
+  const [inserted] = await sql`INSERT INTO ugc.community_replies ${sql(row)} RETURNING id`;
+  return inserted!.id as string;
+}

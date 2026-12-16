@@ -1,12 +1,14 @@
 // The contract parity matrix (Guide §7.3 Slice 1.7): every route x status x code the Food API serves.
 // api/tests/contract/parity_matrix.test.ts turns each row into one test case.
 import {
-  CommunityPostsResponseSchema, FoodPinDetailSchema, FoodPinsFeatureCollectionSchema, FoodReviewsResponseSchema, FoodSearchResponseSchema, SubmitFoodReviewResponseSchema,
+  CommunityPostDetailSchema, CommunityPostsResponseSchema, CommunityRepliesResponseSchema, FoodPinDetailSchema, FoodPinsFeatureCollectionSchema, FoodReviewsResponseSchema, FoodSearchResponseSchema, SubmitFoodReviewResponseSchema,
 } from "../contract/schemas";
 import type { FoodErrorCode } from "../types";
 
 /** The place the matrix expects to be seeded: in BD3026, a tea stall with a video, inside BBOX. */
 export const PLACE_ID = "f00d7000-0000-4000-8000-000000000001";
+/** The community post the matrix expects to be seeded: published in BD3026, with one published reply. */
+export const POST_ID = "c0de7000-0000-4000-8000-000000000001";
 
 const PINS = "/api/v1/pins?overlay=food";
 
@@ -33,7 +35,9 @@ export type MatrixRow = Request &
           | typeof FoodReviewsResponseSchema
           | typeof SubmitFoodReviewResponseSchema
           | typeof FoodSearchResponseSchema
-          | typeof CommunityPostsResponseSchema;
+          | typeof CommunityPostsResponseSchema
+          | typeof CommunityPostDetailSchema
+          | typeof CommunityRepliesResponseSchema;
       }
     | { status: 204 }
     | { status: 304 }
@@ -108,6 +112,12 @@ export const CONTRACT_MATRIX: readonly MatrixRow[] = [
   { route: "community", path: `${COMMUNITY}/posts?district_id=BD9999`, status: 400, code: "INVALID_DISTRICT" },
   { route: "community", path: `${COMMUNITY}/posts?district_id=BD3026&page=2`, status: 400, code: "INVALID_QUERY" },
   { route: "community", path: `${COMMUNITY}/posts?district_id=BD3026`, databaseDown: true, status: 500, code: "INTERNAL_ERROR" },
+
+  { route: "community", path: `${COMMUNITY}/posts/${POST_ID}`, status: 200, body: CommunityPostDetailSchema },
+  { route: "community", path: `${COMMUNITY}/posts/${POST_ID}`, revalidate: true, status: 304 },
+  { route: "community", path: `${COMMUNITY}/posts/not-a-uuid`, status: 400, code: "INVALID_ID" },
+  { route: "community", path: `${COMMUNITY}/posts/${POST_ID}/replies`, status: 200, body: CommunityRepliesResponseSchema },
+  { route: "community", path: `${COMMUNITY}/posts/${POST_ID}/replies?page=2`, status: 400, code: "INVALID_QUERY" },
 
   { route: "any", path: "/api/v1/unknown", status: 404, code: "NOT_FOUND" },
   { route: "any", path: DETAIL, databaseDown: true, status: 500, code: "INTERNAL_ERROR" },

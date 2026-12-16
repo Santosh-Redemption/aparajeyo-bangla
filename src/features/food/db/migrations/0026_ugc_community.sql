@@ -1,8 +1,8 @@
 -- migrate:up
 -- Contract v0.7 (Proposed): the district food community. This file grows with the v0.7 tickets and is
--- frozen when it first reaches production. C-01: the posts table.
--- R13 (ADR-F10): posts are user-generated content, so they live in ugc, and the one foreign key out of it
--- points to public.places(id). Nothing in public references ugc.
+-- frozen when it first reaches production. C-01: the posts table. C-02: the replies table and its trigger.
+-- R13 (ADR-F10): posts are user-generated content, so they live in ugc, and the only foreign keys out of it
+-- point to public.places(id). Nothing in public references ugc.
 CREATE TABLE ugc.community_posts (
   id                    uuid             PRIMARY KEY DEFAULT gen_random_uuid(),
   -- Made by the client once per draft, so that a repeated submission returns the first post.
@@ -81,14 +81,93 @@ CREATE INDEX community_posts_place_idx ON ugc.community_posts (place_id) WHERE p
 -- The moderation queue.
 CREATE INDEX community_posts_pending_idx ON ugc.community_posts (created_at) WHERE moderation_status = 'pending';
 
+-- Flat replies. A reply's columns mean what they mean on a post.
+CREATE TABLE ugc.community_replies (
+  id                    uuid             PRIMARY KEY DEFAULT gen_random_uuid(),
+  client_id             uuid             NOT NULL,
+  post_id               uuid             NOT NULL REFERENCES ugc.community_posts(id) ON DELETE CASCADE,
+  body                  text             NULL
+                                         CONSTRAINT community_replies_body_chk CHECK (char_length(body) BETWEEN 1 AND 500),
+  author_name           text             NULL
+                                         CONSTRAINT community_replies_author_name_chk CHECK (char_length(author_name) BETWEEN 2 AND 50),
+  author_token_hash     text             NOT NULL,
+  user_id               text             NULL,
+  place_id              uuid             NULL REFERENCES public.places(id) ON DELETE SET NULL,
+  -- Set by the API on every create and edit, so that expiry never needs a phone-number pattern in SQL (ADR-F12).
+  has_contact_details   boolean          NOT NULL DEFAULT false,
+  moderation_status     text             NOT NULL
+                                         CONSTRAINT community_replies_moderation_status_chk
+                                         CHECK (moderation_status IN ('pending', 'approved', 'rejected')),
+  moderation_source     text             NULL
+                                         CONSTRAINT community_replies_moderation_source_chk CHECK (moderation_source IN ('rules', 'ai')),
+  moderation_category   text             NULL,
+  moderation_confidence double precision NULL
+                                         CONSTRAINT community_replies_moderation_confidence_chk
+                                         CHECK (moderation_confidence BETWEEN 0 AND 1),
+  moderation_reason     text             NULL,
+  moderation_judge      text             NULL,
+  moderation_degraded   text             NULL,
+  moderated_by          text             NULL,
+  moderated_at          timestamptz      NULL,
+  report_immune         boolean          NOT NULL DEFAULT false,
+  reports_counted_from  timestamptz      NULL,
+  vote_count            integer          NOT NULL DEFAULT 0
+                                         CONSTRAINT community_replies_vote_count_chk CHECK (vote_count >= 0),
+  created_at            timestamptz      NOT NULL DEFAULT now(),
+  edited_at             timestamptz      NULL,
+  deleted_at            timestamptz      NULL,
+  purged_at             timestamptz      NULL,
+  CONSTRAINT community_replies_one_per_client_id UNIQUE (author_token_hash, client_id),
+  CONSTRAINT community_replies_body_present_chk
+    CHECK (body IS NOT NULL OR moderation_status = 'rejected' OR deleted_at IS NOT NULL OR purged_at IS NOT NULL)
+);
+
+-- A thread, oldest reply first. It also serves ON DELETE CASCADE.
+CREATE INDEX community_replies_thread_idx ON ugc.community_replies (post_id, created_at, id);
+CREATE INDEX community_replies_place_idx ON ugc.community_replies (place_id) WHERE place_id IS NOT NULL;
+CREATE INDEX community_replies_pending_idx ON ugc.community_replies (created_at) WHERE moderation_status = 'pending';
+-- The purge of expired contact details.
+CREATE INDEX community_replies_contact_idx ON ugc.community_replies (created_at) WHERE has_contact_details;
+
+-- Keeps a post's reply_count and last_activity_at equal to its published replies: approved, not deleted and
+-- not purged. Expired contact replies count until the purge (contract §2.7).
+CREATE FUNCTION ugc.trg_community_replies_activity() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ugc, public, pg_temp AS $$
+DECLARE
+  v_post_id uuid := CASE WHEN TG_OP = 'DELETE' THEN OLD.post_id ELSE NEW.post_id END;
+BEGIN
+  -- Writers of one thread take turns, so that each counts what the previous one committed (as in 0021).
+  -- NO KEY: two new replies already share a foreign-key lock on the post, and a plain FOR UPDATE would
+  -- make each wait for the other.
+  PERFORM 1 FROM ugc.community_posts WHERE id = v_post_id FOR NO KEY UPDATE;
+
+  UPDATE ugc.community_posts p
+  SET reply_count = r.n, last_activity_at = greatest(p.created_at, r.latest)
+  FROM (
+    SELECT count(*)::int AS n, max(created_at) AS latest
+    FROM ugc.community_replies
+    WHERE post_id = v_post_id AND moderation_status = 'approved' AND deleted_at IS NULL AND purged_at IS NULL
+  ) r
+  WHERE p.id = v_post_id
+    AND (p.reply_count, p.last_activity_at) IS DISTINCT FROM (r.n, greatest(p.created_at, r.latest));
+  RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION ugc.trg_community_replies_activity() FROM PUBLIC;
+
+CREATE TRIGGER community_replies_activity
+  AFTER INSERT OR DELETE OR UPDATE OF moderation_status, deleted_at, purged_at ON ugc.community_replies
+  FOR EACH ROW EXECUTE FUNCTION ugc.trg_community_replies_activity();
+
 -- Guarded like 0018. The API's role only reads until the ticket that writes (C-03).
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'food_api') THEN
-    GRANT SELECT ON ugc.community_posts TO food_api;
+    GRANT SELECT ON ugc.community_posts, ugc.community_replies TO food_api;
   END IF;
 END $$;
 
 -- migrate:down
--- The table takes its indexes, constraints and grants with it.
+-- Each table takes its indexes, constraints, triggers and grants with it.
+DROP TABLE ugc.community_replies;
+DROP FUNCTION ugc.trg_community_replies_activity();
 DROP TABLE ugc.community_posts;

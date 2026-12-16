@@ -1,4 +1,5 @@
 import type { FOOD_ERROR_CODES } from "../contract/enums";
+import type { CommunityErrorCode } from "../types";
 
 export type FoodErrorCode = (typeof FOOD_ERROR_CODES)[number];
 
@@ -24,3 +25,28 @@ const MESSAGES: Readonly<Record<FoodErrorCode, string>> = {
 
 /** `message` replaces the default where a route's own rules differ, such as another query. */
 export const errorBody = (code: FoodErrorCode, message = MESSAGES[code]) => ({ error: { code, message } });
+
+// Contract v0.7 §2.7. Only the community routes send the first group; the second replaces messages above
+// that speak of places or pins.
+const COMMUNITY_MESSAGES: Readonly<Record<CommunityErrorCode, string>> & Partial<Record<FoodErrorCode, string>> = {
+  INVALID_COMMUNITY_INPUT: "The request body is not JSON, has an unknown key, or has a value that is missing or out of range.",
+  AUTHOR_TOKEN_REQUIRED: "X-Author-Token must be 16 to 128 characters of A-Z, a-z, 0-9, _ and -.",
+  COMMUNITY_CONTENT_REJECTED: "The text was not accepted.",
+  COMMUNITY_LINK_NOT_ALLOWED: "The text has a link that is not allowed there.",
+  COMMUNITY_PHONE_NOT_ALLOWED: "The text has a phone number where none is allowed.",
+  CONTACT_ACK_REQUIRED: "Text with a phone number or a link needs contact_ack: true.",
+  COMMUNITY_PLACE_INVALID: "place_id must be a visible place in the post's district.",
+  AUTHOR_BANNED: "You can't post here right now.",
+  NOT_ITEM_AUTHOR: "Only its author can do this.",
+  OWN_ITEM_NOT_ALLOWED: "You cannot upvote or report your own item.",
+  COMMUNITY_ITEM_NOT_FOUND: "No such post or reply.",
+  THREAD_CLOSED: "This thread takes no new replies.",
+  EDIT_WINDOW_CLOSED: "The text can only be edited for 15 minutes.",
+  COMMUNITY_UNAVAILABLE: "The community is not available right now.",
+
+  INVALID_ID: "The ID must be a UUID.",
+  INVALID_QUERY: "Invalid community query: a parameter is unknown or out of range.",
+};
+
+export const communityErrorBody = (code: CommunityErrorCode | "INVALID_ID" | "INVALID_QUERY") =>
+  ({ error: { code, message: COMMUNITY_MESSAGES[code] } });

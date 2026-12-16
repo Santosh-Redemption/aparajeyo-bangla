@@ -21,7 +21,7 @@ const splitCsv = (s: string): string[] => s.split(",").map((p) => p.trim()).filt
 const sortUnique = <T extends string>(xs: T[]): T[] => [...new Set(xs)].sort();
 
 // Plain base-10 digits only: z.coerce.number() would accept 0x10, 1e2 and " 5".
-const plainLimit = (min: number, max: number) =>
+export const plainLimit = (min: number, max: number) =>
   z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(min).max(max));
 
 const BboxSchema = z

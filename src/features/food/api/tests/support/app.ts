@@ -76,6 +76,7 @@ export function createTestApp({
     },
     repo: createFoodRepository(sql),
     community: createCommunityRepository(sql),
+    clock,
     cache,
     rateLimiter: createRateLimiter({ cache, clock }),
     signer,

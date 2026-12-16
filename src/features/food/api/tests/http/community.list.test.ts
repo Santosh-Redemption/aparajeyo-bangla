@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { CommunityApiErrorResponseSchema, CommunityPostsResponseSchema } from "../../../contract/schemas";
 import type { CommunityMode } from "../../../types";
+import { reviewerHash } from "../../reviewer";
 import { CLOSED_DATABASE_URL, createTestApp, type TestApp } from "../support/app";
 import { insertCommunityPost } from "../support/fixtures";
 import { connectFileDb, type FileDb } from "../support/pg";
@@ -76,7 +77,7 @@ test("c4 a listed post has the contract's fields and nothing that identifies its
     next_cursor: null,
     items: [{
       id, district_id: "BD2015", type: "request", state: "published", title: "জন্মদিনের কেক চাই",
-      body: "2 pounds, chocolate.", author_name: "Imran", author_tag: null, place: null, is_resolved: true,
+      body: "2 pounds, chocolate.", author_name: "Imran", author_tag: expect.stringMatching(/^[0-9A-F]{4}$/), place: null, is_resolved: true,
       vote_count: 2, reply_count: 1, has_voted: false, is_mine: false, editable_until: null,
       edited_at: "2026-12-15T10:10:00+06:00", created_at: "2026-12-15T10:05:00+06:00",
       last_activity_at: "2026-12-16T09:40:00+06:00",
@@ -139,4 +140,19 @@ test("c5 the INVALID_QUERY message is about this route, not about the pins", asy
 
   expect(error.message).toMatch(/community/);
   expect(error.message).not.toMatch(/overlay|bbox/);
+});
+
+test("c3 an author's own posts are marked in the feed, and a pending one stays out of it", async () => {
+  const token = "author-token-0123456789";
+  const own = { district_id: "BD2012", author_token_hash: reviewerHash("03".repeat(32), { token, ip: null }) };
+  const mine = await insertCommunityPost(db.sql, own);
+  const other = await insertCommunityPost(db.sql, { district_id: "BD2012" });
+  await insertCommunityPost(db.sql, { ...own, moderation_status: "pending" });
+
+  const res = await appIn("on").app.request("/api/v1/food/community/posts?district_id=BD2012", {
+    headers: { "X-Author-Token": token },
+  });
+
+  const { items } = CommunityPostsResponseSchema.parse(await res.json());
+  expect(new Map(items.map((post) => [post.id, post.is_mine]))).toEqual(new Map([[mine, true], [other, false]]));
 });

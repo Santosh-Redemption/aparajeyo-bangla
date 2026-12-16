@@ -2,9 +2,9 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { FOOD_ERROR_CODES } from "../../../contract/enums";
 import { ApiErrorResponseSchema } from "../../../contract/schemas";
-import { CONTRACT_MATRIX, PLACE_ID, type MatrixRow } from "../../../testdata/contract_matrix";
+import { CONTRACT_MATRIX, PLACE_ID, POST_ID, type MatrixRow } from "../../../testdata/contract_matrix";
 import { CLOSED_DATABASE_URL, createTestApp, type TestApp } from "../support/app";
-import { insertCommunityPost, insertMatch, insertPhoto, insertPlace, insertVideo } from "../support/fixtures";
+import { insertCommunityPost, insertCommunityReply, insertMatch, insertPhoto, insertPlace, insertVideo } from "../support/fixtures";
 import { connectFileDb, type FileDb } from "../support/pg";
 
 let db: FileDb;
@@ -17,7 +17,8 @@ beforeAll(async () => {
   await insertPhoto(db.sql, PLACE_ID);
   await insertVideo(db.sql, "dQw4w9WgXcQ");
   await insertMatch(db.sql, "dQw4w9WgXcQ", PLACE_ID);
-  await insertCommunityPost(db.sql);
+  await insertCommunityPost(db.sql, { id: POST_ID });
+  await insertCommunityReply(db.sql, POST_ID);
   up = createTestApp({ databaseUrl: db.url, communityMode: "on" });
   down = createTestApp({ databaseUrl: CLOSED_DATABASE_URL, communityMode: "on" });
 });

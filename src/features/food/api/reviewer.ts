@@ -17,6 +17,15 @@ export function reviewerHash(secretHex: string, identity: ReviewerIdentity): str
 }
 
 /**
+ * Four hex characters that tell the authors of one community thread apart (ADR-F11). The post's ID is part
+ * of it, so nobody can follow one author from thread to thread.
+ */
+export function authorTag(secretHex: string, postId: string, authorHash: string): string {
+  return createHmac("sha256", Buffer.from(secretHex, "hex"))
+    .update(`tag:${postId}:${authorHash}`).digest("hex").slice(0, 4).toUpperCase();
+}
+
+/**
  * The client's IP. A forwarding header is trusted only when FOOD_CLIENT_IP_HEADER names it, because
  * any client can send one; its last entry is the one the trusted proxy added.
  */

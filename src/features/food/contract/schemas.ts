@@ -144,7 +144,7 @@ export const FoodPinDetailSchema = z.object({
 
 export const REVIEW_AUTHOR_MAX = 50;
 export const REVIEW_COMMENT_MAX = 500;
-const REVIEWER_TOKEN = /^[A-Za-z0-9_-]{16,128}$/;
+export const REVIEWER_TOKEN = /^[A-Za-z0-9_-]{16,128}$/;
 
 const ReviewRatingSchema = z.literal(FOOD_REVIEW_RATINGS);
 /** The number of approved reviews, or null when there are none. */
