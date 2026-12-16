@@ -1,5 +1,4 @@
 import { type Context, Hono, type TypedResponse } from "hono";
-import { getConnInfo } from "hono/bun";
 import { cors } from "hono/cors";
 import { etag, RETAINED_304_HEADERS } from "hono/etag";
 import type { JSONParsed } from "hono/utils/types";
@@ -26,7 +25,8 @@ import { createReviewModerator, createVerdictCache, judgesFromConfig, type Revie
 import { observeRequests } from "./observe";
 import { createRateLimiter, type RateLimiter, type RateRule } from "./ratelimit";
 import { createFoodRepository, type FoodRepository, type PinScope } from "./repository";
-import { clientIp, reviewerHash } from "./reviewer";
+import { rateLimited, requestIp } from "./request";
+import { reviewerHash } from "./reviewer";
 import { createTelemetry } from "./telemetry";
 import { snapToZ12TileRange } from "./tiles";
 import {
@@ -71,20 +71,6 @@ const REVIEWS_PER_TOKEN = { limit: 5, windowSeconds: 600 };
 const VIEWS_PER_IP = { limit: 120, windowSeconds: 600 };
 /** A visitor counts once per place and hour (contract v0.4). */
 const VIEW_PER_VISITOR_AND_PLACE = { limit: 1, windowSeconds: 3600 };
-
-/** The socket address under Bun.serve; null where there is no socket (app.request in tests). */
-function rateLimited(c: Context, retryAfterSeconds: number) {
-  c.header("Retry-After", String(retryAfterSeconds));
-  return c.json(errorBody("RATE_LIMITED"), 429);
-}
-
-function socketIp(c: Context): string | null {
-  try {
-    return getConnInfo(c).remote.address ?? null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * R12: after a committed write, bump the epoch so cached responses that include it expire. A failed
@@ -133,9 +119,9 @@ export function createFoodApp(deps: FoodAppDeps) {
       "/api/v1/*",
       cors({
         origin: corsAllowedOrigins.includes("*") ? "*" : corsAllowedOrigins,
-        // POST and Content-Type: guest reviews (contract v0.3).
-        allowMethods: ["GET", "POST", "OPTIONS"],
-        allowHeaders: ["If-None-Match", "Content-Type"],
+        // POST and Content-Type: guest reviews (contract v0.3). The rest: the community (contract v0.7).
+        allowMethods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+        allowHeaders: ["If-None-Match", "Content-Type", "X-Author-Token"],
         // Retry-After is not CORS-safelisted: without this, browser code cannot read a 429's wait.
         exposeHeaders: ["ETag", "Retry-After"],
         maxAge: 600,
@@ -219,7 +205,7 @@ export function createFoodApp(deps: FoodAppDeps) {
       const { id } = c.req.valid("param");
       const input = c.req.valid("json");
       const { reviews } = deps.config;
-      const ip = clientIp(c.req.raw.headers, socketIp(c), reviews.clientIpHeader);
+      const ip = requestIp(c, reviews.clientIpHeader);
       const hash = reviewerHash(reviews.hashSecretHex, { token: input.reviewer_token, ip });
       const rules: RateRule[] = [{ key: `ip:${reviewerHash(reviews.hashSecretHex, { ip })}`, ...REVIEWS_PER_IP }];
       if (input.reviewer_token !== undefined) rules.push({ key: `token:${hash}`, ...REVIEWS_PER_TOKEN });
@@ -259,7 +245,7 @@ export function createFoodApp(deps: FoodAppDeps) {
     .post("/api/v1/pins/food/:id/view", detailParamValidator, async (c) => {
       const { id } = c.req.valid("param");
       const { reviews } = deps.config;
-      const ip = clientIp(c.req.raw.headers, socketIp(c), reviews.clientIpHeader);
+      const ip = requestIp(c, reviews.clientIpHeader);
       const visitor = reviewerHash(reviews.hashSecretHex, { ip });
       // The IP budget comes first: repeats are deduped below, but they still use it up.
       const budget = await deps.rateLimiter.hit([{ key: `view-ip:${visitor}`, ...VIEWS_PER_IP }]);

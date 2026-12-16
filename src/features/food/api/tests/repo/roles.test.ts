@@ -1,9 +1,10 @@
 /// <reference types="bun" />
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import postgres from "postgres";
+import { createCommunityRepository } from "../../community_repository";
 import { USE_COMPOSE } from "../support/compose";
 import { createTestDb, type TestDb } from "../support/db";
-import { insertPhoto, insertPlace, seedGeo } from "../support/fixtures";
+import { insertCommunityPost, insertCommunityReply, insertPhoto, insertPlace, seedGeo } from "../support/fixtures";
 import { runScript } from "../support/scripts";
 
 setDefaultTimeout(180_000);
@@ -73,6 +74,53 @@ test("food_api can count a view in ugc.place_stats, but cannot write the aggrega
     (sql: postgres.Sql) => sql`UPDATE ugc.place_stats SET youtube_view_count = 99`,
     (sql: postgres.Sql) => sql`UPDATE ugc.place_stats SET review_count = 1, review_sum = 5`,
     (sql: postgres.Sql) => sql`DELETE FROM ugc.place_stats`,
+  ]) {
+    await expect(asRole("food_api", forbidden)).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+  }
+});
+
+test("food_api can do everything the community's repository does (v0.7)", async () => {
+  const post = await insertCommunityPost(db.sql);
+  await insertCommunityReply(db.sql, post);
+  const sql = postgres(db.url, { max: 1, connection: { role: "food_api" } });
+  try {
+    const community = createCommunityRepository(sql);
+    const draft = {
+      clientId: crypto.randomUUID(), authorHash: "roles-author", districtId: "BD3026", type: "question", title: "Best kacchi?",
+      body: null, authorName: null, status: "approved",
+      moderation: { source: "rules", category: null, confidence: null, reason: null, judge: null, degraded: null },
+    } as const;
+
+    const created = await community.createPost(draft);
+
+    expect(created).toMatchObject({ title: "Best kacchi?", state: "published" });
+    expect(await community.createPost(draft)).toBeNull();
+    expect(await community.findOwnPost("roles-author", draft.clientId)).toEqual(created);
+    expect(await community.isBanned("roles-author")).toBe(false);
+    expect(await community.findPosts("BD3026")).toHaveLength(await community.countPosts("BD3026"));
+    expect(await community.findPost(post, null)).toMatchObject({ id: post, reply_count: 1 });
+    expect((await community.findReplies(post, null, { limit: 20, after: null })).rows).toHaveLength(1);
+  } finally {
+    await sql.end();
+  }
+});
+
+test("food_api cannot write a post's counters, move or retype it, delete it, or touch a ban", async () => {
+  await insertCommunityPost(db.sql);
+
+  for (const forbidden of [
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_posts SET vote_count = 99`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_posts SET reply_count = 99`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_posts SET last_activity_at = now()`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_posts SET type = 'request'`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_posts SET district_id = 'BD6091'`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_posts SET reports_counted_from = now()`,
+    (sql: postgres.Sql) => sql`DELETE FROM ugc.community_posts`,
+    (sql: postgres.Sql) => sql`INSERT INTO ugc.community_posts
+      (client_id, district_id, type, title, author_token_hash, moderation_status, vote_count)
+      VALUES (gen_random_uuid(), 'BD3026', 'question', 'Vote for me', 'roles-author', 'approved', 99)`,
+    (sql: postgres.Sql) => sql`INSERT INTO ugc.community_bans (author_token_hash, reason, banned_by) VALUES ('x', 'x', 'x')`,
+    (sql: postgres.Sql) => sql`DELETE FROM ugc.community_bans`,
   ]) {
     await expect(asRole("food_api", forbidden)).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
   }

@@ -1,28 +1,33 @@
 // The district food community (contract v0.7 §2.7), mounted at /api/v1/food/community.
 import { createHash } from "node:crypto";
 import { zValidator } from "@hono/zod-validator";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import {
-  CommunityPostDetailSchema, CommunityPostsResponseSchema, CommunityRepliesResponseSchema, REVIEWER_TOKEN,
+  CommunityPostDetailSchema, CommunityPostResponseSchema, CommunityPostsResponseSchema, CommunityRepliesResponseSchema,
+  CreateCommunityPostInputSchema, REVIEWER_TOKEN,
 } from "../contract/schemas";
 import type {
   CommunityItemState, CommunityPost, CommunityPostsResponse, CommunityRepliesResponse, CommunityReply,
 } from "../types";
 import type { Clock } from "./clock";
+import { contactProblem, moderateItem } from "./community_moderation";
 import {
   type CommunityPostRow, type CommunityReplyRow, type CommunityRepository, PAGE_SIZE, type ReplyPage, type ReplyPosition,
 } from "./community_repository";
 import type { Config } from "./config";
 import { communityErrorBody, errorBody } from "./errors";
 import { parseJson } from "./json";
+import type { RateDecision, RateLimiter } from "./ratelimit";
+import { rateLimited, requestIp } from "./request";
 import { authorTag, reviewerHash } from "./reviewer";
-import { plainLimit } from "./validation";
+import { jsonGuard, plainLimit } from "./validation";
 
 interface CommunityDeps {
   config: Pick<Config, "districtIds" | "community" | "reviews">;
   community: CommunityRepository;
+  rateLimiter: RateLimiter;
   clock: Clock;
 }
 
@@ -72,6 +77,34 @@ const repliesQueryValidator = zValidator(
     if (!result.success) return c.json(INVALID_QUERY, 400);
   },
 );
+
+const INVALID_INPUT = communityErrorBody("INVALID_COMMUNITY_INPUT");
+
+const createPostValidator = (districtIds: ReadonlySet<string>) =>
+  zValidator(
+    "json",
+    CreateCommunityPostInputSchema.refine((input) => districtIds.has(input.district_id), "unknown district"),
+    (result, c) => {
+      if (!result.success) return c.json(INVALID_INPUT, 400);
+    },
+  );
+
+interface Window {
+  name: string;
+  seconds: number;
+  perToken: number;
+  perIp: number;
+}
+
+const TEN_MINUTES = { name: "10m", seconds: 600 };
+const ONE_DAY = { name: "1d", seconds: 86_400 };
+/**
+ * Contract §2.7. The limits per IP are looser, because many phones share one carrier address. Creating and
+ * editing share one allowance.
+ */
+const RATE_LIMITS: Readonly<Record<"post", readonly Window[]>> = {
+  post: [{ ...TEN_MINUTES, perToken: 3, perIp: 15 }, { ...ONE_DAY, perToken: 10, perIp: 60 }],
+};
 
 /** Who reads, and when. `hash` is null without a token. */
 interface Viewer {
@@ -132,15 +165,24 @@ function toCommunityReply(row: CommunityReplyRow, postAuthorHash: string, viewer
   };
 }
 
-export function createCommunityRoutes({ config, community, clock }: CommunityDeps) {
+export function createCommunityRoutes({ config, community, rateLimiter, clock }: CommunityDeps) {
   const { mode } = config.community;
+  const createPost = createPostValidator(config.districtIds);
 
   const viewerOf = (hash: string | null): Viewer =>
     ({ hash, now: clock.now(), secretHex: config.reviews.hashSecretHex });
 
+  /** ip: null, because an author is never recognized by an IP address. */
+  const hashOf = (token: string) => reviewerHash(config.reviews.hashSecretHex, { token, ip: null });
+
   /** First of all, so that a community that is off says nothing else. */
   const unlessOff = createMiddleware(async (c, next) => {
     if (mode === "off") return c.json(communityErrorBody("COMMUNITY_UNAVAILABLE"), 503);
+    await next();
+  });
+
+  const whenOn = createMiddleware(async (c, next) => {
+    if (mode !== "on") return c.json(communityErrorBody("COMMUNITY_UNAVAILABLE"), 503);
     await next();
   });
 
@@ -150,8 +192,17 @@ export function createCommunityRoutes({ config, community, clock }: CommunityDep
     if (token !== undefined && !REVIEWER_TOKEN.test(token)) {
       return c.json(communityErrorBody("AUTHOR_TOKEN_REQUIRED"), 400);
     }
-    // ip: null, because an author is never recognized by an IP address.
-    c.set("authorHash", token === undefined ? null : reviewerHash(config.reviews.hashSecretHex, { token, ip: null }));
+    c.set("authorHash", token === undefined ? null : hashOf(token));
+    await next();
+  });
+
+  /** For every write: the token is the only proof of authorship, so there is no write without one. */
+  const requireAuthor = createMiddleware<{ Variables: { authorHash: string } }>(async (c, next) => {
+    const token = c.req.header("x-author-token");
+    if (token === undefined || !REVIEWER_TOKEN.test(token)) {
+      return c.json(communityErrorBody("AUTHOR_TOKEN_REQUIRED"), 400);
+    }
+    c.set("authorHash", hashOf(token));
     await next();
   });
 
@@ -181,6 +232,35 @@ export function createCommunityRoutes({ config, community, clock }: CommunityDep
     return { post: toCommunityPost(post, viewer), replies };
   }
 
+  /**
+   * Counts one attempt, window by window, and stops at the first that is full: what the 10 minutes refuse
+   * does not use up the day, and what the token's limit refuses does not use up its network's.
+   */
+  async function takeAttempt(c: Context, action: keyof typeof RATE_LIMITS, authorHash: string): Promise<RateDecision> {
+    const { hashSecretHex, clientIpHeader } = config.reviews;
+    const ipHash = reviewerHash(hashSecretHex, { ip: requestIp(c, clientIpHeader) });
+    for (const { name, seconds: windowSeconds, perToken, perIp } of RATE_LIMITS[action]) {
+      const key = `community-${action}:${name}`;
+      for (const rule of [
+        { key: `${key}:token:${authorHash}`, limit: perToken, windowSeconds },
+        { key: `${key}:ip:${ipHash}`, limit: perIp, windowSeconds },
+      ]) {
+        const decision = await rateLimiter.hit([rule]);
+        if (!decision.allowed) return decision;
+      }
+    }
+    return { allowed: true };
+  }
+
+  const postBody = (row: CommunityPostRow, authorHash: string) =>
+    CommunityPostResponseSchema.parse({ post: toCommunityPost(row, viewerOf(authorHash)) });
+
+  /** A repeated client_id returns the first result, unless its author has deleted it or it was purged. */
+  const answerRepeat = (c: Context, row: CommunityPostRow | null, authorHash: string) =>
+    row === null || row.state === "deleted"
+      ? c.json(communityErrorBody("COMMUNITY_ITEM_NOT_FOUND"), 404)
+      : c.json(postBody(row, authorHash), 200);
+
   return new Hono()
     .get("/posts", privateRead, postsQueryValidator(config.districtIds), author, async (c) => {
       if (mode === "off") return c.json(OFF, 200);
@@ -194,6 +274,44 @@ export function createCommunityRoutes({ config, community, clock }: CommunityDep
         next_cursor: null, // C-08
       });
       return c.json(body, 200);
+    })
+    .post("/posts", whenOn, requireAuthor, jsonGuard(INVALID_INPUT), createPost, async (c) => {
+      const authorHash = c.get("authorHash");
+      const input = c.req.valid("json");
+      const [title, body, authorName] = [input.title, input.body || null, input.author_name || null];
+      const texts = [title, body, authorName];
+      // The order of the checks is that of spec §3: the first failure answers.
+      const contact = contactProblem(texts);
+      if (contact !== null) return c.json(communityErrorBody(contact), 400);
+
+      const decision = await takeAttempt(c, "post", authorHash);
+      if (!decision.allowed) return rateLimited(c, decision.retryAfterSeconds);
+
+      if (await community.isBanned(authorHash)) return c.json(communityErrorBody("AUTHOR_BANNED"), 403);
+
+      const repeated = await community.findOwnPost(authorHash, input.client_id);
+      if (repeated !== null) return answerRepeat(c, repeated, authorHash);
+
+      // Until C-12 can check the place, a tag is refused rather than stored unchecked or dropped in silence.
+      if (input.place_id !== undefined) return c.json(communityErrorBody("COMMUNITY_PLACE_INVALID"), 400);
+
+      const moderation = moderateItem(texts);
+      if (moderation.action === "block") return c.json(communityErrorBody("COMMUNITY_CONTENT_REJECTED"), 400);
+
+      const created = await community.createPost({
+        clientId: input.client_id,
+        authorHash,
+        districtId: input.district_id,
+        type: input.type,
+        title,
+        body,
+        authorName,
+        status: moderation.action === "review" ? "pending" : "approved",
+        moderation: moderation.audit,
+      });
+      if (created !== null) return c.json(postBody(created, authorHash), 201);
+      // A simultaneous request with the same client_id was first.
+      return answerRepeat(c, await community.findOwnPost(authorHash, input.client_id), authorHash);
     })
     .get("/posts/:id", privateRead, unlessOff, idParamValidator, author, async (c) => {
       const thread = await findThread(c.req.valid("param").id, c.get("authorHash"), { limit: PAGE_SIZE, after: null });

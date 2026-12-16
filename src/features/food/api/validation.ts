@@ -8,7 +8,7 @@ import {
 } from "../contract/enums";
 import { SubmitFoodReviewInputSchema } from "../contract/schemas";
 import type { FoodSearchEcho } from "../types";
-import { errorBody, type FoodErrorCode } from "./errors";
+import { type communityErrorBody, errorBody, type FoodErrorCode } from "./errors";
 import { normalizeQueryText } from "./search_text";
 
 const lng = z.number().gte(87.5).lte(93.5);
@@ -143,17 +143,20 @@ export const reviewsQueryValidator = zValidator(
 );
 
 /**
- * A body that is not JSON is INVALID_REVIEW. Hono's json validator would throw a 400 HTTPException
+ * Answers a body that is not JSON with `problem`. Hono's json validator would throw a 400 HTTPException
  * that onError turns into a 500. Hono caches the parsed body, so the validator does not read it again.
  */
-export const reviewJsonGuard = createMiddleware(async (c, next) => {
-  try {
-    await c.req.json();
-  } catch {
-    return c.json(errorBody("INVALID_REVIEW"), 400);
-  }
-  await next();
-});
+export const jsonGuard = (problem: ReturnType<typeof communityErrorBody> | ReturnType<typeof errorBody>) =>
+  createMiddleware(async (c, next) => {
+    try {
+      await c.req.json();
+    } catch {
+      return c.json(problem, 400);
+    }
+    await next();
+  });
+
+export const reviewJsonGuard = jsonGuard(errorBody("INVALID_REVIEW"));
 
 /** The review body (contract v0.3). Text arrives trimmed; moderation runs in the handler. */
 export const reviewBodyValidator = zValidator("json", SubmitFoodReviewInputSchema, (result, c) => {

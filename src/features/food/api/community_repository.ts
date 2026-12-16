@@ -1,6 +1,7 @@
 // All SQL of the district community (contract v0.7 §2.7). Rows are mapped to DTOs in community.ts.
 import type { CommunityItemState, CommunityPostType, CommunityReply } from "../types";
 import type { PgPool } from "./db";
+import type { ModerationAudit } from "./moderation";
 
 /** A row of ugc.community_posts as the API sends it. The CHECK constraints of 0026 enforce the types. */
 export interface CommunityPostRow {
@@ -40,6 +41,19 @@ export interface CommunityReplyRow {
   expires_at: string | null;
   /** created_at in UTC to the microsecond: where the next page starts. Never sent as it is. */
   position: string;
+}
+
+/** A post that passed every check, ready to be stored. */
+export interface NewCommunityPost {
+  clientId: string;
+  authorHash: string;
+  districtId: string;
+  type: CommunityPostType;
+  title: string;
+  body: string | null;
+  authorName: string | null;
+  status: "approved" | "pending";
+  moderation: ModerationAudit;
 }
 
 /** The last reply of a page. The next page starts after it. */
@@ -110,6 +124,40 @@ export function createCommunityRepository(sql: PgPool) {
           OR (author_token_hash = ${viewer} AND deleted_at IS NULL AND purged_at IS NULL)
           OR (moderation_status = 'approved' AND deleted_at IS NOT NULL AND purged_at IS NULL AND reply_count > 0)
         )`;
+      return row ?? null;
+    },
+
+    /** Whether a moderator's ban on this author holds now. */
+    async isBanned(authorHash: string): Promise<boolean> {
+      const rows = await sql`
+        SELECT 1 FROM ugc.community_bans
+        WHERE author_token_hash = ${authorHash} AND (expires_at IS NULL OR expires_at > now()) LIMIT 1`;
+      return rows.length > 0;
+    },
+
+    /** The post this author stored with a client_id, whatever its moderation status. Null also when it was purged. */
+    async findOwnPost(authorHash: string, clientId: string): Promise<CommunityPostRow | null> {
+      const [row] = await sql<CommunityPostRow[]>`
+        SELECT ${postColumns()} FROM ugc.community_posts
+        WHERE author_token_hash = ${authorHash} AND client_id = ${clientId} AND purged_at IS NULL`;
+      return row ?? null;
+    },
+
+    /** Stores a post. Null when this author has already used the client_id, also in a request still running. */
+    async createPost(post: NewCommunityPost): Promise<CommunityPostRow | null> {
+      const { moderation } = post;
+      const [row] = await sql<CommunityPostRow[]>`
+        INSERT INTO ugc.community_posts (
+          client_id, author_token_hash, district_id, type, title, body, author_name, moderation_status,
+          moderation_source, moderation_category, moderation_confidence, moderation_reason, moderation_judge,
+          moderation_degraded
+        ) VALUES (
+          ${post.clientId}, ${post.authorHash}, ${post.districtId}, ${post.type}, ${post.title}, ${post.body},
+          ${post.authorName}, ${post.status}, ${moderation.source}, ${moderation.category}, ${moderation.confidence},
+          ${moderation.reason}, ${moderation.judge}, ${moderation.degraded}
+        )
+        ON CONFLICT (author_token_hash, client_id) DO NOTHING
+        RETURNING ${postColumns()}`;
       return row ?? null;
     },
 

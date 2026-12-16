@@ -334,6 +334,31 @@ export const CommunityPostDetailSchema = z.object({
   replies: CommunityRepliesResponseSchema,
 });
 
+/**
+ * Text as a guest typed it, trimmed. `min` counts characters as the CHECKs of 0026 do: three emoji are three,
+ * although their JavaScript length is six. `max` counts that length, like the response schemas, and so is never
+ * looser than the CHECKs. PostgreSQL cannot store U+0000.
+ */
+const communityText = (min: number, max: number) =>
+  z.string().trim().max(max)
+    .refine((text) => [...text].length >= min, { message: `needs at least ${min} characters` })
+    .refine((text) => !text.includes("\0"), { message: "must not contain U+0000" });
+
+/** Blank means no name. */
+const CommunityNameInputSchema = z.union([z.string().trim().length(0), communityText(COMMUNITY_NAME_MIN, COMMUNITY_NAME_MAX)]);
+
+/** Body of POST /posts. Unknown keys are rejected. The API also checks that the district is a known one. */
+export const CreateCommunityPostInputSchema = z.strictObject({
+  client_id: z.uuid(),
+  district_id: z.string().regex(ADM2),
+  type: z.enum(COMMUNITY_POST_TYPES),
+  title: communityText(COMMUNITY_TITLE_MIN, COMMUNITY_TITLE_MAX),
+  body: communityText(0, COMMUNITY_POST_BODY_MAX).optional(),
+  author_name: CommunityNameInputSchema.optional(),
+  place_id: z.uuidv4().optional(),
+  contact_ack: z.boolean().optional(),
+});
+
 export const CommunityPostResponseSchema = z.object({ post: CommunityPostSchema });
 export const CommunityReplyResponseSchema = z.object({ reply: CommunityReplySchema });
 export const CommunityVoteResponseSchema = z.object({ vote_count: CommunityCountSchema, has_voted: z.boolean() });
