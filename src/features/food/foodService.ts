@@ -6,19 +6,39 @@ import {
 } from "./contract/enums";
 import {
   ApiErrorResponseSchema,
+  CommunityApiErrorResponseSchema,
+  CommunityPostDetailSchema,
+  CommunityPostsResponseSchema,
+  CommunityPostResponseSchema,
+  CommunityRepliesResponseSchema,
+  CommunityReplyResponseSchema,
+  CommunityVoteResponseSchema,
   FoodPinDetailSchema,
   FoodPinsFeatureCollectionSchema,
   FoodReviewsResponseSchema,
   SubmitFoodReviewResponseSchema,
 } from "./contract/schemas";
 import type {
+  CommunityErrorCode,
+  CommunityPostDetail,
+  CommunityPostsQueryParams,
+  CommunityPostsResponse,
+  CommunityPostResponse,
+  CommunityRepliesResponse,
+  CommunityReplyResponse,
+  CommunityVoteResponse,
+  CreateCommunityPostInput,
+  CreateCommunityReplyInput,
   FoodCategory,
   FoodPinDetail,
   FoodPinSort,
   FoodPinsFeatureCollection,
   FoodReviewsResponse,
+  ReportCommunityItemInput,
   SubmitFoodReviewInput,
   SubmitFoodReviewResponse,
+  UpdateCommunityPostInput,
+  UpdateCommunityReplyInput,
 } from "./types";
 
 /** `globalThis.fetch` and a Hono `app.fetch` both satisfy this. */
@@ -65,6 +85,28 @@ export class FoodApiError extends Error {
   }
 }
 
+/** A failure of a community method. Its codes are apart from FoodApiError's, whose union stays closed (contract v0.7). */
+export class FoodCommunityApiError extends Error {
+  readonly status: number;
+  readonly code: CommunityErrorCode | FoodClientErrorCode;
+  /** For RATE_LIMITED: the seconds to wait before trying again (the Retry-After header). */
+  readonly retryAfterSeconds?: number;
+
+  constructor(status: number, code: CommunityErrorCode | FoodClientErrorCode, message: string, retryAfterSeconds?: number) {
+    super(message);
+    this.name = "FoodCommunityApiError";
+    this.status = status;
+    this.code = code;
+    if (retryAfterSeconds !== undefined) this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+/** A page of a thread's replies. `cursor` is the previous page's next_cursor; `limit` is 1-50, default 20. */
+export interface CommunityRepliesPage {
+  cursor?: string;
+  limit?: number;
+}
+
 export interface FoodReviewsPage {
   /** 1-50, default 20. */
   limit?: number;
@@ -93,6 +135,17 @@ async function toApiError(res: Pick<Response, "status" | "json" | "headers">): P
     envelope.data.error.message,
     Number.isFinite(retryAfter) ? retryAfter : undefined,
   );
+}
+
+/** As toApiError, with the codes of the community. */
+async function toCommunityError(res: Pick<Response, "status" | "json" | "headers">): Promise<FoodCommunityApiError> {
+  const envelope = CommunityApiErrorResponseSchema.safeParse(await res.json().catch(() => undefined));
+  if (!envelope.success) {
+    return new FoodCommunityApiError(res.status, "INTERNAL_ERROR", `Food API request failed with HTTP ${res.status}.`);
+  }
+  const { code, message } = envelope.data.error;
+  const retryAfter = Number(res.headers.get("Retry-After") ?? Number.NaN);
+  return new FoodCommunityApiError(res.status, code, message, Number.isFinite(retryAfter) ? retryAfter : undefined);
 }
 
 /** Picks the best available bilingual display name following the contract fallback rule. */
@@ -173,21 +226,22 @@ const answerWith = ({ body }: Entry) =>
   new Response(body, { status: 200, headers: { "Content-Type": "application/json" } });
 
 /**
- * Revalidates by ETag: a `304` is answered with the body stored for that URL. That body also answers
- * a request that got no response or a 5xx (stale-if-error), and `onStale` is then told why. Any other
+ * Revalidates by ETag: a `304` is answered with the body stored for that URL and reader (X-Author-Token).
+ * With `onStale`, that body also answers a request that got no response or a 5xx (stale-if-error), and
+ * `onStale` is then told why; without it, such a failure is always reported. Any other
  * answer is the API's word on that URL, so it replaces the entry: a 200 with its body, anything else
  * (a 404 for a removed place, say) with nothing.
  */
 function withEtagCache(
   send: (request: Request) => Promise<Response>,
   capacity: number,
-  onStale: FoodServiceDeps["onStale"],
+  onStale?: FoodServiceDeps["onStale"],
 ): (request: Request) => Promise<Response> {
   const entries = new Map<string, Entry>();
 
-  function store(url: string, entry: Entry): void {
-    entries.delete(url);
-    entries.set(url, entry);
+  function store(key: string, entry: Entry): void {
+    entries.delete(key);
+    entries.set(key, entry);
     // A Map iterates in insertion order, so the first key is the oldest.
     for (const oldest of entries.keys()) {
       if (entries.size <= capacity) break;
@@ -195,30 +249,32 @@ function withEtagCache(
     }
   }
 
-  async function remember(url: string, res: Response): Promise<Response> {
+  async function remember(key: string, res: Response): Promise<Response> {
     const etag = res.headers.get("ETag");
     if (res.status !== 200 || !etag) {
-      entries.delete(url);
+      entries.delete(key);
       return res;
     }
     const body = await res.text();
-    store(url, { etag, body });
+    store(key, { etag, body });
     return new Response(body, res);
   }
 
   /** Answers with `entry` in place of a failure, or reports the failure when there is none. */
   async function staleOr(url: string, entry: Entry | undefined, failure: Response | FoodApiError) {
-    if (!entry) {
+    if (!entry || !onStale) {
       if (failure instanceof Response) return failure;
       throw failure;
     }
-    onStale?.({ url, error: failure instanceof Response ? await toApiError(failure) : failure });
+    onStale({ url, error: failure instanceof Response ? await toApiError(failure) : failure });
     return answerWith(entry);
   }
 
   return async (request) => {
     const { url } = request;
-    const entry = entries.get(url);
+    // The API answers each author differently, so one reader's body is never another's.
+    const key = `${request.headers.get("X-Author-Token") ?? ""} ${url}`;
+    const entry = entries.get(key);
     if (entry) request.headers.set("If-None-Match", entry.etag);
     let res: Response;
     try {
@@ -227,15 +283,15 @@ function withEtagCache(
       return staleOr(url, entry, err instanceof FoodApiError ? err : unavailable(err));
     }
     if (res.status >= 500) return staleOr(url, entry, res);
-    if (res.status !== 304) return remember(url, res);
+    if (res.status !== 304) return remember(key, res);
     if (entry) {
-      store(url, entry); // marks it most recently used
+      store(key, entry); // marks it most recently used
       return answerWith(entry);
     }
     // Nothing here to answer it with: ask once more, unconditionally.
     const retry = new Request(request);
     retry.headers.delete("If-None-Match");
-    return remember(url, await send(retry));
+    return remember(key, await send(retry));
   };
 }
 
@@ -251,7 +307,9 @@ export function createFoodService({
   onStale,
 }: FoodServiceDeps) {
   const resilientSend = withResilience(send, timeoutMs);
-  const cachedSend = withEtagCache(resilientSend, cacheCapacity, onStale);
+  const cachedSend = withEtagCache(resilientSend, cacheCapacity, (stale) => onStale?.(stale));
+  // Without stale-if-error: a community that was switched off must not live on in this cache (ADR-F14).
+  const communitySend = withEtagCache(resilientSend, cacheCapacity);
   const client = hc<FoodApiApp>(baseUrl, {
     // This cache does the revalidation, so the browser's HTTP cache stays out of it. A POST shares its
     // URL with the reviews list, so it bypasses the cache: its answer must never stand in for the list.
@@ -261,7 +319,111 @@ export function createFoodService({
     },
   });
 
+  /**
+   * The district community (contract v0.7 §2.7) as one reader, `authorToken`: the guest's per-device review token,
+   * or nothing, with which every write is AUTHOR_TOKEN_REQUIRED. Failures are FoodCommunityApiError. A write is
+   * sent once and never retried: "try again" is another call with the same client_id.
+   */
+  function community(authorToken?: string) {
+    const { posts, replies } = hc<FoodApiApp>(baseUrl, {
+      headers: authorToken === undefined ? {} : { "X-Author-Token": authorToken },
+      fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+        try {
+          const request = new Request(input, { ...init, cache: "no-store" });
+          return await (request.method === "GET" ? communitySend(request) : resilientSend(request));
+        } catch (err) {
+          const { status, code, message } = err instanceof FoodApiError ? err : unavailable(err);
+          throw new FoodCommunityApiError(status, code, message);
+        }
+      },
+    }).api.v1.food.community;
+
+    return {
+      /** A page of a district's posts. With mode "off" it is empty. */
+      async listPosts({ limit, ...query }: CommunityPostsQueryParams): Promise<CommunityPostsResponse> {
+        const res = await posts.$get({ query: { ...query, limit: limit?.toString() } });
+        if (!res.ok) throw await toCommunityError(res);
+        return CommunityPostsResponseSchema.parse(await res.json());
+      },
+
+      /** A post with the first page of its replies. */
+      async getPost(id: string): Promise<CommunityPostDetail> {
+        const res = await posts[":id"].$get({ param: { id: encodeURIComponent(id) } });
+        if (!res.ok) throw await toCommunityError(res);
+        return CommunityPostDetailSchema.parse(await res.json());
+      },
+
+      /** A page of a post's replies, oldest first. */
+      async listReplies(postId: string, { cursor, limit }: CommunityRepliesPage = {}): Promise<CommunityRepliesResponse> {
+        const res = await posts[":id"].replies.$get({
+          param: { id: encodeURIComponent(postId) },
+          query: { cursor, limit: limit?.toString() },
+        });
+        if (!res.ok) throw await toCommunityError(res);
+        return CommunityRepliesResponseSchema.parse(await res.json());
+      },
+
+      /** Publishes a post, or returns the one that this client_id already made. Its `state` may be "pending". */
+      async createPost(input: CreateCommunityPostInput): Promise<CommunityPostResponse> {
+        const res = await posts.$post({ json: input });
+        if (!res.ok) throw await toCommunityError(res);
+        return CommunityPostResponseSchema.parse(await res.json());
+      },
+
+      /** Edits an own post within 15 minutes, or resolves and reopens it (`is_resolved`) at any time. */
+      async updatePost(id: string, input: UpdateCommunityPostInput): Promise<CommunityPostResponse> {
+        const res = await posts[":id"].$patch({ param: { id: encodeURIComponent(id) }, json: input });
+        if (!res.ok) throw await toCommunityError(res);
+        return CommunityPostResponseSchema.parse(await res.json());
+      },
+
+      /** Erases an own post for good, in every launch mode. */
+      async deletePost(id: string): Promise<void> {
+        const res = await posts[":id"].$delete({ param: { id: encodeURIComponent(id) } });
+        if (!res.ok) throw await toCommunityError(res);
+      },
+
+      /** Answers a post. As createPost for a repeated client_id. */
+      async createReply(postId: string, input: CreateCommunityReplyInput): Promise<CommunityReplyResponse> {
+        const res = await posts[":id"].replies.$post({ param: { id: encodeURIComponent(postId) }, json: input });
+        if (!res.ok) throw await toCommunityError(res);
+        return CommunityReplyResponseSchema.parse(await res.json());
+      },
+
+      /** Edits an own reply within 15 minutes. */
+      async updateReply(id: string, input: UpdateCommunityReplyInput): Promise<CommunityReplyResponse> {
+        const res = await replies[":id"].$patch({ param: { id: encodeURIComponent(id) }, json: input });
+        if (!res.ok) throw await toCommunityError(res);
+        return CommunityReplyResponseSchema.parse(await res.json());
+      },
+
+      /** Erases an own reply for good, in every launch mode. */
+      async deleteReply(id: string): Promise<void> {
+        const res = await replies[":id"].$delete({ param: { id: encodeURIComponent(id) } });
+        if (!res.ok) throw await toCommunityError(res);
+      },
+
+      /** Adds or removes the reader's upvote. Saying the same twice changes nothing. */
+      async setVote(kind: "post" | "reply", id: string, isVoted: boolean): Promise<CommunityVoteResponse> {
+        const { vote } = (kind === "post" ? posts : replies)[":id"];
+        const param = { id: encodeURIComponent(id) };
+        const res = await (isVoted ? vote.$put({ param }) : vote.$delete({ param }));
+        if (!res.ok) throw await toCommunityError(res);
+        return CommunityVoteResponseSchema.parse(await res.json());
+      },
+
+      /** Reports someone else's post or reply. A repeat replaces the earlier reason. */
+      async report(kind: "post" | "reply", id: string, input: ReportCommunityItemInput): Promise<void> {
+        const { report } = (kind === "post" ? posts : replies)[":id"];
+        const res = await report.$post({ param: { id: encodeURIComponent(id) }, json: input });
+        if (!res.ok) throw await toCommunityError(res);
+      },
+    };
+  }
+
   return {
+    community,
+
     /** Live GeoJSON food pins (`GET /api/v1/pins?overlay=food`). */
     async getFoodPins(filter: FoodPinsFilter = {}): Promise<FoodPinsFeatureCollection> {
       if (!CategoriesSchema.safeParse(filter.categories).success) {
