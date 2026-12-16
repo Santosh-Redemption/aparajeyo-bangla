@@ -36,9 +36,14 @@ export interface RespClient {
   quit(): Promise<void>;
 }
 
-const DEFAULT_CONNECT_TIMEOUT_MS = 5000;
-const DEFAULT_COMMAND_TIMEOUT_MS = 5000;
+const DEFAULT_CONNECT_TIMEOUT_MS = 1500;
+const DEFAULT_COMMAND_TIMEOUT_MS = 1000;
 const CRLF = Buffer.from("\r\n", "ascii");
+
+function logValkeyWarning(op: string, err: unknown): void {
+  const detail = err instanceof Error ? err.message : String(err);
+  console.warn(`[travel-valkey] ${op} failed; degrading gracefully:`, detail);
+}
 
 function encodeRespCommand(args: readonly string[]): Buffer {
   const parts: Buffer[] = [Buffer.from(`*${args.length}\r\n`, "ascii")];
@@ -477,15 +482,24 @@ export function createValkeyTravelCache(
 
   return {
     async get(key: string): Promise<string | null> {
-      return await client.get(`${keyPrefix}${key}`);
+      try {
+        return await client.get(`${keyPrefix}${key}`);
+      } catch (err) {
+        logValkeyWarning("cache.get", err);
+        return null;
+      }
     },
 
     async set(key: string, value: string, ttlSeconds: number): Promise<void> {
-      if (ttlSeconds <= 0) {
-        await client.del(`${keyPrefix}${key}`);
-        return;
+      try {
+        if (ttlSeconds <= 0) {
+          await client.del(`${keyPrefix}${key}`);
+          return;
+        }
+        await client.set(`${keyPrefix}${key}`, value, ttlSeconds);
+      } catch (err) {
+        logValkeyWarning("cache.set", err);
       }
-      await client.set(`${keyPrefix}${key}`, value, ttlSeconds);
     },
 
     async getEpoch(): Promise<number> {
@@ -494,23 +508,28 @@ export function createValkeyTravelCache(
         return memoEpoch;
       }
 
-      const raw = await client.get(epochKey);
-      let epoch = 1;
-      if (raw === null) {
-        await client.setNx(epochKey, "1");
-        const afterInit = await client.get(epochKey);
-        const parsed = afterInit !== null ? Number.parseInt(afterInit, 10) : 1;
-        epoch = Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
-      } else {
-        const parsed = Number.parseInt(raw, 10);
-        epoch = Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
-      }
+      try {
+        const raw = await client.get(epochKey);
+        let epoch = 1;
+        if (raw === null) {
+          await client.setNx(epochKey, "1");
+          const afterInit = await client.get(epochKey);
+          const parsed = afterInit !== null ? Number.parseInt(afterInit, 10) : 1;
+          epoch = Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
+        } else {
+          const parsed = Number.parseInt(raw, 10);
+          epoch = Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
+        }
 
-      if (epochMemoMs > 0) {
-        memoEpoch = epoch;
-        memoExpiresAtMs = nowMs + epochMemoMs;
+        if (epochMemoMs > 0) {
+          memoEpoch = epoch;
+          memoExpiresAtMs = nowMs + epochMemoMs;
+        }
+        return epoch;
+      } catch (err) {
+        logValkeyWarning("cache.getEpoch", err);
+        return memoEpoch ?? 1;
       }
-      return epoch;
     },
 
     async bumpEpoch(): Promise<number> {
@@ -555,25 +574,34 @@ export function createValkeyRateLimiter(
       }
 
       const prefixedKey = `${keyPrefix}ratelimit:${key}`;
-      const count = await client.incr(prefixedKey);
-      if (count === 1) {
-        await client.expire(prefixedKey, windowSeconds);
-      }
+      try {
+        const count = await client.incr(prefixedKey);
+        if (count === 1) {
+          await client.expire(prefixedKey, windowSeconds);
+        }
 
-      let remainingTtl = await client.ttl(prefixedKey);
-      if (remainingTtl === -1) {
-        await client.expire(prefixedKey, windowSeconds);
-        remainingTtl = windowSeconds;
-      } else if (remainingTtl < 0) {
-        remainingTtl = windowSeconds;
-      }
+        let remainingTtl = await client.ttl(prefixedKey);
+        if (remainingTtl === -1) {
+          await client.expire(prefixedKey, windowSeconds);
+          remainingTtl = windowSeconds;
+        } else if (remainingTtl < 0) {
+          remainingTtl = windowSeconds;
+        }
 
-      const allowed = count <= limit;
-      return {
-        allowed,
-        remaining: Math.max(0, limit - count),
-        retryAfterSeconds: allowed ? 0 : Math.max(1, remainingTtl),
-      };
+        const allowed = count <= limit;
+        return {
+          allowed,
+          remaining: Math.max(0, limit - count),
+          retryAfterSeconds: allowed ? 0 : Math.max(1, remainingTtl),
+        };
+      } catch (err) {
+        logValkeyWarning("ratelimit.consume", err);
+        return {
+          allowed: true,
+          remaining: limit,
+          retryAfterSeconds: 0,
+        };
+      }
     },
   };
 }

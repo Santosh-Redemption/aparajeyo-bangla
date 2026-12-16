@@ -62,7 +62,12 @@ export function createTravelInternalApp(deps: TravelInternalAppDeps) {
       c.header("Cache-Control", "no-store");
       return c.json(errorBody("NOT_FOUND"), 404);
     })
-    .onError((_err, c) => {
+    .onError((err, c) => {
+      console.error("[travel-internal] unhandled internal error", {
+        method: c.req.method,
+        path: c.req.path,
+        err,
+      });
       c.header("Cache-Control", "no-store");
       return c.json(errorBody("INTERNAL_ERROR"), 500);
     });

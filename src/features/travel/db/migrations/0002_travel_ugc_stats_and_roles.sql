@@ -109,6 +109,9 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'directus_travel') THEN
     CREATE ROLE directus_travel NOLOGIN;
   END IF;
+  IF NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN
+    EXECUTE format('GRANT travel_worker TO %I', current_user);
+  END IF;
 END $$;
 
 CREATE SCHEMA IF NOT EXISTS travel_osm_stage AUTHORIZATION travel_worker;

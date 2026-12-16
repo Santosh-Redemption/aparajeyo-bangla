@@ -248,6 +248,34 @@ describe("HTTP 500 error leak prevention & Cache-Control: no-store on errors", (
     });
   }
 
+  it("logs unexpected 500 errors to stderr while keeping the HTTP body sanitized", async () => {
+    const originalError = console.error;
+    const captured: unknown[][] = [];
+    console.error = (...args: unknown[]) => {
+      captured.push(args);
+    };
+
+    try {
+      const app = createTravelApp(
+        makeDeps({
+          repo: {
+            ...baseRepo,
+            listPins: async () => {
+              throw new Error(SENSITIVE_ERROR_MESSAGE);
+            },
+          } satisfies TravelRepository,
+        }),
+      );
+      const res = await app.request("/api/v1/pins?overlay=travel");
+      await assertSanitized500(res, "stderr logging check");
+      assert.equal(captured.length, 1);
+      const firstLog = captured[0]?.map((entry) => String(entry)).join(" ") ?? "";
+      assert.ok(firstLog.includes("unhandled internal error"));
+    } finally {
+      console.error = originalError;
+    }
+  });
+
   it("marks 4xx client error responses with Cache-Control: no-store", async () => {
     const app = createTravelApp(makeDeps({}));
     const badRes = await app.request("/api/v1/pins?overlay=travel&district_id=BD9999");

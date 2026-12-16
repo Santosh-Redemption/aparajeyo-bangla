@@ -273,6 +273,13 @@ export function createTravelApp(deps: TravelAppDeps) {
 
   app.onError((err, c) => {
     const errRes = toErrorResponse(err);
+    if (errRes.status >= 500) {
+      console.error("[travel-api] unhandled internal error", {
+        method: c.req.method,
+        path: c.req.path,
+        err,
+      });
+    }
     c.header("Cache-Control", "no-store");
     if (errRes.retryAfterSeconds !== undefined) {
       c.header("Retry-After", String(errRes.retryAfterSeconds));
