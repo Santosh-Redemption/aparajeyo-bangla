@@ -2,7 +2,7 @@
 
 # Aparajeyo Bangla — অপরাজেয় বাংলা
 
-**Verify what is happening across all 64 districts of Bangladesh in 60 seconds—corroborated news from 91 outlets, developing crises, official alerts, 48h weather, local food & travel discovery, and Ora AI (`bn` / `en`) on one live vector map.**
+**Verify what is happening across all 64 districts of Bangladesh in 60 seconds—corroborated news from over 100 outlets, developing crises, official alerts, 48h weather, local food & travel discovery, and Ora AI (`bn` / `en`) on one live vector map.**
 
 [![Next.js](https://img.shields.io/badge/Next.js-16.4-000000?style=flat-square&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19.3-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
@@ -44,7 +44,7 @@
 
 ## Overview
 
-When a crisis, roadblock, flood warning, or local discovery question hits Bangladesh, useful facts sit scattered across undated Facebook posts, single-outlet spin, YouTube vlogs, and buried official portals. **Aparajeyo Bangla** brings **100+ Bangladeshi news outlets** (`0–100` Corroboration Index & multi-day developing timelines), **official safety & fact-check alerts** (`BMD`, `USGS`, `BAMIS`, `CIRT`, `DMP`, `Rumor Scanner`, `Dismislab`, `FactWatch`), **48-hour district weather**, **local food discovery & community threads**, **domestic travel pipelines** *(in development)*, and the **Ora (`অরা`) bilingual AI companion** onto one vendor-independent vector map—covering all **8 Divisions**, **64 Districts** (`ADM2_PCODE`), and **507 Upazilas and City Corporations** (`ADM3_PCODE`) with Bangla-first (`bn` / `en`) localization.
+When a crisis, roadblock, flood warning, or local discovery question hits Bangladesh, useful facts sit scattered across undated Facebook posts, single-outlet spin, YouTube vlogs, and buried official portals. **Aparajeyo Bangla** brings **over 100 Bangladeshi news outlets** (`0–100` Corroboration Index & multi-day developing timelines), **official safety & fact-check alerts** (`BMD`, `USGS`, `BAMIS`, `CIRT`, `DMP`, `Rumor Scanner`, `Dismislab`, `FactWatch`), **48-hour district weather**, **local food discovery & community threads**, **domestic travel discovery**, and the **Ora (`অরা`) bilingual AI companion** onto one vendor-independent vector map—covering all **8 Divisions**, **64 Districts** (`ADM2_PCODE`), and **507 Upazilas and City Corporations** (`ADM3_PCODE`) with Bangla-first (`bn` / `en`) localization.
 
 **Try it in 1 click:** [Live News & Developing Crises](https://aparajeyobangla.live/?lens=news) · [Official & Fact-Check Alerts](https://aparajeyobangla.live/?s=alerts) · [48h District Weather](https://aparajeyobangla.live/?s=weather) · [Food Discovery](https://aparajeyobangla.live/?lens=food) · [Travel Discovery](https://aparajeyobangla.live/?lens=travel)
 
@@ -54,14 +54,14 @@ When a crisis, roadblock, flood warning, or local discovery question hits Bangla
 
 | Feature | Status | What It Does |
 |---|---|---|
-| **News & Developing Events Overlay (`overlay=news`)** | **Live** | Powered by the companion [Aparajeyo News Engine](https://github.com/Santosh-Redemption/news) (`91` active Bangladeshi outlets across international, national, and local scopes) with 24-hour BST timeline scrubbing, an equal-weight Corroboration Index (`0–100`), inline `[Outlet]` citations, multi-day Developing Event timelines, and real-time SSE updates. |
+| **News & Developing Events Overlay (`overlay=news`)** | **Live** | Powered by the companion [Aparajeyo News Engine](https://github.com/Santosh-Redemption/news) (over `100` Bangladeshi outlets across international, national, and local scopes) with 24-hour BST timeline scrubbing, an equal-weight Corroboration Index (`0–100`), inline `[Outlet]` citations, multi-day Developing Event timelines, and real-time SSE updates. |
 | **Official Public-Safety Alerts Overlay (`overlay=alerts`)** | **Live** | Real-time weather, seismic, agricultural, cyber, traffic, fact-check, and incident alerts sourced from BMD, USGS, BAMIS, CIRT, DMP, Rumor Scanner, Dismislab, and FactWatch, featuring severity/category filters, alert banners, and instant SSE notifications. |
 | **Interactive 64-District Vector Map (`/`)** | **Live** | Full-screen MapLibre GL v6 map with authentic 64-district GeoJSON boundaries, Bangla-first (`bn`/`en`) switching, dark and light themes, district intelligence panels, geolocation controls, and shareable URL deep links. |
 | **Hourly Weather Overlay (`overlay=weather`)** | **Live** | 48-hour Open-Meteo forecasts across all 64 districts with BMD rainfall tiers, 6-tier feels-like comfort choropleths, and a 60fps 24-hour BST time scrubber. |
 | **Ora (`অরা`) — Bilingual AI Companion** | **Live** | Animated Royal Bengal Tiger assistant (`TigerCompanion` + streaming `ChatPanel`) offering grounded, citation-backed Bangla, English, and Banglish Q&A across news, alerts, and food, streaming answers over SSE with clickable map deep links. |
 | **Food Discovery Overlay (`overlay=food`)** | **Live** | Hyper-local Bangladesh dining discovery aggregating OpenStreetMap, Overture Maps, Foursquare OS Places, AllThePlaces, and local restaurant chains (`Kacchi Bhai`, `Sultan's Dine`, `North End`, `Mr. Baker`, `Tasty Treat`) with full-text search, district rankings (`most_popular`, `most_viewed`, `top_rated`), curated video embeds, licensed photo galleries, view tracking, community threads, and moderated guest ratings & reviews. |
 | **Editorial Showcase (`/home`) & Live Docs Portal (`/docs`)** | **Live** | 3D Three.js Bangladesh showcase on `/home` and an interactive documentation, pitch deck, and role-based CMS portal on `/docs`. |
-| **Travel Discovery Overlay (`overlay=travel`)** | **In Development** | Geospatial destination API, Wikimedia media mirroring, and YouTube vlogger matching pipelines are built; the interactive map overlay UI and guest reviews are in development. |
+| **Travel Discovery (`lens=travel`)** | **Live** | Destination discovery across Bangladesh with geospatial pins, Wikimedia photo galleries, curated YouTube vlogger embeds, and district travel intelligence. |
 | **Flood, AQI & Community UGC** | **In Development** | Open-Meteo flood and air quality forecasts, self-hosted Bangladesh vector tiles, expanded Ora domains, and community photo contributions. |
 
 ---
