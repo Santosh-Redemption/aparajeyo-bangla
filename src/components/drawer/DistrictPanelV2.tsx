@@ -35,6 +35,8 @@ import {
 } from '@/features/map/registry';
 import { getDistrictDetails } from '@/services/dataService';
 import { getFoodService } from '@/services/foodClient';
+import { DistrictFoodCommunity } from '@/features/food/ui';
+import { getReviewerToken } from '@/lib/reviewerToken';
 import { getTravelService } from '@/services/travelClient';
 import { getNewsService, getPortalAlertsUrl } from '@/services/newsClient';
 import type { TravelCategory } from '@/features/travel';
@@ -166,6 +168,7 @@ export function DistrictPanelV2({
   const lens = useMapStore((s) => s.lens);
   const setLens = useMapStore((s) => s.setLens);
   const setFoodDistrictPcode = useMapStore((s) => s.setFoodDistrictPcode);
+  const selectPlace = useMapStore((s) => s.selectPlace);
   const setTravelDistrictPcode = useMapStore((s) => s.setTravelDistrictPcode);
   const alertsList = useMapStore((s) => s.alertsList);
   const alertsStoreStatus = useMapStore((s) => s.alertsStatus);
@@ -1042,73 +1045,85 @@ export function DistrictPanelV2({
                 </span>
               </button>
 
-              {foodLoading && (
-                <div role="status" className="space-y-2.5">
-                  <span className="sr-only">{t('food.loadingPlaces', language)}</span>
-                  <div className="h-12 rounded-xl bg-slate-200/80 dark:bg-slate-800/80 animate-pulse motion-reduce:animate-none" />
-                  <div className="h-24 rounded-xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse motion-reduce:animate-none" />
-                </div>
-              )}
-
-              {!foodLoading && foodSummary && !foodSummary.failed && (
-                <>
-                  <div className={cn(CARD_SURFACE_CLASS, 'flex items-center justify-between p-4')}>
-                    <span className="text-sm font-medium text-[var(--hud-text-muted)]">
-                      {t('lens.food', language)}
-                    </span>
-                    <span className="text-lg font-bold tabular-nums text-[var(--hud-text)]">
-                      {t('food.placesCount', language, { n: foodSummary.totalCount })}
-                    </span>
-                  </div>
-
-                  {foodSummary.topGroups.length > 0 ? (
-                    <section className={cn(CARD_SURFACE_CLASS, 'p-4 space-y-3')}>
-                      <h3 className="border-b border-[var(--hud-border)] pb-2.5 text-xs font-semibold tracking-[0.01em] text-[var(--hud-text-muted)]">
-                        {t('panel.food.topCategories', language)}
-                      </h3>
-                      <div className="space-y-2">
-                        {foodSummary.topGroups.map(({ groupId, count }) => {
-                          const group = FOOD_GROUP_BY_ID[groupId];
-                          return (
-                            <div
-                              key={groupId}
-                              className="flex items-center justify-between gap-2 text-sm"
-                            >
-                              <span className="flex items-center gap-2 min-w-0">
-                                <span
-                                  aria-hidden="true"
-                                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white dark:text-slate-950"
-                                  style={{ backgroundColor: 'var(--lens-food)' }}
-                                >
-                                  <svg
-                                    viewBox="0 0 24 24"
-                                    width="12"
-                                    height="12"
-                                    fill="currentColor"
-                                  >
-                                    {FOOD_GROUP_SVG_PATHS[groupId].map((d) => (
-                                      <path key={d} d={d} />
-                                    ))}
-                                  </svg>
-                                </span>
-                                <span className="font-medium text-[var(--hud-text)] truncate">
-                                  {t(group.labelKey, language)}
-                                </span>
-                              </span>
-                              <span className="font-semibold tabular-nums text-[var(--hud-text-muted)]">
-                                {formatNumber(count, language)}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </section>
-                  ) : (
-                    <p className="text-xs text-[var(--hud-text-muted)]">
-                      {t('panel.food.empty', language)}
-                    </p>
+              {districtPcode && (
+                <DistrictFoodCommunity
+                  key={districtPcode}
+                  districtId={districtPcode}
+                  districtName={primaryName}
+                  language={language}
+                  service={getFoodService()}
+                  authorToken={getReviewerToken()}
+                  onOpenPlace={(id, coordinates) => selectPlace(id, 'map', coordinates)}
+                >
+                  {foodLoading && (
+                    <div role="status" className="space-y-2.5">
+                      <span className="sr-only">{t('food.loadingPlaces', language)}</span>
+                      <div className="h-12 rounded-xl bg-slate-200/80 dark:bg-slate-800/80 animate-pulse motion-reduce:animate-none" />
+                      <div className="h-24 rounded-xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse motion-reduce:animate-none" />
+                    </div>
                   )}
-                </>
+
+                  {!foodLoading && foodSummary && !foodSummary.failed && (
+                    <>
+                      <div className={cn(CARD_SURFACE_CLASS, 'flex items-center justify-between p-4')}>
+                        <span className="text-sm font-medium text-[var(--hud-text-muted)]">
+                          {t('lens.food', language)}
+                        </span>
+                        <span className="text-lg font-bold tabular-nums text-[var(--hud-text)]">
+                          {t('food.placesCount', language, { n: foodSummary.totalCount })}
+                        </span>
+                      </div>
+
+                      {foodSummary.topGroups.length > 0 ? (
+                        <section className={cn(CARD_SURFACE_CLASS, 'p-4 space-y-3')}>
+                          <h3 className="border-b border-[var(--hud-border)] pb-2.5 text-xs font-semibold tracking-[0.01em] text-[var(--hud-text-muted)]">
+                            {t('panel.food.topCategories', language)}
+                          </h3>
+                          <div className="space-y-2">
+                            {foodSummary.topGroups.map(({ groupId, count }) => {
+                              const group = FOOD_GROUP_BY_ID[groupId];
+                              return (
+                                <div
+                                  key={groupId}
+                                  className="flex items-center justify-between gap-2 text-sm"
+                                >
+                                  <span className="flex items-center gap-2 min-w-0">
+                                    <span
+                                      aria-hidden="true"
+                                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white dark:text-slate-950"
+                                      style={{ backgroundColor: 'var(--lens-food)' }}
+                                    >
+                                      <svg
+                                        viewBox="0 0 24 24"
+                                        width="12"
+                                        height="12"
+                                        fill="currentColor"
+                                      >
+                                        {FOOD_GROUP_SVG_PATHS[groupId].map((d) => (
+                                          <path key={d} d={d} />
+                                        ))}
+                                      </svg>
+                                    </span>
+                                    <span className="font-medium text-[var(--hud-text)] truncate">
+                                      {t(group.labelKey, language)}
+                                    </span>
+                                  </span>
+                                  <span className="font-semibold tabular-nums text-[var(--hud-text-muted)]">
+                                    {formatNumber(count, language)}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </section>
+                      ) : (
+                        <p className="text-xs text-[var(--hud-text-muted)]">
+                          {t('panel.food.empty', language)}
+                        </p>
+                      )}
+                    </>
+                  )}
+                </DistrictFoodCommunity>
               )}
             </div>
           )}
