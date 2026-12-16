@@ -146,7 +146,7 @@ test("c1 a body that is not JSON is INVALID_COMMUNITY_INPUT, and 500 characters 
   expect((await saved(await reply(post, draft({ body: "x".repeat(500) })))).body).toHaveLength(500);
 });
 
-test("c1 a missing or malformed token, a malformed ID, and a tag before C-12 are refused", async () => {
+test("c1 a missing or malformed token, a malformed ID, and a tag on an unknown place are refused", async () => {
   const post = await insertCommunityPost(db.sql);
 
   expect(await problem(await reply(post, draft(), { token: null }))).toEqual([400, "AUTHOR_TOKEN_REQUIRED"]);

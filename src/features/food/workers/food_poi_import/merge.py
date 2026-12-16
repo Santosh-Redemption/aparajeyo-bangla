@@ -1,5 +1,6 @@
-"""merge_places (ADR-F05): one place merges into another, and its reviews, views and media move
-with it. The importer's automatic merges and the review-queue executor both call it."""
+"""merge_places (ADR-F05): one place merges into another, and its reviews, views, community tags
+and media move with it. The importer's automatic merges and the review-queue executor both call
+it."""
 
 from __future__ import annotations
 
@@ -129,6 +130,7 @@ def merge_places(
     merge_id = int(merge["id"])
 
     _move_reviews(cur, loser_id, survivor_id, merge_id)
+    _move_community_tags(cur, loser_id, survivor_id, merge_id)
     _move_app_views(cur, loser_id, survivor_id, app_views)
     # A match the survivor already has stays on the inactive loser, where nothing shows it.
     cur.execute(
@@ -220,6 +222,32 @@ def _move_reviews(cur: psycopg.Cursor[Any], loser_id: str, survivor_id: str, mer
             (loser_id, c["reviewer_hash"], c["survivor_review"]),
         )
     _supersede(cur, [c["survivor_review"] for c in displaced], survivor_id, ids)
+
+
+def _move_community_tags(
+    cur: psycopg.Cursor[Any], loser_id: str, survivor_id: str, merge_id: int
+) -> None:
+    """Points the posts and replies that tag the loser to the survivor, with a
+    ugc.community_place_moves row for each. A post stays in its district, also when the survivor is
+    across the border (ADR-F10)."""
+    cur.execute(
+        """
+        WITH posts AS (
+          UPDATE ugc.community_posts SET place_id = %(survivor)s
+          WHERE place_id = %(loser)s RETURNING id
+        ),
+        replies AS (
+          UPDATE ugc.community_replies SET place_id = %(survivor)s
+          WHERE place_id = %(loser)s RETURNING id
+        )
+        INSERT INTO ugc.community_place_moves
+          (merge_id, post_id, reply_id, from_place_id, to_place_id)
+        SELECT %(merge)s, id, NULL::uuid, %(loser)s, %(survivor)s FROM posts
+        UNION ALL
+        SELECT %(merge)s, NULL::uuid, id, %(loser)s, %(survivor)s FROM replies
+        """,
+        {"loser": loser_id, "survivor": survivor_id, "merge": merge_id},
+    )
 
 
 def _supersede(

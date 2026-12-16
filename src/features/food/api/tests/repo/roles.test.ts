@@ -87,13 +87,14 @@ test("food_api can do everything the community's repository does (v0.7)", async 
     const community = createCommunityRepository(sql);
     const draft = {
       clientId: crypto.randomUUID(), authorHash: "roles-author", districtId: "BD3026", type: "question", title: "Best kacchi?",
-      body: null, authorName: null, status: "approved",
+      body: null, authorName: null, placeId, status: "approved",
       moderation: { source: "rules", category: null, confidence: null, reason: null, judge: null, degraded: null },
     } as const;
 
     const created = await community.createPost(draft);
 
-    expect(created).toMatchObject({ title: "Best kacchi?", state: "published" });
+    expect(await community.findTaggablePlace(placeId, "BD3026")).toBe(placeId);
+    expect(created).toMatchObject({ title: "Best kacchi?", state: "published", place: { id: placeId } });
     expect(await community.createPost(draft)).toBeNull();
     expect(await community.findOwnPost("roles-author", draft.clientId)).toEqual(created);
     expect(await community.isBanned("roles-author")).toBe(false);
@@ -105,16 +106,16 @@ test("food_api can do everything the community's repository does (v0.7)", async 
     expect((await community.findReplies(post, null, { limit: 20, after: null })).rows).toHaveLength(1);
 
     const answer = {
-      clientId: crypto.randomUUID(), authorHash: "roles-author", postId: created!.id, body: "Call 01700000000", authorName: null,
+      clientId: crypto.randomUUID(), authorHash: "roles-author", postId: created!.id, body: "Call 01700000000", authorName: null, placeId,
       hasContactDetails: true, status: "approved", moderation: draft.moderation,
     } as const;
     const replied = await community.createReply(answer);
-    expect(replied).toMatchObject({ post_id: created!.id, state: "published", is_op: true });
+    expect(replied).toMatchObject({ post_id: created!.id, state: "published", is_op: true, place: { id: placeId } });
     expect(await community.createReply(answer)).toBeNull();
     expect(await community.findOwnReply("roles-author", answer.clientId)).toEqual(replied);
     expect(await community.findPost(created!.id, null)).toMatchObject({ reply_count: 1 });
 
-    const edit = { authorName: null, removesPlace: true, status: "approved", moderation: draft.moderation } as const;
+    const edit = { authorName: null, placeId: null, status: "approved", moderation: draft.moderation } as const;
     expect(await community.updatePost(created!.id, "roles-author", {
       edit: { ...edit, title: "Best tehari?", body: null }, isResolved: true,
     })).toMatchObject({ title: "Best tehari?", is_resolved: true });
@@ -253,6 +254,42 @@ test("no function in ugc can be executed by PUBLIC, nor a moderator's tool by an
     ]) {
       await expect(asRole(role, forbidden)).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
     }
+  }
+});
+
+// C-12 (ADR-F10): what merge_places needs to move tags, and no more.
+test("food_worker can move a community tag and record it, and neither read nor change anything else there", async () => {
+  const post = await insertCommunityPost(db.sql, { place_id: placeId });
+  await insertCommunityReply(db.sql, post, { place_id: placeId });
+  const loser = await insertPlace(db.sql);
+  await asRole("food_worker", async (sql) => {
+    const [merge] = await sql`INSERT INTO ugc.place_merges (loser_place_id, survivor_place_id, actor)
+      VALUES (${loser}, ${placeId}, 'roles') RETURNING id`;
+    await sql`UPDATE ugc.community_posts SET place_id = ${placeId} WHERE place_id = ${placeId} RETURNING id`;
+    await sql`UPDATE ugc.community_replies SET place_id = ${placeId} WHERE place_id = ${placeId} RETURNING id`;
+    await sql`INSERT INTO ugc.community_place_moves (merge_id, post_id, from_place_id, to_place_id)
+      VALUES (${merge!.id}, ${post}, ${loser}, ${placeId})`;
+  });
+  await db.sql`DELETE FROM places WHERE id = ${loser}`; // a later test expects one place
+  for (const forbidden of [
+    (sql: postgres.Sql) => sql`SELECT title FROM ugc.community_posts`,
+    (sql: postgres.Sql) => sql`SELECT author_token_hash FROM ugc.community_posts`,
+    (sql: postgres.Sql) => sql`SELECT body FROM ugc.community_replies`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_posts SET district_id = 'BD5010'`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_posts SET moderation_status = 'approved'`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_replies SET body = 'x'`,
+    (sql: postgres.Sql) => sql`INSERT INTO ugc.community_posts (client_id) VALUES (gen_random_uuid())`,
+    (sql: postgres.Sql) => sql`DELETE FROM ugc.community_posts`,
+    (sql: postgres.Sql) => sql`DELETE FROM ugc.community_replies`,
+    (sql: postgres.Sql) => sql`SELECT 1 FROM ugc.community_place_moves`,
+    (sql: postgres.Sql) => sql`DELETE FROM ugc.community_place_moves`,
+    (sql: postgres.Sql) => sql`SELECT 1 FROM ugc.community_bans`,
+    (sql: postgres.Sql) => sql`SELECT 1 FROM ugc.community_votes`,
+  ]) {
+    await expect(asRole("food_worker", forbidden)).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+  }
+  for (const role of ["food_api", "directus_food"] as const) {
+    await expect(asRole(role, (sql) => sql`SELECT 1 FROM ugc.community_place_moves`)).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
   }
 });
 

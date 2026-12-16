@@ -323,3 +323,75 @@ def test_a_chains_phone_website_and_hours_win_over_the_survivors_own(db, worker)
         "phone": "+8801713698941",
         "website": "https://www.kacchibhai.com/",
     }
+
+
+def add_post(db, place: str, **overrides) -> str:
+    row = {
+        "client_id": str(uuid.uuid4()),
+        "district_id": "BD3026",
+        "type": "question",
+        "title": "Is it open late?",
+        "author_token_hash": "guest-a",
+        "moderation_status": "approved",
+        "place_id": place,
+    } | overrides
+    return db._insert("ugc.community_posts", row, returning="id::text")["id"]
+
+
+def add_reply(db, post: str, place: str, **overrides) -> str:
+    row = {
+        "client_id": str(uuid.uuid4()),
+        "post_id": post,
+        "body": "Go early.",
+        "author_token_hash": "guest-b",
+        "moderation_status": "approved",
+        "place_id": place,
+    } | overrides
+    return db._insert("ugc.community_replies", row, returning="id::text")["id"]
+
+
+def tags(db) -> dict[str, str]:
+    """post or reply id -> the place it tags."""
+    rows = db.conn.execute(
+        "SELECT id::text AS id, place_id::text AS place FROM ugc.community_posts"
+        " UNION ALL SELECT id::text, place_id::text FROM ugc.community_replies"
+    ).fetchall()
+    return {r["id"]: r["place"] for r in rows}
+
+
+def test_the_community_tags_of_a_loser_move_to_the_survivor_and_each_move_is_recorded(db, worker):
+    loser, survivor = osm_and_overture(db)
+    other = db.insert_place(geom="SRID=4326;POINT(90.41 23.81)")
+    # Whatever a moderator decides later, a pending post keeps its tag too.
+    moved_post = add_post(db, loser, moderation_status="pending")
+    moved_reply = add_reply(db, moved_post, loser)
+    others = {add_post(db, survivor): survivor, add_post(db, other): other}
+
+    merge(worker, loser, survivor)
+
+    assert tags(db) == {moved_post: survivor, moved_reply: survivor, **others}
+    moves = db.conn.execute(
+        "SELECT c.post_id::text AS post, c.reply_id::text AS reply, c.from_place_id::text AS f,"
+        " c.to_place_id::text AS t, m.loser_place_id::text AS loser"
+        " FROM ugc.community_place_moves c JOIN ugc.place_merges m ON m.id = c.merge_id"
+    ).fetchall()
+    assert {(m["post"], m["reply"], m["f"], m["t"], m["loser"]) for m in moves} == {
+        (moved_post, None, loser, survivor, loser),
+        (None, moved_reply, loser, survivor, loser),
+    }
+    assert len(moves) == 2
+
+
+def test_a_merge_across_a_district_border_keeps_the_post_in_its_district(db, worker):
+    loser, _ = osm_and_overture(db)
+    survivor = db.insert_place(district_id="BD5010", geom="SRID=4326;POINT(89.4 24.9)")
+    post = add_post(db, loser)
+
+    merge(worker, loser, survivor)
+
+    row = db.conn.execute(
+        "SELECT district_id, place_id::text AS place, edited_at FROM ugc.community_posts"
+        " WHERE id = %s",
+        (post,),
+    ).fetchone()
+    assert row == {"district_id": "BD3026", "place": survivor, "edited_at": None}

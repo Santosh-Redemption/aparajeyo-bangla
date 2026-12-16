@@ -1,7 +1,24 @@
 // All SQL of the district community (contract v0.7 §2.7). Rows are mapped to DTOs in community.ts.
-import type { CommunityItemState, CommunityPostSort, CommunityPostType, CommunityReply, CommunityReportReason } from "../types";
+import type {
+  CommunityItemState, CommunityPostSort, CommunityPostType, CommunityReply, CommunityReportReason, FoodCategory, PlaceSource,
+} from "../types";
 import type { PgPool } from "./db";
 import type { ModerationAudit } from "./moderation";
+
+/** A tagged place that everyone may see, with what a card shows of it. */
+export interface PlaceCardRow {
+  id: string;
+  district_id: string;
+  name_en: string | null;
+  name_bn: string | null;
+  category: FoodCategory;
+  thumb_s3_key: string | null;
+  rating: number | null;
+  lng: number;
+  lat: number;
+  /** As PinRow.credits. */
+  credits: PlaceSource[];
+}
 
 /** A row of ugc.community_posts as the API sends it. The CHECK constraints of 0026 enforce the types. */
 export interface CommunityPostRow {
@@ -14,6 +31,8 @@ export interface CommunityPostRow {
   title: string | null;
   body: string | null;
   author_name: string | null;
+  /** Null: no tag, or a place that is not visible now. */
+  place: PlaceCardRow | null;
   is_resolved: boolean;
   vote_count: number;
   /** Whether the reader of the row upvoted it. */
@@ -34,6 +53,8 @@ export interface CommunityPostRow {
 export interface CommunityReplyRow {
   id: string;
   post_id: string;
+  /** The post's district. Never sent. */
+  district_id: string;
   state: CommunityReply["state"];
   /** Never sent: it tells whose reply this is. */
   author_token_hash: string;
@@ -41,6 +62,8 @@ export interface CommunityReplyRow {
   is_op: boolean;
   body: string | null;
   author_name: string | null;
+  /** As on a post. */
+  place: PlaceCardRow | null;
   vote_count: number;
   has_voted: boolean;
   edited_at: string | null;
@@ -63,6 +86,7 @@ export interface NewCommunityPost {
   title: string;
   body: string | null;
   authorName: string | null;
+  placeId: string | null;
   status: "approved" | "pending";
   moderation: ModerationAudit;
 }
@@ -74,6 +98,7 @@ export interface NewCommunityReply {
   postId: string;
   body: string;
   authorName: string | null;
+  placeId: string | null;
   /** Decides when the reply expires (ADR-F12). */
   hasContactDetails: boolean;
   status: "approved" | "pending";
@@ -84,8 +109,8 @@ export interface NewCommunityReply {
 interface CommunityItemEdit {
   body: string | null;
   authorName: string | null;
-  /** The only change of the tag that an author can make until C-12. */
-  removesPlace: boolean;
+  /** The new tag, from findTaggablePlace, or null for none. Undefined: the tag stays, also if its place is hidden now. */
+  placeId: string | null | undefined;
   /** Where the moderation puts the item, unless it is pending: only a moderator takes it out of that. */
   status: "approved" | "pending";
   moderation: ModerationAudit;
@@ -173,9 +198,31 @@ export function createCommunityRepository(sql: PgPool) {
          WHEN moderation_status = 'pending' THEN 'pending'
          ELSE 'removed' END AS state`;
 
+  /** Place `p` is one that everyone sees on the map. */
+  const isVisiblePlace = () => sql`p.overlay_type = 'food' AND p.is_active AND NOT p.is_hidden`;
+
+  /** The card of the place that an item tags, or NULL while the place is hidden or inactive. */
+  const placeColumn = (item: "community_posts" | "community_replies") => sql`(
+    SELECT jsonb_build_object(
+      'id', p.id, 'district_id', p.district_id, 'name_en', p.eff_name_en, 'name_bn', p.eff_name_bn,
+      'category', p.category, 'thumb_s3_key', p.wikimedia_s3_keys ->> 0, 'rating', ps.rating::float8,
+      'lng', ST_X(p.eff_geom), 'lat', ST_Y(p.eff_geom),
+      -- An ODbL row is credited to OSM, whatever its source (ADR-F02).
+      'credits', ARRAY(
+        SELECT DISTINCT CASE WHEN c.license = 'ODbL-1.0' THEN 'osm' ELSE c.source END
+        FROM (SELECT p.source, p.source_license AS license
+              UNION ALL
+              SELECT r.source, r.license FROM place_source_records r WHERE r.place_id = p.id) c))
+    FROM places t
+    -- A merge moves the tags it finds. One stored while the merge ran still names the merged place.
+    JOIN places p ON p.id = coalesce(t.merged_into, t.id)
+    LEFT JOIN ugc.place_stats ps ON ps.place_id = p.id
+    WHERE t.id = ${sql(item)}.place_id AND ${isVisiblePlace()}
+  ) AS place`;
+
   const postColumns = (viewer: string | null) => sql`
     id, district_id, type, ${stateColumn()}, author_token_hash, title, body, author_name,
-    resolved_at IS NOT NULL AS is_resolved, vote_count, reply_count,
+    ${placeColumn("community_posts")}, resolved_at IS NOT NULL AS is_resolved, vote_count, reply_count,
     EXISTS (SELECT 1 FROM ugc.community_votes v WHERE v.post_id = community_posts.id AND v.voter_token_hash = ${viewer}) AS has_voted,
     ${dhaka("edited_at")} AS edited_at,
     ${dhaka("created_at")} AS created_at,
@@ -185,7 +232,8 @@ export function createCommunityRepository(sql: PgPool) {
     ${position("created_at")} AS created_position, ${position("last_activity_at")} AS activity_position`;
 
   const replyColumns = (viewer: string | null) => sql`
-    id, post_id, ${stateColumn()}, author_token_hash, body, author_name, vote_count,
+    id, post_id, ${stateColumn()}, author_token_hash, body, author_name, ${placeColumn("community_replies")}, vote_count,
+    (SELECT p.district_id FROM ugc.community_posts p WHERE p.id = community_replies.post_id) AS district_id,
     EXISTS (SELECT 1 FROM ugc.community_votes v WHERE v.reply_id = community_replies.id AND v.voter_token_hash = ${viewer}) AS has_voted,
     author_token_hash = (SELECT p.author_token_hash FROM ugc.community_posts p WHERE p.id = community_replies.post_id) AS is_op,
     ${dhaka("edited_at")} AS edited_at,
@@ -248,7 +296,7 @@ export function createCommunityRepository(sql: PgPool) {
   /** What an edit of a post and of a reply have in common. */
   const editedColumns = ({ moderation, ...edit }: CommunityItemEdit) => sql`
     body = ${edit.body}, author_name = ${edit.authorName},
-    place_id = CASE WHEN ${edit.removesPlace}::boolean THEN NULL ELSE place_id END,
+    place_id = ${edit.placeId === undefined ? sql`place_id` : sql`${edit.placeId}`},
     moderation_status = CASE WHEN moderation_status = 'pending' THEN 'pending' ELSE ${edit.status} END,
     moderation_source = ${moderation.source}, moderation_category = ${moderation.category},
     moderation_confidence = ${moderation.confidence}, moderation_reason = ${moderation.reason},
@@ -350,6 +398,14 @@ export function createCommunityRepository(sql: PgPool) {
       return row ?? null;
     },
 
+    /** What a tag on `id` is stored as: the place, or the survivor it was merged into. Null: not a visible food place of the district. */
+    async findTaggablePlace(id: string, districtId: string): Promise<string | null> {
+      const [row] = await sql<{ id: string }[]>`
+        SELECT p.id FROM places t JOIN places p ON p.id = coalesce(t.merged_into, t.id)
+        WHERE t.id = ${id} AND p.district_id = ${districtId} AND ${isVisiblePlace()}`;
+      return row?.id ?? null;
+    },
+
     /** Whether a moderator's ban on this author holds now. */
     async isBanned(authorHash: string): Promise<boolean> {
       const rows = await sql`
@@ -371,12 +427,12 @@ export function createCommunityRepository(sql: PgPool) {
       const { moderation } = post;
       const [row] = await sql<CommunityPostRow[]>`
         INSERT INTO ugc.community_posts (
-          client_id, author_token_hash, district_id, type, title, body, author_name, moderation_status,
+          client_id, author_token_hash, district_id, type, title, body, author_name, place_id, moderation_status,
           moderation_source, moderation_category, moderation_confidence, moderation_reason, moderation_judge,
           moderation_degraded
         ) VALUES (
           ${post.clientId}, ${post.authorHash}, ${post.districtId}, ${post.type}, ${post.title}, ${post.body},
-          ${post.authorName}, ${post.status}, ${moderation.source}, ${moderation.category}, ${moderation.confidence},
+          ${post.authorName}, ${post.placeId}, ${post.status}, ${moderation.source}, ${moderation.category}, ${moderation.confidence},
           ${moderation.reason}, ${moderation.judge}, ${moderation.degraded}
         )
         ON CONFLICT (author_token_hash, client_id) DO NOTHING
@@ -459,12 +515,12 @@ export function createCommunityRepository(sql: PgPool) {
       const { moderation } = reply;
       const [row] = await sql<CommunityReplyRow[]>`
         INSERT INTO ugc.community_replies (
-          client_id, author_token_hash, post_id, body, author_name, has_contact_details, moderation_status,
+          client_id, author_token_hash, post_id, body, author_name, place_id, has_contact_details, moderation_status,
           moderation_source, moderation_category, moderation_confidence, moderation_reason, moderation_judge,
           moderation_degraded
         )
         SELECT ${reply.clientId}::uuid, ${reply.authorHash}, id, ${reply.body}, ${reply.authorName},
-               ${reply.hasContactDetails}::boolean, ${reply.status}, ${moderation.source}, ${moderation.category},
+               ${reply.placeId}::uuid, ${reply.hasContactDetails}::boolean, ${reply.status}, ${moderation.source}, ${moderation.category},
                ${moderation.confidence}::double precision, ${moderation.reason}, ${moderation.judge}, ${moderation.degraded}
         FROM ugc.community_posts
         WHERE id = ${reply.postId} AND ${isPublished()} AND ${isPostUnexpired()}

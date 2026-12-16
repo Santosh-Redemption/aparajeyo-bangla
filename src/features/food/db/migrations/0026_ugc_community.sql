@@ -3,7 +3,7 @@
 -- frozen when it first reaches production. C-01: the posts table. C-02: the replies table and its trigger.
 -- C-03: the bans table, and the grants to post. C-05: the grants to reply. C-06: the grants to edit, resolve and self-delete.
 -- C-07: the votes table and its trigger. C-09: the reports table and its trigger. C-10: the moderator's queue and functions.
--- C-11: the purge.
+-- C-11: the purge. C-12: the moves of place tags in a merge, and the grants to tag a place and to move tags.
 -- R13 (ADR-F10): posts are user-generated content, so they live in ugc, and the only foreign keys out of it
 -- point to public.places(id). Nothing in public references ugc.
 CREATE TABLE ugc.community_posts (
@@ -253,6 +253,21 @@ CREATE TRIGGER community_reports_hide
   AFTER INSERT OR UPDATE ON ugc.community_reports
   FOR EACH ROW EXECUTE FUNCTION ugc.trg_community_reports_hide();
 
+-- Every tag that merge_places() moved (ADR-F10), with the two targets of community_votes: what an undo needs.
+CREATE TABLE ugc.community_place_moves (
+  id            bigserial PRIMARY KEY,
+  merge_id      bigint    NOT NULL REFERENCES ugc.place_merges(id) ON DELETE CASCADE,
+  post_id       uuid      NULL REFERENCES ugc.community_posts(id) ON DELETE CASCADE,
+  reply_id      uuid      NULL REFERENCES ugc.community_replies(id) ON DELETE CASCADE,
+  from_place_id uuid      NOT NULL REFERENCES public.places(id) ON DELETE CASCADE,
+  to_place_id   uuid      NOT NULL REFERENCES public.places(id) ON DELETE CASCADE,
+  CONSTRAINT community_place_moves_one_target_chk CHECK (num_nonnulls(post_id, reply_id) = 1),
+  -- A merge moves an item once. They also serve ON DELETE CASCADE from the items.
+  CONSTRAINT community_place_moves_one_per_post UNIQUE (post_id, merge_id),
+  CONSTRAINT community_place_moves_one_per_reply UNIQUE (reply_id, merge_id)
+);
+CREATE INDEX community_place_moves_merge_idx ON ugc.community_place_moves (merge_id);
+
 -- Authors whom the moderator blocked (ADR-F13), by token hash: there are no bans by IP address, because many
 -- phones share one. An author may have several; any one that has not ended blocks.
 CREATE TABLE ugc.community_bans (
@@ -456,11 +471,11 @@ BEGIN
     GRANT SELECT ON ugc.community_posts, ugc.community_replies, ugc.community_votes, ugc.community_reports,
                     ugc.community_bans TO food_api;
     -- Column by column, as in 0021: a new item can never bring its own votes, replies, immunity or dates.
-    GRANT INSERT (client_id, district_id, type, title, body, author_name, author_token_hash, moderation_status,
+    GRANT INSERT (client_id, district_id, type, title, body, author_name, place_id, author_token_hash, moderation_status,
                   moderation_source, moderation_category, moderation_confidence, moderation_reason, moderation_judge,
                   moderation_degraded)
       ON ugc.community_posts TO food_api;
-    GRANT INSERT (client_id, post_id, body, author_name, author_token_hash, has_contact_details, moderation_status,
+    GRANT INSERT (client_id, post_id, body, author_name, place_id, author_token_hash, has_contact_details, moderation_status,
                   moderation_source, moderation_category, moderation_confidence, moderation_reason, moderation_judge,
                   moderation_degraded)
       ON ugc.community_replies TO food_api;
@@ -481,6 +496,12 @@ BEGIN
           UPDATE (reason, reporter_ip_hash, created_at)
       ON ugc.community_reports TO food_api;
   END IF;
+  -- merge_places() runs as food_worker (0023). It moves tags, and reads nothing that anyone wrote.
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'food_worker') THEN
+    GRANT SELECT (id, place_id), UPDATE (place_id) ON ugc.community_posts, ugc.community_replies TO food_worker;
+    GRANT INSERT ON ugc.community_place_moves TO food_worker;
+    GRANT USAGE ON SEQUENCE ugc.community_place_moves_id_seq TO food_worker;
+  END IF;
 END $$;
 
 -- migrate:down
@@ -490,6 +511,7 @@ DROP FUNCTION ugc.moderate_community(text, uuid, text, text);
 DROP VIEW ugc.community_queue;
 -- Each table takes its indexes, constraints, triggers and grants with it.
 DROP TABLE ugc.community_bans;
+DROP TABLE ugc.community_place_moves;
 DROP TABLE ugc.community_reports;
 DROP FUNCTION ugc.trg_community_reports_hide();
 DROP TABLE ugc.community_votes;

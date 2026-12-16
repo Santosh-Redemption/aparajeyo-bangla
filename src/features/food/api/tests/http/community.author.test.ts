@@ -186,13 +186,12 @@ test("c2 null or blank removes the body and the name, and an absent key keeps th
     .toMatchObject({ body: "Anywhere.", author_name: null, title: "Where is the best kacchi?" });
 });
 
-test("c2 a tag can be removed; until C-12 can check the place, another one is refused", async () => {
+test("c2 a tag survives an edit that does not mention it, and can be removed", async () => {
   const token = newToken();
   const place = await insertPlace(db.sql);
   for (const kind of KINDS) {
     const id = await insert(kind, token, { place_id: place });
 
-    expect(await problem(await edit(kind, id, { place_id: place }, { token }))).toEqual([400, "COMMUNITY_PLACE_INVALID"]);
     expect((await edit(kind, id, RENAME, { token })).status).toBe(200);
     expect(await stored(kind, id)).toMatchObject({ place_id: place });
     expect((await edit(kind, id, { place_id: null }, { token })).status).toBe(200);

@@ -193,7 +193,7 @@ test.each([
 // Links and phone numbers: community.contact.test.ts.
 test.each([
   ["profanity in the title", { title: "What the fuck is this kacchi" }, "COMMUNITY_CONTENT_REJECTED"],
-  ["a tagged place, until C-12 can check it", { place_id: "f00d7000-0000-4000-8000-000000000001" }, "COMMUNITY_PLACE_INVALID"],
+  ["a tagged place that does not exist", { place_id: "f00d7000-0000-4000-8000-000000000001" }, "COMMUNITY_PLACE_INVALID"],
 ])("%s is refused and not stored", async (_what, overrides, code) => {
   const token = newToken();
 

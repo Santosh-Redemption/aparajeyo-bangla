@@ -23,7 +23,9 @@ import {
 } from "./community_repository";
 import type { Config } from "./config";
 import { communityErrorBody, errorBody } from "./errors";
+import type { ImgproxySigner } from "./imgproxy";
 import { parseJson } from "./json";
+import { toPlaceCard } from "./mappers";
 import type { RateDecision, RateLimiter } from "./ratelimit";
 import { rateLimited, requestIp } from "./request";
 import { authorTag, reviewerHash } from "./reviewer";
@@ -34,6 +36,7 @@ interface CommunityDeps {
   community: CommunityRepository;
   rateLimiter: RateLimiter;
   clock: Clock;
+  signer: ImgproxySigner;
   itemModerator: ItemModerator;
 }
 
@@ -109,6 +112,7 @@ const repliesQueryValidator = zValidator(
 );
 
 const INVALID_INPUT = communityErrorBody("INVALID_COMMUNITY_INPUT");
+const PLACE_INVALID = communityErrorBody("COMMUNITY_PLACE_INVALID");
 
 const createPostValidator = (districtIds: ReadonlySet<string>) =>
   zValidator(
@@ -161,6 +165,7 @@ interface Viewer {
   now: number;
   /** The key of author_tag. */
   secretHex: string;
+  signer: ImgproxySigner;
 }
 
 /** The text of a removed or deleted item is never sent, even if its row still holds it. */
@@ -175,7 +180,7 @@ function seenBy(viewer: Viewer, postId: string, row: CommunityPostRow | Communit
     body: isWhole ? row.body : null,
     author_name: isWhole ? row.author_name : null,
     author_tag: isWhole ? authorTag(viewer.secretHex, postId, row.author_token_hash) : null,
-    place: null, // C-12
+    place: isWhole && row.place !== null ? toPlaceCard(row.place, viewer.signer) : null,
     has_voted: row.has_voted,
     is_mine: isMine,
     editable_until: isEditable ? row.edit_window_end : null,
@@ -245,12 +250,12 @@ function outsiderProblem(row: CommunityPostRow | CommunityReplyRow | null, perso
 /** A field after an edit: an absent key keeps it, and null or a blank text removes it. */
 const edited = (value: string | null | undefined, current: string | null) => (value === undefined ? current : value || null);
 
-export function createCommunityRoutes({ config, community, rateLimiter, clock, itemModerator }: CommunityDeps) {
+export function createCommunityRoutes({ config, community, rateLimiter, clock, signer, itemModerator }: CommunityDeps) {
   const { mode } = config.community;
   const createPost = createPostValidator(config.districtIds);
 
   const viewerOf = (hash: string | null): Viewer =>
-    ({ hash, now: clock.now(), secretHex: config.reviews.hashSecretHex });
+    ({ hash, now: clock.now(), secretHex: config.reviews.hashSecretHex, signer });
 
   /** ip: null, because an author is never recognized by an IP address. */
   const hashOf = (token: string) => reviewerHash(config.reviews.hashSecretHex, { token, ip: null });
@@ -440,8 +445,8 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
       const repeated = await community.findOwnPost(authorHash, input.client_id);
       if (repeated !== null) return answerRepeat(c, repeated, authorHash);
 
-      // Until C-12 can check the place, a tag is refused rather than stored unchecked or dropped in silence.
-      if (input.place_id !== undefined) return c.json(communityErrorBody("COMMUNITY_PLACE_INVALID"), 400);
+      const placeId = input.place_id === undefined ? null : await community.findTaggablePlace(input.place_id, input.district_id);
+      if (input.place_id !== undefined && placeId === null) return c.json(PLACE_INVALID, 400);
 
       const moderation = await itemModerator.moderateItem(texts);
       if (moderation.action === "block") return c.json(communityErrorBody("COMMUNITY_CONTENT_REJECTED"), 400);
@@ -452,6 +457,7 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
         districtId: input.district_id,
         type: input.type,
         ...texts,
+        placeId,
         status: moderation.action === "review" ? "pending" : "approved",
         moderation: moderation.audit,
       });
@@ -490,11 +496,12 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
 
       const refuse = (problem: "COMMUNITY_ITEM_NOT_FOUND" | "THREAD_CLOSED") =>
         problem === "THREAD_CLOSED" ? c.json(communityErrorBody(problem), 409) : c.json(communityErrorBody(problem), 404);
-      const problem = replyProblem(await community.findPost(postId, authorHash));
-      if (problem !== null) return refuse(problem);
+      const post = await community.findPost(postId, authorHash);
+      const problem = replyProblem(post);
+      if (post === null || problem !== null) return refuse(problem ?? "COMMUNITY_ITEM_NOT_FOUND");
 
-      // As for posts, until C-12.
-      if (input.place_id !== undefined) return c.json(communityErrorBody("COMMUNITY_PLACE_INVALID"), 400);
+      const placeId = input.place_id === undefined ? null : await community.findTaggablePlace(input.place_id, post.district_id);
+      if (input.place_id !== undefined && placeId === null) return c.json(PLACE_INVALID, 400);
 
       const moderation = await itemModerator.moderateItem({ title: null, ...texts });
       if (moderation.action === "block") return c.json(communityErrorBody("COMMUNITY_CONTENT_REJECTED"), 400);
@@ -504,6 +511,7 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
         authorHash,
         postId,
         ...texts,
+        placeId,
         hasContactDetails: contact.hasContactDetails,
         status: moderation.action === "review" ? "pending" : "approved",
         moderation: moderation.audit,
@@ -533,8 +541,8 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
 
       let edit: CommunityPostEdit | null = null;
       if (changesText) {
-        // As for new posts, until C-12.
-        if (changes.place_id) return c.json(communityErrorBody("COMMUNITY_PLACE_INVALID"), 400);
+        const placeId = changes.place_id ? await community.findTaggablePlace(changes.place_id, post.district_id) : changes.place_id;
+        if (changes.place_id && placeId === null) return c.json(PLACE_INVALID, 400);
 
         const texts = {
           title: edited(changes.title, post.title),
@@ -550,7 +558,7 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
 
         edit = {
           ...texts,
-          removesPlace: changes.place_id === null,
+          placeId,
           status: moderation.action === "review" ? "pending" : "approved",
           moderation: moderation.audit,
         };
@@ -574,7 +582,8 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
       const problem = changeProblem(reply, viewerOf(authorHash), true);
       if (reply === null || problem !== null) return refuseItem(c, problem);
 
-      if (input.place_id) return c.json(communityErrorBody("COMMUNITY_PLACE_INVALID"), 400);
+      const placeId = input.place_id ? await community.findTaggablePlace(input.place_id, reply.district_id) : input.place_id;
+      if (input.place_id && placeId === null) return c.json(PLACE_INVALID, 400);
 
       const texts = {
         title: null,
@@ -590,7 +599,7 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
       const updated = await community.updateReply(id, authorHash, {
         ...texts,
         hasContactDetails: contact.hasContactDetails,
-        removesPlace: input.place_id === null,
+        placeId,
         status: moderation.action === "review" ? "pending" : "approved",
         moderation: moderation.audit,
       });

@@ -1,10 +1,11 @@
 // Pure row-to-DTO mapping.
 import type {
-  FoodPhoto, FoodPinDetail, FoodPinFeature, FoodPinsFeatureCollection, FoodReview, FoodReviewsResponse,
+  CommunityPlaceCard, FoodPhoto, FoodPinDetail, FoodPinFeature, FoodPinsFeatureCollection, FoodReview, FoodReviewsResponse,
   FoodSearchEcho, FoodSearchItem, FoodSearchResponse,
 } from "../types";
 import { PLACE_SOURCES } from "../contract/enums";
 import { attributionText, chainOf, toAttribution } from "./attribution";
+import type { PlaceCardRow } from "./community_repository";
 import type { ImgproxySigner } from "./imgproxy";
 import {
   pinLimit, type PhotoRow, type PinRow, type PinScope, type PlaceRow, type ReviewRow, type ReviewStatsRow,
@@ -164,6 +165,21 @@ function toPinFeature(row: PinRow, signer: ImgproxySigner): FoodPinFeature {
       view_count: row.view_count,
       rating: row.rating,
     },
+  };
+}
+
+/** The place that a community post or reply tags (contract v0.7). */
+export function toPlaceCard(row: PlaceCardRow, signer: ImgproxySigner): CommunityPlaceCard {
+  return {
+    id: row.id,
+    district_id: row.district_id,
+    name_en: row.name_en,
+    name_bn: row.name_bn,
+    category: row.category,
+    thumbnail_url: row.thumb_s3_key === null ? null : signer.sign(row.thumb_s3_key, 320),
+    rating: row.rating,
+    coordinates: [row.lng, row.lat],
+    attribution_text: attributionText(row.credits),
   };
 }
 
