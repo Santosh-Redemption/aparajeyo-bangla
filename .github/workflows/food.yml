@@ -162,6 +162,32 @@ jobs:
       - run: uv sync --frozen
       - run: uv run pytest -m golden -q
 
+  # Seam S11: the community UI in happy-dom (ADR-F14). React comes from the repository root, so the root is
+  # installed too, and the root's compiler checks the types. Other tracks' type errors do not fail this job.
+  ui:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: src/features/food
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: "${{ env.BUN_VERSION }}" }
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - run: bun install --frozen-lockfile
+      - run: bun run test:ui
+      - run: bunx eslint --max-warnings 0 src/features/food/ui
+        working-directory: .
+      - name: No type errors in src/features/food/ui/
+        working-directory: .
+        run: |
+          status=0
+          bunx tsc --noEmit --pretty false > "$RUNNER_TEMP/tsc.txt" || status=$?
+          if grep '^src/features/food/ui/' "$RUNNER_TEMP/tsc.txt"; then exit 1; fi
+          # Without a type error to show for it, a failure is the compiler's own.
+          if [[ $status -ne 0 ]] && ! grep -q 'error TS' "$RUNNER_TEMP/tsc.txt"; then cat "$RUNNER_TEMP/tsc.txt"; exit "$status"; fi
+
   compliance:
     runs-on: ubuntu-24.04
     defaults:

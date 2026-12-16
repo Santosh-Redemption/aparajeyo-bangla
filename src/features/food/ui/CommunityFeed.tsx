@@ -1,0 +1,128 @@
+"use client";
+// The posts of a district, with their filters.
+import type { ReactNode } from "react";
+import { COMMUNITY_POST_SORTS, COMMUNITY_POST_TYPES } from "../contract/enums";
+import type { CommunityPost, CommunityPostSort, CommunityPostType } from "../types";
+import { STRINGS, type Language } from "./i18n";
+import { Dot } from "./labels";
+import { LoadFailed } from "./LoadFailed";
+import { PostCard } from "./PostCard";
+import { CARD, FIELD, MUTED, pill, PRIMARY, SECONDARY } from "./styles";
+import { type Feed, type Filters, NO_FILTERS } from "./useFeed";
+
+interface CommunityFeedProps {
+  feed: Feed;
+  districtName: string;
+  /** Whether this browser can prove later that a post is its own. */
+  isAuthor: boolean;
+  /** Opens the composer. Absent when nothing can be posted. */
+  onCompose: ((prompt?: Prompt) => void) | undefined;
+  onOpen: (post: CommunityPost) => void;
+  /** Whether an own post has replies that its author has not seen. */
+  isUnread: (post: CommunityPost) => boolean;
+  language: Language;
+}
+
+export interface Prompt {
+  type: CommunityPostType;
+  title: string;
+}
+
+export function CommunityFeed(props: CommunityFeedProps) {
+  const { feed, isAuthor, onCompose, isUnread, language } = props;
+  const t = STRINGS[language];
+  return (
+    <div className="space-y-3">
+      {!isAuthor && <p className={MUTED}>{t.storageBlocked}</p>}
+      {feed.summary?.mode === "read_only" && <p className={MUTED}>{t.readOnly}</p>}
+      {onCompose && <button type="button" className={PRIMARY} onClick={() => onCompose()}>{t.writePost}</button>}
+      <FeedFilters
+        filters={feed.filters} onChange={feed.setFilters} isAuthor={isAuthor}
+        hasUnread={Object.values(feed.own).some(isUnread)} language={language}
+      />
+      <Posts {...props} />
+    </div>
+  );
+}
+
+function Posts({ feed, districtName, onCompose, onOpen, isUnread, language }: CommunityFeedProps) {
+  const t = STRINGS[language];
+  if (feed.isLoading) return <p role="status" className={MUTED}>{t.loading}</p>;
+  if (feed.hasFailed) return <LoadFailed text={t.postsFailed} onRetry={feed.reload} language={language} />;
+  if (feed.posts.length === 0) {
+    const { type, isOpen, isMine } = feed.filters;
+    if (isMine) return <p className={MUTED}>{t.noneOfMine}</p>;
+    if (type !== null || isOpen) return <p className={MUTED}>{t.noMatch}</p>;
+    return <EmptyDistrict districtName={districtName} onCompose={onCompose} language={language} />;
+  }
+  return (
+    <>
+      <ul className="space-y-2.5">
+        {feed.posts.map((post) => (
+          <li key={post.id}>
+            <PostCard post={post} isUnread={isUnread(post)} onOpen={() => onOpen(post)} language={language} />
+          </li>
+        ))}
+      </ul>
+      {feed.more === "failed" && <LoadFailed text={t.postsFailed} onRetry={feed.loadMore} language={language} />}
+      {feed.hasMore && feed.more !== "failed" && (
+        <button type="button" disabled={feed.more === "loading"} className={`${SECONDARY} w-full`} onClick={feed.loadMore}>
+          {feed.more === "loading" ? t.loading : t.showMore}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** Says honestly that nobody has written yet. The prompts are offers to write, never made-up posts. */
+function EmptyDistrict({ districtName, onCompose, language }: Pick<CommunityFeedProps, "districtName" | "onCompose" | "language">) {
+  const t = STRINGS[language];
+  return (
+    <div className={`${CARD} space-y-2.5 p-4`}>
+      <p className="text-sm font-medium text-[var(--hud-text)]">{t.empty(districtName)}</p>
+      {onCompose && COMMUNITY_POST_TYPES.map((type) => {
+        const title = t.prompts[type](districtName);
+        return <button key={type} type="button" className={`${SECONDARY} w-full`} onClick={() => onCompose({ type, title })}>{title}</button>;
+      })}
+    </div>
+  );
+}
+
+interface FeedFiltersProps {
+  filters: Filters;
+  onChange: (filters: Filters) => void;
+  isAuthor: boolean;
+  hasUnread: boolean;
+  language: Language;
+}
+
+function FeedFilters({ filters, onChange, isAuthor, hasUnread, language }: FeedFiltersProps) {
+  const t = STRINGS[language];
+  const { type, isOpen, isMine } = filters;
+  const isAll = type === null && !isOpen && !isMine;
+  const toggle = (label: string, isSelected: boolean, next: Partial<Filters>, mark?: ReactNode) => (
+    <button key={label} type="button" aria-pressed={isSelected} className={pill(isSelected)} onClick={() => onChange({ ...filters, ...next })}>
+      {label}{mark}
+    </button>
+  );
+  return (
+    <div className="space-y-2">
+      <div role="group" aria-label={t.filters} className="flex flex-wrap gap-1.5">
+        {toggle(t.all, isAll, { ...NO_FILTERS, sort: filters.sort })}
+        {COMMUNITY_POST_TYPES.map((each) =>
+          // A discussion is never open or resolved, so the two filters together would always be empty.
+          toggle(t.types[each], type === each, { type: type === each ? null : each, isOpen: isOpen && each !== "discussion" }))}
+        {toggle(t.open, isOpen, { isOpen: !isOpen, type: type === "discussion" ? null : type })}
+        {isAuthor && toggle(t.mine, isMine, { isMine: !isMine }, hasUnread && <Dot label={t.newReplies} />)}
+      </div>
+      <select
+        aria-label={t.sortBy}
+        value={filters.sort}
+        onChange={(event) => onChange({ ...filters, sort: event.target.value as CommunityPostSort })}
+        className={`${FIELD} cursor-pointer`}
+      >
+        {COMMUNITY_POST_SORTS.map((sort) => <option key={sort} value={sort}>{t.sorts[sort]}</option>)}
+      </select>
+    </div>
+  );
+}

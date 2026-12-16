@@ -1,0 +1,4 @@
+# UI tests only (seam S11). The API has its own suites in api/, and bun reads this file only from here.
+[test]
+root = "./ui"
+preload = ["./ui/tests/setup.js"]
