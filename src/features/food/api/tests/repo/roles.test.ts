@@ -110,6 +110,18 @@ test("food_api can do everything the community's repository does (v0.7)", async 
     expect(await community.createReply(answer)).toBeNull();
     expect(await community.findOwnReply("roles-author", answer.clientId)).toEqual(replied);
     expect(await community.findPost(created!.id, null)).toMatchObject({ reply_count: 1 });
+
+    const edit = { authorName: null, removesPlace: true, status: "approved", moderation: draft.moderation } as const;
+    expect(await community.updatePost(created!.id, "roles-author", {
+      edit: { ...edit, title: "Best tehari?", body: null }, isResolved: true,
+    })).toMatchObject({ title: "Best tehari?", is_resolved: true });
+    expect(await community.updateReply(replied!.id, "roles-author", { ...edit, body: "Go late.", hasContactDetails: false }))
+      .toMatchObject({ body: "Go late.", expires_at: null });
+    expect(await community.findLivePost(created!.id, "roles-author")).toMatchObject({ title: "Best tehari?" });
+    expect(await community.findLiveReply(replied!.id, "roles-author")).toMatchObject({ body: "Go late." });
+    expect(await community.deleteReply(replied!.id, "roles-author")).toBe(true);
+    expect(await community.deletePost(created!.id, "roles-author")).toBe(true);
+    expect(await community.findPost(created!.id, null)).toBeNull();
   } finally {
     await sql.end();
   }
@@ -125,6 +137,10 @@ test("food_api cannot write a post's counters, move or retype it, delete it, or 
     (sql: postgres.Sql) => sql`UPDATE ugc.community_posts SET type = 'request'`,
     (sql: postgres.Sql) => sql`UPDATE ugc.community_posts SET district_id = 'BD6091'`,
     (sql: postgres.Sql) => sql`UPDATE ugc.community_posts SET reports_counted_from = now()`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_posts SET created_at = now()`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_posts SET author_token_hash = 'x'`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_posts SET moderated_by = 'x'`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_posts SET purged_at = now()`,
     (sql: postgres.Sql) => sql`DELETE FROM ugc.community_posts`,
     (sql: postgres.Sql) => sql`INSERT INTO ugc.community_posts
       (client_id, district_id, type, title, author_token_hash, moderation_status, vote_count)
@@ -136,7 +152,7 @@ test("food_api cannot write a post's counters, move or retype it, delete it, or 
   }
 });
 
-test("food_api cannot bring a reply's votes, immunity or dates, change a reply, or delete it", async () => {
+test("food_api cannot bring a reply's votes, immunity or dates, move it to another post or author, or delete it", async () => {
   const post = await insertCommunityPost(db.sql);
   await insertCommunityReply(db.sql, post);
   const insertWith = (column: string, value: string | number | boolean) => (sql: postgres.Sql) => sql`
@@ -151,6 +167,11 @@ test("food_api cannot bring a reply's votes, immunity or dates, change a reply, 
     insertWith("user_id", "someone"),
     (sql: postgres.Sql) => sql`UPDATE ugc.community_replies SET vote_count = 99`,
     (sql: postgres.Sql) => sql`UPDATE ugc.community_replies SET post_id = ${post}`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_replies SET created_at = now()`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_replies SET author_token_hash = 'x'`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_replies SET moderated_by = 'x'`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_replies SET purged_at = now()`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_replies SET reports_counted_from = now()`,
     (sql: postgres.Sql) => sql`DELETE FROM ugc.community_replies`,
   ]) {
     await expect(asRole("food_api", forbidden)).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });

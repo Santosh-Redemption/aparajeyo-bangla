@@ -1,7 +1,7 @@
 -- migrate:up
 -- Contract v0.7 (Proposed): the district food community. This file grows with the v0.7 tickets and is
 -- frozen when it first reaches production. C-01: the posts table. C-02: the replies table and its trigger.
--- C-03: the bans table, and the grants to post. C-05: the grants to reply.
+-- C-03: the bans table, and the grants to post. C-05: the grants to reply. C-06: the grants to edit, resolve and self-delete.
 -- R13 (ADR-F10): posts are user-generated content, so they live in ugc, and the only foreign keys out of it
 -- point to public.places(id). Nothing in public references ugc.
 CREATE TABLE ugc.community_posts (
@@ -185,6 +185,16 @@ BEGIN
     GRANT INSERT (client_id, post_id, body, author_name, author_token_hash, has_contact_details, moderation_status,
                   moderation_source, moderation_category, moderation_confidence, moderation_reason, moderation_judge,
                   moderation_degraded)
+      ON ugc.community_replies TO food_api;
+    -- An author's edit, resolve and delete. There is no DELETE: a self-delete erases the text and keeps the row.
+    -- Never the counters, dates, author, type, district or thread, nor the moderator's own columns.
+    GRANT UPDATE (title, body, author_name, place_id, moderation_status, moderation_source, moderation_category,
+                  moderation_confidence, moderation_reason, moderation_judge, moderation_degraded, report_immune,
+                  resolved_at, edited_at, deleted_at)
+      ON ugc.community_posts TO food_api;
+    GRANT UPDATE (body, author_name, place_id, has_contact_details, moderation_status, moderation_source,
+                  moderation_category, moderation_confidence, moderation_reason, moderation_judge,
+                  moderation_degraded, report_immune, edited_at, deleted_at)
       ON ugc.community_replies TO food_api;
   END IF;
 END $$;

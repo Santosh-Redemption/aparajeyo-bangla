@@ -74,6 +74,25 @@ export interface NewCommunityReply {
   moderation: ModerationAudit;
 }
 
+/** The whole text of an item after its author's edit, so that what is stored is what was moderated. */
+interface CommunityItemEdit {
+  body: string | null;
+  authorName: string | null;
+  /** The only change of the tag that an author can make until C-12. */
+  removesPlace: boolean;
+  /** Where the moderation puts the item, unless it is pending: only a moderator takes it out of that. */
+  status: "approved" | "pending";
+  moderation: ModerationAudit;
+}
+
+export interface CommunityPostEdit extends CommunityItemEdit {
+  title: string | null;
+}
+
+export interface CommunityReplyEdit extends CommunityItemEdit {
+  hasContactDetails: boolean;
+}
+
 /** The last reply of a page. The next page starts after it. */
 export interface ReplyPosition {
   at: string;
@@ -95,6 +114,15 @@ export function createCommunityRepository(sql: PgPool) {
 
   /** Items that everyone can see. Expiry is added in C-11. */
   const isPublished = () => sql`moderation_status = 'approved' AND deleted_at IS NULL AND purged_at IS NULL`;
+
+  /** Contract §2.7: a request ends 60 days after its last activity. */
+  const isPostUnexpired = () => sql`NOT (type = 'request' AND last_activity_at <= now() - interval '60 days')`;
+
+  /** A reply with contact details ends 60 days after it was written. One in an expired request ends with it. */
+  const isReplyUnexpired = () => sql`NOT (has_contact_details AND created_at <= now() - interval '60 days')`;
+
+  /** An item of which a moderator, its author or the purge has erased nothing. */
+  const isWhole = () => sql`moderation_status <> 'rejected' AND deleted_at IS NULL AND purged_at IS NULL`;
 
   /** The moderation status and the deletion as the one state that clients see. */
   const stateColumn = () => sql`
@@ -121,6 +149,30 @@ export function createCommunityRepository(sql: PgPool) {
     CASE WHEN has_contact_details THEN ${dhaka("created_at + interval '60 days'")} END AS expires_at,
     to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS position`;
 
+  /**
+   * Posts that `viewer` (an author_token_hash, or null) may see by ID: the published ones, the viewer's own
+   * pending and rejected ones, and the shells of deleted ones that still have replies.
+   */
+  const isPostVisibleTo = (viewer: string | null) => sql`(
+    (${isPublished()})
+    OR (author_token_hash = ${viewer} AND deleted_at IS NULL AND purged_at IS NULL)
+    OR (moderation_status = 'approved' AND deleted_at IS NOT NULL AND purged_at IS NULL AND reply_count > 0)
+  )`;
+
+  /** What an edit of a post and of a reply have in common. */
+  const editedColumns = ({ moderation, ...edit }: CommunityItemEdit) => sql`
+    body = ${edit.body}, author_name = ${edit.authorName},
+    place_id = CASE WHEN ${edit.removesPlace}::boolean THEN NULL ELSE place_id END,
+    moderation_status = CASE WHEN moderation_status = 'pending' THEN 'pending' ELSE ${edit.status} END,
+    moderation_source = ${moderation.source}, moderation_category = ${moderation.category},
+    moderation_confidence = ${moderation.confidence}, moderation_reason = ${moderation.reason},
+    moderation_judge = ${moderation.judge}, moderation_degraded = ${moderation.degraded},
+    report_immune = false, edited_at = now()`;
+
+  /** Everything that an author wrote in an item, or that repeats it. */
+  const erasedColumns = () => sql`
+    body = NULL, author_name = NULL, place_id = NULL, moderation_reason = NULL, deleted_at = coalesce(deleted_at, now())`;
+
   return {
     /** The published posts of a district, latest activity first. */
     async findPosts(districtId: string): Promise<CommunityPostRow[]> {
@@ -139,18 +191,79 @@ export function createCommunityRepository(sql: PgPool) {
       return row!.n;
     },
 
-    /**
-     * A post by ID, when `viewer` (an author_token_hash, or null) may see it: a published one, the viewer's
-     * own pending or rejected one, or the shell of a deleted one that still has replies.
-     */
+    /** A post by ID, when `viewer` may see it. */
     async findPost(id: string, viewer: string | null): Promise<CommunityPostRow | null> {
       const [row] = await sql<CommunityPostRow[]>`
         SELECT ${postColumns()} FROM ugc.community_posts
-        WHERE id = ${id} AND (
-          ${isPublished()}
-          OR (author_token_hash = ${viewer} AND deleted_at IS NULL AND purged_at IS NULL)
-          OR (moderation_status = 'approved' AND deleted_at IS NOT NULL AND purged_at IS NULL AND reply_count > 0)
-        )`;
+        WHERE id = ${id} AND ${isPostVisibleTo(viewer)}`;
+      return row ?? null;
+    },
+
+    /** As findPost, for a change of the post: an expired one is not found. The reads follow with C-11. */
+    async findLivePost(id: string, viewer: string): Promise<CommunityPostRow | null> {
+      const [row] = await sql<CommunityPostRow[]>`
+        SELECT ${postColumns()} FROM ugc.community_posts
+        WHERE id = ${id} AND ${isPostVisibleTo(viewer)} AND ${isPostUnexpired()}`;
+      return row ?? null;
+    },
+
+    /** A reply by ID, when it has not expired and `viewer` may see it and its thread. */
+    async findLiveReply(id: string, viewer: string): Promise<CommunityReplyRow | null> {
+      const [row] = await sql<CommunityReplyRow[]>`
+        SELECT ${replyColumns()} FROM ugc.community_replies
+        WHERE id = ${id} AND deleted_at IS NULL AND purged_at IS NULL AND ${isReplyUnexpired()}
+          AND (moderation_status = 'approved' OR author_token_hash = ${viewer})
+          AND EXISTS (
+            SELECT 1 FROM ugc.community_posts
+            WHERE id = community_replies.post_id AND ${isPostVisibleTo(viewer)} AND ${isPostUnexpired()}
+          )`;
+      return row ?? null;
+    },
+
+    /**
+     * Changes a post of this author: its text, whether it is resolved, or both. Null leaves one as it is.
+     * Returns null when the post was rejected, deleted or purged in the meantime, or has expired.
+     */
+    async updatePost(
+      id: string,
+      authorHash: string,
+      { edit, isResolved }: { edit: CommunityPostEdit | null; isResolved: boolean | null },
+    ): Promise<CommunityPostRow | null> {
+      const resolvedAt = isResolved === null ? sql`resolved_at` : isResolved ? sql`coalesce(resolved_at, now())` : sql`NULL`;
+      const [row] = await sql<CommunityPostRow[]>`
+        UPDATE ugc.community_posts
+        SET resolved_at = ${resolvedAt} ${edit === null ? sql`` : sql`, title = ${edit.title}, ${editedColumns(edit)}`}
+        WHERE id = ${id} AND author_token_hash = ${authorHash} AND ${isWhole()} AND ${isPostUnexpired()}
+        RETURNING ${postColumns()}`;
+      return row ?? null;
+    },
+
+    /**
+     * Erases a post of this author for good, whatever its state, and marks it as deleted. The row stays,
+     * because others may have replied. False: this author has no such post. Doing it twice changes nothing.
+     */
+    async deletePost(id: string, authorHash: string): Promise<boolean> {
+      const { count } = await sql`
+        UPDATE ugc.community_posts SET title = NULL, ${erasedColumns()}
+        WHERE id = ${id} AND author_token_hash = ${authorHash}`;
+      return count > 0;
+    },
+
+    /** As deletePost. */
+    async deleteReply(id: string, authorHash: string): Promise<boolean> {
+      const { count } = await sql`
+        UPDATE ugc.community_replies SET has_contact_details = false, ${erasedColumns()}
+        WHERE id = ${id} AND author_token_hash = ${authorHash}`;
+      return count > 0;
+    },
+
+    /** Changes a reply of this author. Null when it was rejected, deleted or purged in the meantime. */
+    async updateReply(id: string, authorHash: string, edit: CommunityReplyEdit): Promise<CommunityReplyRow | null> {
+      const [row] = await sql<CommunityReplyRow[]>`
+        UPDATE ugc.community_replies
+        SET has_contact_details = ${edit.hasContactDetails}, ${editedColumns(edit)}
+        WHERE id = ${id} AND author_token_hash = ${authorHash} AND ${isWhole()}
+        RETURNING ${replyColumns()}`;
       return row ?? null;
     },
 

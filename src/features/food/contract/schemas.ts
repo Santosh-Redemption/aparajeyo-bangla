@@ -368,6 +368,27 @@ export const CreateCommunityReplyInputSchema = z.strictObject({
   contact_ack: z.boolean().optional(),
 });
 
+const hasAnEdit = (input: object) => Object.keys(input).some((key) => key !== "contact_ack");
+const EDIT_RULE = { message: "needs at least one key besides contact_ack" };
+
+/** Body of PATCH /posts/:id. Unknown keys are rejected, type and district_id among them: they never change. */
+export const UpdateCommunityPostInputSchema = z.strictObject({
+  title: communityText(COMMUNITY_TITLE_MIN, COMMUNITY_TITLE_MAX).optional(),
+  body: communityText(0, COMMUNITY_POST_BODY_MAX).nullable().optional(),
+  author_name: CommunityNameInputSchema.nullable().optional(),
+  place_id: z.uuidv4().nullable().optional(),
+  is_resolved: z.boolean().optional(),
+  contact_ack: z.boolean().optional(),
+}).refine(hasAnEdit, EDIT_RULE);
+
+/** Body of PATCH /replies/:id. Unknown keys are rejected. */
+export const UpdateCommunityReplyInputSchema = z.strictObject({
+  body: communityText(1, COMMUNITY_REPLY_BODY_MAX).optional(),
+  author_name: CommunityNameInputSchema.nullable().optional(),
+  place_id: z.uuidv4().nullable().optional(),
+  contact_ack: z.boolean().optional(),
+}).refine(hasAnEdit, EDIT_RULE);
+
 export const CommunityPostResponseSchema = z.object({ post: CommunityPostSchema });
 export const CommunityReplyResponseSchema = z.object({ reply: CommunityReplySchema });
 export const CommunityVoteResponseSchema = z.object({ vote_count: CommunityCountSchema, has_voted: z.boolean() });

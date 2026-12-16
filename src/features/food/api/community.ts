@@ -7,6 +7,7 @@ import { z } from "zod";
 import {
   CommunityPostDetailSchema, CommunityPostResponseSchema, CommunityPostsResponseSchema, CommunityRepliesResponseSchema,
   CommunityReplyResponseSchema, CreateCommunityPostInputSchema, CreateCommunityReplyInputSchema, REVIEWER_TOKEN,
+  UpdateCommunityPostInputSchema, UpdateCommunityReplyInputSchema,
 } from "../contract/schemas";
 import type {
   CommunityItemState, CommunityPost, CommunityPostsResponse, CommunityRepliesResponse, CommunityReply,
@@ -14,8 +15,8 @@ import type {
 import type { Clock } from "./clock";
 import { checkContact, type ItemModerator } from "./community_moderation";
 import {
-  type CommunityPostRow, type CommunityReplyRow, type CommunityRepository, type OwnCommunityReplyRow, PAGE_SIZE,
-  type ReplyPage, type ReplyPosition,
+  type CommunityPostEdit, type CommunityPostRow, type CommunityReplyRow, type CommunityRepository,
+  type OwnCommunityReplyRow, PAGE_SIZE, type ReplyPage, type ReplyPosition,
 } from "./community_repository";
 import type { Config } from "./config";
 import { communityErrorBody, errorBody } from "./errors";
@@ -95,6 +96,14 @@ const createReplyValidator = zValidator("json", CreateCommunityReplyInputSchema,
   if (!result.success) return c.json(INVALID_INPUT, 400);
 });
 
+const updatePostValidator = zValidator("json", UpdateCommunityPostInputSchema, (result, c) => {
+  if (!result.success) return c.json(INVALID_INPUT, 400);
+});
+
+const updateReplyValidator = zValidator("json", UpdateCommunityReplyInputSchema, (result, c) => {
+  if (!result.success) return c.json(INVALID_INPUT, 400);
+});
+
 interface Window {
   name: string;
   seconds: number;
@@ -106,11 +115,12 @@ const TEN_MINUTES = { name: "10m", seconds: 600 };
 const ONE_DAY = { name: "1d", seconds: 86_400 };
 /**
  * Contract §2.7. The limits per IP are looser, because many phones share one carrier address. Creating and
- * editing share one allowance.
+ * editing share one allowance, and so do voting, resolving, reopening and deleting ("vote").
  */
-const RATE_LIMITS: Readonly<Record<"post" | "reply", readonly Window[]>> = {
+const RATE_LIMITS: Readonly<Record<"post" | "reply" | "vote", readonly Window[]>> = {
   post: [{ ...TEN_MINUTES, perToken: 3, perIp: 15 }, { ...ONE_DAY, perToken: 10, perIp: 60 }],
   reply: [{ ...TEN_MINUTES, perToken: 10, perIp: 50 }, { ...ONE_DAY, perToken: 50, perIp: 250 }],
+  vote: [{ ...TEN_MINUTES, perToken: 60, perIp: 300 }],
 };
 
 /** Who reads, and when. `hash` is null without a token. */
@@ -179,6 +189,22 @@ function replyProblem(post: CommunityPostRow | null): "COMMUNITY_ITEM_NOT_FOUND"
   const isOpen = post.state === "published" && !(post.type === "request" && post.is_resolved);
   return isOpen ? null : "THREAD_CLOSED";
 }
+
+const ITEM_PROBLEMS = { COMMUNITY_ITEM_NOT_FOUND: 404, NOT_ITEM_AUTHOR: 403, EDIT_WINDOW_CLOSED: 409 } as const;
+
+type ItemProblem = keyof typeof ITEM_PROBLEMS;
+
+/** Why `viewer` cannot change an item that the repository found for them. Null: they can. Only text has a time limit. */
+function changeProblem(
+  row: CommunityPostRow | CommunityReplyRow | null, viewer: Viewer, changesText: boolean,
+): ItemProblem | null {
+  if (row === null || !hasText(row)) return "COMMUNITY_ITEM_NOT_FOUND";
+  if (row.author_token_hash !== viewer.hash) return "NOT_ITEM_AUTHOR";
+  return changesText && viewer.now >= Date.parse(row.edit_window_end) ? "EDIT_WINDOW_CLOSED" : null;
+}
+
+/** A field after an edit: an absent key keeps it, and null or a blank text removes it. */
+const edited = (value: string | null | undefined, current: string | null) => (value === undefined ? current : value || null);
 
 export function createCommunityRoutes({ config, community, rateLimiter, clock, itemModerator }: CommunityDeps) {
   const { mode } = config.community;
@@ -287,6 +313,21 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
     return c.json(replyBody({ ...row, state }, authorHash), 200);
   }
 
+  /** Without a problem, the item went away while the request ran. */
+  const refuseItem = (c: Context, problem: ItemProblem | null = null) => {
+    const code = problem ?? "COMMUNITY_ITEM_NOT_FOUND";
+    return c.json(communityErrorBody(code), ITEM_PROBLEMS[code]);
+  };
+
+  async function deleteItem(c: Context, kind: "post" | "reply", id: string, authorHash: string) {
+    const decision = await takeAttempt(c, "vote", authorHash);
+    if (!decision.allowed) return rateLimited(c, decision.retryAfterSeconds);
+    const isDeleted = await (kind === "post" ? community.deletePost(id, authorHash) : community.deleteReply(id, authorHash));
+    if (isDeleted) return c.body(null, 204);
+    const others = await (kind === "post" ? community.findLivePost(id, authorHash) : community.findLiveReply(id, authorHash));
+    return refuseItem(c, others === null ? "COMMUNITY_ITEM_NOT_FOUND" : "NOT_ITEM_AUTHOR");
+  }
+
   return new Hono()
     .get("/posts", privateRead, postsQueryValidator(config.districtIds), author, async (c) => {
       if (mode === "off") return c.json(OFF, 200);
@@ -390,5 +431,88 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, i
       const first = await community.findOwnReply(authorHash, input.client_id);
       if (first !== null) return answerRepeatedReply(c, first, postId, authorHash);
       return refuse(replyProblem(await community.findPost(postId, authorHash)) ?? "COMMUNITY_ITEM_NOT_FOUND");
-    });
+    })
+    .patch("/posts/:id", whenOn, requireAuthor, idParamValidator, jsonGuard(INVALID_INPUT), updatePostValidator, async (c) => {
+      const authorHash = c.get("authorHash");
+      const { id } = c.req.valid("param");
+      const input = c.req.valid("json");
+      const { is_resolved: isResolved = null, contact_ack: contactAck, ...changes } = input;
+      const changesText = Object.keys(changes).length > 0;
+      const decision = await takeAttempt(c, changesText ? "post" : "vote", authorHash);
+      if (!decision.allowed) return rateLimited(c, decision.retryAfterSeconds);
+
+      if (await community.isBanned(authorHash)) return c.json(communityErrorBody("AUTHOR_BANNED"), 403);
+
+      const post = await community.findLivePost(id, authorHash);
+      const problem = changeProblem(post, viewerOf(authorHash), changesText);
+      if (post === null || problem !== null) return refuseItem(c, problem);
+      if (isResolved !== null && post.type === "discussion") return c.json(INVALID_INPUT, 400);
+
+      let edit: CommunityPostEdit | null = null;
+      if (changesText) {
+        // As for new posts, until C-12.
+        if (changes.place_id) return c.json(communityErrorBody("COMMUNITY_PLACE_INVALID"), 400);
+
+        const texts = {
+          title: edited(changes.title, post.title),
+          body: edited(changes.body, post.body),
+          authorName: edited(changes.author_name, post.author_name),
+        };
+        // The whole text, not only what changed. These rules come late, because they need the post's type.
+        const contact = checkContact(post.type, texts, contactAck === true);
+        if (contact.problem !== null) return c.json(communityErrorBody(contact.problem), 400);
+
+        const moderation = await itemModerator.moderateItem(texts);
+        if (moderation.action === "block") return c.json(communityErrorBody("COMMUNITY_CONTENT_REJECTED"), 400);
+
+        edit = {
+          ...texts,
+          removesPlace: changes.place_id === null,
+          status: moderation.action === "review" ? "pending" : "approved",
+          moderation: moderation.audit,
+        };
+      }
+      const updated = await community.updatePost(id, authorHash, { edit, isResolved });
+      if (updated === null) return refuseItem(c);
+      return c.json(postBody(updated, authorHash), 200);
+    })
+    // In every mode, and for banned authors too: erasing one's own text is never refused (ADR-F12).
+    .delete("/posts/:id", requireAuthor, idParamValidator, (c) => deleteItem(c, "post", c.req.valid("param").id, c.get("authorHash")))
+    .patch("/replies/:id", whenOn, requireAuthor, idParamValidator, jsonGuard(INVALID_INPUT), updateReplyValidator, async (c) => {
+      const authorHash = c.get("authorHash");
+      const { id } = c.req.valid("param");
+      const input = c.req.valid("json");
+      const decision = await takeAttempt(c, "reply", authorHash);
+      if (!decision.allowed) return rateLimited(c, decision.retryAfterSeconds);
+
+      if (await community.isBanned(authorHash)) return c.json(communityErrorBody("AUTHOR_BANNED"), 403);
+
+      const reply = await community.findLiveReply(id, authorHash);
+      const problem = changeProblem(reply, viewerOf(authorHash), true);
+      if (reply === null || problem !== null) return refuseItem(c, problem);
+
+      if (input.place_id) return c.json(communityErrorBody("COMMUNITY_PLACE_INVALID"), 400);
+
+      const texts = {
+        title: null,
+        body: edited(input.body, reply.body),
+        authorName: edited(input.author_name, reply.author_name),
+      };
+      const contact = checkContact("reply", texts, input.contact_ack === true);
+      if (contact.problem !== null) return c.json(communityErrorBody(contact.problem), 400);
+
+      const moderation = await itemModerator.moderateItem(texts);
+      if (moderation.action === "block") return c.json(communityErrorBody("COMMUNITY_CONTENT_REJECTED"), 400);
+
+      const updated = await community.updateReply(id, authorHash, {
+        ...texts,
+        hasContactDetails: contact.hasContactDetails,
+        removesPlace: input.place_id === null,
+        status: moderation.action === "review" ? "pending" : "approved",
+        moderation: moderation.audit,
+      });
+      if (updated === null) return refuseItem(c);
+      return c.json(replyBody(updated, authorHash), 200);
+    })
+    .delete("/replies/:id", requireAuthor, idParamValidator, (c) => deleteItem(c, "reply", c.req.valid("param").id, c.get("authorHash")));
 }
