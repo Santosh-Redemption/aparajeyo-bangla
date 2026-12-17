@@ -23,16 +23,19 @@ import { cn } from '@/lib/utils';
 export interface CriticalAlertBannerProps {
   issues: readonly PriorityIssue[];
   alertsStatus: DataSourceStatus;
+  /** Below 768px: the two-line headline is the view control and dismiss is 44px. */
+  compact?: boolean;
 }
 
 /**
- * One-line static critical escalation banner placed under search (SPEC.md §2.4, §2.6).
+ * Static critical escalation banner placed under search (SPEC.md §2.4, §2.6).
  * Only renders when `alertsStatus === 'live'` and an active Critical alert exists.
  * Dismissible per alert id for the tab session (`sessionStorage`) and announced once via `aria-live="polite"`.
  */
 export default function CriticalAlertBanner({
   issues,
   alertsStatus,
+  compact = false,
 }: CriticalAlertBannerProps) {
   const language = useMapStore((s) => s.language);
   const lens = useMapStore((s) => s.lens);
@@ -150,7 +153,10 @@ export default function CriticalAlertBanner({
       className="pointer-events-auto w-full sm:max-w-[580px]"
     >
       <HudSurface
-        className="flex min-h-[42px] items-center gap-2.5 px-3 py-1.5"
+        className={cn(
+          'flex min-h-[42px] items-center',
+          compact ? 'gap-2 py-1 pr-1 pl-3' : 'gap-2.5 px-3 py-1.5'
+        )}
         style={{ borderRadius: 'var(--radius-hud-control)' }}
       >
         <span
@@ -161,30 +167,49 @@ export default function CriticalAlertBanner({
           {SEVERITY_GLYPH.Critical}
         </span>
 
-        <p className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--hud-text)]">
-          <span className="font-semibold">{title}</span>
-          <span className="mx-1.5 text-[var(--hud-text-muted)]" aria-hidden="true">
-            ·
-          </span>
-          <span className="text-xs text-[var(--hud-text-muted)] tabular-nums">
-            {districtText}
-          </span>
-        </p>
+        {compact ? (
+          <button
+            type="button"
+            data-testid="critical-alert-view"
+            onClick={handleView}
+            className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center rounded-[8px] text-left focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+          >
+            <span className="line-clamp-2 text-sm leading-[1.45] font-semibold text-[var(--hud-text)]">
+              {title}
+              <span className="text-xs font-medium text-[var(--hud-text-muted)] tabular-nums">
+                {' · '}
+                {districtText}
+              </span>
+            </span>
+          </button>
+        ) : (
+          <>
+            <p className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--hud-text)]">
+              <span className="font-semibold">{title}</span>
+              <span className="mx-1.5 text-[var(--hud-text-muted)]" aria-hidden="true">
+                ·
+              </span>
+              <span className="text-xs text-[var(--hud-text-muted)] tabular-nums">
+                {districtText}
+              </span>
+            </p>
 
-        <button
-          type="button"
-          data-testid="critical-alert-view"
-          onClick={handleView}
-          className={cn(
-            'inline-flex h-7 shrink-0 items-center justify-center rounded-[8px] border px-2.5',
-            'border-[var(--hud-border)] text-xs font-semibold text-[var(--map-brand)]',
-            'transition-colors duration-[var(--motion-fast)] cursor-pointer',
-            'hover:bg-slate-900/6 dark:hover:bg-white/10',
-            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
-          )}
-        >
-          {t('alerts.bannerView', language)}
-        </button>
+            <button
+              type="button"
+              data-testid="critical-alert-view"
+              onClick={handleView}
+              className={cn(
+                'inline-flex h-7 shrink-0 items-center justify-center rounded-[8px] border px-2.5',
+                'border-[var(--hud-border)] text-xs font-semibold text-[var(--map-brand)]',
+                'transition-colors duration-[var(--motion-fast)] cursor-pointer',
+                'hover:bg-slate-900/6 dark:hover:bg-white/10',
+                'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
+              )}
+            >
+              {t('alerts.bannerView', language)}
+            </button>
+          </>
+        )}
 
         <button
           type="button"
@@ -192,7 +217,8 @@ export default function CriticalAlertBanner({
           onClick={handleDismiss}
           aria-label={t('alerts.dismissBanner', language)}
           className={cn(
-            'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px]',
+            'inline-flex shrink-0 items-center justify-center rounded-[8px]',
+            compact ? 'h-11 w-11' : 'h-7 w-7',
             'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)] hover:bg-slate-900/6 dark:hover:bg-white/10',
             'transition-colors duration-[var(--motion-fast)] cursor-pointer',
             'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'

@@ -6,7 +6,7 @@ import { formatNumber } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 
-function formatShortBstDate(bstDate: string, lang: 'en' | 'bn'): string {
+export function formatShortBstDate(bstDate: string, lang: 'en' | 'bn'): string {
   const parts = bstDate.split('-').map(Number);
   if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return bstDate;
   const [y, m, d] = parts;
@@ -22,10 +22,11 @@ function formatShortBstDate(bstDate: string, lang: 'en' | 'bn'): string {
 }
 
 /**
- * Multi-day Event Story Mode bottom stepper replacing `NewsTimeBar` in `MapHudV2`
- * whenever `lens === 'news'` and `activeDevelopingEventId !== null`.
+ * Multi-day Event Story Mode stepper shown whenever `lens === 'news'` and
+ * `activeDevelopingEventId !== null`: in the top banner column below 768px,
+ * in place of `NewsTimeBar` above that.
  */
-export function DevelopingEventStepper() {
+export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolean }) {
   const lens = useMapStore((s) => s.lens);
   const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
   const detail = useMapStore((s) => s.activeDevelopingEventDetail);
@@ -61,12 +62,14 @@ export function DevelopingEventStepper() {
     <div
       data-testid="developing-event-stepper"
       className={cn(
-        'pointer-events-none fixed z-30 flex justify-center transition-all duration-[var(--motion-base)]',
-        'max-md:top-[calc(var(--panel-top-offset,68px))] max-md:left-3 max-md:right-3',
-        'md:bottom-[78px] md:left-4 md:right-[436px]'
+        'pointer-events-none flex justify-center',
+        inColumn
+          ? 'w-full'
+          : 'fixed z-30 bottom-[78px] left-4 right-[436px]'
       )}
     >
       <div
+        data-hud-zone="event-stepper"
         className={cn(
           'pointer-events-auto flex w-full max-w-[660px] items-center justify-between gap-2 rounded-xl border px-2.5 py-2 shadow-sm',
           isDark
@@ -88,6 +91,7 @@ export function DevelopingEventStepper() {
             onClick={() => setEventDayFilter(null)}
             className={cn(
               'shrink-0 rounded-[8px] border px-2.5 py-1 text-xs font-semibold tabular-nums transition-colors duration-[var(--motion-fast)] cursor-pointer',
+              inColumn && 'min-h-11 min-w-11 text-sm',
               selectedEventBstDate === null
                 ? isDark
                   ? 'bg-slate-100 text-slate-950 border-slate-100'
@@ -114,6 +118,7 @@ export function DevelopingEventStepper() {
                 onClick={() => setEventDayFilter(bstDate)}
                 className={cn(
                   'shrink-0 rounded-[8px] border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors duration-[var(--motion-fast)] cursor-pointer',
+                  inColumn && 'min-h-11 text-sm',
                   active
                     ? isDark
                       ? 'bg-slate-100 text-slate-950 border-slate-100 font-semibold'
@@ -135,8 +140,10 @@ export function DevelopingEventStepper() {
           type="button"
           data-testid="exit-event-mode"
           onClick={exitDevelopingEvent}
+          aria-label={inColumn ? (isBn ? 'ইভেন্ট ছাড়ুন' : 'Exit Event Mode') : undefined}
           className={cn(
-            'inline-flex shrink-0 items-center gap-1 rounded-[8px] border px-2.5 py-1 text-xs font-semibold transition-colors duration-[var(--motion-fast)] cursor-pointer',
+            'inline-flex shrink-0 items-center justify-center gap-1 rounded-[8px] border text-xs font-semibold transition-colors duration-[var(--motion-fast)] cursor-pointer',
+            inColumn ? 'h-11 w-11' : 'px-2.5 py-1',
             isDark
               ? 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
               : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100',
@@ -144,7 +151,7 @@ export function DevelopingEventStepper() {
           )}
         >
           <X size={13} aria-hidden="true" />
-          <span>{isBn ? 'ইভেন্ট ছাড়ুন' : 'Exit Event Mode'}</span>
+          {!inColumn && <span>{isBn ? 'ইভেন্ট ছাড়ুন' : 'Exit Event Mode'}</span>}
         </button>
       </div>
     </div>

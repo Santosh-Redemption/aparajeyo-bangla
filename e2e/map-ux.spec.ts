@@ -256,3 +256,200 @@ test.describe('Map UX baseline (slice 0)', () => {
     await expect(page.getByRole('button', { name: NATIONAL_HEADLINE_BN })).toBeVisible();
   });
 });
+
+/** Twenty national stories, so the mobile pill shows "২০" and the list has to scroll. */
+const NATIONAL_CLUSTERS = Array.from({ length: 20 }, (_, i) => ({
+  ...NATIONAL_CLUSTER,
+  id: `b2e7c0de-0000-4000-8000-0000000000${String(i + 10)}`,
+  headline_bn: i === 0 ? NATIONAL_HEADLINE_BN : `${NATIONAL_HEADLINE_BN} ${(i + 1).toLocaleString('bn-BD')}`,
+}));
+
+const SLICE_1_VIEWPORTS = [
+  { width: 360, height: 640 },
+  { width: 360, height: 800 },
+  { width: 390, height: 844 },
+  { width: 768, height: 1024 },
+  { width: 1440, height: 900 },
+];
+
+async function openNewsLens(page: Page) {
+  // The live-update stream and the Food health check have no backend here.
+  await page.route(/\/api\/v1\/events\/stream/, (route) => route.fulfill({ status: 204 }));
+  await page.route(/\/api\/v1\/food\/health/, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'application/json',
+      body: '{}',
+    })
+  );
+  await page.route(/\/api\/v1\/news\/clusters(?:\?|$)/, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'application/json',
+      body: JSON.stringify({
+        date: '2026-12-12',
+        timezone: 'Asia/Dhaka',
+        total_count: NATIONAL_CLUSTERS.length,
+        next_cursor: null,
+        items: NATIONAL_CLUSTERS,
+      }),
+    })
+  );
+  let requested = false;
+  page.on('request', (request) => {
+    if (request.url().includes('/api/v1/news/')) requested = true;
+  });
+  await page.goto('/?alertsStatus=live&lens=news');
+  await waitForMapReady(page);
+  await page.waitForTimeout(1000);
+  test.skip(!requested, 'Build has no NEXT_PUBLIC_NEWS_API_BASE_URL');
+}
+
+function collectConsoleErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  page.on('pageerror', (error) => errors.push(error.message));
+  return errors;
+}
+
+async function expectTouchTarget(page: Page, testId: string) {
+  const box = await page.getByTestId(testId).boundingBox();
+  expect(box?.width, `${testId} width`).toBeGreaterThanOrEqual(44);
+  expect(box?.height, `${testId} height`).toBeGreaterThanOrEqual(44);
+}
+
+test.describe('Map UX top banner column (slice 1)', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockNewsApi(page);
+  });
+
+  for (const vp of SLICE_1_VIEWPORTS) {
+    test(`alert, event and national news do not overlap at ${vp.width}x${vp.height}`, async ({
+      page,
+    }) => {
+      const errors = collectConsoleErrors(page);
+      await page.setViewportSize(vp);
+      await openNewsLens(page);
+
+      await expect(page.getByTestId('critical-alert-banner')).toBeVisible();
+      await expect(page.getByTestId('developing-event-banner')).toBeVisible();
+      await expect(page.getByTestId('national-news-toggle')).toBeVisible();
+
+      const boxes = await getVisibleZoneBoxes(page);
+      expect(boxes.map((b) => b.zone)).toEqual(
+        expect.arrayContaining(['alert-banner', 'developing-event-banner', 'national-news'])
+      );
+      expect(findOverlaps(boxes)).toEqual([]);
+
+      const top = (zone: string) => boxes.find((b) => b.zone === zone)!.top;
+      expect(top('alert-banner')).toBeLessThan(top('developing-event-banner'));
+      expect(top('developing-event-banner')).toBeLessThan(top('national-news'));
+
+      const columnBottom = await page
+        .getByTestId('map-hud-v2')
+        .evaluate((el) => parseFloat(el.style.getPropertyValue('--hud-top-column-bottom')));
+      const nationalBottom = boxes.find((b) => b.zone === 'national-news')!.bottom;
+      expect(Math.abs(columnBottom - nationalBottom)).toBeLessThanOrEqual(1);
+
+      if (vp.width < 768) {
+        await expect(page.getByTestId('national-news-toggle')).toHaveText('২০ জাতীয় খবর');
+        for (const id of [
+          'national-news-toggle',
+          'critical-alert-view',
+          'critical-alert-dismiss',
+          'developing-event-track',
+          'developing-event-others-toggle',
+          'developing-event-banner-close',
+        ]) {
+          await expectTouchTarget(page, id);
+        }
+        const clipped = await page
+          .getByTestId('critical-alert-view')
+          .evaluate((el) =>
+            Array.from(el.querySelectorAll('*')).some(
+              (node) =>
+                // Bangla glyphs overshoot by a few px; a hidden line is half a line or more.
+                node.clientHeight > 0 && node.scrollHeight - node.clientHeight > 8
+            )
+          );
+        expect(clipped, 'alert headline is clipped').toBe(false);
+        await expect(page.getByTestId('critical-alert-view')).toContainText(
+          CRITICAL_ALERT.headline_bn
+        );
+      }
+      expect(errors).toEqual([]);
+    });
+
+    test(`national list stays above the time bar at ${vp.width}x${vp.height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(vp);
+      await openNewsLens(page);
+      await page.getByTestId('national-news-toggle').click();
+
+      const list = page.getByTestId('national-news-list');
+      await expect(list).toBeVisible();
+      const listBox = (await list.boundingBox())!;
+      const timeBarTop = await page
+        .locator('input[type="range"]')
+        .evaluate((el) => el.closest('.pointer-events-auto')!.getBoundingClientRect().top);
+      expect(listBox.height).toBeGreaterThanOrEqual(120);
+      expect(listBox.x).toBeGreaterThanOrEqual(0);
+      expect(listBox.x + listBox.width).toBeLessThanOrEqual(vp.width);
+      expect(listBox.y + listBox.height).toBeLessThanOrEqual(timeBarTop);
+      await expect(list).toContainText('৮০/১০০');
+      await expect(list).not.toContainText(/[0-9]/);
+    });
+  }
+
+  for (const vp of SLICE_1_VIEWPORTS.filter((v) => v.width < 768)) {
+    test(`event stepper joins the column at ${vp.width}x${vp.height}`, async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      await page.setViewportSize(vp);
+      await openNewsLens(page);
+      await page.getByTestId('developing-event-track').click();
+      await expect(page.getByTestId('developing-event-stepper')).toBeVisible();
+      await expectTouchTarget(page, 'event-day-all');
+      await expectTouchTarget(page, 'exit-event-mode');
+
+      const boxes = await getVisibleZoneBoxes(page);
+      expect(boxes.map((b) => b.zone)).toContain('event-stepper');
+      expect(findOverlaps(boxes)).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('captures the screenshot matrix', async ({ page }) => {
+    const outDir = process.env.MAP_QA_OUT_DIR;
+    test.skip(!outDir, 'Set MAP_QA_OUT_DIR to capture screenshots');
+    test.setTimeout(600_000);
+    const phase = process.env.MAP_QA_PHASE ?? 'after';
+
+    for (const vp of SLICE_1_VIEWPORTS) {
+      for (const lang of ['bn', 'en']) {
+        for (const theme of ['light', 'dark']) {
+          await page.setViewportSize(vp);
+          await page.goto('/');
+          await page.evaluate(
+            ([l, t]) => {
+              localStorage.setItem('ab.lang', l);
+              localStorage.setItem('ab.theme', t);
+              sessionStorage.clear();
+            },
+            [lang, theme]
+          );
+          await openNewsLens(page);
+          await expect(page.getByTestId('critical-alert-banner')).toBeVisible();
+          await expect(page.getByTestId('developing-event-banner')).toBeVisible();
+          await page.screenshot({
+            path: `${outDir}/${phase}_${lang}_${theme}_${vp.width}x${vp.height}.png`,
+          });
+        }
+      }
+    }
+  });
+});

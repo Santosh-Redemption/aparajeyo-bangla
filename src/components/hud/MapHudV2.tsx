@@ -173,6 +173,11 @@ export interface MapHudV2Props {
   dockSlot?: ReactNode;
 }
 
+/** Height of the full map control column (layers, zoom in/out, reset, location). */
+const MAP_CONTROLS_FULL_HEIGHT = 244;
+/** Height of the same column with the zoom buttons hidden. */
+const MAP_CONTROLS_COMPACT_HEIGHT = 156;
+
 /**
  * Map UI v2 layout shell with non-overlapping `[data-hud-zone]` regions
  * (SPEC.md §2.3), CSS inset variables (`--panel-inset-left`, `--sheet-inset-bottom`),
@@ -227,10 +232,12 @@ export default function MapHudV2({
   const [chatOpen, setChatOpen] = useState(false);
   const [topBarBottomPx, setTopBarBottomPx] = useState(68);
   const [alertIssues, setAlertIssues] = useState<PriorityIssue[]>([]);
+  const [topColumnBottomPx, setTopColumnBottomPx] = useState(68);
 
   const closeSearchRef = useRef<(() => void) | null>(null);
   const topBarRef = useRef<HTMLDivElement>(null);
   const backgroundHudRef = useRef<HTMLDivElement>(null);
+  const topColumnRef = useRef<HTMLDivElement>(null);
 
   const registerCloseSearch = useCallback((fn: (() => void) | null) => {
     closeSearchRef.current = fn;
@@ -253,6 +260,21 @@ export default function MapHudV2({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  // Publish the bottom edge of the top banner column (ADR 0001)
+  useEffect(() => {
+    const el = topColumnRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      const next = rect.height > 0 ? Math.ceil(rect.bottom) : topBarBottomPx;
+      setTopColumnBottomPx((prev) => (prev === next ? prev : next));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [topBarBottomPx]);
 
   // Mark background HUD & map canvas inert while mobile full-height sheet is modal
   useEffect(() => {
@@ -552,7 +574,12 @@ export default function MapHudV2({
     '--panel-inset-right': insets.panelInsetRightCss,
     '--sheet-inset-bottom': insets.sheetInsetBottomCss,
     '--panel-top-offset': `${topBarBottomPx}px`,
+    '--hud-top-column-bottom': `${topColumnBottomPx}px`,
   } as CSSProperties;
+
+  // Drop the zoom buttons only when the centred controls would run into the banner column
+  const controlsOverlapColumn =
+    (viewport.height - MAP_CONTROLS_FULL_HEIGHT) / 2 < topColumnBottomPx + 8;
 
   // On <1024px (or small desktop 1024–1279px when panel is open), stack Map key
   // above the bottom dock row so key and dock can never overlap.
@@ -792,8 +819,9 @@ export default function MapHudV2({
         )}
       </div>
 
-      {/* Escalation & Developing Event banners: positioned below topBar without shifting MapPanel */}
+      {/* Top banner column (alert, developing event, national news / mobile event stepper) */}
       <div
+        ref={topColumnRef}
         data-hud-zone="banners"
         className={cn(
           'pointer-events-none fixed flex flex-col items-start gap-2',
@@ -808,11 +836,22 @@ export default function MapHudV2({
               : `max(${gutterPx}px, env(safe-area-inset-right, 0px))`,
         }}
       >
-        <CriticalAlertBanner issues={alertIssues} alertsStatus={alertsStatus} />
+        <CriticalAlertBanner
+          issues={alertIssues}
+          alertsStatus={alertsStatus}
+          compact={isMobile}
+        />
         <DevelopingEventBanner
           othersOpen={developingOthersOpen}
           onOthersOpenChange={handleDevelopingOthersChange}
+          compact={isMobile}
         />
+        {lens === 'news' && !isDevelopingEventOpen && (
+          <NationalNewsBanner compact={isMobile} />
+        )}
+        {lens === 'news' && isDevelopingEventOpen && isMobile && (
+          <DevelopingEventStepper inColumn />
+        )}
       </div>
 
       {/* Map controls zone (left edge: LayersMenu, +, −, reset, current location; hides on mobile half/full) */}
@@ -825,6 +864,9 @@ export default function MapHudV2({
           )}
           style={{
             left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
+            top: controlsOverlapColumn
+              ? `max(50%, ${topColumnBottomPx + 8 + MAP_CONTROLS_COMPACT_HEIGHT / 2}px)`
+              : undefined,
           }}
         >
           <MapControls
@@ -838,7 +880,10 @@ export default function MapHudV2({
                 />
               )
             }
-            hideZoom={isMobile && isPanelOpen && effectiveDetent !== 'peek'}
+            hideZoom={
+              controlsOverlapColumn ||
+              (isMobile && isPanelOpen && effectiveDetent !== 'peek')
+            }
           />
         </div>
       )}
@@ -920,13 +965,13 @@ export default function MapHudV2({
         </div>
       )}
 
-      {/* Live News National Banner & Time-Bar / Event Story Stepper (when News lens is active) */}
-      {lens === 'news' && (
-        <>
-          {!isDevelopingEventOpen && <NationalNewsBanner />}
-          {isDevelopingEventOpen ? <DevelopingEventStepper /> : <NewsTimeBar />}
-        </>
-      )}
+      {/* News Time-Bar, or the desktop Event Story Stepper (when News lens is active) */}
+      {lens === 'news' &&
+        (!isDevelopingEventOpen ? (
+          <NewsTimeBar />
+        ) : isMobile ? null : (
+          <DevelopingEventStepper />
+        ))}
 
       {/* 24-hour BST Weather Time-Bar (when Weather overlay is active) */}
       {showWeatherFilters && lens === 'map' && <WeatherTimeBar />}

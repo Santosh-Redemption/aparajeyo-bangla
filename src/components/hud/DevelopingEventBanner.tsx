@@ -11,6 +11,8 @@ import { cn } from '@/lib/utils';
 export interface DevelopingEventBannerProps {
   othersOpen?: boolean;
   onOthersOpenChange?: (open: boolean) => void;
+  /** Below 768px: the two-line headline is the track control; other buttons are 44px. */
+  compact?: boolean;
 }
 
 function getTierBadgeLabel(
@@ -33,6 +35,7 @@ function getTierBadgeLabel(
 export default function DevelopingEventBanner({
   othersOpen,
   onOthersOpenChange,
+  compact = false,
 }: DevelopingEventBannerProps) {
   const language = useMapStore((s) => s.language);
   const lens = useMapStore((s) => s.lens);
@@ -56,6 +59,9 @@ export default function DevelopingEventBanner({
   const title = isBn
     ? spotlight.title_bn || spotlight.title_en
     : spotlight.title_en || spotlight.title_bn;
+  const tierBadgeClass = isCrisis
+    ? 'bg-red-500/12 text-[#b91c1c] dark:bg-red-400/15 dark:text-red-300'
+    : 'bg-blue-500/12 text-[#1d4ed8] dark:bg-blue-400/15 dark:text-blue-300';
   const daysText = isBn
     ? `দিন ${formatNumber(spotlight.distinct_bst_days, 'bn')}`
     : `Day ${spotlight.distinct_bst_days}`;
@@ -70,49 +76,68 @@ export default function DevelopingEventBanner({
       className="pointer-events-auto w-full sm:max-w-[580px]"
     >
       <HudSurface
-        className="flex min-h-[42px] items-center gap-2 px-3 py-1.5"
+        className={cn(
+          'flex min-h-[42px] items-center',
+          compact ? 'gap-1 py-1 pr-1 pl-3' : 'gap-2 px-3 py-1.5'
+        )}
         style={{ borderRadius: 'var(--radius-hud-control)' }}
       >
-        <span
-          className={cn(
-            'inline-flex shrink-0 items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11px] font-semibold',
-            isCrisis
-              ? 'bg-red-500/12 text-[#b91c1c] dark:bg-red-400/15 dark:text-red-300'
-              : 'bg-blue-500/12 text-[#1d4ed8] dark:bg-blue-400/15 dark:text-blue-300'
-          )}
-        >
-          <Radio size={11} className="hidden sm:inline shrink-0" aria-hidden="true" />
-          <span>{getTierBadgeLabel(spotlight, isBn)}</span>
-        </span>
-
-        <div className="min-w-0 flex-1 flex items-center gap-1.5 text-[13px]">
-          <span className="min-w-0 truncate font-semibold text-[var(--hud-text)]">
-            {title}
-          </span>
-          <span
-            className="hidden sm:inline shrink-0 text-xs text-[var(--hud-text-muted)] tabular-nums"
-          >
-            · {daysText} · {updatesText}
-          </span>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1.5">
+        {compact ? (
           <button
             type="button"
             data-testid="developing-event-track"
             onClick={() => enterDevelopingEvent(spotlight.id)}
-            className={cn(
-              'inline-flex h-7 shrink-0 items-center justify-center rounded-[8px] px-2.5 text-xs font-semibold text-white',
-              'transition-colors duration-[var(--motion-fast)] cursor-pointer',
-              isCrisis
-                ? 'bg-[#b91c1c] hover:bg-[#991b1b]'
-                : 'bg-[#1d4ed8] hover:bg-[#1e40af]',
-              'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
+            className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center rounded-[8px] text-left focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+          >
+            <span className="line-clamp-2 text-sm leading-[1.45] font-semibold text-[var(--hud-text)]">
+              <span className={cn('mr-1.5 rounded-[6px] px-1.5 text-xs', tierBadgeClass)}>
+                {getTierBadgeLabel(spotlight, isBn)}
+              </span>
+              {title}
+            </span>
+          </button>
+        ) : (
+          <>
+            <span
+              className={cn(
+                'inline-flex shrink-0 items-center gap-1 rounded-[6px] px-2 py-0.5 text-[11px] font-semibold',
+                tierBadgeClass
+              )}
+            >
+              <Radio size={11} className="hidden sm:inline shrink-0" aria-hidden="true" />
+              <span>{getTierBadgeLabel(spotlight, isBn)}</span>
+            </span>
+
+            <div className="min-w-0 flex-1 flex items-center gap-1.5 text-[13px]">
+              <span className="min-w-0 truncate font-semibold text-[var(--hud-text)]">
+                {title}
+              </span>
+              <span className="hidden sm:inline shrink-0 text-xs text-[var(--hud-text-muted)] tabular-nums">
+                · {daysText} · {updatesText}
+              </span>
+            </div>
+          </>
+        )}
+
+        <div className={cn('flex shrink-0 items-center', compact ? 'gap-0' : 'gap-1.5')}>
+          {!compact && (
+            <button
+              type="button"
+              data-testid="developing-event-track"
+              onClick={() => enterDevelopingEvent(spotlight.id)}
+              className={cn(
+                'inline-flex h-7 shrink-0 items-center justify-center rounded-[8px] px-2.5 text-xs font-semibold text-white',
+                'transition-colors duration-[var(--motion-fast)] cursor-pointer',
+                isCrisis
+                  ? 'bg-[#b91c1c] hover:bg-[#991b1b]'
+                  : 'bg-[#1d4ed8] hover:bg-[#1e40af]',
+                'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
             )}
           >
             <span className="sm:hidden">{isBn ? 'দেখুন' : 'Track'}</span>
             <span className="hidden sm:inline">{isBn ? 'ইভেন্ট দেখুন' : 'Track Event'}</span>
           </button>
+          )}
 
           {developingEvents.others.length > 0 && (
             <Popover
@@ -128,7 +153,8 @@ export default function DevelopingEventBanner({
                   type="button"
                   data-testid="developing-event-others-toggle"
                   className={cn(
-                    'inline-flex h-7 shrink-0 items-center gap-1 rounded-[8px] border px-2 text-xs font-medium',
+                    'inline-flex shrink-0 items-center justify-center gap-1 rounded-[8px] border text-xs font-medium',
+                    compact ? 'h-11 min-w-11 px-1.5' : 'h-7 px-2',
                     'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/6 dark:hover:bg-white/10',
                     'transition-colors duration-[var(--motion-fast)] cursor-pointer tabular-nums',
                     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
@@ -209,7 +235,10 @@ export default function DevelopingEventBanner({
             onOthersOpenChange?.(false);
             setDismissedId(spotlight.id);
           }}
-          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--hud-text-muted)] hover:bg-slate-900/6 dark:hover:bg-white/10 hover:text-[var(--hud-text)] transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]"
+          className={cn(
+            'inline-flex shrink-0 items-center justify-center rounded-[8px] text-[var(--hud-text-muted)] hover:bg-slate-900/6 dark:hover:bg-white/10 hover:text-[var(--hud-text)] transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
+            compact ? 'h-11 w-11' : 'h-7 w-7'
+          )}
         >
           <X size={14} aria-hidden="true" />
         </button>
