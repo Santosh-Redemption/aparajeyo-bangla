@@ -1188,3 +1188,196 @@ test.describe('Map UX time bar (slice 4)', () => {
     }
   });
 });
+
+const DOCK_SHORT_VIEWPORT = { width: 800, height: 460 };
+
+interface DockItem {
+  id: string;
+  width: number;
+  height: number;
+  label: string;
+  fontSize: number;
+  stacked: boolean;
+  /** Why the label does not read cleanly; empty when it does. */
+  problems: string[];
+}
+
+/** Nineteen active alerts, so the dock has to fit a two-digit count. */
+async function mockManyAlerts(page: Page) {
+  await page.route(/\/api\/v1\/alerts(?:\?|$)/, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'application/json',
+      body: JSON.stringify({
+        timezone: 'Asia/Dhaka',
+        total_count: 19,
+        items: Array.from({ length: 19 }, (_, i) => ({
+          ...CRITICAL_ALERT,
+          id: `a1e7c0de-0000-4000-8000-0000000000${String(i + 10)}`,
+          external_id: `bmd:cyclone-${i + 10}`,
+        })),
+      }),
+    })
+  );
+}
+
+async function readDockItems(page: Page): Promise<DockItem[]> {
+  return page.getByTestId('lens-dock').evaluate((dock) => {
+    const dockRect = dock.getBoundingClientRect();
+    const buttons = Array.from(dock.querySelectorAll<HTMLElement>('button'));
+    return buttons.map((button, i) => {
+      const r = button.getBoundingClientRect();
+      const icon = button.querySelector('svg')!.getBoundingClientRect();
+      const label = button.querySelector<HTMLElement>('[data-dock-label]');
+      const count = button.querySelector<HTMLElement>('[data-dock-count]');
+      const problems: string[] = [];
+      if (r.left < dockRect.left || r.right > dockRect.right) problems.push('outside the dock');
+      const next = buttons[i + 1]?.getBoundingClientRect();
+      if (next && r.right > next.left + 0.5) problems.push('overlaps the next item');
+
+      let text = { left: 0, right: 0, top: 0, bottom: 0 };
+      if (label) {
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const lines = Array.from(range.getClientRects());
+        text = range.getBoundingClientRect();
+        if (lines.length !== 1) problems.push(`${lines.length} lines`);
+        if (label.scrollWidth - label.clientWidth > 1) problems.push('label clipped');
+        if (text.left < r.left + 1 || text.right > r.right - 1) problems.push('wider than its button');
+        if (text.top < r.top - 1 || text.bottom > r.bottom + 1) problems.push('taller than its button');
+      }
+      if (label && count) {
+        const c = count.getBoundingClientRect();
+        if (c.left < r.left || c.right > r.right || c.top < r.top) problems.push('count leaves its button');
+        const apart =
+          c.right <= text.left + 0.5 || c.left >= text.right - 0.5 || c.bottom <= text.top + 1;
+        if (!apart) problems.push('count covers the label');
+      }
+      return {
+        id: button.dataset.testid ?? '',
+        width: r.width,
+        height: r.height,
+        label: label?.textContent ?? '',
+        fontSize: label ? parseFloat(getComputedStyle(label).fontSize) : 0,
+        stacked: Boolean(label) && text.top >= icon.bottom - 4 && text.left < icon.right,
+        problems,
+      };
+    });
+  });
+}
+
+const DOCK_LABELS = {
+  bn: ['খাবার', 'খবর', 'ভ্রমণ', 'আবহাওয়া', 'সতর্কতা'],
+  en: ['Food', 'News', 'Travel', 'Weather', 'Alerts'],
+} as const;
+
+test.describe('Map UX dock labels (slice 5)', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockDistrictApis(page);
+    await mockManyAlerts(page);
+  });
+
+  for (const vp of SLICE_1_VIEWPORTS) {
+    for (const lang of ['bn', 'en'] as const) {
+      test(`dock labels are complete at ${vp.width}x${vp.height} (${lang})`, async ({ page }) => {
+        test.setTimeout(90_000);
+        const errors = collectConsoleErrors(page);
+        await page.setViewportSize(vp);
+
+        for (const district of vp.width < 768 ? [false] : [false, true]) {
+          const stacked = vp.width < 768 || (vp.width === 768 && district);
+          const expectLabels = async () => {
+            await expect
+              .poll(async () => {
+                const items = await readDockItems(page);
+                return {
+                  labels: items.map((item) => item.label),
+                  stacked: items.map((item) => item.stacked),
+                  problems: items.flatMap((item) => item.problems.map((p) => `${item.id}: ${p}`)),
+                };
+              })
+              .toEqual({
+                labels: [...DOCK_LABELS[lang]],
+                stacked: Array(5).fill(stacked),
+                problems: [],
+              });
+            for (const item of await readDockItems(page)) {
+              expect(item.width, item.id).toBeGreaterThanOrEqual(44);
+              expect(item.height, item.id).toBeGreaterThanOrEqual(44);
+              expect(item.fontSize, item.id).toBe(stacked ? 12 : 14);
+            }
+          };
+
+          await test.step(district ? 'panel open' : 'panel closed', async () => {
+            await openStack(page, 'plain', { lang, district });
+            await expect(page.locator('[data-dock-count]')).toHaveText(lang === 'bn' ? '১৯' : '19');
+            await expectLabels();
+            await expectStackClear(page, ['dock', 'companion', 'map-controls']);
+
+            const dock = (await page.getByTestId('lens-dock').boundingBox())!;
+            if (vp.width < 768) {
+              expect(dock.x).toBeCloseTo(12, 0);
+              expect(dock.x + dock.width).toBeCloseTo(vp.width - 12, 0);
+            }
+
+            // The selected styles must not change the fit. Turning alerts on clears the lens.
+            await page.getByTestId('overlay-option-alerts').click();
+            await expect(page.getByTestId('overlay-option-alerts')).toHaveAttribute('aria-checked', 'true');
+            await expectLabels();
+            await page.getByTestId('lens-option-food').click();
+            await page.getByTestId('overlay-option-weather').click();
+            await expect(page.getByTestId('overlay-option-weather')).toHaveAttribute('aria-checked', 'true');
+            await expectLabels();
+            expect((await page.getByTestId('lens-dock').boundingBox())!.height).toBe(dock.height);
+          });
+        }
+        expect(errors).toEqual([]);
+      });
+    }
+  }
+
+  test('a short viewport keeps icons only', async ({ page }) => {
+    await page.setViewportSize(DOCK_SHORT_VIEWPORT);
+    await openStack(page, 'plain');
+    const dock = page.getByTestId('lens-dock');
+    await expect(dock).toHaveText('');
+    await expect(page.getByTestId('lens-option-food')).toHaveAttribute('aria-label', 'খাবার');
+    for (const item of await readDockItems(page)) {
+      expect(item.width, item.id).toBeGreaterThanOrEqual(44);
+      expect(item.height, item.id).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test('captures the dock screenshot matrix', async ({ page }) => {
+    const outDir = process.env.MAP_QA_OUT_DIR;
+    test.skip(!outDir, 'Set MAP_QA_OUT_DIR to capture screenshots');
+    test.setTimeout(900_000);
+    const phase = process.env.MAP_QA_PHASE ?? 'after';
+
+    for (const vp of [...SLICE_1_VIEWPORTS, DOCK_SHORT_VIEWPORT]) {
+      for (const lang of ['bn', 'en']) {
+        for (const theme of ['light', 'dark']) {
+          await page.setViewportSize(vp);
+          for (const district of vp.width < 768 || vp.height < 500 ? [false] : [false, true]) {
+            const name = `${phase}_${lang}_${theme}_${vp.width}x${vp.height}_dock${district ? '_panel' : ''}`;
+            await openStack(page, 'plain', { lang, theme, district });
+            await page.waitForTimeout(600);
+            const dock = await page.getByTestId('lens-dock').boundingBox();
+            console.log(`${name}: ${dock?.width}x${dock?.height}`);
+            await page.screenshot({ path: `${outDir}/${name}.png` });
+            if (vp.height < 500) continue;
+            await page.getByTestId('lens-option-news').click();
+            await page.mouse.move(5, 300);
+            await page.waitForTimeout(600);
+            await page.screenshot({ path: `${outDir}/${name}_news.png` });
+            await page.getByTestId('overlay-option-alerts').click();
+            await page.mouse.move(5, 300);
+            await page.waitForTimeout(600);
+            await page.screenshot({ path: `${outDir}/${name}_active.png` });
+          }
+        }
+      }
+    }
+  });
+});

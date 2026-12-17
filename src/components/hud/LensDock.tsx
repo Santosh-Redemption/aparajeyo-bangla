@@ -37,22 +37,22 @@ export interface LensDockProps {
   entries?: readonly MapRegistryEntry[];
 }
 
-function renderRegistryIcon(icon: MapRegistryIcon): React.ReactNode {
+function renderRegistryIcon(icon: MapRegistryIcon, strokeWidth = 2): React.ReactNode {
   switch (icon) {
     case 'map':
-      return <Map size={19} className="shrink-0" aria-hidden="true" />;
+      return <Map size={19} strokeWidth={strokeWidth} className="shrink-0" aria-hidden="true" />;
     case 'utensils':
-      return <Utensils size={19} className="shrink-0" aria-hidden="true" />;
+      return <Utensils size={19} strokeWidth={strokeWidth} className="shrink-0" aria-hidden="true" />;
     case 'newspaper':
-      return <Newspaper size={19} className="shrink-0" aria-hidden="true" />;
+      return <Newspaper size={19} strokeWidth={strokeWidth} className="shrink-0" aria-hidden="true" />;
     case 'alert-triangle':
-      return <AlertTriangle size={19} className="shrink-0" aria-hidden="true" />;
+      return <AlertTriangle size={19} strokeWidth={strokeWidth} className="shrink-0" aria-hidden="true" />;
     case 'map-pin':
-      return <MapPin size={19} className="shrink-0" aria-hidden="true" />;
+      return <MapPin size={19} strokeWidth={strokeWidth} className="shrink-0" aria-hidden="true" />;
     case 'compass':
-      return <Compass size={19} className="shrink-0" aria-hidden="true" />;
+      return <Compass size={19} strokeWidth={strokeWidth} className="shrink-0" aria-hidden="true" />;
     case 'cloud-rain':
-      return <CloudRain size={19} className="shrink-0" aria-hidden="true" />;
+      return <CloudRain size={19} strokeWidth={strokeWidth} className="shrink-0" aria-hidden="true" />;
   }
 }
 
@@ -66,9 +66,70 @@ const DOCK_SPRING = {
 const INSTANT = { duration: 0 };
 
 /**
- * Icon-first floating lens dock (Food & News).
- * Shows only icons initially; hovering an icon scales it up, reveals its label,
- * and previews the corresponding layer on the map. Clicking an active lens
+ * Items stack the icon over a 12px label until the dock's slot has 560px, then put them side by side.
+ * The query runs against the `@container` around the dock, so an open panel counts (ADR 0002).
+ */
+const ITEM_BASE = cn(
+  'relative inline-flex items-center justify-center min-w-[44px] cursor-pointer select-none whitespace-nowrap',
+  'font-semibold transition-[background-color,color] duration-200 motion-reduce:transition-none',
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
+);
+const ITEM_COMPACT = 'h-11 rounded-full px-3';
+const ITEM_LABELLED = cn(
+  'h-12 min-w-[60px] flex-col gap-0.5 rounded-[18px] px-1 text-xs leading-4',
+  '@[560px]:h-11 @[560px]:flex-row @[560px]:gap-1.5 @[560px]:rounded-full @[560px]:px-2.5 @[560px]:text-sm @[560px]:leading-5'
+);
+
+interface DockItemContentProps {
+  icon: MapRegistryIcon;
+  label: string;
+  selected: boolean;
+  hovered: boolean;
+  compact: boolean;
+  /** Active item count, shown beside the icon when stacked and after the label otherwise. */
+  count?: string;
+}
+
+function DockItemContent({ icon, label, selected, hovered, compact, count }: DockItemContentProps) {
+  const prefersReduced = useReducedMotion() ?? false;
+  return (
+    <>
+      <motion.span
+        animate={{ scale: hovered && !prefersReduced ? 1.12 : 1 }}
+        transition={prefersReduced ? INSTANT : DOCK_SPRING}
+        className="inline-flex items-center justify-center"
+      >
+        {renderRegistryIcon(icon, selected ? 2.5 : 2)}
+      </motion.span>
+
+      {!compact && (
+        <span data-dock-label="" aria-hidden="true">
+          {label}
+        </span>
+      )}
+
+      {!compact && count && (
+        <span
+          data-dock-count=""
+          aria-hidden="true"
+          className={cn(
+            'absolute left-1/2 top-0.5 ml-1 min-w-4 rounded-full px-1 text-center text-xs font-bold leading-4 tabular-nums',
+            '@[560px]:static @[560px]:ml-0 @[560px]:min-w-5 @[560px]:px-1.5 @[560px]:leading-5',
+            selected
+              ? 'bg-white text-slate-900 dark:bg-slate-950 dark:text-white'
+              : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-100'
+          )}
+        >
+          {count}
+        </span>
+      )}
+    </>
+  );
+}
+
+/**
+ * Floating lens dock: every item shows its icon and name, except on very short screens (`compact`).
+ * Hovering a lens previews its layer on the map. Clicking an active lens
  * returns to the default `'map'` view.
  */
 export default function LensDock({
@@ -85,7 +146,6 @@ export default function LensDock({
   const alertsList = useMapStore((s) => s.alertsList);
   const alertsStatus = useMapStore((s) => s.alertsStatus);
   const language = useMapStore((s) => s.language);
-  const prefersReduced = useReducedMotion() ?? false;
 
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -126,20 +186,25 @@ export default function LensDock({
   };
 
   const hasSelectedDockLens = dockLenses.some((e) => e.id === lens);
-  const transition = prefersReduced ? INSTANT : DOCK_SPRING;
+  const itemClassName = cn(
+    ITEM_BASE,
+    compact ? ITEM_COMPACT : ITEM_LABELLED,
+    fullWidth && 'flex-1'
+  );
   const alertsHovered = hoveredId === 'alerts';
-  const showAlertsLabel = alertsHovered && !compact;
   const alertsLabel = t('overlay.alerts', language);
   const weatherOn = Boolean(overlays.weather);
   const weatherHovered = hoveredId === 'weather';
-  const showWeatherLabel = weatherHovered && !compact;
   const weatherLabel = t('lens.weather', language);
 
   return (
     <div
       data-testid="lens-dock"
       className={cn(
-        'items-center gap-1.5 p-1.5 border-[1.5px] border-slate-900/25 dark:border-white/25 transition-colors duration-300',
+        'items-center border-[1.5px] border-slate-900/25 dark:border-white/25 transition-colors duration-300',
+        compact
+          ? 'gap-1.5 rounded-full p-1.5'
+          : 'gap-0.5 rounded-[22px] p-1 @[560px]:gap-1.5 @[560px]:rounded-full @[560px]:p-1.5',
         fullWidth ? 'flex w-full' : 'inline-flex'
       )}
       style={{
@@ -147,7 +212,6 @@ export default function LensDock({
         boxShadow: 'var(--hud-shadow)',
         backdropFilter: 'blur(var(--hud-blur))',
         WebkitBackdropFilter: 'blur(var(--hud-blur))',
-        borderRadius: '9999px',
       }}
     >
       <div
@@ -158,7 +222,6 @@ export default function LensDock({
         {dockLenses.map((entry, idx) => {
           const selected = entry.id === lens;
           const isHovered = hoveredId === entry.id;
-          const showLabel = isHovered && !compact;
           const label = t(entry.labelKey, language);
           const tabIndex = hasSelectedDockLens
             ? getSegmentedTabIndex(selected)
@@ -189,10 +252,7 @@ export default function LensDock({
                 setPreviewLens(null);
               }}
               className={cn(
-                'inline-flex items-center justify-center min-h-[44px] min-w-[44px] h-11 rounded-full',
-                showLabel ? 'px-3.5' : 'px-3',
-                'text-sm font-semibold whitespace-nowrap cursor-pointer select-none transition-[padding,background-color,color] duration-200',
-                'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
+                itemClassName,
                 selected
                   ? entry.activeClassName ?? 'bg-[var(--map-brand)] text-white dark:text-slate-950'
                   : isHovered
@@ -200,29 +260,13 @@ export default function LensDock({
                     : 'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)]'
               )}
             >
-              <motion.span
-                animate={{ scale: isHovered && !prefersReduced ? 1.18 : 1 }}
-                transition={transition}
-                className="inline-flex items-center justify-center"
-              >
-                {renderRegistryIcon(entry.icon)}
-              </motion.span>
-
-              {!compact && (
-                <motion.span
-                  aria-hidden="true"
-                  initial={false}
-                  animate={{
-                    width: showLabel ? 'auto' : 0,
-                    opacity: showLabel ? 1 : 0,
-                    marginLeft: showLabel ? 8 : 0,
-                  }}
-                  transition={transition}
-                  className="overflow-hidden inline-block"
-                >
-                  {label}
-                </motion.span>
-              )}
+              <DockItemContent
+                icon={entry.icon}
+                label={label}
+                selected={selected}
+                hovered={isHovered}
+                compact={compact}
+              />
             </button>
           );
         })}
@@ -249,10 +293,7 @@ export default function LensDock({
           onMouseEnter={() => setHoveredId('weather')}
           onMouseLeave={() => setHoveredId((prev) => (prev === 'weather' ? null : prev))}
           className={cn(
-            'inline-flex items-center justify-center min-h-[44px] min-w-[44px] h-11 rounded-full',
-            showWeatherLabel || (weatherOn && !compact) ? 'px-3.5' : 'px-3',
-            'text-sm font-semibold whitespace-nowrap cursor-pointer select-none transition-[padding,background-color,color] duration-200',
-            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
+            itemClassName,
             weatherOn
               ? 'bg-[var(--map-brand)] text-white dark:text-slate-950'
               : weatherHovered
@@ -260,29 +301,13 @@ export default function LensDock({
                 : 'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)]'
           )}
         >
-          <motion.span
-            animate={{ scale: weatherHovered && !prefersReduced ? 1.18 : 1 }}
-            transition={transition}
-            className="inline-flex items-center justify-center"
-          >
-            <CloudRain size={19} className="shrink-0" aria-hidden="true" />
-          </motion.span>
-
-          {!compact && (
-            <motion.span
-              aria-hidden="true"
-              initial={false}
-              animate={{
-                width: showWeatherLabel || weatherOn ? 'auto' : 0,
-                opacity: showWeatherLabel || weatherOn ? 1 : 0,
-                marginLeft: showWeatherLabel || weatherOn ? 8 : 0,
-              }}
-              transition={transition}
-              className="overflow-hidden inline-flex items-center"
-            >
-              <span>{weatherLabel}</span>
-            </motion.span>
-          )}
+          <DockItemContent
+            icon="cloud-rain"
+            label={weatherLabel}
+            selected={weatherOn}
+            hovered={weatherHovered}
+            compact={compact}
+          />
         </button>
       )}
 
@@ -297,52 +322,22 @@ export default function LensDock({
           onMouseEnter={() => setHoveredId('alerts')}
           onMouseLeave={() => setHoveredId((prev) => (prev === 'alerts' ? null : prev))}
           className={cn(
-            'inline-flex items-center justify-center min-h-[44px] min-w-[44px] h-11 rounded-full',
-            showAlertsLabel || (overlays.alerts && !compact) ? 'px-3.5' : 'px-3',
-            'text-sm font-semibold whitespace-nowrap cursor-pointer select-none transition-[padding,background-color,color] duration-200',
-            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
+            itemClassName,
             overlays.alerts
-              ? 'bg-[var(--alert-high)] text-white shadow-sm'
+              ? 'bg-[var(--alert-high)] text-white shadow-sm dark:text-slate-950'
               : alertsHovered
                 ? 'bg-slate-900/8 dark:bg-white/12 text-[var(--hud-text)]'
                 : 'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)]'
           )}
         >
-          <motion.span
-            animate={{ scale: alertsHovered && !prefersReduced ? 1.18 : 1 }}
-            transition={transition}
-            className="inline-flex items-center justify-center"
-          >
-            <AlertTriangle size={19} className="shrink-0" aria-hidden="true" />
-          </motion.span>
-
-          {!compact && (
-            <motion.span
-              aria-hidden="true"
-              initial={false}
-              animate={{
-                width: showAlertsLabel || overlays.alerts ? 'auto' : 0,
-                opacity: showAlertsLabel || overlays.alerts ? 1 : 0,
-                marginLeft: showAlertsLabel || overlays.alerts ? 8 : 0,
-              }}
-              transition={transition}
-              className="overflow-hidden inline-flex items-center gap-1.5"
-            >
-              <span>{alertsLabel}</span>
-              {activeAlertCount > 0 && (
-                <span
-                  className={cn(
-                    'rounded-full px-1.5 py-0.2 text-[11px] font-bold tabular-nums',
-                    overlays.alerts
-                      ? 'bg-white/25 text-white'
-                      : 'bg-slate-900/10 text-[var(--hud-text-muted)] dark:bg-white/10'
-                  )}
-                >
-                  {formatNumber(activeAlertCount, language)}
-                </span>
-              )}
-            </motion.span>
-          )}
+          <DockItemContent
+            icon="alert-triangle"
+            label={alertsLabel}
+            selected={overlays.alerts}
+            hovered={alertsHovered}
+            compact={compact}
+            count={activeAlertCount > 0 ? formatNumber(activeAlertCount, language) : undefined}
+          />
         </button>
       )}
     </div>

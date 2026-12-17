@@ -15,3 +15,7 @@ The dock showed five unlabelled icons at every width, so people had to guess eac
 - Below 500px viewport height, the dock stays icon-only.
 - The 12px exception covers these dock items only. District tabs stay at 13–14px.
 - Slice 5 measures coverage before changing the test. The baseline may already be below 85%.
+
+## Outcome (2026-12-17)
+
+The mobile target is now 80%, for default HUD chrome without transient event banners. At `390×844` the labelled dock measures 81.23% there and 75.38% with the sample developing-event banner showing. The dock costs 1.7–2.6 points; the dismissible banner accounts for most of the rest. Full numbers are in `docs/map-ui-v2/SPEC.md` §2.11.

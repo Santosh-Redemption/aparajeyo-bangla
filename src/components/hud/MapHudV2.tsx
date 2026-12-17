@@ -585,6 +585,9 @@ export default function MapHudV2({
 
   const isSheetMinimized = isMobile && isDistrictOpen && panelMinimized;
   const showDock = !(isMobile && isAnyDrawerOpen);
+  const isDockFullWidth = isMobile && !isShortViewport;
+  // Below 1024px the labelled dock reaches the map attribution's corner, so it sits above that strip.
+  const isDockAboveAttribution = isMobile || (!isDesktopWide && !isShortViewport);
   const showKey = isLegendVisible && !(isMobile && isAnyDrawerOpen);
   const showWeatherTimeBar = showWeatherFilters && lens === 'map';
   const isRankedListOpen =
@@ -1025,23 +1028,24 @@ export default function MapHudV2({
       {/* Dock zone (bottom-centre of visible canvas; hidden on <768px while a panel or drawer is open) */}
       {showDock && (
         <div
-          className="pointer-events-none fixed left-0 z-20 flex justify-center transition-[right] duration-[var(--motion-base)] ease-out"
+          className="@container pointer-events-none fixed left-0 z-20 flex justify-center transition-[right] duration-[var(--motion-base)] ease-out"
           style={{
             right: isMobile ? '0px' : 'var(--panel-inset-right, 0px)',
-            bottom: isMobile
+            bottom: isDockAboveAttribution
               ? 'calc(32px + env(safe-area-inset-bottom, 0px))'
               : 'calc(16px + env(safe-area-inset-bottom, 0px))',
-            paddingLeft: 'max(16px, env(safe-area-inset-left, 0px))',
-            paddingRight: 'max(16px, env(safe-area-inset-right, 0px))',
+            paddingLeft: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
+            paddingRight: `max(${gutterPx}px, env(safe-area-inset-right, 0px))`,
           }}
         >
           <div
             ref={dockRef}
             data-hud-zone="dock"
-            className="pointer-events-auto max-w-full"
+            className={cn('pointer-events-auto max-w-full', isDockFullWidth && 'w-full')}
           >
             {dockSlot ?? (
               <LensDock
+                fullWidth={isDockFullWidth}
                 compact={isShortViewport}
                 onLensSelect={handleLensSelect}
               />
