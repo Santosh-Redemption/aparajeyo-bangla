@@ -177,6 +177,10 @@ export interface MapHudV2Props {
 const MAP_CONTROLS_FULL_HEIGHT = 244;
 /** Height of the same column with the zoom buttons hidden. */
 const MAP_CONTROLS_COMPACT_HEIGHT = 156;
+/** Vertical gap between neighbouring layers of the bottom stack. */
+const BOTTOM_STACK_GAP = 8;
+/** Width left beside the panel that fits an expanded legend next to the centred time bar. */
+const LEGEND_BESIDE_TIME_BAR_MIN_WIDTH = 1320;
 
 /**
  * Map UI v2 layout shell with non-overlapping `[data-hud-zone]` regions
@@ -233,11 +237,19 @@ export default function MapHudV2({
   const [topBarBottomPx, setTopBarBottomPx] = useState(68);
   const [alertIssues, setAlertIssues] = useState<PriorityIssue[]>([]);
   const [topColumnBottomPx, setTopColumnBottomPx] = useState(68);
+  const [dockTopPx, setDockTopPx] = useState(75);
+  const [timeBarHeightPx, setTimeBarHeightPx] = useState(0);
+  const [keyHeightPx, setKeyHeightPx] = useState(0);
 
   const closeSearchRef = useRef<(() => void) | null>(null);
   const topBarRef = useRef<HTMLDivElement>(null);
   const backgroundHudRef = useRef<HTMLDivElement>(null);
   const topColumnRef = useRef<HTMLDivElement>(null);
+  const hudRootRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
+  const timeBarRef = useRef<HTMLDivElement>(null);
+  const keyRef = useRef<HTMLDivElement>(null);
+  const panelHostRef = useRef<HTMLDivElement>(null);
 
   const registerCloseSearch = useCallback((fn: (() => void) | null) => {
     closeSearchRef.current = fn;
@@ -570,20 +582,87 @@ export default function MapHudV2({
     viewport.height,
   ]);
 
+  const isSheetMinimized = isMobile && isDistrictOpen && panelMinimized;
+  const showDock = !(isMobile && isAnyDrawerOpen);
+  const showKey = isLegendVisible && !(isMobile && isAnyDrawerOpen);
+  const showWeatherTimeBar = showWeatherFilters && lens === 'map';
+  const isRankedListOpen =
+    (lens === 'food' && isFoodListOpen) || (lens === 'travel' && isTravelListOpen);
+  const showBottomEventStepper = lens === 'news' && isDevelopingEventOpen && !isMobile;
+  const showBottomBar =
+    (lens === 'news' && !isDevelopingEventOpen) || showBottomEventStepper || showWeatherTimeBar;
+
+  // Publish the bottom stack (ADR 0001): the top edge of the dock, or of the minimized sheet that
+  // replaces it on mobile, and the heights of the time bar or event stepper and the legend.
+  useEffect(() => {
+    const root = hudRootRef.current;
+    const base = isSheetMinimized
+      ? panelHostRef.current?.querySelector<HTMLElement>('[data-hud-zone="panel"]')
+      : dockRef.current;
+    const bar = timeBarRef.current;
+    const key = keyRef.current;
+    if (!root || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      setDockTopPx(
+        !base
+          ? 0
+          : isSheetMinimized
+            ? base.offsetHeight
+            : Math.ceil(root.getBoundingClientRect().bottom - base.getBoundingClientRect().top)
+      );
+      setTimeBarHeightPx(bar?.offsetHeight ?? 0);
+      setKeyHeightPx(key?.offsetHeight ?? 0);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (base) ro.observe(base);
+    if (bar) ro.observe(bar);
+    if (key) ro.observe(key);
+    return () => ro.disconnect();
+  }, [isMobile, isSheetMinimized, showDock, showBottomBar, showKey]);
+
+  const bottomStackTopPx =
+    dockTopPx + (timeBarHeightPx > 0 ? BOTTOM_STACK_GAP + timeBarHeightPx : 0);
+
   const rootStyle = {
     '--panel-inset-right': insets.panelInsetRightCss,
     '--sheet-inset-bottom': insets.sheetInsetBottomCss,
     '--panel-top-offset': `${topBarBottomPx}px`,
     '--hud-top-column-bottom': `${topColumnBottomPx}px`,
+    // Both measured up from the bottom of the screen, safe area included
+    '--hud-dock-top': `${dockTopPx}px`,
+    '--hud-bottom-stack-top': `${bottomStackTopPx}px`,
   } as CSSProperties;
 
-  // Drop the zoom buttons only when the centred controls would run into the banner column
-  const controlsOverlapColumn =
-    (viewport.height - MAP_CONTROLS_FULL_HEIGHT) / 2 < topColumnBottomPx + 8;
-
   // On <1024px (or small desktop 1024–1279px when panel is open), stack Map key
-  // above the bottom dock row so key and dock can never overlap.
-  const keyAboveDock = !isDesktopWide || (isAnyDrawerOpen && viewport.width < 1280);
+  // above the bottom stack so key, dock and time bar can never overlap.
+  const keyAboveDock =
+    !isDesktopWide ||
+    (isAnyDrawerOpen && viewport.width < 1280) ||
+    (showBottomBar &&
+      viewport.width - insets.panelInsetRightPx < LEGEND_BESIDE_TIME_BAR_MIN_WIDTH);
+
+  // Map controls stay centred unless the legend or bottom stack on their side needs the space.
+  // They then move up, and drop the zoom buttons only when they would run into the banner column.
+  const leftStackTopPx = keyAboveDock ? bottomStackTopPx : 0;
+  const controlsFloorPx =
+    viewport.height -
+    BOTTOM_STACK_GAP -
+    (showKey
+      ? leftStackTopPx + (keyAboveDock ? BOTTOM_STACK_GAP : 16) + keyHeightPx
+      : leftStackTopPx);
+  const controlsCentre = (height: number) =>
+    Math.min(viewport.height / 2, controlsFloorPx - height / 2);
+  const controlsOverlapColumn =
+    controlsCentre(MAP_CONTROLS_FULL_HEIGHT) - MAP_CONTROLS_FULL_HEIGHT / 2 <
+    topColumnBottomPx + 8;
+  const controlsHeight = controlsOverlapColumn
+    ? MAP_CONTROLS_COMPACT_HEIGHT
+    : MAP_CONTROLS_FULL_HEIGHT;
+  const controlsCentrePx = Math.max(
+    controlsCentre(controlsHeight),
+    topColumnBottomPx + 8 + controlsHeight / 2
+  );
   const showMobileControls = !(
     isMobile &&
     (isNewsOpen ||
@@ -591,7 +670,6 @@ export default function MapHudV2({
       isDevelopingEventOpen ||
       (isPanelOpen && effectiveDetent !== 'peek'))
   );
-  const showKey = isLegendVisible && !(isMobile && isAnyDrawerOpen);
   const selectionKey = isTravelPlaceOpen
     ? `travel:${selectedTravelPinId}`
     : isFoodPlaceOpen
@@ -602,6 +680,7 @@ export default function MapHudV2({
 
   return (
     <div
+      ref={hudRootRef}
       data-testid="map-hud-v2"
       style={rootStyle}
       className="pointer-events-none fixed inset-0 z-20 h-[100dvh] w-full overflow-hidden"
@@ -859,14 +938,12 @@ export default function MapHudV2({
         <div
           data-hud-zone="map-controls"
           className={cn(
-            'pointer-events-auto fixed top-1/2 -translate-y-1/2',
+            'pointer-events-auto fixed -translate-y-1/2',
             layersOpen ? 'z-30' : 'z-20'
           )}
           style={{
             left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
-            top: controlsOverlapColumn
-              ? `max(50%, ${topColumnBottomPx + 8 + MAP_CONTROLS_COMPACT_HEIGHT / 2}px)`
-              : undefined,
+            top: `${controlsCentrePx}px`,
           }}
         >
           <MapControls
@@ -891,18 +968,13 @@ export default function MapHudV2({
       {/* Map key zone (bottom-left of visible canvas; hidden on mobile while sheet is open) */}
       {showKey && (
         <div
+          ref={keyRef}
           data-hud-zone="key"
           className="pointer-events-auto fixed z-20 transition-[left,bottom] duration-[var(--motion-base)] ease-out"
           style={{
             left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
             bottom: keyAboveDock
-              ? isMobile
-                ? showWeatherFilters
-                  ? 'calc(var(--sheet-inset-bottom, 0px) + 164px + env(safe-area-inset-bottom, 0px))'
-                  : 'calc(var(--sheet-inset-bottom, 0px) + 96px + env(safe-area-inset-bottom, 0px))'
-                : showWeatherFilters
-                  ? 'calc(var(--sheet-inset-bottom, 0px) + 144px + env(safe-area-inset-bottom, 0px))'
-                  : 'calc(var(--sheet-inset-bottom, 0px) + 76px + env(safe-area-inset-bottom, 0px))'
+              ? `calc(var(--hud-bottom-stack-top) + ${BOTTOM_STACK_GAP}px)`
               : 'calc(16px + env(safe-area-inset-bottom, 0px))',
           }}
         >
@@ -921,12 +993,13 @@ export default function MapHudV2({
             isMobile
               ? {
                   left: 'max(12px, env(safe-area-inset-left, 0px))',
-                  right: 'max(12px, env(safe-area-inset-right, 0px))',
-                  bottom: 'calc(96px + env(safe-area-inset-bottom, 0px))',
+                  // Keeps clear of the companion launcher's column
+                  right: 'calc(max(12px, env(safe-area-inset-right, 0px)) + 58px)',
+                  bottom: `calc(var(--hud-bottom-stack-top) + ${BOTTOM_STACK_GAP}px)`,
                 }
               : {
                   right: 'var(--panel-inset-right, 0px)',
-                  bottom: 'calc(80px + env(safe-area-inset-bottom, 0px))',
+                  bottom: `calc(var(--hud-bottom-stack-top) + ${BOTTOM_STACK_GAP}px)`,
                   paddingLeft: 'max(16px, env(safe-area-inset-left, 0px))',
                   paddingRight: 'max(16px, env(safe-area-inset-right, 0px))',
                 }
@@ -939,7 +1012,7 @@ export default function MapHudV2({
       )}
 
       {/* Dock zone (bottom-centre of visible canvas; hidden on <768px while a panel or drawer is open) */}
-      {!(isMobile && isAnyDrawerOpen) && (
+      {showDock && (
         <div
           className="pointer-events-none fixed left-0 z-20 flex justify-center transition-[right] duration-[var(--motion-base)] ease-out"
           style={{
@@ -952,6 +1025,7 @@ export default function MapHudV2({
           }}
         >
           <div
+            ref={dockRef}
             data-hud-zone="dock"
             className="pointer-events-auto max-w-full"
           >
@@ -965,16 +1039,29 @@ export default function MapHudV2({
         </div>
       )}
 
-      {/* News Time-Bar, or the desktop Event Story Stepper (when News lens is active) */}
-      {lens === 'news' &&
-        (!isDevelopingEventOpen ? (
-          <NewsTimeBar />
-        ) : isMobile ? null : (
-          <DevelopingEventStepper />
-        ))}
-
-      {/* 24-hour BST Weather Time-Bar (when Weather overlay is active) */}
-      {showWeatherFilters && lens === 'map' && <WeatherTimeBar />}
+      {/* Bottom stack, above the dock: news time bar, desktop event stepper or 24-hour weather time bar.
+          The right inset reserves a column for the companion launcher. */}
+      {showBottomBar && (
+        <div
+          ref={timeBarRef}
+          className="pointer-events-none fixed z-30 transition-[right] duration-[var(--motion-base)] ease-out"
+          style={{
+            left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
+            right: isMobile
+              ? 'calc(max(12px, env(safe-area-inset-right, 0px)) + 58px)'
+              : 'calc(var(--panel-inset-right, 0px) + 76px)',
+            bottom: `calc(var(--hud-dock-top) + ${BOTTOM_STACK_GAP}px)`,
+          }}
+        >
+          {showWeatherTimeBar ? (
+            <WeatherTimeBar />
+          ) : showBottomEventStepper ? (
+            <DevelopingEventStepper />
+          ) : (
+            <NewsTimeBar />
+          )}
+        </div>
+      )}
 
       {/* Ranked food & travel lists (lazy-loaded and mounted only when opened) */}
       {isFoodListOpen && <FoodRankedList />}
@@ -985,7 +1072,12 @@ export default function MapHudV2({
         chatOpen={chatOpen}
         onToggleChat={() => setChatOpen((prev) => !prev)}
         isMobile={isMobile}
-        isPanelOpen={isPanelOpen}
+        aboveSheet={isMobile && effectiveDrawerOpen}
+        hidden={
+          isMobile &&
+          (isRankedListOpen ||
+            (effectiveDrawerOpen && !(isPanelOpen && effectiveDetent === 'peek')))
+        }
       />
 
       {chatOpen && (
@@ -1025,28 +1117,30 @@ export default function MapHudV2({
       )}
 
       {/* Responsive Panel / Mobile Sheet Container (Chunk 12) */}
-      <MapPanel
-        open={isPanelOpen}
-        selectionKey={selectionKey}
-        headingId="map-panel-heading"
-        onClose={handleClosePanel}
-        isMobile={isMobile}
-        isDesktopWide={isDesktopWide}
-        isShortViewport={isShortViewport}
-        detent={panelDetent}
-        onDetentChange={setPanelDetent}
-        topOffsetPx={topBarBottomPx}
-        onModalChange={setIsSheetFullModal}
-        data-testid={isPlaceOpen ? 'place-panel' : 'district-drawer'}
-      >
-        {isTravelPlaceOpen ? (
-          <TravelPlacePanelV2 headingId="map-panel-heading" onRequestClose={handleClosePanel} />
-        ) : isFoodPlaceOpen ? (
-          <PlacePanelV2 headingId="map-panel-heading" onRequestClose={handleClosePanel} />
-        ) : (
-          <DistrictPanelV2 headingId="map-panel-heading" onRequestClose={handleClosePanel} />
-        )}
-      </MapPanel>
+      <div ref={panelHostRef} className="contents">
+        <MapPanel
+          open={isPanelOpen}
+          selectionKey={selectionKey}
+          headingId="map-panel-heading"
+          onClose={handleClosePanel}
+          isMobile={isMobile}
+          isDesktopWide={isDesktopWide}
+          isShortViewport={isShortViewport}
+          detent={panelDetent}
+          onDetentChange={setPanelDetent}
+          topOffsetPx={topBarBottomPx}
+          onModalChange={setIsSheetFullModal}
+          data-testid={isPlaceOpen ? 'place-panel' : 'district-drawer'}
+        >
+          {isTravelPlaceOpen ? (
+            <TravelPlacePanelV2 headingId="map-panel-heading" onRequestClose={handleClosePanel} />
+          ) : isFoodPlaceOpen ? (
+            <PlacePanelV2 headingId="map-panel-heading" onRequestClose={handleClosePanel} />
+          ) : (
+            <DistrictPanelV2 headingId="map-panel-heading" onRequestClose={handleClosePanel} />
+          )}
+        </MapPanel>
+      </div>
     </div>
   );
 }

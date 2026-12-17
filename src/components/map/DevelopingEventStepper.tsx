@@ -24,7 +24,7 @@ export function formatShortBstDate(bstDate: string, lang: 'en' | 'bn'): string {
 /**
  * Multi-day Event Story Mode stepper shown whenever `lens === 'news'` and
  * `activeDevelopingEventId !== null`: in the top banner column below 768px,
- * in place of `NewsTimeBar` above that.
+ * in the measured bottom stack in place of `NewsTimeBar` above that.
  */
 export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolean }) {
   const lens = useMapStore((s) => s.lens);
@@ -61,12 +61,7 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
   return (
     <div
       data-testid="developing-event-stepper"
-      className={cn(
-        'pointer-events-none flex justify-center',
-        inColumn
-          ? 'w-full'
-          : 'fixed z-30 bottom-[78px] left-4 right-[436px]'
-      )}
+      className="pointer-events-none flex w-full justify-center"
     >
       <div
         data-hud-zone="event-stepper"

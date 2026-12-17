@@ -758,3 +758,269 @@ test.describe('Map UX district tabs and peek (slice 2)', () => {
     }
   });
 });
+
+const STACK_STATES = {
+  plain: '/?alertsStatus=live',
+  food: '/?alertsStatus=live&lens=food',
+  news: '/?alertsStatus=live&lens=news',
+  weather: '/?alertsStatus=live&overlay=weather',
+} as const;
+type StackState = keyof typeof STACK_STATES;
+
+async function openStack(
+  page: Page,
+  state: StackState,
+  { lang = 'bn', theme = 'light', district = false } = {}
+) {
+  await page.goto('/');
+  await page.evaluate(
+    ([l, t]) => {
+      localStorage.clear();
+      sessionStorage.clear();
+      localStorage.setItem('ab.lang', l);
+      localStorage.setItem('ab.theme', t);
+    },
+    [lang, theme]
+  );
+  await page.goto(`${STACK_STATES[state]}${district ? '&d=dhaka' : ''}`);
+  await waitForMapReady(page);
+  await expect(page.getByTestId('critical-alert-banner')).toBeVisible();
+  // The event banner is only for the plain map and the News lens.
+  if (state !== 'food') await expect(page.getByTestId('developing-event-banner')).toBeVisible();
+  if (district) await expect(page.getByTestId('district-panel-title')).toBeVisible();
+}
+
+/** Pixels by which the time bar's contents spill past its card, towards the launcher. */
+async function timeBarSpill(page: Page): Promise<number> {
+  return page.locator('[data-hud-zone="time-bar"]').evaluate((card) => {
+    const right = card.getBoundingClientRect().right;
+    return Math.max(
+      0,
+      ...Array.from(card.querySelectorAll('*'), (el) => el.getBoundingClientRect().right - right)
+    );
+  });
+}
+
+const launcher = (page: Page) => page.getByTestId('chat-launcher');
+
+/** Polls, because the stack settles one frame after its content is measured. */
+async function expectStackClear(page: Page, zones: string[]): Promise<ZoneBox[]> {
+  await expect
+    .poll(async () => {
+      const boxes = await getVisibleZoneBoxes(page);
+      const names = boxes.map((b) => b.zone);
+      return [...zones.filter((z) => !names.includes(z)).map((z) => `${z} missing`), ...findOverlaps(boxes)];
+    })
+    .toEqual([]);
+  return getVisibleZoneBoxes(page);
+}
+
+test.describe('Map UX bottom stack and companion (slice 3)', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockDistrictApis(page);
+  });
+
+  for (const vp of SLICE_1_VIEWPORTS) {
+    const isPhone = vp.width < 768;
+
+    for (const lang of ['bn', 'en']) {
+      test(`bottom stack is clear with no panel at ${vp.width}x${vp.height} (${lang})`, async ({
+        page,
+      }) => {
+        test.setTimeout(120_000);
+        const errors = collectConsoleErrors(page);
+        await page.setViewportSize(vp);
+        for (const [state, zones] of [
+          ['plain', ['hint']],
+          ['food', ['key']],
+          ['news', ['time-bar']],
+          ['weather', ['time-bar', 'key']],
+        ] as [StackState, string[]][]) {
+          await test.step(state, async () => {
+            await openStack(page, state, { lang });
+            const boxes = await expectStackClear(page, [
+              'companion',
+              'map-controls',
+              'dock',
+              ...zones,
+            ]);
+            const box = (zone: string) => boxes.find((b) => b.zone === zone)!;
+
+            await expectTouchTarget(page, 'chat-launcher');
+            expect(box('companion').bottom).toBeLessThanOrEqual(box('dock').top);
+            expect(vp.width - box('companion').right).toBeLessThanOrEqual(16);
+            if (zones.includes('time-bar')) {
+              expect(box('companion').left - box('time-bar').right).toBeGreaterThanOrEqual(8);
+              expect(box('dock').top - box('time-bar').bottom).toBeCloseTo(8, 0);
+              expect(await timeBarSpill(page)).toBe(0);
+            }
+            if (isPhone) {
+              const order = ['dock', ...zones];
+              for (let i = 1; i < order.length; i++) {
+                expect(box(order[i]).bottom).toBeLessThanOrEqual(box(order[i - 1]).top);
+              }
+            }
+          });
+        }
+        expect(errors).toEqual([]);
+      });
+    }
+
+    test(`bottom stack is clear with the district panel open at ${vp.width}x${vp.height}`, async ({
+      page,
+    }) => {
+      test.setTimeout(120_000);
+      const errors = collectConsoleErrors(page);
+      await page.setViewportSize(vp);
+      for (const state of Object.keys(STACK_STATES) as StackState[]) {
+        await test.step(state, async () => {
+          await openStack(page, state, { district: true });
+          if (isPhone) await setDetent(page, 'peek');
+          await expectStackClear(page, ['panel', 'companion', 'map-controls']);
+          await expectTouchTarget(page, 'chat-launcher');
+        });
+      }
+      expect(errors).toEqual([]);
+    });
+  }
+
+  for (const vp of SLICE_1_VIEWPORTS.filter((v) => v.width < 768)) {
+    test(`launcher hides at half and full and returns at peek at ${vp.width}x${vp.height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(vp);
+      await openStack(page, 'plain', { district: true });
+      for (const detent of ['half', 'full'] as const) {
+        await setDetent(page, detent);
+        await expect(launcher(page)).toHaveCount(0);
+      }
+      await setDetent(page, 'peek');
+      await expect(launcher(page)).toBeVisible();
+      await expectStackClear(page, ['panel', 'companion', 'map-controls']);
+
+      await page.getByTestId('district-panel-minimize').click();
+      await expect(launcher(page)).toBeVisible();
+      await expectStackClear(page, ['panel', 'companion']);
+    });
+  }
+
+  for (const vp of SLICE_1_VIEWPORTS.filter((v) => v.width >= 768)) {
+    test(`event stepper joins the bottom stack at ${vp.width}x${vp.height}`, async ({ page }) => {
+      await page.setViewportSize(vp);
+      await openStack(page, 'news');
+      await page.getByTestId('developing-event-track').click();
+      const boxes = await expectStackClear(page, ['event-stepper', 'companion', 'dock']);
+      const box = (zone: string) => boxes.find((b) => b.zone === zone)!;
+      expect(box('dock').top - box('event-stepper').bottom).toBeCloseTo(8, 0);
+    });
+  }
+
+  test('the legend follows the time bar when the bar grows', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openStack(page, 'weather');
+    const before = await expectStackClear(page, ['time-bar', 'key']);
+    await page.locator('[data-hud-zone="time-bar"]').evaluate((el) => {
+      el.style.paddingBottom = '60px';
+    });
+    const bottom = (boxes: ZoneBox[]) => boxes.find((b) => b.zone === 'key')!.bottom;
+    await expect
+      .poll(async () => bottom(before) - bottom(await getVisibleZoneBoxes(page)))
+      .toBeGreaterThan(40);
+    await expectStackClear(page, ['time-bar', 'key']);
+  });
+
+  for (const vp of SLICE_1_VIEWPORTS) {
+    test(`map controls clear the stack once banners are dismissed at ${vp.width}x${vp.height}`, async ({
+      page,
+    }) => {
+      test.setTimeout(90_000);
+      await page.setViewportSize(vp);
+      for (const state of ['food', 'news', 'weather'] as const) {
+        await test.step(state, async () => {
+          await openStack(page, state);
+          await page.getByTestId('critical-alert-dismiss').click();
+          if (state !== 'food') await page.getByTestId('developing-event-banner-close').click();
+          await expectStackClear(page, ['map-controls', 'dock', 'companion']);
+          await expect(page.getByTestId('map-controls').getByRole('button')).toHaveCount(5);
+
+          // An expanded legend pushes the controls up. The 360x640 screen has no room for both.
+          if (state === 'news' || vp.height < 800) return;
+          await page.getByTestId('map-legend-toggle').click();
+          await expect(page.getByTestId('map-key-content')).toBeVisible();
+          await expectStackClear(page, ['map-controls', 'key']);
+        });
+      }
+    });
+  }
+
+  test('the hint dismiss button responds over 44px', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await openStack(page, 'plain');
+    const box = (await page.getByTestId('first-run-hint-dismiss').boundingBox())!;
+    // 21px from the centre, on each side, still lands on the button.
+    const hits = await page.evaluate(
+      ([x, y]) =>
+        [[-21, 0], [21, 0], [0, -21], [0, 21]].map(([dx, dy]) =>
+          document
+            .elementFromPoint(x + dx, y + dy)
+            ?.closest('[data-testid="first-run-hint-dismiss"]') !== null
+        ),
+      [box.x + box.width / 2, box.y + box.height / 2]
+    );
+    expect(hits).toEqual([true, true, true, true]);
+  });
+
+  test('the map attribution is not covered', async ({ page }) => {
+    for (const vp of SLICE_1_VIEWPORTS) {
+      await page.setViewportSize(vp);
+      for (const state of ['plain', 'weather'] as const) {
+        await openStack(page, state);
+        const attribution = (await page.locator('.maplibregl-ctrl-attrib').boundingBox())!;
+        // The strip has 2px of padding, which the dock already touches on phones.
+        const covering = (await getVisibleZoneBoxes(page)).filter(
+          (b) =>
+            b.left < attribution.x + attribution.width &&
+            b.right > attribution.x &&
+            b.top < attribution.y + attribution.height &&
+            b.bottom > attribution.y + 2
+        );
+        expect(covering.map((b) => b.zone), `${vp.width} ${state}`).toEqual([]);
+      }
+    }
+  });
+
+  test('captures the bottom stack screenshot matrix', async ({ page }) => {
+    const outDir = process.env.MAP_QA_OUT_DIR;
+    test.skip(!outDir, 'Set MAP_QA_OUT_DIR to capture screenshots');
+    test.setTimeout(1_800_000);
+    const phase = process.env.MAP_QA_PHASE ?? 'after';
+
+    for (const vp of SLICE_1_VIEWPORTS) {
+      for (const lang of ['bn', 'en']) {
+        for (const theme of ['light', 'dark']) {
+          await page.setViewportSize(vp);
+          const shot = async (name: string) => {
+            await page.waitForTimeout(600);
+            await page.screenshot({
+              path: `${outDir}/${phase}_${lang}_${theme}_${vp.width}x${vp.height}_${name}.png`,
+            });
+          };
+          for (const state of Object.keys(STACK_STATES) as StackState[]) {
+            await openStack(page, state, { lang, theme });
+            await shot(`${state}_closed`);
+            if (vp.width < 768 && state !== 'plain') continue;
+            await openStack(page, state, { lang, theme, district: true });
+            if (vp.width >= 768) {
+              await shot(`${state}_panel`);
+              continue;
+            }
+            for (const detent of ['peek', 'half', 'full'] as const) {
+              await setDetent(page, detent);
+              await shot(`sheet-${detent}`);
+            }
+          }
+        }
+      }
+    }
+  });
+});

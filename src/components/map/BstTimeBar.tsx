@@ -5,7 +5,7 @@ import { Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export interface BstTimeBarProps {
-  /** Whether any right-side panel/drawer is currently open (shifts bar left on md+, hides on mobile). */
+  /** Whether any right-side panel/drawer is currently open (hides the bar on mobile). */
   anyRightDrawerOpen: boolean;
   isDark: boolean;
   /** Surface variant: `'editorial'` uses flat solid 1px borders (no blur); `'frosted'` preserves legacy News bar look. */
@@ -41,7 +41,7 @@ export interface BstTimeBarProps {
 
 /**
  * Shared 24-hour BST Time-Bar primitive used by both `NewsTimeBar` and `WeatherTimeBar`.
- * Keeps dock-safe fixed positioning and responsive drawer insets unified across overlays.
+ * `MapHudV2` places it in the measured bottom stack, above the dock (docs/map-ux/adr/0001).
  */
 export function BstTimeBar({
   anyRightDrawerOpen,
@@ -73,14 +73,14 @@ export function BstTimeBar({
     <div
       data-testid={testId}
       className={cn(
-        'pointer-events-none fixed z-30 flex justify-center transition-[left,right] duration-200',
-        'bottom-[92px] md:bottom-[78px] left-4 right-[70px] md:left-4',
-        anyRightDrawerOpen ? 'max-md:hidden md:right-[436px]' : 'md:right-[76px]'
+        'pointer-events-none flex w-full justify-center',
+        anyRightDrawerOpen && 'max-md:hidden'
       )}
     >
       <div
+        data-hud-zone="time-bar"
         className={cn(
-          'pointer-events-auto flex w-full max-w-[660px] flex-col gap-2 border px-3 py-2',
+          'pointer-events-auto flex w-full max-w-[660px] flex-col gap-2 border px-2 py-2 sm:px-3',
           isEditorial
             ? cn(
                 'rounded-xl shadow-sm',
@@ -99,9 +99,13 @@ export function BstTimeBar({
         {topSlot}
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {leftSlot}
+          {/* On phones the native date field's own icon and the status dot are enough, so the
+              metadata and the right slot share the first row. */}
+          <div className="contents max-sm:[&_label>svg]:hidden max-sm:[&_span+svg]:hidden">
+            {leftSlot}
+          </div>
 
-          <div className="flex min-w-[140px] sm:min-w-[200px] flex-1 items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:order-1 max-sm:basis-full sm:min-w-[200px]">
             <button
               type="button"
               data-testid={resetTestId}
@@ -135,7 +139,7 @@ export function BstTimeBar({
               onChange={(e) => onChange(Number(e.target.value))}
               aria-label={sliderAriaLabel}
               className={cn(
-                'h-1.5 flex-1 cursor-pointer',
+                'h-1.5 min-w-0 flex-1 cursor-pointer',
                 isEditorial ? 'accent-[var(--map-brand)]' : 'accent-sky-500'
               )}
             />

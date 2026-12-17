@@ -17,7 +17,10 @@ export interface CompanionDockProps {
   chatOpen: boolean;
   onToggleChat: () => void;
   isMobile: boolean;
-  isPanelOpen: boolean;
+  /** True while a mobile sheet is at peek, so the launcher sits above it instead of the dock. */
+  aboveSheet: boolean;
+  /** Removes the launcher, e.g. while a mobile sheet is at half or full. Never hides it during chat. */
+  hidden: boolean;
 }
 
 export interface CompanionStateInputs {
@@ -123,7 +126,8 @@ export function CompanionDock({
   chatOpen,
   onToggleChat,
   isMobile,
-  isPanelOpen,
+  aboveSheet,
+  hidden,
 }: CompanionDockProps) {
   const theme = useMapStore((s) => s.theme);
   const language = useMapStore((s) => s.language);
@@ -359,29 +363,26 @@ export function CompanionDock({
           right: 'calc(var(--panel-inset-right, 0px) + 16px)',
           bottom: 'calc(40px + min(600px, calc(100dvh - 140px)) + 8px)',
         }
-    : isMobile
-      ? isPanelOpen
-        ? {
-            left: 'max(12px, env(safe-area-inset-left, 0px))',
-            bottom:
-              'calc(var(--sheet-inset-bottom, 0px) + 12px + env(safe-area-inset-bottom, 0px))',
-          }
-        : {
-            right: 'max(12px, env(safe-area-inset-right, 0px))',
-            bottom: 'calc(36px + env(safe-area-inset-bottom, 0px))',
-          }
-      : {
-          right: 'calc(var(--panel-inset-right, 0px) + 16px)',
-          bottom: 'calc(36px + env(safe-area-inset-bottom, 0px))',
-        };
+    : {
+        right: isMobile
+          ? 'max(12px, env(safe-area-inset-right, 0px))'
+          : 'calc(var(--panel-inset-right, 0px) + 16px)',
+        // Dock and sheet heights already include the bottom safe area
+        bottom: aboveSheet
+          ? 'calc(var(--sheet-inset-bottom, 0px) + 8px)'
+          : 'calc(var(--hud-dock-top, 75px) + 8px)',
+      };
 
   const handlePrimaryClick = () => {
     onToggleChat();
   };
 
+  if (hidden && !chatOpen) return null;
+
   return (
     <div
       data-testid="companion-dock"
+      data-hud-zone="companion"
       data-companion-name="ora"
       data-companion-state={effectiveState}
       className={cn(
@@ -466,6 +467,7 @@ export function CompanionDock({
         title={isBn ? `${oraName} — ${stateMeta.status_bn}` : `${oraName} — ${stateMeta.status_en}`}
         className={cn(
           'pointer-events-auto relative inline-flex items-center justify-center overflow-visible border-0 bg-transparent p-0 shadow-none cursor-pointer',
+          !(chatOpen && isMobile) && 'h-11 w-11',
           'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#DF6B0E] dark:focus-visible:outline-[#F08218] rounded-full'
         )}
       >

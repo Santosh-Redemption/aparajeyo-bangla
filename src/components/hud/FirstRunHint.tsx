@@ -50,7 +50,7 @@ export default function FirstRunHint() {
         data-testid="first-run-hint-dismiss"
         onClick={handleDismiss}
         aria-label={t('hud.dismissHint', language)}
-        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--hud-text-muted)] hover:bg-slate-900/8 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+        className="relative inline-flex h-7 w-7 shrink-0 before:absolute before:-inset-2 before:content-[''] items-center justify-center rounded-full text-[var(--hud-text-muted)] hover:bg-slate-900/8 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
       >
         <X size={14} aria-hidden="true" />
       </button>
