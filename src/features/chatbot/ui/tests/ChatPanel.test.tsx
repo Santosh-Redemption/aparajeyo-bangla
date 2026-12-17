@@ -485,3 +485,15 @@ describe("ChatPanel pre-warm", () => {
     assert.equal(net.calls.food, 1, "Food still warms on its own");
   });
 });
+
+describe("ChatPanel header", () => {
+  // happy-dom has no layout, so the touch target is pinned through its classes.
+  it("gives the close button a 44px touch target", async () => {
+    let closed = 0;
+    const c = await mount({ onClose: () => { closed++; } });
+    const close = q(c, 'header button[aria-label]')!;
+    assert.ok(close.classList.contains("min-h-[44px]") && close.classList.contains("min-w-[44px]"), close.className);
+    await act(async () => close.click());
+    assert.equal(closed, 1);
+  });
+});

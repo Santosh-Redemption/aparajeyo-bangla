@@ -103,7 +103,7 @@ export function ChatPanel(props: ChatPanelProps) {
           <h2 className="text-sm font-semibold">{t.title}</h2>
         </div>
         {onClose && (
-          <button type="button" onClick={onClose} aria-label={t.close} className="rounded-md px-2 py-1 text-amber-950/60 hover:bg-amber-900/10 hover:text-amber-950 dark:text-amber-200/70 dark:hover:bg-amber-500/15 dark:hover:text-amber-100">
+          <button type="button" onClick={onClose} aria-label={t.close} className="-my-1.5 -mr-2 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-md text-amber-950/60 hover:bg-amber-900/10 hover:text-amber-950 dark:text-amber-200/70 dark:hover:bg-amber-500/15 dark:hover:text-amber-100">
             ×
           </button>
         )}
