@@ -15,3 +15,11 @@ export {
   type PopoverProps,
 } from './Popover';
 export { Switch, shouldToggleSwitchKey, type SwitchProps } from './Switch';
+export {
+  ScrollRail,
+  SCROLL_RAIL_FADE_PX,
+  getRailEdges,
+  getRailScrollTarget,
+  nextRailIndex,
+  type ScrollRailProps,
+} from './ScrollRail';

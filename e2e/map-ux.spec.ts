@@ -453,3 +453,308 @@ test.describe('Map UX top banner column (slice 1)', () => {
     }
   });
 });
+
+const SHORT_PHONE = { width: 360, height: 640 };
+const DISTRICT_SECTIONS = ['overview', 'weather', 'alerts', 'news', 'food', 'travel'] as const;
+
+/** A community post with a long unbroken word, the worst case for the Food tab at 360px. */
+const COMMUNITY_POST = {
+  id: 'c0de7001-0000-4000-8000-000000000001',
+  district_id: 'BD3026',
+  type: 'question',
+  state: 'published',
+  title: `ধানমন্ডিতে ভালো কাচ্চি কোথায় ${'বিরিয়ানি'.repeat(6)}`,
+  body: null,
+  author_name: 'Nadia',
+  author_tag: '4F2A',
+  place: null,
+  is_resolved: false,
+  vote_count: 0,
+  reply_count: 0,
+  has_voted: false,
+  is_mine: false,
+  editable_until: null,
+  edited_at: null,
+  created_at: '2026-12-15T10:05:00+06:00',
+  last_activity_at: '2026-12-15T10:05:00+06:00',
+  expires_at: null,
+};
+
+/** The Food and Travel builds point at ports with no server, so every request they make is mocked. */
+async function mockDistrictApis(page: Page) {
+  await mockNewsApi(page);
+  const json = (body: unknown) => ({
+    status: 200,
+    headers: { 'access-control-allow-origin': '*' },
+    contentType: 'application/json',
+    body: JSON.stringify(body),
+  });
+  const emptyPins = (overlay: 'food' | 'travel') => ({
+    type: 'FeatureCollection',
+    metadata: {
+      overlay,
+      district_id: null,
+      total_count: 0,
+      truncated: false,
+      dataset_version: '2026-12-12',
+      attribution_text: '© OpenStreetMap contributors',
+    },
+    features: [],
+  });
+  await page.route(/\/api\/v1\/events\/stream/, (route) => route.fulfill({ status: 204 }));
+  await page.route(/\/api\/v1\/food\/health/, (route) => route.fulfill(json({})));
+  await page.route(/\/api\/v1\/pins\?overlay=food/, (route) =>
+    route.fulfill(json(emptyPins('food')))
+  );
+  await page.route(/\/api\/v1\/pins\?overlay=travel/, (route) =>
+    route.fulfill(json(emptyPins('travel')))
+  );
+  await page.route(/\/api\/v1\/food\/community\/posts/, (route) =>
+    route.fulfill(
+      json({ mode: 'on', district_post_count: 1, items: [COMMUNITY_POST], next_cursor: null })
+    )
+  );
+}
+
+async function openDistrict(
+  page: Page,
+  { lang = 'bn', theme = 'light' }: { lang?: string; theme?: string } = {}
+) {
+  await page.goto('/');
+  await page.evaluate(
+    ([l, t]) => {
+      localStorage.clear();
+      sessionStorage.clear();
+      localStorage.setItem('ab.lang', l);
+      localStorage.setItem('ab.theme', t);
+    },
+    [lang, theme]
+  );
+  await page.goto('/?d=dhaka');
+  await waitForMapReady(page);
+  await expect(page.getByTestId('district-summary-chips')).toBeAttached();
+}
+
+const sheet = (page: Page) => page.locator('aside[data-hud-zone="panel"]');
+
+/** Cycles the mobile sheet with its handle button until it reaches `detent`. */
+async function setDetent(page: Page, detent: 'peek' | 'half' | 'full') {
+  for (let i = 0; i < 3; i++) {
+    if ((await sheet(page).getAttribute('data-detent')) === detent) return;
+    await page.getByTestId('sheet-detent-handle').click();
+  }
+  await expect(sheet(page)).toHaveAttribute('data-detent', detent);
+}
+
+/** True when the element's label is cut by its own box or by an ancestor. */
+async function isLabelTruncated(page: Page, testId: string): Promise<boolean> {
+  return page.getByTestId(testId).evaluate((el) =>
+    [el, ...Array.from(el.querySelectorAll('span'))].some(
+      (node) => node.scrollWidth - node.clientWidth > 1
+    )
+  );
+}
+
+/** True when the element sits wholly inside the horizontal bounds of its scroll rail. */
+async function isInsideRail(page: Page, testId: string): Promise<boolean> {
+  return page.getByTestId(testId).evaluate((el) => {
+    const rail = el.closest('[data-scroll-rail]');
+    if (!rail) return false;
+    const a = el.getBoundingClientRect();
+    const b = rail.getBoundingClientRect();
+    return a.left >= b.left - 1 && a.right <= b.right + 1;
+  });
+}
+
+async function expectNoHorizontalOverflow(page: Page) {
+  const report = await sheet(page).evaluate((panel) => {
+    const body = panel.querySelector<HTMLElement>('[data-testid="district-panel-body"]')!;
+    const right = body.getBoundingClientRect().right;
+    return {
+      scrollers: Array.from(panel.querySelectorAll<HTMLElement>('*')).filter((node) => {
+        const y = getComputedStyle(node).overflowY;
+        return y === 'auto' || y === 'scroll' ? !node.closest('[data-scroll-rail]') : false;
+      }).length,
+      overflow: body.scrollWidth - body.clientWidth,
+      outside: Array.from(body.querySelectorAll<HTMLElement>('*'))
+        .filter((node) => node.getBoundingClientRect().right > right + 1)
+        .map((node) => node.tagName),
+    };
+  });
+  expect(report).toEqual({ scrollers: 1, overflow: 0, outside: [] });
+}
+
+test.describe('Map UX district tabs and peek (slice 2)', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockDistrictApis(page);
+  });
+
+  for (const vp of SLICE_1_VIEWPORTS) {
+    for (const lang of ['bn', 'en']) {
+      test(`district tabs are labelled and reachable at ${vp.width}x${vp.height} (${lang})`, async ({
+        page,
+      }) => {
+        const errors = collectConsoleErrors(page);
+        await page.setViewportSize(vp);
+        await openDistrict(page, { lang });
+        if (vp.width < 768) await setDetent(page, 'half');
+
+        for (const id of DISTRICT_SECTIONS) {
+          const testId = `district-tab-${id}`;
+          await expect(page.getByTestId(testId)).toHaveText(/\S/);
+          expect(await isLabelTruncated(page, testId), `${testId} label`).toBe(false);
+          const size = await page
+            .getByTestId(testId)
+            .evaluate((el) => [parseFloat(getComputedStyle(el).fontSize), el.getBoundingClientRect().height]);
+          expect(size[0]).toBeGreaterThanOrEqual(13);
+          expect(size[0]).toBeLessThanOrEqual(14);
+          expect(size[1]).toBeGreaterThanOrEqual(44);
+          await page.getByTestId(testId).scrollIntoViewIfNeeded();
+          await expect.poll(() => isInsideRail(page, testId)).toBe(true);
+        }
+        await expect(page.getByTestId('district-tab-overview')).toHaveText(
+          lang === 'bn' ? 'একনজরে' : 'Overview'
+        );
+
+        const pageScroll = () => page.evaluate(() => [window.scrollX, window.scrollY]);
+        const before = await pageScroll();
+        await page.getByTestId('district-tab-overview').click();
+        for (const [key, id] of [
+          ['End', 'travel'],
+          ['ArrowRight', 'overview'],
+          ['ArrowRight', 'weather'],
+          ['ArrowLeft', 'overview'],
+          ['ArrowLeft', 'travel'],
+          ['Home', 'overview'],
+        ]) {
+          await page.keyboard.press(key);
+          const tab = page.getByTestId(`district-tab-${id}`);
+          await expect(tab).toBeFocused();
+          await expect(tab).toHaveAttribute('aria-selected', 'true');
+          await expect.poll(() => isInsideRail(page, `district-tab-${id}`)).toBe(true);
+        }
+        await expect(page.locator('[role="tab"][tabindex="0"]')).toHaveCount(1);
+        expect(await pageScroll()).toEqual(before);
+        expect(errors).toEqual([]);
+      });
+    }
+  }
+
+  test('peek shows title, chips and tabs with no body, and a tab opens half', async ({
+    page,
+  }) => {
+    const errors = collectConsoleErrors(page);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await openDistrict(page);
+    await setDetent(page, 'peek');
+
+    for (const id of ['district-panel-title', 'district-summary-chips', 'district-tab-overview']) {
+      await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
+    }
+    await expect(page.getByTestId('district-panel-body')).toBeHidden();
+
+    await page.getByTestId('district-tab-weather').click();
+    await expect(sheet(page)).toHaveAttribute('data-detent', 'half');
+    await expect(page.getByTestId('district-tab-weather')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('district-panel-body')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('the active tab stays in view across the 768px breakpoint', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await openDistrict(page);
+    await setDetent(page, 'half');
+    await page.getByTestId('district-tab-travel').click();
+    await expect.poll(() => isInsideRail(page, 'district-tab-travel')).toBe(true);
+    for (const width of [768, 360]) {
+      await page.setViewportSize({ width, height: 1024 });
+      await expect(sheet(page)).toHaveAttribute(
+        'data-panel-mode',
+        width < 768 ? 'sheet' : 'column'
+      );
+      await expect.poll(() => isInsideRail(page, 'district-tab-travel')).toBe(true);
+    }
+  });
+
+  test('a chip at peek opens half on its section', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openDistrict(page);
+    await setDetent(page, 'peek');
+    await page.getByTestId('district-summary-food').click();
+    await expect(sheet(page)).toHaveAttribute('data-detent', 'half');
+    await expect(page.getByTestId('district-tab-food')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('a short peek drops the chips and keeps the tabs', async ({ page }) => {
+    await page.setViewportSize(SHORT_PHONE);
+    await openDistrict(page);
+    await setDetent(page, 'peek');
+    await expect(page.getByTestId('district-summary-chips')).toBeHidden();
+    await expect(page.getByTestId('district-tab-overview')).toBeInViewport({ ratio: 1 });
+  });
+
+  test('minimized keeps only the title row', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await openDistrict(page);
+    await page.getByTestId('district-panel-minimize').click();
+    await expect(page.getByTestId('district-panel-title')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('district-summary-chips')).toHaveCount(0);
+    await expect(page.getByRole('tablist')).toHaveCount(0);
+  });
+
+  test('Food tab keeps one scroll container and no horizontal overflow at 360x800', async ({
+    page,
+  }) => {
+    const errors = collectConsoleErrors(page);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await openDistrict(page);
+    await page.getByTestId('district-summary-food').click();
+    await setDetent(page, 'full');
+    await expect(page.getByTestId('district-section-food')).toBeVisible();
+
+    const views = page.getByTestId('district-section-food').locator('button[aria-pressed]');
+    await expect(views).toHaveCount(2);
+    await expectNoHorizontalOverflow(page);
+    await views.nth(1).click();
+    await expect(page.getByText(/কাচ্চি/)).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    expect(errors).toEqual([]);
+  });
+
+  test('captures the district screenshot matrix', async ({ page }) => {
+    const outDir = process.env.MAP_QA_OUT_DIR;
+    test.skip(!outDir, 'Set MAP_QA_OUT_DIR to capture screenshots');
+    test.setTimeout(900_000);
+    const phase = process.env.MAP_QA_PHASE ?? 'after';
+
+    for (const vp of SLICE_1_VIEWPORTS) {
+      for (const lang of ['bn', 'en']) {
+        for (const theme of ['light', 'dark']) {
+          await page.setViewportSize(vp);
+          await openDistrict(page, { lang, theme });
+          const shot = async (state: string) => {
+            await page.waitForTimeout(500);
+            await page.screenshot({
+              path: `${outDir}/${phase}_${lang}_${theme}_${vp.width}x${vp.height}_${state}.png`,
+            });
+          };
+          if (vp.width >= 768) {
+            await shot('column');
+            continue;
+          }
+          for (const detent of ['peek', 'half', 'full'] as const) {
+            await setDetent(page, detent);
+            await shot(detent);
+          }
+          await page.getByTestId('district-summary-food').click();
+          await shot('food-places');
+          await page.getByTestId('district-section-food').locator('button[aria-pressed]').nth(1).click();
+          await shot('food-community');
+          await setDetent(page, 'peek');
+          await page.getByTestId('district-panel-minimize').click();
+          await shot('minimized');
+        }
+      }
+    }
+  });
+});

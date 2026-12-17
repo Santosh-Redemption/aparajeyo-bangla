@@ -76,6 +76,7 @@ import type { DistrictDetail, SeverityLevel } from '@/types';
 import { NewsAggregatorTab } from './NewsAggregatorTab';
 import { WeatherTab } from './WeatherTab';
 import { cn } from '@/lib/utils';
+import { ScrollRail } from '@/components/hud/primitives';
 
 function safeHttpUrl(raw: string | null | undefined): string | null {
   if (!raw) return null;
@@ -100,6 +101,10 @@ function severityBadgeStyle(sev: SeverityLevel): React.CSSProperties {
 
 const CARD_SURFACE_CLASS =
   'rounded-xl border border-[var(--hud-border)] bg-slate-50/75 dark:bg-slate-900/55';
+
+// 36px pill with a 44px hit area (the rail's 4px padding keeps it from being clipped).
+const SUMMARY_CHIP_CLASS =
+  'relative inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm font-semibold cursor-pointer select-none transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1 before:content-[""] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--map-brand)]';
 
 function CardSectionHeader({
   icon: Icon,
@@ -161,6 +166,8 @@ export function DistrictPanelV2({
   );
   const panelSection = useMapStore((s) => s.panel.section);
   const panelMinimized = useMapStore((s) => Boolean(s.panel.minimized));
+  // Only the mobile sheet has detents, so every use of this is paired with a `max-md:` class.
+  const isPeek = useMapStore((s) => s.panel.detent === 'peek');
   const setPanelSection = useMapStore((s) => s.setPanelSection);
   const setPanelDetent = useMapStore((s) => s.setPanelDetent);
   const setPanelMinimized = useMapStore((s) => s.setPanelMinimized);
@@ -439,6 +446,14 @@ export function DistrictPanelV2({
     [detail, language]
   );
 
+  // At peek the sheet has no body, so choosing a section also opens the sheet to half.
+  const selectSection = (section: PanelSection) => {
+    setPanelSection(section);
+    if (isPeek && window.matchMedia('(max-width: 767px)').matches) {
+      setPanelDetent('half');
+    }
+  };
+
   const handleShowFoodInDistrict = () => {
     if (!selectedDistrictCode) return;
     setLens('food');
@@ -462,35 +477,49 @@ export function DistrictPanelV2({
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div
+      className={cn(
+        'flex min-h-0 flex-1 flex-col',
+        // Lets the peek rows below drop themselves when the sheet is too short for them.
+        isPeek && !panelMinimized && 'max-md:[container-type:size]'
+      )}
+    >
       {/* Header */}
       <div
         className={cn(
-          'flex items-start justify-between gap-3 shrink-0',
-          panelMinimized ? 'px-4 py-3' : 'border-b p-5'
+          'flex items-center justify-between gap-3 shrink-0',
+          panelMinimized ? 'px-4 py-3' : 'border-b px-5 py-3',
+          isPeek && !panelMinimized && 'max-md:py-1'
         )}
         style={{ borderColor: 'var(--hud-border)' }}
       >
         <div className="min-w-0 flex-1">
-          <h2
-            id={headingId}
-            tabIndex={-1}
-            data-testid="district-panel-title"
-            className="text-xl font-bold leading-snug text-[var(--hud-text)] truncate focus:outline-none"
-          >
-            {primaryName}
-          </h2>
+          <div className="flex min-w-0 items-baseline gap-2">
+            <h2
+              id={headingId}
+              tabIndex={-1}
+              data-testid="district-panel-title"
+              className="max-w-full shrink-0 truncate text-xl font-bold leading-snug text-[var(--hud-text)] focus:outline-none"
+            >
+              {primaryName}
+            </h2>
             {!panelMinimized && secondaryName && (
-              <p className="mt-0.5 text-sm font-medium text-[var(--hud-text-muted)] truncate">
+              <p className="min-w-0 truncate text-sm font-medium text-[var(--hud-text-muted)]">
                 {secondaryName}
               </p>
             )}
-            {!panelMinimized && isPresentValue(divisionName) && (
-              <p className="mt-1 text-xs font-medium text-[var(--hud-text-muted)]">
-                {t('panel.divisionLine', language, { division: divisionName })}
-              </p>
-            )}
           </div>
+          {!panelMinimized && isPresentValue(divisionName) && (
+            <p
+              className={cn(
+                'mt-0.5 text-xs font-medium text-[var(--hud-text-muted)]',
+                isPeek && 'max-md:hidden'
+              )}
+            >
+              {t('panel.divisionLine', language, { division: divisionName })}
+            </p>
+          )}
+        </div>
 
           <div className="flex shrink-0 items-center gap-1">
             <button
@@ -525,24 +554,28 @@ export function DistrictPanelV2({
 
         {/* Summary Chips */}
         {!panelMinimized && !loading && detail && (
-          <div
+          <ScrollRail
             data-testid="district-summary-chips"
-            className="flex flex-wrap items-center gap-1.5 border-b px-5 py-2.5"
-            style={{ borderColor: 'var(--hud-border)' }}
+            activeKey={`${language}:${activeSection}`}
+            className={cn(
+              'shrink-0 gap-1.5 border-b border-[var(--hud-border)] px-5 py-2',
+              isPeek && 'max-md:py-1 max-md:[@container(max-height:149px)]:hidden'
+            )}
           >
             {weatherStatus !== 'hidden' && (
               <button
                 type="button"
                 data-testid="district-summary-weather"
-                onClick={() => setPanelSection('weather')}
+                data-rail-active={activeSection === 'weather' || undefined}
+                onClick={() => selectSection('weather')}
                 className={cn(
-                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                  SUMMARY_CHIP_CLASS,
                   activeSection === 'weather'
                     ? 'border-[var(--map-brand)] bg-[var(--map-brand)]/8 text-[var(--map-brand)]'
                     : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
                 )}
               >
-                <CloudRain size={12} aria-hidden="true" />
+                <CloudRain size={14} aria-hidden="true" />
                 <span className="tabular-nums">
                   {cachedDistrictWeather
                     ? `${formatWeatherNumber(cachedDistrictWeather.temperature_c, language, 0)}${
@@ -557,9 +590,10 @@ export function DistrictPanelV2({
               <button
                 type="button"
                 data-testid="district-summary-alerts"
-                onClick={() => setPanelSection('alerts')}
+                data-rail-active={activeSection === 'alerts' || undefined}
+                onClick={() => selectSection('alerts')}
                 className={cn(
-                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                  SUMMARY_CHIP_CLASS,
                   activeSection === 'alerts'
                     ? 'border-[var(--alert-critical)] bg-[var(--alert-critical)]/8 text-[var(--alert-critical)]'
                     : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
@@ -569,7 +603,7 @@ export function DistrictPanelV2({
                   {t('panel.summary.alerts', language, { n: displayedAlertsCount })}
                 </span>
                 {alertsStatus === 'sample' && (
-                  <span className="text-[10px] font-medium text-[var(--hud-text-muted)]">
+                  <span className="text-xs font-medium text-[var(--hud-text-muted)]">
                     · {t('hud.sampleData', language)}
                   </span>
                 )}
@@ -580,9 +614,10 @@ export function DistrictPanelV2({
               <button
                 type="button"
                 data-testid="district-summary-news"
-                onClick={() => setPanelSection('news')}
+                data-rail-active={activeSection === 'news' || undefined}
+                onClick={() => selectSection('news')}
                 className={cn(
-                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                  SUMMARY_CHIP_CLASS,
                   activeSection === 'news'
                     ? 'border-[var(--lens-news)] bg-[var(--lens-news)]/8 text-[var(--lens-news)]'
                     : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
@@ -592,7 +627,7 @@ export function DistrictPanelV2({
                   {t('panel.summary.news', language, { n: displayedNewsCount })}
                 </span>
                 {newsStatus === 'sample' && (
-                  <span className="text-[10px] font-medium text-[var(--hud-text-muted)]">
+                  <span className="text-xs font-medium text-[var(--hud-text-muted)]">
                     · {t('hud.sampleData', language)}
                   </span>
                 )}
@@ -603,9 +638,10 @@ export function DistrictPanelV2({
               <button
                 type="button"
                 data-testid="district-summary-food"
-                onClick={() => setPanelSection('food')}
+                data-rail-active={activeSection === 'food' || undefined}
+                onClick={() => selectSection('food')}
                 className={cn(
-                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                  SUMMARY_CHIP_CLASS,
                   activeSection === 'food'
                     ? 'border-[var(--lens-food)] bg-[var(--lens-food)]/8 text-[var(--lens-food)]'
                     : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
@@ -623,9 +659,10 @@ export function DistrictPanelV2({
               <button
                 type="button"
                 data-testid="district-summary-travel"
-                onClick={() => setPanelSection('travel')}
+                data-rail-active={activeSection === 'travel' || undefined}
+                onClick={() => selectSection('travel')}
                 className={cn(
-                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                  SUMMARY_CHIP_CLASS,
                   activeSection === 'travel'
                     ? 'border-[var(--lens-travel)] bg-[var(--lens-travel)]/8 text-[var(--lens-travel)]'
                     : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
@@ -638,63 +675,76 @@ export function DistrictPanelV2({
                 </span>
               </button>
             )}
-          </div>
+          </ScrollRail>
         )}
 
         {/* Section Tablist: Overview | Alerts | News | Food */}
         {!panelMinimized && (
-        <div
-          className="border-b px-4 py-2"
-          style={{ borderColor: 'var(--hud-border)' }}
-        >
           <div
-            role="tablist"
-            aria-label={primaryName || t('panel.section.overview', language)}
-            className="grid gap-1 rounded-xl p-1"
-            style={{
-              gridTemplateColumns: visibleTabs
-                .map((tab) => (tab.id === 'overview' ? '44px' : 'minmax(0, 1fr)'))
-                .join(' '),
-              backgroundColor: isDark ? 'rgba(15, 23, 42, 0.9)' : 'rgba(241, 245, 249, 0.9)',
-            }}
+            className={cn(
+              'shrink-0 border-b px-3 py-2',
+              isPeek && 'max-md:py-1 max-md:[@container(max-height:104px)]:hidden'
+            )}
+            style={{ borderColor: 'var(--hud-border)' }}
           >
-            {visibleTabs.map((tab) => {
-              const Icon = tab.icon;
-              const selected = activeSection === tab.id;
-              const isOverview = tab.id === 'overview';
-              const label = t(tab.labelKey, language);
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  aria-label={label}
-                  title={isOverview ? label : undefined}
-                  data-testid={`district-tab-${tab.id}`}
-                  onClick={() => setPanelSection(tab.id)}
-                  className={cn(
-                    'flex min-h-[44px] items-center justify-center gap-1 rounded-lg px-1.5 text-xs font-semibold transition-colors cursor-pointer select-none truncate',
-                    'focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
-                    selected
-                      ? isDark
-                        ? 'bg-slate-800 text-white shadow-sm'
-                        : 'bg-white text-slate-900 shadow-sm'
-                      : 'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)]'
-                  )}
-                >
-                  <Icon size={14} className="shrink-0" aria-hidden="true" />
-                  {!isOverview && <span className="truncate">{label}</span>}
-                </button>
-              );
-            })}
+            <div
+              className="rounded-xl"
+              style={{
+                backgroundColor: isDark ? 'rgba(15, 23, 42, 0.9)' : 'rgba(241, 245, 249, 0.9)',
+              }}
+            >
+              <ScrollRail
+                role="tablist"
+                aria-label={primaryName || t('panel.section.overview', language)}
+                activeKey={`${language}:${activeSection}`}
+                className="gap-1"
+              >
+                {visibleTabs.map((tab) => {
+                  const Icon = tab.icon;
+                  const selected = activeSection === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      id={`district-tab-${tab.id}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      aria-controls="district-tabpanel"
+                      tabIndex={selected ? 0 : -1}
+                      data-testid={`district-tab-${tab.id}`}
+                      onClick={() => selectSection(tab.id)}
+                      className={cn(
+                        'flex min-h-[44px] flex-auto shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] font-semibold transition-colors cursor-pointer select-none',
+                        'focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                        selected
+                          ? isDark
+                            ? 'bg-slate-800 text-white shadow-sm'
+                            : 'bg-white text-slate-900 shadow-sm'
+                          : 'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)]'
+                      )}
+                    >
+                      <Icon size={14} className="shrink-0" aria-hidden="true" />
+                      <span>{t(tab.labelKey, language)}</span>
+                    </button>
+                  );
+                })}
+              </ScrollRail>
+            </div>
           </div>
-        </div>
         )}
 
         {/* Scrollable Section Body */}
         {!panelMinimized && (
-        <div className="flex-1 overflow-y-auto custom-scrollbar scroll-py-4 px-5 py-4">
+        <div
+          id="district-tabpanel"
+          role="tabpanel"
+          aria-labelledby={`district-tab-${activeSection}`}
+          data-testid="district-panel-body"
+          className={cn(
+            'flex-1 overflow-y-auto custom-scrollbar scroll-py-4 px-5 py-4',
+            isPeek && 'max-md:hidden'
+          )}
+        >
           {/* Skeleton Loading State (no spinners) */}
           {loading && (
             <div
