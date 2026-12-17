@@ -363,6 +363,7 @@ export const MAP_COPY = {
   'weather.metric.temp': { en: 'Feels Like', bn: 'অনুভূত তাপমাত্রা' },
   'weather.metricGroupLabel': { en: 'Weather metric', bn: 'আবহাওয়ার সূচক' },
   'weather.turnOff': { en: 'Turn off Weather overlay', bn: 'আবহাওয়া স্তর বন্ধ করুন' },
+  'time.live': { en: 'Live', bn: 'লাইভ' },
   'weather.now': { en: 'Now', bn: 'এখন' },
   'weather.timeScrubberAria': {
     en: '24-hour BST weather forecast scrubber',

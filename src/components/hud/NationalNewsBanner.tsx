@@ -132,8 +132,8 @@ export function NationalNewsBanner({ compact = false }: { compact?: boolean }) {
           data-testid="national-news-list"
           className={cn(
             'absolute top-full left-0 mt-2 w-[min(380px,calc(100vw-24px))] rounded-xl border shadow-2xl overflow-y-auto custom-scrollbar z-50 p-2 space-y-1',
-            // Stops above the news time bar, which occupies the bottom ~200px
-            'max-h-[max(120px,min(20rem,calc(100dvh-var(--hud-top-column-bottom,240px)-200px)))]',
+            // Stops above the measured bottom stack (ADR 0001): 8px below the toggle, 8px above the stack
+            'max-h-[max(120px,min(20rem,calc(100dvh-var(--hud-top-column-bottom,240px)-var(--hud-bottom-stack-top,200px)-16px)))]',
             isDark
               ? 'bg-slate-950/95 backdrop-blur-xl border-slate-800 text-slate-100'
               : 'bg-white/98 backdrop-blur-xl border-slate-200 text-slate-900'

@@ -1024,3 +1024,167 @@ test.describe('Map UX bottom stack and companion (slice 3)', () => {
     }
   });
 });
+
+const TIME_BAR = '[data-hud-zone="time-bar"]';
+const PHONE_VIEWPORTS = [
+  { width: 360, height: 640 },
+  { width: 360, height: 800 },
+  { width: 390, height: 844 },
+];
+
+/** Visible controls of the time bar that respond over less than 44x44px. */
+async function smallTimeBarTargets(page: Page): Promise<string[]> {
+  return page.locator(TIME_BAR).evaluate((card) =>
+    Array.from(card.querySelectorAll<HTMLElement>('button, input'), (el) => {
+      const r = el.getBoundingClientRect();
+      return r.width >= 44 && r.height >= 44
+        ? ''
+        : `${el.getAttribute('aria-label') ?? el.textContent} ${r.width}x${r.height}`;
+    }).filter(Boolean)
+  );
+}
+
+/** Pixels of horizontal overflow of the bar's card or any of its rows. */
+async function timeBarOverflow(page: Page): Promise<number> {
+  return page.locator(TIME_BAR).evaluate((card) =>
+    Math.max(
+      ...[card, ...card.querySelectorAll('div')].map((el) => el.scrollWidth - el.clientWidth)
+    )
+  );
+}
+
+test.describe('Map UX time bar (slice 4)', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockDistrictApis(page);
+  });
+
+  for (const vp of PHONE_VIEWPORTS) {
+    for (const lang of ['bn', 'en']) {
+      test(`time bar is two compact rows at ${vp.width}x${vp.height} (${lang})`, async ({
+        page,
+      }) => {
+        test.setTimeout(90_000);
+        const errors = collectConsoleErrors(page);
+        await page.setViewportSize(vp);
+        for (const state of ['news', 'weather'] as const) {
+          await test.step(state, async () => {
+            await openStack(page, state, { lang });
+            const bar = page.locator(TIME_BAR);
+            await expect(bar.locator('input[type="range"]')).toBeVisible();
+            const box = (await bar.boundingBox())!;
+            test.info().annotations.push({
+              type: `${state} bar height`,
+              description: `${vp.width}x${vp.height} ${lang}: ${box.height}px`,
+            });
+            console.log(`time bar ${state} ${vp.width}x${vp.height} ${lang}: ${box.height}px`);
+            expect(box.height).toBeGreaterThanOrEqual(96);
+            expect(box.height).toBeLessThanOrEqual(112);
+            expect(await timeBarSpill(page)).toBe(0);
+            expect(await timeBarOverflow(page)).toBe(0);
+            expect(await smallTimeBarTargets(page)).toEqual([]);
+            const companion = (await launcher(page).boundingBox())!;
+            expect(companion.x - (box.x + box.width)).toBeGreaterThanOrEqual(14);
+          });
+        }
+        expect(errors).toEqual([]);
+      });
+    }
+  }
+
+  for (const lang of ['bn', 'en']) {
+    test(`localized date and readouts leave the URL values unchanged (${lang})`, async ({
+      page,
+    }) => {
+      const errors = collectConsoleErrors(page);
+      await page.setViewportSize({ width: 360, height: 800 });
+      await openStack(page, 'news', { lang });
+      const bar = page.locator(TIME_BAR);
+      await expect(bar).toContainText(lang === 'bn' ? 'লাইভ' : 'Live');
+      await expect(bar.getByTitle(/SSE|স্ট্যাটিক|Standby/)).toHaveText(lang === 'bn' ? '০' : '0');
+
+      const date = page.getByLabel(lang === 'bn' ? 'সংবাদের তারিখ (BST)' : 'News date (BST)');
+      await expect(date).toHaveAttribute('max', /^\d{4}-\d{2}-\d{2}$/);
+      // A tap anywhere on the localized label opens the native picker.
+      await page.evaluate(() => {
+        HTMLInputElement.prototype.showPicker = function () {
+          this.dataset.pickerOpened = 'true';
+        };
+      });
+      await date.click();
+      await expect(date).toHaveAttribute('data-picker-opened', 'true');
+
+      await date.fill('2025-12-17');
+      await expect(page).toHaveURL(/[?&]date=2025-12-17(&|$)/);
+      await expect(bar).toContainText(lang === 'bn' ? '১৭ ডিসেম্বর, ২০২৫' : '17 Dec 2025');
+
+      await bar.locator('input[type="range"]').fill('845');
+      await expect(page).toHaveURL(/[?&]time=14(%3A|:)05(&|$)/);
+      await expect(bar).toContainText(lang === 'bn' ? '১৪:০৫ BST' : '14:05 BST');
+
+      await openStack(page, 'weather', { lang });
+      await page.getByTestId('weather-time-slider').fill('6');
+      await expect(page).toHaveURL(/[?&]hour=\d{2}(&|$)/);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('a short screen puts the legend beside the map controls', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await openStack(page, 'weather');
+    const boxes = await expectStackClear(page, ['map-controls', 'key', 'time-bar', 'companion']);
+    const box = (zone: string) => boxes.find((b) => b.zone === zone)!;
+    expect(box('key').left - box('map-controls').right).toBeGreaterThanOrEqual(8);
+    expect(box('key').right).toBeLessThanOrEqual(box('companion').left);
+
+    await page.getByTestId('map-legend-toggle').click();
+    await expect(page.getByTestId('map-key-content')).toBeVisible();
+    await expect
+      .poll(async () => {
+        const open = await getVisibleZoneBoxes(page);
+        const key = open.find((b) => b.zone === 'key')!;
+        const controls = open.find((b) => b.zone === 'map-controls')!;
+        return key.left >= controls.right && key.left >= 0 && key.right <= 360;
+      })
+      .toBe(true);
+  });
+
+  test('desktop keeps one row, 8px above the dock', async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const state of ['news', 'weather'] as const) {
+      await openStack(page, state);
+      const boxes = await expectStackClear(page, ['time-bar', 'dock']);
+      const box = (zone: string) => boxes.find((b) => b.zone === zone)!;
+      expect(box('dock').top - box('time-bar').bottom).toBeCloseTo(8, 0);
+      expect(box('time-bar').bottom - box('time-bar').top).toBeLessThanOrEqual(56);
+    }
+  });
+
+  test('captures the time bar screenshot matrix', async ({ page }) => {
+    const outDir = process.env.MAP_QA_OUT_DIR;
+    test.skip(!outDir, 'Set MAP_QA_OUT_DIR to capture screenshots');
+    test.setTimeout(900_000);
+    const phase = process.env.MAP_QA_PHASE ?? 'after';
+
+    for (const vp of [...PHONE_VIEWPORTS, ...SLICE_1_VIEWPORTS.filter((v) => v.width >= 768)]) {
+      for (const lang of ['bn', 'en']) {
+        for (const theme of ['light', 'dark']) {
+          await page.setViewportSize(vp);
+          for (const state of ['news', 'weather'] as const) {
+            for (const district of vp.width === 768 ? [false, true] : [false]) {
+              await openStack(page, state, { lang, theme, district });
+              await page.waitForTimeout(600);
+              const bar = await page.locator(TIME_BAR).boundingBox();
+              console.log(
+                `${phase} ${state} ${vp.width}x${vp.height} ${lang} ${theme}${district ? ' panel' : ''}: ${bar?.width}x${bar?.height}`
+              );
+              await page.screenshot({
+                path: `${outDir}/${phase}_${lang}_${theme}_${vp.width}x${vp.height}_${state}${district ? '_panel' : ''}.png`,
+              });
+            }
+          }
+        }
+      }
+    }
+  });
+});

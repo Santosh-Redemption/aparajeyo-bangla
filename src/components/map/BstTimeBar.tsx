@@ -80,7 +80,7 @@ export function BstTimeBar({
       <div
         data-hud-zone="time-bar"
         className={cn(
-          'pointer-events-auto flex w-full max-w-[660px] flex-col gap-2 border px-2 py-2 sm:px-3',
+          'pointer-events-auto flex w-full max-w-[660px] flex-col gap-2 border px-2 py-2 sm:px-3 max-md:gap-1 max-md:py-0.5',
           isEditorial
             ? cn(
                 'rounded-xl shadow-sm',
@@ -98,21 +98,20 @@ export function BstTimeBar({
       >
         {topSlot}
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {/* On phones the native date field's own icon and the status dot are enough, so the
-              metadata and the right slot share the first row. */}
-          <div className="contents max-sm:[&_label>svg]:hidden max-sm:[&_span+svg]:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 max-md:gap-y-1">
+          {/* On phones: metadata and the right slot on row 1, the scrubber on row 2. */}
+          <div className="contents max-md:[&>*]:min-h-11 max-md:[&>*]:min-w-0 max-md:[&>*]:flex-1">
             {leftSlot}
           </div>
 
-          <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:order-1 max-sm:basis-full sm:min-w-[200px]">
+          <div className="flex min-w-0 flex-1 items-center gap-2 max-md:order-1 max-md:basis-full md:min-w-[200px]">
             <button
               type="button"
               data-testid={resetTestId}
               onClick={onToggleDefaultMode}
               aria-pressed={isDefaultMode}
               className={cn(
-                'shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition-colors duration-150',
+                'shrink-0 rounded-lg border px-2.5 py-1 text-sm font-semibold cursor-pointer transition-colors duration-150 max-md:h-11 max-md:min-w-11',
                 isDefaultMode
                   ? isEditorial
                     ? isDark
@@ -138,8 +137,9 @@ export function BstTimeBar({
               value={value}
               onChange={(e) => onChange(Number(e.target.value))}
               aria-label={sliderAriaLabel}
+              aria-valuetext={readoutText}
               className={cn(
-                'h-1.5 min-w-0 flex-1 cursor-pointer',
+                'h-6 min-w-0 flex-1 cursor-pointer max-md:h-11',
                 isEditorial ? 'accent-[var(--map-brand)]' : 'accent-sky-500'
               )}
             />
@@ -147,7 +147,7 @@ export function BstTimeBar({
             <span
               data-testid={readoutTestId}
               className={cn(
-                'inline-flex min-w-[82px] shrink-0 items-center justify-end gap-1 font-mono text-[11px] font-semibold tabular-nums',
+                'inline-flex min-w-[68px] shrink-0 items-center justify-end gap-1 whitespace-nowrap text-sm font-semibold tabular-nums',
                 readoutHighlighted
                   ? isEditorial
                     ? 'text-[var(--map-brand)]'
@@ -157,7 +157,7 @@ export function BstTimeBar({
                     : 'text-slate-600'
               )}
             >
-              <Clock size={11} aria-hidden="true" />
+              <Clock size={12} className="max-md:hidden" aria-hidden="true" />
               <span>{readoutText}</span>
             </span>
           </div>

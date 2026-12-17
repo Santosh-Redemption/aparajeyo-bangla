@@ -177,6 +177,7 @@ export interface MapHudV2Props {
 const MAP_CONTROLS_FULL_HEIGHT = 244;
 /** Height of the same column with the zoom buttons hidden. */
 const MAP_CONTROLS_COMPACT_HEIGHT = 156;
+const MAP_CONTROLS_WIDTH = 54;
 /** Vertical gap between neighbouring layers of the bottom stack. */
 const BOTTOM_STACK_GAP = 8;
 /** Width left beside the panel that fits an expanded legend next to the centred time bar. */
@@ -645,12 +646,20 @@ export default function MapHudV2({
   // Map controls stay centred unless the legend or bottom stack on their side needs the space.
   // They then move up, and drop the zoom buttons only when they would run into the banner column.
   const leftStackTopPx = keyAboveDock ? bottomStackTopPx : 0;
-  const controlsFloorPx =
+  const floorWithKeyStacked =
     viewport.height -
     BOTTOM_STACK_GAP -
     (showKey
       ? leftStackTopPx + (keyAboveDock ? BOTTOM_STACK_GAP : 16) + keyHeightPx
       : leftStackTopPx);
+  // Too short to stack even the compact controls over the legend: the legend goes beside them.
+  const keyBesideControls =
+    showKey &&
+    keyAboveDock &&
+    floorWithKeyStacked - MAP_CONTROLS_COMPACT_HEIGHT < topColumnBottomPx + 8;
+  const controlsFloorPx = keyBesideControls
+    ? viewport.height - BOTTOM_STACK_GAP - leftStackTopPx
+    : floorWithKeyStacked;
   const controlsCentre = (height: number) =>
     Math.min(viewport.height / 2, controlsFloorPx - height / 2);
   const controlsOverlapColumn =
@@ -972,7 +981,9 @@ export default function MapHudV2({
           data-hud-zone="key"
           className="pointer-events-auto fixed z-20 transition-[left,bottom] duration-[var(--motion-base)] ease-out"
           style={{
-            left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
+            left: keyBesideControls
+              ? `calc(max(${gutterPx}px, env(safe-area-inset-left, 0px)) + ${MAP_CONTROLS_WIDTH + BOTTOM_STACK_GAP}px)`
+              : `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
             bottom: keyAboveDock
               ? `calc(var(--hud-bottom-stack-top) + ${BOTTOM_STACK_GAP}px)`
               : 'calc(16px + env(safe-area-inset-bottom, 0px))',

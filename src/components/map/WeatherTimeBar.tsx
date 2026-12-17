@@ -72,23 +72,23 @@ export function WeatherTimeBar() {
       leftSlot={
         <div
           className={cn(
-            'flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-semibold',
+            'flex items-center gap-1.5 rounded-lg border px-2 py-1 text-sm font-semibold max-md:px-3',
             isDark
               ? 'border-slate-800 bg-slate-900 text-slate-200'
               : 'border-slate-200 bg-slate-50 text-slate-800'
           )}
         >
           <MetricIcon size={12} className="shrink-0 text-[var(--map-brand)]" aria-hidden="true" />
-          <span className="hidden sm:inline">
+          <span className="truncate">
             {t(
               weatherMetric === 'temp' ? 'weather.metric.temp' : 'weather.metric.rain',
               language
             )}
           </span>
-          <span aria-hidden="true" className="hidden sm:inline text-slate-400">
+          <span aria-hidden="true" className="text-slate-400">
             ·
           </span>
-          <span data-testid="weather-time-offset" className="font-mono tabular-nums">
+          <span data-testid="weather-time-offset" className="shrink-0 tabular-nums">
             {isBn ? `+${offsetStr} ঘণ্টা` : `+${offsetStr}h`}
           </span>
         </div>

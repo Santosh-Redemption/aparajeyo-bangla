@@ -12,9 +12,21 @@ import {
   isEpochInNewsWindow,
   isValidBstDate,
 } from '@/features/news';
+import { toBanglaDigits } from '@/features/weather';
+import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 import { BstTimeBar } from './BstTimeBar';
+
+/** Display form of a `YYYY-MM-DD` date: `১৭ ডিসেম্বর` / `17 Dec`, with the year only when it is not this year. */
+function formatDateLabel(date: string, today: string, isBn: boolean): string {
+  return new Intl.DateTimeFormat(isBn ? 'bn-BD' : 'en-GB', {
+    day: 'numeric',
+    month: isBn ? 'long' : 'short',
+    year: date.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T00:00:00Z`));
+}
 
 /**
  * Compact floating BST Date + 24h Time-Bar Scrubber + 9-category filter strip
@@ -74,7 +86,7 @@ export function NewsTimeBar() {
               onClick={clearNewsCategories}
               aria-pressed={newsCategories.length === 0}
               className={cn(
-                'shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-semibold border cursor-pointer transition-colors',
+                'shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-semibold border cursor-pointer transition-colors max-md:min-h-11 max-md:min-w-11 max-md:text-sm',
                 newsCategories.length === 0
                   ? isDark
                     ? 'bg-sky-500/20 text-sky-300 border-sky-500/45'
@@ -97,7 +109,7 @@ export function NewsTimeBar() {
                   onClick={() => toggleNewsCategory(cat)}
                   aria-pressed={active}
                   className={cn(
-                    'flex items-center gap-1.5 shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-medium border cursor-pointer transition-colors',
+                    'flex items-center gap-1.5 shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-medium border cursor-pointer transition-colors max-md:min-h-11 max-md:text-sm',
                     active
                       ? isDark
                         ? 'bg-slate-800 text-white border-slate-600 ring-1 ring-sky-400/40'
@@ -131,7 +143,7 @@ export function NewsTimeBar() {
                 : 'Standby / reconnecting'
             }
             className={cn(
-              'flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-semibold border',
+              'flex items-center gap-1.5 px-2 py-1 rounded-lg text-sm font-semibold border max-md:!flex-none max-md:justify-center max-md:min-w-11',
               newsStatus.sseConnected
                 ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30'
                 : isDark
@@ -154,19 +166,24 @@ export function NewsTimeBar() {
                 )}
               />
             </span>
-            <Radio size={12} className="shrink-0" />
-            <span className="tabular-nums">{totalPins}</span>
+            <Radio size={12} className="shrink-0 max-md:hidden" />
+            <span className="tabular-nums">{formatNumber(totalPins, language)}</span>
           </div>
 
           <label
             className={cn(
-              'flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px] font-medium',
+              'relative flex cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-1 text-sm font-medium max-md:h-11 max-md:flex-1 max-md:justify-center',
+              'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-sky-500',
               isDark
                 ? 'bg-slate-900/80 border-slate-800 text-slate-200'
                 : 'bg-slate-50 border-slate-200 text-slate-700'
             )}
           >
-            <Calendar size={12} className="text-sky-500 shrink-0" />
+            <Calendar size={14} className="shrink-0 text-sky-500" aria-hidden="true" />
+            <span className="whitespace-nowrap" aria-hidden="true">
+              {formatDateLabel(newsDate, todayBst, isBn)}
+            </span>
+            {/* The native field covers the localized label, so a tap or Enter still edits the date. */}
             <input
               type="date"
               value={newsDate}
@@ -176,8 +193,16 @@ export function NewsTimeBar() {
                   setNewsDate(e.target.value);
                 }
               }}
+              onClick={(e) => {
+                // Desktop browsers open the picker only from their own icon, which is invisible here.
+                try {
+                  e.currentTarget.showPicker?.();
+                } catch {
+                  // Already open, or not allowed: the field still takes typed input.
+                }
+              }}
               aria-label={isBn ? 'সংবাদের তারিখ (BST)' : 'News date (BST)'}
-              className="bg-transparent text-[11px] font-mono outline-none cursor-pointer"
+              className="absolute -inset-px h-[calc(100%+2px)] w-[calc(100%+2px)] cursor-pointer text-base opacity-0"
             />
           </label>
         </div>
@@ -193,15 +218,24 @@ export function NewsTimeBar() {
       value={sliderValue}
       onChange={setNewsScrubberMinute}
       sliderAriaLabel={isBn ? '২৪ ঘণ্টার সময় স্লাইডার (BST)' : '24h BST time scrubber'}
-      readoutText={isScrubbing ? `${formatBstMinute(sliderValue)} BST` : 'LIVE'}
+      readoutText={
+        isScrubbing
+          ? `${isBn ? toBanglaDigits(formatBstMinute(sliderValue)) : formatBstMinute(sliderValue)} BST`
+          : t('time.live', language)
+      }
       readoutHighlighted={isScrubbing}
       rightSlot={
         <button
           type="button"
           onClick={() => setShowFilters((v) => !v)}
           aria-expanded={showFilters}
+          aria-label={
+            newsCategories.length > 0
+              ? `${isBn ? 'ক্যাটাগরি' : 'Topics'} (${formatNumber(newsCategories.length, language)})`
+              : undefined
+          }
           className={cn(
-            'flex items-center gap-1.5 shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors',
+            'flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1 text-sm font-semibold transition-colors max-md:h-11 max-md:min-w-11',
             showFilters || newsCategories.length > 0
               ? isDark
                 ? 'bg-sky-500/20 text-sky-300 border-sky-500/45'
@@ -211,10 +245,11 @@ export function NewsTimeBar() {
               : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
           )}
         >
-          <Filter size={12} />
-          <span>
+          <Filter size={14} aria-hidden="true" />
+          {/* Icon-only on phones; the number of chosen categories stays visible. */}
+          <span className={cn(newsCategories.length === 0 && 'max-md:sr-only')}>
             {newsCategories.length > 0
-              ? `${newsCategories.length}`
+              ? formatNumber(newsCategories.length, language)
               : isBn
               ? 'ক্যাটাগরি'
               : 'Topics'}
