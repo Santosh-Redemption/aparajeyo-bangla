@@ -1,0 +1,258 @@
+import { test, expect, type Page } from '@playwright/test';
+import {
+  MOCK_DEVELOPING_EVENT_DETAIL,
+  MOCK_DEVELOPING_EVENTS_LIST,
+} from '../src/data/developingEventsMock';
+
+/**
+ * Map UX polish suite (docs/map-ux/). Each slice adds its own assertions.
+ *
+ * The mocked routes only take effect in a build with NEXT_PUBLIC_NEWS_API_BASE_URL set. Without it
+ * the app serves its own sample alerts and developing-event fixtures, and has no national news.
+ */
+
+const SPOTLIGHT_ID = MOCK_DEVELOPING_EVENTS_LIST.spotlight_event!.id;
+
+const NATIONAL_HEADLINE_BN = 'জাতীয় বাজেট নিয়ে সংসদে আলোচনা শুরু';
+
+const CRITICAL_ALERT = {
+  id: 'a1e7c0de-0000-4000-8000-000000000001',
+  pin_type: 'alert',
+  source_id: 'bmd-warnings',
+  external_id: 'bmd:cyclone-10',
+  source_name_en: 'Bangladesh Meteorological Department',
+  source_name_bn: 'বাংলাদেশ আবহাওয়া অধিদপ্তর',
+  agency_en: 'BMD',
+  agency_bn: 'বিএমডি',
+  domain: 'bmd.gov.bd',
+  priority_tier: 1,
+  alert_category: 'weather_cyclone',
+  severity: 'extreme',
+  urgency: 'immediate',
+  certainty: 'observed',
+  is_high_priority: true,
+  headline_en: 'Great danger signal 10 for the coastal districts',
+  headline_bn: 'উপকূলীয় জেলাগুলোতে ১০ নম্বর মহাবিপদ সংকেত',
+  summary_en: 'Move to the nearest cyclone shelter.',
+  summary_bn: 'নিকটস্থ আশ্রয়কেন্দ্রে যান।',
+  instruction_en: null,
+  instruction_bn: null,
+  source_url: 'https://bmd.gov.bd/warnings',
+  primary_district_id: 'BD1009',
+  affected_district_ids: ['BD1009'],
+  location_precision: 'District-wide',
+  coordinates: [90.35, 22.7],
+  issued_at: '2026-12-12T16:45:00+06:00',
+  issued_at_epoch: 1797072300,
+  expires_at: null,
+  is_active: true,
+  updated_at: '2026-12-12T16:45:00+06:00',
+};
+
+const NATIONAL_CLUSTER = {
+  id: 'b2e7c0de-0000-4000-8000-000000000001',
+  pin_type: 'news',
+  district_id: null,
+  district_name_en: null,
+  district_name_bn: null,
+  upazila_id: null,
+  upazila_name_en: null,
+  upazila_name_bn: null,
+  location_precision: 'National',
+  resolved_landmark: null,
+  coordinates: null,
+  category: 'politics',
+  is_travel_alert: false,
+  event_time: '2026-12-12T12:00:00+06:00',
+  event_time_epoch: 1797055200,
+  event_time_confidence: 'high',
+  published_time: '2026-12-12T12:00:00+06:00',
+  headline_en: 'Parliament opens debate on the national budget',
+  headline_bn: NATIONAL_HEADLINE_BN,
+  summary_en: 'Debate began today.',
+  summary_bn: 'আজ আলোচনা শুরু হয়েছে।',
+  corroboration_index: 80,
+  coverage_breakdown: {
+    international_count: 0,
+    national_count: 4,
+    local_count: 0,
+    unique_original_count: 4,
+    syndicated_duplicate_count: 0,
+  },
+  fact_attributions: [],
+  sources: [],
+  portal_url: 'https://news.aparajeyo.com/clusters/national-budget',
+};
+
+interface ZoneBox {
+  zone: string;
+  index: number;
+  /** Indexes of the zones whose element contains this one. */
+  within: number[];
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+async function mockNewsApi(page: Page) {
+  const json = (body: unknown) => ({
+    status: 200,
+    headers: { 'access-control-allow-origin': '*' },
+    contentType: 'application/json',
+    body: JSON.stringify(body),
+  });
+  await page.route(/\/api\/v1\/news\/events(?:\?|$)/, (route) =>
+    route.fulfill(json(MOCK_DEVELOPING_EVENTS_LIST))
+  );
+  await page.route(new RegExp(`/api/v1/news/events/${SPOTLIGHT_ID}(?:\\?|$)`), (route) =>
+    route.fulfill(json(MOCK_DEVELOPING_EVENT_DETAIL))
+  );
+  await page.route(/\/api\/v1\/alerts(?:\?|$)/, (route) =>
+    route.fulfill(json({ timezone: 'Asia/Dhaka', total_count: 1, items: [CRITICAL_ALERT] }))
+  );
+  await page.route(/\/api\/v1\/pins\?overlay=alerts/, (route) =>
+    route.fulfill(
+      json({
+        type: 'FeatureCollection',
+        metadata: {
+          overlay: 'alerts',
+          timezone: 'Asia/Dhaka',
+          high_priority_only: false,
+          total_count: 0,
+        },
+        features: [],
+      })
+    )
+  );
+  await page.route(/\/api\/v1\/pins\?overlay=news/, (route) =>
+    route.fulfill(
+      json({
+        type: 'FeatureCollection',
+        metadata: {
+          overlay: 'news',
+          date: '2026-12-12',
+          timezone: 'Asia/Dhaka',
+          window_default_minutes: 120,
+          decay_tail_minutes: 120,
+          lookback_start_epoch: 1796918400,
+        },
+        features: [],
+      })
+    )
+  );
+  await page.route(/\/api\/v1\/news\/clusters(?:\?|$)/, (route) =>
+    route.fulfill(
+      json({
+        date: '2026-12-12',
+        timezone: 'Asia/Dhaka',
+        total_count: 1,
+        next_cursor: null,
+        items: [NATIONAL_CLUSTER],
+      })
+    )
+  );
+}
+
+async function waitForMapReady(page: Page) {
+  await page.waitForSelector('.maplibregl-canvas', { state: 'visible' });
+  await page.waitForFunction(
+    () => {
+      const m = (window as unknown as {
+        __aparajeyo_map?: {
+          isStyleLoaded: () => boolean;
+          getLayer: (id: string) => unknown;
+        };
+      }).__aparajeyo_map;
+      return Boolean(m && m.isStyleLoaded() && m.getLayer('districts-hit'));
+    },
+    undefined,
+    { timeout: 25_000 }
+  );
+}
+
+async function getVisibleZoneBoxes(page: Page): Promise<ZoneBox[]> {
+  return page.evaluate(() => {
+    const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-hud-zone]'));
+    return nodes.flatMap((el, index) => {
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return [];
+      return [
+        {
+          zone: el.getAttribute('data-hud-zone') ?? 'unknown',
+          index,
+          within: nodes.flatMap((other, i) => (other !== el && other.contains(el) ? [i] : [])),
+          left: r.left,
+          top: r.top,
+          right: r.right,
+          bottom: r.bottom,
+        },
+      ];
+    });
+  });
+}
+
+/** Overlapping zone pairs, ignoring pairs where one element contains the other. */
+function findOverlaps(boxes: ZoneBox[]): string[] {
+  const hits: string[] = [];
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i];
+      const b = boxes[j];
+      if (a.within.includes(b.index) || b.within.includes(a.index)) continue;
+      const separated =
+        a.right <= b.left + 0.5 ||
+        b.right <= a.left + 0.5 ||
+        a.bottom <= b.top + 0.5 ||
+        b.bottom <= a.top + 0.5;
+      if (!separated) hits.push(`${a.zone} overlaps ${b.zone}`);
+    }
+  }
+  return hits;
+}
+
+test.describe('Map UX baseline (slice 0)', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockNewsApi(page);
+  });
+
+  for (const vp of [
+    { width: 360, height: 800 },
+    { width: 390, height: 844 },
+    { width: 768, height: 1024 },
+    { width: 1440, height: 900 },
+  ]) {
+    test(`critical alert and developing event stack without overlap at ${vp.width}x${vp.height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(vp);
+      await page.goto('/?alertsStatus=live');
+      await waitForMapReady(page);
+
+      await expect(page.getByTestId('critical-alert-banner')).toBeVisible();
+      await expect(page.getByTestId('developing-event-banner')).toBeVisible();
+      await expect(page.getByTestId('developing-event-others-toggle')).toBeVisible();
+
+      const boxes = await getVisibleZoneBoxes(page);
+      expect(boxes.map((b) => b.zone)).toEqual(
+        expect.arrayContaining(['banners', 'alert-banner', 'developing-event-banner'])
+      );
+      expect(findOverlaps(boxes)).toEqual([]);
+    });
+  }
+
+  test('national news shows in the News lens', async ({ page }) => {
+    let requested = false;
+    page.on('request', (request) => {
+      if (request.url().includes('/api/v1/news/')) requested = true;
+    });
+    await page.goto('/');
+    await waitForMapReady(page);
+    await page.getByTestId('lens-option-news').click();
+    // Give the client time to issue its first News request, if this build has one configured.
+    await page.waitForTimeout(1000);
+    test.skip(!requested, 'Build has no NEXT_PUBLIC_NEWS_API_BASE_URL');
+
+    await expect(page.getByRole('button', { name: NATIONAL_HEADLINE_BN })).toBeVisible();
+  });
+});

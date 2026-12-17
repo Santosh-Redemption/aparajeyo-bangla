@@ -5,13 +5,17 @@ import { test, expect, type Page } from '@playwright/test';
 
 interface ZoneBox {
   zone: string;
+  /** Indexes of the zones whose element contains this one. */
+  within: number[];
+  index: number;
   left: number;
   top: number;
   right: number;
   bottom: number;
 }
 
-const QA_SCREENSHOT_DIR = path.join(process.cwd(), 'docs', 'map-ui-v2', 'qa');
+// Defaults under the git-ignored test-results/ so a run never rewrites the tracked PNGs in docs/.
+const QA_SCREENSHOT_DIR = process.env.MAP_QA_OUT_DIR || path.join(process.cwd(), 'test-results', 'qa-v2');
 
 const QA_VIEWPORTS = [
   { name: '375x812', width: 375, height: 812 },
@@ -41,11 +45,14 @@ async function waitForMapReady(page: Page) {
 async function getVisibleZoneBoxes(page: Page): Promise<ZoneBox[]> {
   return page.evaluate(() => {
     const out: ZoneBox[] = [];
-    for (const el of document.querySelectorAll<HTMLElement>('[data-hud-zone]')) {
+    const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-hud-zone]'));
+    for (const [index, el] of nodes.entries()) {
       const r = el.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) continue;
       out.push({
         zone: el.getAttribute('data-hud-zone') ?? 'unknown',
+        index,
+        within: nodes.flatMap((other, i) => (other !== el && other.contains(el) ? [i] : [])),
         left: r.left,
         top: r.top,
         right: r.right,
@@ -62,6 +69,8 @@ function findCollisions(boxes: ZoneBox[]): string[] {
     for (let j = i + 1; j < boxes.length; j++) {
       const a = boxes[i];
       const b = boxes[j];
+      // A zone nested inside another (a banner inside `banners`) is not a collision.
+      if (a.within.includes(b.index) || b.within.includes(a.index)) continue;
       const separated =
         a.right <= b.left + 0.5 ||
         b.right <= a.left + 0.5 ||
@@ -249,7 +258,7 @@ test.describe('Map UI v2 QA & Cutover Suite (Chunk 15 / SPEC §2.11)', () => {
     await assertNoSeriousAxe('mobile sheet at half');
   });
 
-  test('full 5x2x2x2 QA collision matrix + captures docs/map-ui-v2/qa screenshots', async ({
+  test('full 5x2x2x2 QA collision matrix + captures QA screenshots', async ({
     page,
   }) => {
     test.setTimeout(120_000);
@@ -292,7 +301,7 @@ test.describe('Map UI v2 QA & Cutover Suite (Chunk 15 / SPEC §2.11)', () => {
               `Collision at ${vp.name} / ${lang} / ${theme} / panel=${panelOpen}`
             ).toEqual([]);
 
-            // Save QA screenshots for each combination into docs/map-ui-v2/qa/
+            // Save QA screenshots for each combination into QA_SCREENSHOT_DIR
             const stateTag = panelOpen ? 'panel' : 'closed';
             const file = `${vp.name}-${lang}-${theme}-${stateTag}.png`;
             await page.screenshot({ path: path.join(QA_SCREENSHOT_DIR, file) });

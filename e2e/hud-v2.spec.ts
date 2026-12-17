@@ -2,6 +2,9 @@ import { test, expect, type Page } from '@playwright/test';
 
 interface ZoneBox {
   zone: string;
+  /** Indexes of the zones whose element contains this one. */
+  within: number[];
+  index: number;
   left: number;
   top: number;
   right: number;
@@ -51,11 +54,13 @@ async function getVisibleZoneBoxes(page: Page): Promise<ZoneBox[]> {
   return page.evaluate(() => {
     const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-hud-zone]'));
     const out: ZoneBox[] = [];
-    for (const el of nodes) {
+    for (const [index, el] of nodes.entries()) {
       const rect = el.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) continue;
       out.push({
         zone: el.getAttribute('data-hud-zone') ?? 'unknown',
+        index,
+        within: nodes.flatMap((other, i) => (other !== el && other.contains(el) ? [i] : [])),
         left: rect.left,
         top: rect.top,
         right: rect.right,
@@ -74,6 +79,8 @@ function findCollisions(boxes: ZoneBox[]): string[] {
     for (let j = i + 1; j < boxes.length; j++) {
       const a = boxes[i];
       const b = boxes[j];
+      // A zone nested inside another (a banner inside `banners`) is not a collision.
+      if (a.within.includes(b.index) || b.within.includes(a.index)) continue;
       const separated =
         a.right <= b.left + 0.5 ||
         b.right <= a.left + 0.5 ||
