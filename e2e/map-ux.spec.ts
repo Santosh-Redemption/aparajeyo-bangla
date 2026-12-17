@@ -96,6 +96,7 @@ interface ZoneBox {
 }
 
 async function mockNewsApi(page: Page) {
+  await mockChatHealth(page);
   const json = (body: unknown) => ({
     status: 200,
     headers: { 'access-control-allow-origin': '*' },
@@ -151,6 +152,18 @@ async function mockNewsApi(page: Page) {
         items: [NATIONAL_CLUSTER],
       })
     )
+  );
+}
+
+/** The chat warms its API on page load; nothing listens there, so answer every bare /health. */
+async function mockChatHealth(page: Page) {
+  await page.route(/^https?:\/\/[^/]+\/health$/, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'application/json',
+      body: '{}',
+    })
   );
 }
 
@@ -1375,6 +1388,257 @@ test.describe('Map UX dock labels (slice 5)', () => {
             await page.mouse.move(5, 300);
             await page.waitForTimeout(600);
             await page.screenshot({ path: `${outDir}/${name}_active.png` });
+          }
+        }
+      }
+    }
+  });
+});
+
+const chat = (page: Page) => page.locator('[data-hud-zone="chat"]');
+const chatClose = (page: Page) => chat(page).locator('header button');
+const CHAT_VIEWPORTS = SLICE_1_VIEWPORTS;
+
+/** One assistant turn whose only source links to the Dhaka district panel. */
+async function mockChatAnswer(page: Page) {
+  const events: [string, unknown][] = [
+    [
+      'sources',
+      {
+        sources: [
+          {
+            n: 1,
+            type: 'help',
+            title_bn: 'ঢাকা জেলা',
+            title_en: 'Dhaka district',
+            attribution: 'Aparajeyo Bangla',
+            deep_link: '/?d=dhaka',
+          },
+        ],
+      },
+    ],
+    ['delta', { text: 'ঢাকা [1]' }],
+    ['done', {}],
+  ];
+  await page.route(/\/api\/v1\/chat$/, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: {
+        'access-control-allow-origin': '*',
+        'access-control-allow-headers': '*',
+        'content-type': 'text/event-stream',
+      },
+      body: events.map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`).join(''),
+    })
+  );
+}
+
+async function openChat(page: Page) {
+  await launcher(page).click();
+  await expect(chat(page)).toBeFocused();
+}
+
+async function chatBox(page: Page) {
+  return (await chat(page).boundingBox())!;
+}
+
+/** Waits for the bottom stack measurement to settle, then returns the gap under the chat. */
+async function expectChatAbove(page: Page, zone: string) {
+  await expect
+    .poll(async () => {
+      const boxes = await getVisibleZoneBoxes(page);
+      const under = boxes.find((b) => b.zone === zone);
+      const panel = boxes.find((b) => b.zone === 'chat');
+      return under && panel ? under.top - panel.bottom : -1;
+    })
+    .toBeGreaterThanOrEqual(7.5);
+}
+
+async function openRankedList(page: Page, lens: 'food' | 'travel') {
+  await page.getByTestId(`${lens}-more-toggle`).click();
+  if (lens === 'travel') {
+    await page.getByTestId('travel-list-toggle').click();
+  } else {
+    await page
+      .getByTestId('food-more-popover')
+      .locator('button[aria-pressed]:has(svg.lucide-list-ordered)')
+      .click();
+  }
+}
+
+test.describe('Map UX chat placement and focus (slice 6)', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockDistrictApis(page);
+    await mockChatAnswer(page);
+  });
+
+  for (const vp of CHAT_VIEWPORTS.filter((v) => v.width >= 768)) {
+    test(`chat clears the dock and time bar at ${vp.width}x${vp.height}`, async ({ page }) => {
+      test.setTimeout(150_000);
+      const errors = collectConsoleErrors(page);
+      await page.setViewportSize(vp);
+      for (const district of [false, true]) {
+        for (const state of ['plain', 'news', 'weather'] as const) {
+          await test.step(`${state}${district ? ' with panel' : ''}`, async () => {
+            await openStack(page, state, { district });
+            await openChat(page);
+            await expect(launcher(page)).toHaveCount(0);
+            await expect(page.getByTestId('companion-dock')).toHaveCount(0);
+            await expectChatAbove(page, 'dock');
+            if (state !== 'plain') await expectChatAbove(page, 'time-bar');
+
+            const box = await chatBox(page);
+            expect(box.x).toBeGreaterThanOrEqual(0);
+            expect(box.x + box.width).toBeLessThanOrEqual(vp.width);
+            if (district) {
+              const panel = (await sheet(page).boundingBox())!;
+              expect(box.x + box.width).toBeLessThanOrEqual(panel.x);
+            }
+            const boxes = await getVisibleZoneBoxes(page);
+            const under = boxes.find((b) => b.zone === (state === 'plain' ? 'dock' : 'time-bar'))!;
+            console.log(
+              `chat ${vp.width}x${vp.height} ${state}${district ? ' panel' : ''}: ${box.width}x${box.height}, gap ${under.top - box.y - box.height}px`
+            );
+            if (vp.width === 1440) expect(box.height).toBeCloseTo(600, 0);
+          });
+        }
+      }
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('a very short window lets the chat cover the time bar but not the dock', async ({
+    page,
+  }) => {
+    await page.setViewportSize(DOCK_SHORT_VIEWPORT);
+    await openStack(page, 'news');
+    await openChat(page);
+    await expectChatAbove(page, 'dock');
+    expect((await chatBox(page)).y).toBeGreaterThanOrEqual(0);
+  });
+
+  for (const vp of CHAT_VIEWPORTS) {
+    test(`the close button is a full 44px target at ${vp.width}x${vp.height}`, async ({ page }) => {
+      await page.setViewportSize(vp);
+      await openStack(page, 'plain');
+      await openChat(page);
+      const button = (await chatClose(page).boundingBox())!;
+      const header = (await chat(page).locator('header').boundingBox())!;
+      console.log(`close ${vp.width}x${vp.height}: ${JSON.stringify(button)}`);
+      expect(button.width).toBeGreaterThanOrEqual(44);
+      expect(button.height).toBeGreaterThanOrEqual(44);
+      expect(button.x).toBeGreaterThanOrEqual(header.x);
+      expect(button.y).toBeGreaterThanOrEqual(header.y);
+      expect(button.x + button.width).toBeLessThanOrEqual(header.x + header.width);
+      expect(button.y + button.height).toBeLessThanOrEqual(header.y + header.height);
+    });
+  }
+
+  for (const theme of ['light', 'dark']) {
+    test(`mobile chat is opaque and unblurred (${theme})`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 800 });
+      await openStack(page, 'plain', { theme });
+      await openChat(page);
+      await expect(chat(page)).toHaveCSS(
+        'background-color',
+        theme === 'light' ? 'rgb(255, 253, 249)' : 'rgb(18, 13, 9)'
+      );
+      await expect(chat(page).locator('section')).toHaveCSS('backdrop-filter', 'none');
+      expect(await chatBox(page)).toEqual({ x: 0, y: 0, width: 360, height: 800 });
+    });
+  }
+
+  for (const vp of [CHAT_VIEWPORTS[1], CHAT_VIEWPORTS[4]]) {
+    test(`focus enters the chat and returns to the launcher at ${vp.width}x${vp.height}`, async ({
+      page,
+    }) => {
+      const errors = collectConsoleErrors(page);
+      await page.setViewportSize(vp);
+      await openStack(page, 'plain');
+
+      await openChat(page);
+      await expect(chat(page).locator('textarea')).not.toBeFocused();
+      await chatClose(page).click();
+      await expect(launcher(page)).toBeFocused();
+
+      await openChat(page);
+      await page.keyboard.press('Escape');
+      await expect(chat(page)).toHaveCount(0);
+      await expect(launcher(page)).toBeFocused();
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('focus falls back to search when the launcher is hidden', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openStack(page, 'food');
+    await openRankedList(page, 'food');
+    await openChat(page);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await chatClose(page).click();
+    await expect(launcher(page)).toHaveCount(0);
+    await expect(page.getByTestId('search-input')).toBeFocused();
+  });
+
+  for (const vp of [CHAT_VIEWPORTS[1], CHAT_VIEWPORTS[4]]) {
+    test(`a chat link leaves focus in the panel at ${vp.width}x${vp.height}`, async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      await page.setViewportSize(vp);
+      await openStack(page, 'plain');
+      await openChat(page);
+      await chat(page).locator('textarea').fill('ঢাকা');
+      await chat(page).locator('textarea').press('Enter');
+      await page.getByTestId('source-chip').click();
+
+      await expect(page.getByTestId('district-panel-title')).toBeVisible();
+      await expect(page.locator('#map-panel-heading')).toBeFocused();
+      await expect(chat(page)).toHaveCount(vp.width < 768 ? 0 : 1);
+      // Still there once every focus frame has run.
+      await page.waitForTimeout(300);
+      await expect(page.locator('#map-panel-heading')).toBeFocused();
+      expect(errors).toEqual([]);
+    });
+  }
+
+  for (const lens of ['food', 'travel'] as const) {
+    test(`the launcher hides on mobile while the ${lens} ranked list is open`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 800 });
+      await page.goto(`/?lens=${lens}`);
+      await waitForMapReady(page);
+      await expect(launcher(page)).toBeVisible();
+      await openRankedList(page, lens);
+      await expect(
+        lens === 'travel'
+          ? page.getByTestId('travel-ranked-list')
+          : page.getByRole('region', { name: 'খাবারের জায়গার তালিকা' })
+      ).toBeAttached();
+      await expect(launcher(page)).toHaveCount(0);
+    });
+  }
+
+  test('captures the chat screenshot matrix', async ({ page }) => {
+    const outDir = process.env.MAP_QA_OUT_DIR;
+    test.skip(!outDir, 'Set MAP_QA_OUT_DIR to capture screenshots');
+    test.setTimeout(900_000);
+    const phase = process.env.MAP_QA_PHASE ?? 'after';
+
+    for (const vp of CHAT_VIEWPORTS) {
+      for (const lang of ['bn', 'en']) {
+        for (const theme of ['light', 'dark']) {
+          await page.setViewportSize(vp);
+          for (const [name, state, district] of [
+            ['chat', 'plain', false],
+            ['chat_news', 'news', false],
+            ['chat_panel', 'plain', true],
+          ] as const) {
+            if (vp.width < 768 && name !== 'chat') continue;
+            await openStack(page, state, { lang, theme, district });
+            await launcher(page).click();
+            await expect(chat(page)).toBeVisible();
+            await page.waitForTimeout(600);
+            await page.screenshot({
+              path: `${outDir}/${phase}_${lang}_${theme}_${vp.width}x${vp.height}_${name}.png`,
+            });
           }
         }
       }

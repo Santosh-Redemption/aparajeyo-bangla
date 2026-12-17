@@ -19,7 +19,7 @@ export interface CompanionDockProps {
   isMobile: boolean;
   /** True while a mobile sheet is at peek, so the launcher sits above it instead of the dock. */
   aboveSheet: boolean;
-  /** Removes the launcher, e.g. while a mobile sheet is at half or full. Never hides it during chat. */
+  /** Removes the launcher, e.g. while a mobile sheet is at half or full. Chat always hides it. */
   hidden: boolean;
 }
 
@@ -353,31 +353,18 @@ export function CompanionDock({
   const oraName = isBn ? COMPANION_NAME.bn : COMPANION_NAME.en;
 
   // Position styles (outer wrapper is always pointer-events-none)
-  const positionStyle: React.CSSProperties = chatOpen
-    ? isMobile
-      ? {
-          top: '10px',
-          right: '48px',
-        }
-      : {
-          right: 'calc(var(--panel-inset-right, 0px) + 16px)',
-          bottom: 'calc(40px + min(600px, calc(100dvh - 140px)) + 8px)',
-        }
-    : {
-        right: isMobile
-          ? 'max(12px, env(safe-area-inset-right, 0px))'
-          : 'calc(var(--panel-inset-right, 0px) + 16px)',
-        // Dock and sheet heights already include the bottom safe area
-        bottom: aboveSheet
-          ? 'calc(var(--sheet-inset-bottom, 0px) + 8px)'
-          : 'calc(var(--hud-dock-top, 75px) + 8px)',
-      };
-
-  const handlePrimaryClick = () => {
-    onToggleChat();
+  const positionStyle: React.CSSProperties = {
+    right: isMobile
+      ? 'max(12px, env(safe-area-inset-right, 0px))'
+      : 'calc(var(--panel-inset-right, 0px) + 16px)',
+    // Dock and sheet heights already include the bottom safe area
+    bottom: aboveSheet
+      ? 'calc(var(--sheet-inset-bottom, 0px) + 8px)'
+      : 'calc(var(--hud-dock-top, 75px) + 8px)',
   };
 
-  if (hidden && !chatOpen) return null;
+  // Chat covers the launcher's job; only the dev preview bar stays while it is open
+  if (chatOpen ? !debugMode : hidden) return null;
 
   return (
     <div
@@ -387,7 +374,7 @@ export function CompanionDock({
       data-companion-state={effectiveState}
       className={cn(
         'pointer-events-none fixed flex flex-col items-end gap-2',
-        chatOpen && isMobile ? 'z-[36]' : 'z-[35]'
+        chatOpen ? 'z-[36]' : 'z-[35]'
       )}
       style={positionStyle}
     >
@@ -451,32 +438,23 @@ export function CompanionDock({
         </div>
       )}
 
-      <button
-        type="button"
-        data-testid={chatOpen ? 'ora-companion-trigger' : 'chat-launcher'}
-        onClick={handlePrimaryClick}
-        aria-label={
-          chatOpen
-            ? isBn
-              ? `${oraName} · চ্যাট বন্ধ করুন`
-              : `${oraName} · Close chat`
-            : isBn
-              ? `${oraName} — অপরাজেয় সহকারী খুলুন`
-              : `Ask ${oraName} — Aparajeyo Assistant`
-        }
-        title={isBn ? `${oraName} — ${stateMeta.status_bn}` : `${oraName} — ${stateMeta.status_en}`}
-        className={cn(
-          'pointer-events-auto relative inline-flex items-center justify-center overflow-visible border-0 bg-transparent p-0 shadow-none cursor-pointer',
-          !(chatOpen && isMobile) && 'h-11 w-11',
-          'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#DF6B0E] dark:focus-visible:outline-[#F08218] rounded-full'
-        )}
-      >
-        <TigerCompanion
-          state={effectiveState}
-          theme={theme}
-          size={chatOpen && isMobile ? 30 : 38}
-        />
-      </button>
+      {!chatOpen && (
+        <button
+          type="button"
+          data-testid="chat-launcher"
+          onClick={onToggleChat}
+          aria-label={
+            isBn ? `${oraName} — অপরাজেয় সহকারী খুলুন` : `Ask ${oraName} — Aparajeyo Assistant`
+          }
+          title={isBn ? `${oraName} — ${stateMeta.status_bn}` : `${oraName} — ${stateMeta.status_en}`}
+          className={cn(
+            'pointer-events-auto relative inline-flex h-11 w-11 items-center justify-center overflow-visible border-0 bg-transparent p-0 shadow-none cursor-pointer',
+            'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#DF6B0E] dark:focus-visible:outline-[#F08218] rounded-full'
+          )}
+        >
+          <TigerCompanion state={effectiveState} theme={theme} size={38} />
+        </button>
+      )}
     </div>
   );
 }

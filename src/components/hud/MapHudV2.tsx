@@ -243,6 +243,9 @@ export default function MapHudV2({
   const [keyHeightPx, setKeyHeightPx] = useState(0);
 
   const closeSearchRef = useRef<(() => void) | null>(null);
+  const chatRef = useRef<HTMLDivElement>(null);
+  // Set only when the chat closes, to say where focus should go next
+  const chatFocusReturnRef = useRef<'close' | 'link' | null>(null);
   const topBarRef = useRef<HTMLDivElement>(null);
   const backgroundHudRef = useRef<HTMLDivElement>(null);
   const topColumnRef = useRef<HTMLDivElement>(null);
@@ -447,13 +450,18 @@ export default function MapHudV2({
     requestCloseV2Panel();
   }, []);
 
-  const closeChat = useCallback(() => setChatOpen(false), []);
+  const closeChat = useCallback(() => {
+    chatFocusReturnRef.current = 'close';
+    setChatOpen(false);
+  }, []);
 
   const navigateFromChat: Navigate = useCallback(
     (url: string) => {
       applyChatDeepLink(url, {
         onAfterNavigate: () => {
-          if (isMobile) setChatOpen(false);
+          if (!isMobile) return;
+          chatFocusReturnRef.current = 'link';
+          setChatOpen(false);
         },
       });
     },
@@ -494,8 +502,45 @@ export default function MapHudV2({
       requestCloseV2Panel();
       return;
     }
-    setChatOpen(false);
-  }, [closeNewsPin, closeAlertDetail, exitDevelopingEvent]);
+    closeChat();
+  }, [closeNewsPin, closeAlertDetail, exitDevelopingEvent, closeChat]);
+
+  // Focus the chat wrapper, not the text box, so the mobile keyboard stays closed. On close, focus
+  // goes back to the launcher (or search), unless a chat link opened something that owns it.
+  useEffect(() => {
+    if (chatOpen) {
+      chatRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    const reason = chatFocusReturnRef.current;
+    chatFocusReturnRef.current = null;
+    if (!reason) return;
+
+    const focusLauncherOrSearch = () => {
+      const target =
+        document.querySelector<HTMLElement>('[data-testid="chat-launcher"]') ??
+        document.querySelector<HTMLElement>('[data-testid="search-input"]');
+      target?.focus({ preventScroll: true });
+    };
+    if (reason === 'close') {
+      focusLauncherOrSearch();
+      return;
+    }
+    // Runs after MapPanel's own focus frame, so a panel that took focus keeps it
+    const raf = window.requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      const heading = document.getElementById('map-panel-heading');
+      if (heading) {
+        heading.focus({ preventScroll: true });
+        return;
+      }
+      const st = useMapStore.getState();
+      // Drawers take no focus of their own; leave it rather than focus something behind them
+      if (st.selectedNewsPinId || st.selectedAlertId || st.activeDevelopingEventId) return;
+      focusLauncherOrSearch();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [chatOpen]);
 
   const hasOpenPopover =
     overflowOpen ||
@@ -627,6 +672,8 @@ export default function MapHudV2({
 
   const bottomStackTopPx =
     dockTopPx + (timeBarHeightPx > 0 ? BOTTOM_STACK_GAP + timeBarHeightPx : 0);
+
+  const chatFloor = isShortViewport ? 'var(--hud-dock-top)' : 'var(--hud-bottom-stack-top)';
 
   const rootStyle = {
     '--panel-inset-right': insets.panelInsetRightCss,
@@ -1097,18 +1144,26 @@ export default function MapHudV2({
 
       {chatOpen && (
         <div
+          ref={chatRef}
           data-hud-zone="chat"
-          className={
+          role="group"
+          aria-label={language === 'bn' ? 'অরা' : 'Ora'}
+          tabIndex={-1}
+          className={cn(
+            'pointer-events-auto fixed z-[35] focus:outline-none',
             isMobile
-              ? 'pointer-events-auto fixed inset-0 z-[35]'
-              : 'pointer-events-auto fixed z-[35] h-[min(600px,calc(100dvh-140px))] w-[380px]'
-          }
+              ? 'inset-0 bg-[#FFFDF9] dark:bg-[#120D09]'
+              : 'w-[380px] max-w-[calc(100vw-var(--panel-inset-right,0px)-32px)]'
+          )}
           style={
             isMobile
               ? undefined
               : {
                   right: 'calc(var(--panel-inset-right, 0px) + 16px)',
-                  bottom: 'calc(40px + env(safe-area-inset-bottom, 0px))',
+                  // Above the measured bottom stack (ADR 0001). Very short windows have no room
+                  // for it, so there the chat clears the dock only and covers the time bar.
+                  bottom: `calc(${chatFloor} + ${BOTTOM_STACK_GAP}px)`,
+                  height: `min(600px, calc(100dvh - ${chatFloor} - ${BOTTOM_STACK_GAP}px - var(--panel-top-offset)))`,
                 }
           }
         >
@@ -1118,7 +1173,7 @@ export default function MapHudV2({
             lens={lens === 'travel' ? 'map' : lens}
             navigate={navigateFromChat}
             onClose={closeChat}
-            className={isMobile ? 'rounded-none' : undefined}
+            className={isMobile ? 'rounded-none !backdrop-blur-none' : undefined}
           />
         </div>
       )}
