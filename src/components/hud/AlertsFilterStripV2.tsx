@@ -23,7 +23,7 @@ import {
 } from '@/lib/alerts';
 import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
-import { Chip, HudSurface, Popover, Switch } from '@/components/hud/primitives';
+import { Chip, HudSurface, Popover, ScrollRail, Switch } from '@/components/hud/primitives';
 import { cn } from '@/lib/utils';
 
 export interface AlertsFilterStripV2Props {
@@ -100,8 +100,9 @@ export default function AlertsFilterStripV2({
       data-testid="alerts-filter-bar"
       className="relative flex w-fit max-w-full min-w-0 flex-col gap-2"
     >
-      <HudSurface className="flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-1">
+      <HudSurface className="flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-0">
         {/* Alerts · {count} + quick close */}
+        <ScrollRail className="min-h-11 min-w-0 py-1">
         <div
           className="flex shrink-0 items-center gap-1.5 border-r pr-2 text-sm font-semibold"
           style={{
@@ -132,11 +133,12 @@ export default function AlertsFilterStripV2({
             onClick={() => setOverlay('alerts', false)}
             aria-label={isBn ? 'সতর্কতা স্তর বন্ধ করুন' : 'Turn off Alerts overlay'}
             title={isBn ? 'সতর্কতা বন্ধ করুন' : 'Turn off Alerts'}
-            className="ml-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--hud-text-muted)] hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+            className="relative ml-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--hud-text-muted)] hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer before:absolute before:-inset-[10px] before:content-[''] focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
           >
             <X size={13} aria-hidden="true" />
           </button>
         </div>
+        </ScrollRail>
 
         {/* Filters ▾ Popover */}
         <div className="shrink-0">
@@ -180,7 +182,10 @@ export default function AlertsFilterStripV2({
               </Chip>
             )}
           >
-            <div data-testid="alerts-more-popover" className="flex flex-col gap-3">
+            <div
+              data-testid="alerts-more-popover"
+              className="flex max-h-[calc(100dvh-19rem)] flex-col gap-3 overflow-y-auto overscroll-contain md:max-h-none md:overflow-visible"
+            >
               {/* All 12 Alert Categories */}
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
@@ -191,7 +196,7 @@ export default function AlertsFilterStripV2({
                     type="button"
                     onClick={resetAlertFilters}
                     className={cn(
-                      'inline-flex items-center gap-1 text-xs font-semibold cursor-pointer',
+                      'inline-flex min-h-11 min-w-11 items-center justify-center gap-1 px-1 text-xs font-semibold cursor-pointer md:min-h-0 md:min-w-0',
                       !filtersActive
                         ? 'text-[var(--alert-high)]'
                         : 'text-[var(--map-brand)] hover:underline'
@@ -202,7 +207,7 @@ export default function AlertsFilterStripV2({
                   </button>
                 </div>
 
-                <div className="grid max-h-[240px] grid-cols-2 gap-1 overflow-y-auto pr-1">
+                <div className="grid md:max-h-[240px] grid-cols-2 gap-1 overflow-y-auto pr-1">
                   {ALERT_CATEGORIES.map((cat) => {
                     const meta = ALERT_CATEGORY_STYLE[cat];
                     const checked = alertCategories.includes(cat);
@@ -211,7 +216,7 @@ export default function AlertsFilterStripV2({
                       <label
                         key={cat}
                         className={cn(
-                          'flex min-h-[36px] items-center justify-between gap-1.5 rounded-[var(--radius-hud-control)] px-2 py-1 text-xs font-medium cursor-pointer select-none transition-colors',
+                          'flex min-h-11 items-center justify-between gap-1.5 rounded-[var(--radius-hud-control)] px-2 py-1 text-xs font-medium cursor-pointer select-none transition-colors',
                           checked
                             ? 'bg-amber-500/15 text-[var(--hud-text)]'
                             : 'text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
@@ -268,7 +273,7 @@ export default function AlertsFilterStripV2({
                         onClick={() => toggleAlertSeverity(sev)}
                         aria-pressed={active}
                         className={cn(
-                          'inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold cursor-pointer transition-colors',
+                          'inline-flex h-11 items-center gap-1 rounded-full border px-3 md:h-8 md:px-2.5 text-xs font-semibold cursor-pointer transition-colors',
                           active
                             ? 'text-white border-transparent'
                             : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'

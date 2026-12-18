@@ -7,6 +7,7 @@ import { getDataStatus } from '@/config/dataStatus';
 import { t } from '@/i18n/map';
 import type { WeatherUiMetric } from '@/lib/weatherUi';
 import { useMapStore } from '@/store/useMapStore';
+import { ScrollRail } from '@/components/hud/primitives';
 import { cn } from '@/lib/utils';
 
 const METRIC_OPTIONS: ReadonlyArray<{
@@ -67,13 +68,13 @@ export default function WeatherFilterStripV2() {
     >
       <div
         className={cn(
-          'flex min-h-[44px] w-full min-w-0 items-center justify-between gap-2 rounded-xl border px-2.5 py-1 shadow-sm',
+          'flex min-h-[44px] w-full min-w-0 items-center justify-between gap-2 rounded-xl border px-2.5 py-0 shadow-sm',
           isDark
             ? 'border-slate-800 bg-slate-950 text-slate-100'
             : 'border-slate-300 bg-white text-slate-900'
         )}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+        <ScrollRail className="min-h-11 min-w-0 flex-1 gap-2 py-1">
           {/* Weather header + quick close */}
           <div
             className={cn(
@@ -91,7 +92,7 @@ export default function WeatherFilterStripV2() {
               aria-label={t('weather.turnOff', language)}
               title={t('weather.turnOff', language)}
               className={cn(
-                'ml-0.5 inline-flex h-6 w-6 items-center justify-center rounded-md cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                'relative ml-0.5 inline-flex h-6 w-6 items-center justify-center rounded-md cursor-pointer transition-colors duration-150 before:absolute before:-inset-[10px] before:content-[\'\'] focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
                 isDark
                   ? 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
                   : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
@@ -119,7 +120,7 @@ export default function WeatherFilterStripV2() {
                   data-testid={opt.testId}
                   onClick={() => setWeatherMetric(opt.id)}
                   className={cn(
-                    'inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold cursor-pointer select-none transition-colors duration-150',
+                    'inline-flex min-h-[34px] items-center gap-1.5 rounded-lg relative before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[\'\'] border px-3 text-xs font-semibold cursor-pointer select-none transition-colors duration-150',
                     'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--map-brand)]',
                     active
                       ? isDark
@@ -136,7 +137,7 @@ export default function WeatherFilterStripV2() {
               );
             })}
           </div>
-        </div>
+        </ScrollRail>
 
         {/* Right: Offline Demo badge (when fallback mock active) + BST update timestamp */}
         <div className="hidden sm:flex shrink-0 items-center gap-2">

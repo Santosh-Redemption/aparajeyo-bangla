@@ -28,7 +28,7 @@ import {
 import { getDistrictName } from '@/lib/geo/districtCodes';
 import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
-import { Chip, HudSurface, Popover } from '@/components/hud/primitives';
+import { Chip, HudSurface, Popover, ScrollRail } from '@/components/hud/primitives';
 import { cn } from '@/lib/utils';
 
 export interface TravelFilterStripV2Props {
@@ -88,16 +88,9 @@ export default function TravelFilterStripV2({
 
   return (
     <div data-testid="travel-filter-bar" className="relative flex w-full min-w-0 flex-col gap-2">
-      <HudSurface className="flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-1">
-        {/* Horizontally scrollable chip rail with right-edge fade */}
-        <div
-          className="relative flex min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 pr-3"
-          style={{
-            maskImage: 'linear-gradient(to right, black calc(100% - 16px), transparent 100%)',
-            WebkitMaskImage:
-              'linear-gradient(to right, black calc(100% - 16px), transparent 100%)',
-          }}
-        >
+      <HudSurface className="relative z-10 flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-0">
+        {/* Shared ScrollRail: 24px fade only on sides with hidden chips */}
+        <ScrollRail className="min-w-0 gap-1.5 py-1.5">
           {/* Travel · {count} */}
           <div
             className="flex shrink-0 items-center gap-1.5 border-r pr-2.5 text-sm font-semibold"
@@ -170,13 +163,13 @@ export default function TravelFilterStripV2({
                 data-testid="travel-district-clear"
                 onClick={() => setTravelDistrictPcode(null)}
                 aria-label={t('travel.clearDistrict', language)}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--hud-text-muted)] hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+                className="relative inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--hud-text-muted)] hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer before:absolute before:-inset-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
               >
                 <X size={13} aria-hidden="true" />
               </button>
             </div>
           )}
-        </div>
+        </ScrollRail>
 
         {/* Filters ▾ Popover (categories, seasons, sort & list) */}
         <div className="shrink-0">
@@ -219,7 +212,10 @@ export default function TravelFilterStripV2({
               </Chip>
             )}
           >
-            <div data-testid="travel-more-popover" className="flex flex-col gap-3">
+            <div
+              data-testid="travel-more-popover"
+              className="flex max-h-[calc(100dvh-19rem)] flex-col gap-3 overflow-y-auto overscroll-contain md:max-h-none md:overflow-visible"
+            >
               {/* All 10 TravelCategory checkboxes */}
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
@@ -231,7 +227,7 @@ export default function TravelFilterStripV2({
                     data-testid="travel-cat-all"
                     onClick={clearTravelCategories}
                     className={cn(
-                      'text-xs font-semibold cursor-pointer',
+                      'inline-flex min-h-11 min-w-11 items-center justify-center px-1 text-xs font-semibold cursor-pointer md:min-h-0 md:min-w-0',
                       travelCategories.length === 0
                         ? 'text-[var(--lens-travel)]'
                         : 'text-[var(--map-brand)] hover:underline'
@@ -241,7 +237,7 @@ export default function TravelFilterStripV2({
                   </button>
                 </div>
 
-                <div className="grid max-h-[210px] grid-cols-2 gap-1 overflow-y-auto pr-1">
+                <div className="grid md:max-h-[210px] grid-cols-2 gap-1 overflow-y-auto pr-1">
                   {TRAVEL_CATEGORIES.map((cat) => {
                     const label = TRAVEL_CATEGORY_LABELS[cat];
                     const checked = travelCategories.includes(cat);
@@ -249,7 +245,7 @@ export default function TravelFilterStripV2({
                       <label
                         key={cat}
                         className={cn(
-                          'flex min-h-[36px] items-center gap-2 rounded-[var(--radius-hud-control)] px-2 py-1 text-xs font-medium cursor-pointer select-none transition-colors',
+                          'flex min-h-11 items-center gap-2 rounded-[var(--radius-hud-control)] px-2 py-1 text-xs font-medium cursor-pointer select-none transition-colors',
                           checked
                             ? 'bg-violet-500/12 text-[var(--hud-text)]'
                             : 'text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
@@ -286,7 +282,7 @@ export default function TravelFilterStripV2({
                     data-testid="travel-season-all"
                     onClick={clearTravelSeasons}
                     className={cn(
-                      'text-xs font-semibold cursor-pointer',
+                      'inline-flex min-h-11 min-w-11 items-center justify-center px-1 text-xs font-semibold cursor-pointer md:min-h-0 md:min-w-0',
                       travelSeasons.length === 0
                         ? 'text-[var(--lens-travel)]'
                         : 'text-[var(--map-brand)] hover:underline'
@@ -308,7 +304,7 @@ export default function TravelFilterStripV2({
                         aria-pressed={active}
                         onClick={() => toggleTravelSeason(season)}
                         className={cn(
-                          'h-8 rounded-full border px-2.5 text-xs font-semibold cursor-pointer transition-colors',
+                          'h-11 rounded-full border px-3 md:h-8 md:px-2.5 text-xs font-semibold cursor-pointer transition-colors',
                           active
                             ? 'bg-[var(--lens-travel)] border-[var(--lens-travel)] text-white dark:text-slate-950'
                             : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
@@ -342,7 +338,7 @@ export default function TravelFilterStripV2({
                     }}
                     aria-pressed={isTravelListOpen}
                     className={cn(
-                      'inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold cursor-pointer',
+                      'inline-flex h-11 items-center gap-1.5 rounded-full border px-3 md:h-8 md:px-2.5 text-xs font-semibold cursor-pointer',
                       isTravelListOpen
                         ? 'bg-[var(--lens-travel)] border-[var(--lens-travel)] text-white dark:text-slate-950'
                         : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
@@ -364,7 +360,7 @@ export default function TravelFilterStripV2({
                         onClick={() => handleSortClick(sort)}
                         aria-pressed={active}
                         className={cn(
-                          'h-8 rounded-full border px-2.5 text-xs font-semibold cursor-pointer transition-colors',
+                          'h-11 rounded-full border px-3 md:h-8 md:px-2.5 text-xs font-semibold cursor-pointer transition-colors',
                           active
                             ? 'bg-[var(--hud-text)] border-[var(--hud-text)] text-[var(--bg-primary)]'
                             : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'

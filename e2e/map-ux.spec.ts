@@ -1645,3 +1645,262 @@ test.describe('Map UX chat placement and focus (slice 6)', () => {
     }
   });
 });
+
+const FILTER_STATES = {
+  food: { url: '/?alertsStatus=live&lens=food&fd=dhaka', bar: 'food-filter-bar', more: 'food-more-toggle' },
+  travel: { url: '/?alertsStatus=live&lens=travel&td=dhaka', bar: 'travel-filter-bar', more: 'travel-more-toggle' },
+  alerts: { url: '/?alertsStatus=live&overlay=alerts', bar: 'alerts-filter-bar', more: 'alerts-more-toggle' },
+  weather: { url: '/?alertsStatus=live&overlay=weather', bar: 'weather-filter-bar', more: null },
+} as const;
+type FilterState = keyof typeof FILTER_STATES;
+
+async function openFilterState(
+  page: Page,
+  state: FilterState,
+  { lang = 'bn', theme = 'light' } = {}
+) {
+  await page.goto('/');
+  await page.evaluate(
+    ([l, t]) => {
+      localStorage.clear();
+      sessionStorage.clear();
+      localStorage.setItem('ab.lang', l);
+      localStorage.setItem('ab.theme', t);
+    },
+    [lang, theme]
+  );
+  await page.goto(FILTER_STATES[state].url);
+  await waitForMapReady(page);
+  await expect(page.getByTestId(FILTER_STATES[state].bar)).toBeVisible();
+}
+
+/**
+ * Hit-tests the controls under `scope`: from 21.5px either side of each control's centre, the point
+ * must land on that control (a pseudo-element hit area counts), so a clipped or overlapped hit area
+ * fails here even when the box is large enough.
+ */
+async function hitAreaFailures(page: Page, scope: string, selector: string): Promise<string[]> {
+  const controls = page.locator(
+    selector
+      .split(',')
+      .map((part) => `${scope} ${part.trim()}`)
+      .join(', ')
+  );
+  const total = await controls.count();
+  const failures: string[] = [];
+  for (let i = 0; i < total; i++) {
+    const control = controls.nth(i);
+    if (!(await control.isVisible())) continue;
+    await control.scrollIntoViewIfNeeded();
+    const label = await control.evaluate(
+      (el) => el.getAttribute('data-testid') ?? el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 24) ?? el.tagName
+    );
+    const misses = await control.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const out: string[] = [];
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      // The farthest-from-centre points a 44px area owns on each axis. Corners are skipped (pills
+      // are rounded) and 21.5 leaves half a pixel for sub-pixel layout, so a 44px row is not
+      // failed by a neighbour's rounding.
+      for (const [dx, dy] of [
+        [0, 0],
+        [0, -21.5],
+        [0, 21.5],
+        [-21.5, 0],
+        [21.5, 0],
+      ]) {
+        const x = cx + dx;
+        const y = cy + dy;
+        if (x < 0 || y < 0 || x >= vw || y >= vh) continue;
+        const hit = document.elementFromPoint(x, y);
+        if (!hit || !el.contains(hit))
+          out.push(`(${dx},${dy}) hit ${hit ? (hit.getAttribute('data-testid') ?? hit.tagName + ':' + (hit.textContent ?? '').slice(0, 20)) : 'nothing'}`);
+      }
+      return out;
+    });
+    if (misses.length > 0) failures.push(`${label}: missed at ${misses.join(' ')}`);
+  }
+  return failures;
+}
+
+test.describe('Map UX filters and touch targets (slice 7)', () => {
+  test.beforeEach(async ({ page }) => {
+    // Registered first so the specific mocks below win: search also calls Food and Travel.
+    await page.route(/127\.0\.0\.1:(8001|8002|8005)\//, (route) =>
+      route.fulfill({
+        status: 200,
+        headers: { 'access-control-allow-origin': '*' },
+        contentType: 'application/json',
+        body: '{"items":[],"features":[],"results":[]}',
+      })
+    );
+    await mockDistrictApis(page);
+  });
+
+  const PHONES = SLICE_1_VIEWPORTS.filter((v) => v.width < 768);
+
+  for (const vp of PHONES) {
+    test(`filter controls respond over 44px at ${vp.width}x${vp.height}`, async ({ page }) => {
+      test.setTimeout(150_000);
+      const errors = collectConsoleErrors(page);
+      await page.setViewportSize(vp);
+      for (const [state, lang, theme] of [
+        ['food', 'bn', 'light'],
+        ['travel', 'en', 'dark'],
+        ['alerts', 'bn', 'dark'],
+        ['weather', 'en', 'light'],
+      ] as [FilterState, string, string][]) {
+        await test.step(`${state} ${lang} ${theme}`, async () => {
+          await openFilterState(page, state, { lang, theme });
+          const bar = `[data-testid="${FILTER_STATES[state].bar}"]`;
+          expect(await hitAreaFailures(page, bar, 'button, [role="radio"]')).toEqual([]);
+
+          const more = FILTER_STATES[state].more;
+          if (more) {
+            await page.getByTestId(more).click();
+            const popover = `[data-testid="${more.replace('-toggle', '-popover')}"]`;
+            await expect(page.locator(popover)).toBeVisible();
+            // Grid labels hold the checkbox: the label is the target, not the 16px box.
+            expect(await hitAreaFailures(page, popover, 'label, button')).toEqual([]);
+          }
+        });
+      }
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('the district chip clear button responds over 44px', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    for (const state of ['food', 'travel'] as const) {
+      await openFilterState(page, state);
+      expect(
+        await hitAreaFailures(page, `[data-testid="${state}-district-chip"]`, 'button')
+      ).toEqual([]);
+    }
+  });
+
+  test('search input, clear button and result rows respond over 44px on phones', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const errors = collectConsoleErrors(page);
+    for (const vp of PHONES) {
+      await page.setViewportSize(vp);
+      await openStack(page, 'plain');
+      const input = page.getByTestId('search-input');
+      await input.fill('Dhaka');
+      await expect(page.getByTestId('search-results-dropdown')).toBeVisible();
+      const inputBox = (await input.boundingBox())!;
+      expect(inputBox.height, `${vp.width}x${vp.height} input height`).toBeGreaterThanOrEqual(44);
+
+      expect(
+        await hitAreaFailures(page, 'body', '[data-testid="search-input"], button[aria-label*="lear"], button[aria-label*="ুছ"]')
+      ).toEqual([]);
+      const rows = page.locator('[data-testid="search-results-dropdown"] [role="option"]');
+      expect(await rows.count()).toBeGreaterThan(0);
+      for (let i = 0; i < (await rows.count()); i++) {
+        expect((await rows.nth(i).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+      await expectStackClear(page, ['dock']);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test('a rail shows a fade where chips are hidden and the last Bangla chip can be reached', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await openFilterState(page, 'food');
+    const rail = page.getByTestId('food-filter-bar').locator('[data-scroll-rail]');
+    const video = page.getByTestId('food-video-filter');
+    await expect(video).toContainText('ভিডিও রিভিউ');
+
+    const fits = await rail.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
+    if (!fits) {
+      await expect(rail).toHaveAttribute('data-fade-end', 'true');
+      await expect(rail).toHaveAttribute('data-fade-start', 'false');
+    }
+    await video.scrollIntoViewIfNeeded();
+    const inside = await page.evaluate(() => {
+      const r = document.querySelector('[data-testid="food-video-filter"]')!.getBoundingClientRect();
+      const p = document
+        .querySelector('[data-testid="food-filter-bar"] [data-scroll-rail]')!
+        .getBoundingClientRect();
+      return r.left >= p.left - 0.5 && r.right <= p.right + 0.5;
+    });
+    expect(inside).toBe(true);
+    // The label never clips inside its chip.
+    expect(await video.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+
+    // Scrolled to the far end, only the start fade is left.
+    await rail.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+    });
+    if (!fits) {
+      await expect(rail).toHaveAttribute('data-fade-end', 'false');
+      await expect(rail).toHaveAttribute('data-fade-start', 'true');
+    }
+  });
+
+  test('a rail does not clip the top or bottom of a chip hit area or focus ring', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await openFilterState(page, 'travel', { lang: 'en' });
+    const clipped = await page.evaluate(() => {
+      const rail = document.querySelector<HTMLElement>(
+        '[data-testid="travel-filter-bar"] [data-scroll-rail]'
+      )!;
+      const rr = rail.getBoundingClientRect();
+      return Array.from(rail.querySelectorAll<HTMLElement>('button')).flatMap((b) => {
+        const r = b.getBoundingClientRect();
+        const cy = r.top + r.height / 2;
+        return cy - 22 < rr.top - 0.5 || cy + 22 > rr.bottom + 0.5 ? [b.textContent] : [];
+      });
+    });
+    expect(clipped).toEqual([]);
+  });
+
+  test('the event stepper day chips scroll in a ScrollRail', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await openStack(page, 'news');
+    await page.getByTestId('developing-event-track').click();
+    await expect(
+      page.getByTestId('developing-event-stepper').locator('[data-scroll-rail]')
+    ).toBeVisible();
+  });
+
+  test('captures the filter screenshot matrix', async ({ page }) => {
+    const outDir = process.env.MAP_QA_OUT_DIR;
+    test.skip(!outDir, 'Set MAP_QA_OUT_DIR to capture screenshots');
+    test.setTimeout(1_200_000);
+    const phase = process.env.MAP_QA_PHASE ?? 'after';
+
+    for (const vp of SLICE_1_VIEWPORTS) {
+      for (const lang of ['bn', 'en']) {
+        for (const theme of ['light', 'dark']) {
+          await page.setViewportSize(vp);
+          for (const state of Object.keys(FILTER_STATES) as FilterState[]) {
+            await openFilterState(page, state, { lang, theme });
+            await page.waitForTimeout(400);
+            const prefix = `${outDir}/${phase}_${lang}_${theme}_${vp.width}x${vp.height}`;
+            await page.screenshot({ path: `${prefix}_${state}.png` });
+            const more = FILTER_STATES[state].more;
+            if (more && vp.width <= 390) {
+              await page.getByTestId(more).click();
+              await page.waitForTimeout(300);
+              await page.screenshot({ path: `${prefix}_${state}_more.png` });
+            }
+          }
+          await openStack(page, 'plain', { lang, theme });
+          await page.getByTestId('search-input').fill('Dhaka');
+          await page.waitForTimeout(400);
+          await page.screenshot({ path: `${outDir}/${phase}_${lang}_${theme}_${vp.width}x${vp.height}_search.png` });
+        }
+      }
+    }
+  });
+});

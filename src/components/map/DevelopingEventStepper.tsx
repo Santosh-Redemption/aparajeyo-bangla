@@ -4,6 +4,7 @@ import React, { useMemo } from 'react';
 import { CalendarDays, X } from 'lucide-react';
 import { formatNumber } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
+import { ScrollRail } from '@/components/hud/primitives';
 import { cn } from '@/lib/utils';
 
 export function formatShortBstDate(bstDate: string, lang: 'en' | 'bn'): string {
@@ -72,7 +73,8 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
             : 'bg-white/95 border-slate-200 text-slate-900'
         )}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar">
+        {/* -my-1 cancels the rail padding so the card height is unchanged */}
+        <ScrollRail className="-my-1 min-w-0 flex-1 gap-1.5">
           <CalendarDays
             size={14}
             className="shrink-0 text-[var(--hud-text-muted)]"
@@ -83,6 +85,7 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
             type="button"
             data-testid="event-day-all"
             aria-pressed={selectedEventBstDate === null}
+            data-rail-active={selectedEventBstDate === null}
             onClick={() => setEventDayFilter(null)}
             className={cn(
               'shrink-0 rounded-[8px] border px-2.5 py-1 text-xs font-semibold tabular-nums transition-colors duration-[var(--motion-fast)] cursor-pointer',
@@ -110,6 +113,7 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
                 type="button"
                 data-testid={`event-day-${bstDate}`}
                 aria-pressed={active}
+                data-rail-active={active}
                 onClick={() => setEventDayFilter(bstDate)}
                 className={cn(
                   'shrink-0 rounded-[8px] border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors duration-[var(--motion-fast)] cursor-pointer',
@@ -129,7 +133,7 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
               </button>
             );
           })}
-        </div>
+        </ScrollRail>
 
         <button
           type="button"

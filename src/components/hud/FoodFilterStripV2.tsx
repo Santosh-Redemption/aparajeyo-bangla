@@ -26,7 +26,7 @@ import { FOOD_SORT_CHIPS, FOOD_SORT_META } from '@/lib/foodFormat';
 import { getDistrictName } from '@/lib/geo/districtCodes';
 import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
-import { Chip, HudSurface, Popover } from '@/components/hud/primitives';
+import { Chip, HudSurface, Popover, ScrollRail } from '@/components/hud/primitives';
 import { cn } from '@/lib/utils';
 
 export interface FoodFilterStripV2Props {
@@ -82,16 +82,9 @@ export default function FoodFilterStripV2({
 
   return (
     <div data-testid="food-filter-bar" className="relative flex w-full min-w-0 flex-col gap-2">
-      <HudSurface className="flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-1">
-        {/* Horizontally scrollable chip rail with right-edge fade */}
-        <div
-          className="relative flex min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 pr-3"
-          style={{
-            maskImage: 'linear-gradient(to right, black calc(100% - 16px), transparent 100%)',
-            WebkitMaskImage:
-              'linear-gradient(to right, black calc(100% - 16px), transparent 100%)',
-          }}
-        >
+      <HudSurface className="relative z-10 flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-0">
+        {/* Shared ScrollRail: 24px fade only on sides with hidden chips */}
+        <ScrollRail className="min-w-0 gap-1.5 py-1.5">
           {/* Food · {count} */}
           <div
             className="flex shrink-0 items-center gap-1.5 border-r pr-2.5 text-sm font-semibold"
@@ -149,13 +142,13 @@ export default function FoodFilterStripV2({
                 data-testid="food-district-clear"
                 onClick={() => setFoodDistrictPcode(null)}
                 aria-label={t('food.clearDistrict', language)}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--hud-text-muted)] hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+                className="relative inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--hud-text-muted)] hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer before:absolute before:-inset-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
               >
                 <X size={13} aria-hidden="true" />
               </button>
             </div>
           )}
-        </div>
+        </ScrollRail>
 
         {/* More ▾ Popover (anchored outside overflow-x-auto so it is never clipped) */}
         <div className="shrink-0">
@@ -198,7 +191,10 @@ export default function FoodFilterStripV2({
               </Chip>
             )}
           >
-            <div data-testid="food-more-popover" className="flex flex-col gap-3">
+            <div
+              data-testid="food-more-popover"
+              className="flex max-h-[calc(100dvh-19rem)] flex-col gap-3 overflow-y-auto overscroll-contain md:max-h-none md:overflow-visible"
+            >
               {/* All 9 backend categories grouped cleanly, synced live with chips */}
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
@@ -210,7 +206,7 @@ export default function FoodFilterStripV2({
                     data-testid="food-group-all"
                     onClick={clearFoodCategories}
                     className={cn(
-                      'text-xs font-semibold cursor-pointer',
+                      'inline-flex min-h-11 min-w-11 items-center justify-center px-1 text-xs font-semibold cursor-pointer md:min-h-0 md:min-w-0',
                       foodCategories.length === 0
                         ? 'text-[var(--lens-food)]'
                         : 'text-[var(--map-brand)] hover:underline'
@@ -220,7 +216,7 @@ export default function FoodFilterStripV2({
                   </button>
                 </div>
 
-                <div className="flex max-h-[260px] flex-col gap-2 overflow-y-auto pr-1">
+                <div className="flex md:max-h-[260px] flex-col gap-2 overflow-y-auto pr-1">
                   {FOOD_GROUPS.map((group) => {
                     const groupSelected = isGroupSelected(group.id, foodCategories);
                     return (
@@ -233,7 +229,7 @@ export default function FoodFilterStripV2({
                               toggleFoodGroupCategories(group.id, foodCategories)
                             )
                           }
-                          className="flex items-center justify-between px-1 text-xs font-semibold text-[var(--hud-text-muted)] hover:text-[var(--hud-text)] cursor-pointer"
+                          className="flex min-h-11 items-center justify-between px-1 text-xs font-semibold text-[var(--hud-text-muted)] hover:text-[var(--hud-text)] cursor-pointer md:min-h-0"
                         >
                           <span>{t(group.labelKey, language)}</span>
                           {groupSelected && (
@@ -248,7 +244,7 @@ export default function FoodFilterStripV2({
                               <label
                                 key={cat}
                                 className={cn(
-                                  'flex min-h-[36px] items-center gap-2 rounded-[var(--radius-hud-control)] px-2 py-1 text-xs font-medium cursor-pointer select-none transition-colors',
+                                  'flex min-h-11 items-center gap-2 rounded-[var(--radius-hud-control)] px-2 py-1 text-xs font-medium cursor-pointer select-none transition-colors',
                                   checked
                                     ? 'bg-emerald-500/12 text-[var(--hud-text)]'
                                     : 'text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
@@ -294,7 +290,7 @@ export default function FoodFilterStripV2({
                     }}
                     aria-pressed={isFoodListOpen}
                     className={cn(
-                      'inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold cursor-pointer',
+                      'inline-flex h-11 items-center gap-1.5 rounded-full border px-3 md:h-8 md:px-2.5 text-xs font-semibold cursor-pointer',
                       isFoodListOpen
                         ? 'bg-[var(--lens-food)] border-[var(--lens-food)] text-white dark:text-slate-950'
                         : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
@@ -315,7 +311,7 @@ export default function FoodFilterStripV2({
                         onClick={() => handleSortClick(sort)}
                         aria-pressed={active}
                         className={cn(
-                          'h-8 rounded-full border px-2.5 text-xs font-semibold cursor-pointer transition-colors',
+                          'h-11 rounded-full border px-3 md:h-8 md:px-2.5 text-xs font-semibold cursor-pointer transition-colors',
                           active
                             ? 'bg-[var(--hud-text)] border-[var(--hud-text)] text-[var(--bg-primary)]'
                             : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'

@@ -342,7 +342,7 @@ export default function SearchComboboxV2({
             }}
             onKeyDown={handleKeyDown}
             className={cn(
-              'min-w-0 flex-1 bg-transparent text-sm outline-none',
+              'h-11 min-w-0 flex-1 bg-transparent text-sm outline-none',
               isDark
                 ? 'text-slate-100 placeholder:text-slate-500'
                 : 'text-slate-900 placeholder:text-slate-500'
@@ -357,7 +357,7 @@ export default function SearchComboboxV2({
                 inputRef.current?.focus();
               }}
               className={cn(
-                'flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors',
+                'relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors before:absolute before:-inset-2 before:content-[\'\']',
                 isDark
                   ? 'text-slate-400 hover:bg-slate-800 hover:text-white'
                   : 'text-slate-500 hover:bg-slate-200 hover:text-slate-900'
