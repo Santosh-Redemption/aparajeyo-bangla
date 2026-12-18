@@ -8,12 +8,16 @@ import { cn } from '@/lib/utils';
  * drag handle. Surfaces are solid with no `backdrop-filter`, so nothing blurs or ghosts the MapLibre
  * canvas (PRD decision 23). Heights follow the real viewport (`dvh`): news and alert use 78dvh on
  * mobile, the event drawer 68dvh so its stepper stays visible above it (PRD decision 24).
+ *
+ * Drawers slide in from the edge they dock to. This is a transition from a starting style, not a
+ * keyframe animation, so it can turn around halfway. The motion tokens are 0ms under reduced motion.
  */
 
 export type DrawerMobileHeight = 'tall' | 'short';
 
 /** Dimmed, unblurred backdrop behind a mobile drawer. */
-export const DRAWER_BACKDROP_CLASS = 'fixed inset-0 z-40 bg-slate-950/40 md:hidden';
+export const DRAWER_BACKDROP_CLASS =
+  'fixed inset-0 z-40 bg-slate-950/40 transition-opacity duration-[var(--motion-base)] ease-[var(--motion-ease)] starting:opacity-0 md:hidden';
 
 export function drawerShellClass({
   isDark,
@@ -32,6 +36,8 @@ export function drawerShellClass({
     // Mobile: a bottom sheet that clears the home indicator and landscape notches
     'max-md:inset-x-0 max-md:bottom-0 max-md:w-full max-md:rounded-t-[20px] max-md:border-b-0',
     'max-md:pb-[env(safe-area-inset-bottom,0px)] max-md:pl-[env(safe-area-inset-left,0px)] max-md:pr-[env(safe-area-inset-right,0px)]',
+    'transition-transform duration-[var(--motion-base)] ease-[var(--motion-ease)]',
+    'max-md:starting:translate-y-full md:starting:translate-x-[calc(100%+1rem)]',
     mobileHeight === 'tall' ? 'max-md:h-[78dvh]' : 'max-md:h-[68dvh]'
   );
 }
@@ -49,7 +55,7 @@ export const DRAWER_HEADER_ACTIONS_CLASS = '-mr-2.5 -mt-2.5 flex shrink-0 items-
 /** A true 44×44px close button. */
 export function drawerCloseButtonClass(isDark: boolean): string {
   return cn(
-    'inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl transition-colors',
+    'inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl transition-colors duration-[var(--motion-fast)]',
     'focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
     isDark
       ? 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'

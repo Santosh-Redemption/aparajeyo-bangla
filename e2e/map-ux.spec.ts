@@ -3,6 +3,7 @@ import {
   MOCK_DEVELOPING_EVENT_DETAIL,
   MOCK_DEVELOPING_EVENTS_LIST,
 } from '../src/data/developingEventsMock';
+import { snapDetentFromDrag } from '../src/lib/mapSheet';
 
 /**
  * Map UX polish suite (docs/map-ux/). Each slice adds its own assertions.
@@ -2653,5 +2654,333 @@ test.describe('Map UX drawers, blur and viewport (slice 9)', () => {
         }
       }
     }
+  });
+});
+
+/** A live news stream that opens and stays open, so the live dot shows its connected state. */
+async function mockLiveStream(page: Page) {
+  await page.addInitScript(() => {
+    class OpenEventSource extends EventTarget {
+      static readonly CONNECTING = 0;
+      static readonly OPEN = 1;
+      static readonly CLOSED = 2;
+      readyState = 1;
+      constructor() {
+        super();
+        setTimeout(() => this.dispatchEvent(new Event('open')), 0);
+      }
+      close() {
+        this.readyState = 2;
+      }
+    }
+    Object.defineProperty(window, 'EventSource', { value: OpenEventSource });
+  });
+}
+
+/** The sheet's top edge, and how much of the sheet shows above the bottom of the screen. */
+async function sheetEdge(page: Page): Promise<number> {
+  return sheet(page).evaluate((el) => el.getBoundingClientRect().top);
+}
+
+/** Waits until the sheet's own transitions are over. */
+async function sheetSettled(page: Page) {
+  await sheet(page).evaluate(async (el) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined)));
+  });
+}
+
+/** Pauses the sheet's next settle `atMs` in, from inside the page, so a slow machine cannot miss it. */
+async function holdNextSettle(page: Page, atMs: number) {
+  await sheet(page).evaluate((el, ms) => {
+    el.removeAttribute('data-held');
+    el.addEventListener('transitionrun', function hold(e) {
+      if (e.target !== el) return;
+      el.removeEventListener('transitionrun', hold);
+      for (const a of el.getAnimations()) {
+        a.pause();
+        a.currentTime = ms;
+      }
+      el.setAttribute('data-held', 'true');
+    });
+  }, atMs);
+}
+
+async function grabHandle(page: Page) {
+  const box = (await page.getByTestId('sheet-detent-handle').boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  return { x, y };
+}
+
+/** Names of the endless animations running inside the elements the selector matches. */
+async function loopingAnimations(page: Page, selector: string): Promise<string[]> {
+  return page.locator(selector).evaluateAll((els) =>
+    els.flatMap((el) =>
+      el
+        .getAnimations({ subtree: true })
+        .filter((a) => a.effect?.getTiming().iterations === Infinity)
+        .map((a) => (a as CSSAnimation).animationName ?? 'unnamed')
+    )
+  );
+}
+
+/** Records each transition that starts on, or inside, the elements this slice animates. */
+async function recordTransitions(page: Page) {
+  await page.addInitScript(() => {
+    const log: string[] = [];
+    (window as unknown as { __transitions: string[] }).__transitions = log;
+    document.addEventListener(
+      'transitionrun',
+      (e) => {
+        const el = e.target as HTMLElement;
+        // The panel's tabs and chips belong to other files, so only the sheet itself counts there
+        const owned =
+          el.matches('aside[data-hud-zone="panel"], [data-testid="drawer-backdrop"]') ||
+          el.closest('[data-hud-zone="national-news"], aside:not([data-hud-zone])');
+        if (owned) log.push(`${el.tagName} ${e.propertyName}`);
+      },
+      true
+    );
+  });
+}
+
+const recordedTransitions = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __transitions: string[] }).__transitions);
+
+test.describe('Map UX motion (slice 10)', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route(/127\.0\.0\.1:(8001|8002|8005)\//, (route) =>
+      route.fulfill({
+        status: 200,
+        headers: { 'access-control-allow-origin': '*' },
+        contentType: 'application/json',
+        body: '{"items":[],"features":[],"results":[]}',
+      })
+    );
+    await mockDistrictApis(page);
+    await mockDrawerDetails(page);
+  });
+
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test(`the sheet edge follows the pointer and settles on the snapped detent (${reducedMotion})`, async ({
+      page,
+    }) => {
+      test.setTimeout(90_000);
+      const errors = collectConsoleErrors(page);
+      await recordTransitions(page);
+      await page.emulateMedia({ reducedMotion });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openDistrict(page);
+
+      const drags = [
+        { from: 'peek', path: [-5, -60, -180, -320, -200] },
+        { from: 'half', path: [40, 150, 240, 90] },
+        { from: 'half', path: [-80, -200, -260] },
+        { from: 'full', path: [120, 300, 420] },
+        { from: 'half', path: [-20, 30] },
+        { from: 'peek', path: [30, 60, 50] },
+      ] as const;
+      for (const { from, path } of drags) {
+        await setDetent(page, from);
+        await sheetSettled(page);
+        const start = await sheetEdge(page);
+        const { x, y } = await grabHandle(page);
+        for (const delta of path) {
+          await page.mouse.move(x, y + delta, { steps: 4 });
+          expect(
+            Math.abs((await sheetEdge(page)) - start - delta),
+            `${from} ${delta}`
+          ).toBeLessThanOrEqual(2);
+        }
+        const expected = snapDetentFromDrag(from, path[path.length - 1], false);
+        await page.mouse.up();
+        await expect(sheet(page)).toHaveAttribute('data-detent', expected);
+        await sheetSettled(page);
+        const share = { peek: 0.3, half: 0.6, full: 0.92, close: 0 }[expected];
+        expect(Math.abs((await sheetEdge(page)) - 844 * (1 - share)), `${from} settles`).toBeLessThanOrEqual(1);
+      }
+
+      // Past the tallest detent the sheet resists instead of leaving the screen
+      await setDetent(page, 'full');
+      await sheetSettled(page);
+      const start = await sheetEdge(page);
+      const { x, y } = await grabHandle(page);
+      await page.mouse.move(x, y - 60, { steps: 4 });
+      const pulled = start - (await sheetEdge(page));
+      expect(pulled).toBeGreaterThan(0);
+      expect(pulled).toBeLessThan(30);
+      await page.mouse.up();
+
+      const transitions = await recordedTransitions(page);
+      if (reducedMotion === 'reduce') expect(transitions).toEqual([]);
+      else expect(transitions).toContain('ASIDE height');
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('a drag can catch the sheet while it settles, without a jump', async ({ page }) => {
+    const errors = collectConsoleErrors(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openDistrict(page);
+    await setDetent(page, 'peek');
+    await sheetSettled(page);
+    const peekTop = await sheetEdge(page);
+
+    await holdNextSettle(page, 40);
+    await page.getByTestId('sheet-detent-handle').click();
+    await expect(sheet(page)).toHaveAttribute('data-held', 'true');
+    const caught = await sheetEdge(page);
+    expect(caught).toBeLessThan(peekTop - 5);
+    expect(caught).toBeGreaterThan(844 * 0.4 + 5);
+
+    const { x, y } = await grabHandle(page);
+    expect(Math.abs((await sheetEdge(page)) - caught), 'no jump on grab').toBeLessThanOrEqual(2);
+    await page.mouse.move(x, y + 30, { steps: 3 });
+    expect(Math.abs((await sheetEdge(page)) - caught - 30)).toBeLessThanOrEqual(2);
+    await page.mouse.move(x, y + 60, { steps: 3 });
+    const released = await sheetEdge(page);
+    await holdNextSettle(page, 0);
+    await page.mouse.up();
+    await expect(sheet(page)).toHaveAttribute('data-held', 'true');
+    const first = await sheetEdge(page);
+    expect(Math.abs(first - released), 'no jump on release').toBeLessThanOrEqual(2);
+    await sheet(page).evaluate((el) => el.getAnimations().forEach((a) => a.play()));
+    await sheetSettled(page);
+    await expect(sheet(page)).toHaveAttribute('data-detent', 'peek');
+    expect(Math.abs((await sheetEdge(page)) - peekTop)).toBeLessThanOrEqual(1);
+    expect(errors).toEqual([]);
+  });
+
+  test('a drag cut short by a resize to the desktop column leaves nothing behind', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openDistrict(page);
+    const { x, y } = await grabHandle(page);
+    await page.mouse.move(x, y + 40, { steps: 3 });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(sheet(page)).toHaveAttribute('data-panel-mode', 'column');
+    await page.mouse.up();
+    const box = (await sheet(page).boundingBox())!;
+    expect(box.y + box.height).toBeCloseTo(900 - 16, 0);
+    expect(await sheet(page).evaluate((el) => [el.style.transform, el.style.transition])).toEqual(['', '']);
+  });
+
+  for (const vp of [
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+  ]) {
+    for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+      test(`drawers enter in 200ms and stay crisp at ${vp.width}x${vp.height} (${reducedMotion})`, async ({
+        page,
+      }) => {
+        test.setTimeout(90_000);
+        const errors = collectConsoleErrors(page);
+        await recordTransitions(page);
+        await page.emulateMedia({ reducedMotion });
+        await page.setViewportSize(vp);
+        for (const [open, drawer] of [
+          [openNewsDrawer, newsDrawer(page)],
+          [openAlertDrawer, alertDrawer(page)],
+          [openEventDrawer, eventDrawer(page)],
+        ] as const) {
+          await open(page);
+          const style = await drawer.evaluate((el) => {
+            const s = getComputedStyle(el);
+            return { property: s.transitionProperty, duration: s.transitionDuration, ease: s.transitionTimingFunction };
+          });
+          expect(style.property).toContain('transform');
+          expect(style.property).not.toContain('all');
+          expect(style.ease).toBe('cubic-bezier(0.16, 1, 0.3, 1)');
+          expect(parseFloat(style.duration)).toBe(reducedMotion === 'reduce' ? 0 : 0.2);
+          const transitions = await recordedTransitions(page);
+          if (reducedMotion === 'reduce') expect(transitions).toEqual([]);
+          else expect(transitions).toContain('ASIDE translate');
+          expect(await backdropFilters(drawer)).toEqual(['none']);
+          expect(await loopingAnimations(page, 'aside')).toEqual([]);
+          // At rest the drawer sits exactly at its docked edge
+          await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+          const box = (await drawer.boundingBox())!;
+          if (vp.width < 768) expect(box.y + box.height).toBeCloseTo(vp.height, 0);
+          else expect(box.x + box.width).toBeCloseTo(vp.width - 16, 0);
+        }
+        expect(errors).toEqual([]);
+      });
+    }
+  }
+
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test(`the live dot and the national headline stay still (${reducedMotion})`, async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      await mockLiveStream(page);
+      // Twenty stories, so the old rotation would have had somewhere to go
+      await openNewsLens(page);
+      await page.emulateMedia({ reducedMotion });
+      await openStack(page, 'news');
+      await expect(page.getByTitle('লাইভ SSE সংযুক্ত')).toBeVisible();
+      expect(
+        await loopingAnimations(page, `${TIME_BAR}, [data-hud-zone="national-news"]`)
+      ).toEqual([]);
+      const toggle = page.getByTestId('national-news-toggle');
+      const headline = await toggle.textContent();
+      expect(headline).toContain(NATIONAL_HEADLINE_BN);
+      // Longer than the old 6-second rotation
+      await page.waitForTimeout(6_500);
+      expect(await toggle.textContent()).toBe(headline);
+      await toggle.click();
+      await expect(page.getByTestId('national-news-list').getByRole('button')).toHaveCount(
+        NATIONAL_CLUSTERS.length
+      );
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('captures the motion screenshot matrix', async ({ page }) => {
+    const outDir = process.env.MAP_QA_OUT_DIR;
+    test.skip(!outDir, 'Set MAP_QA_OUT_DIR to capture screenshots');
+    test.setTimeout(1_800_000);
+    const phase = process.env.MAP_QA_PHASE ?? 'after';
+    const errors = collectConsoleErrors(page);
+    await mockLiveStream(page);
+
+    for (const vp of [...SLICE_9_PHONES, TABLET, { width: 1440, height: 900 }]) {
+      await page.setViewportSize(vp);
+      for (const lang of ['bn', 'en']) {
+        for (const theme of ['light', 'dark']) {
+          const shot = async (name: string, settleMs = 600) => {
+            await page.waitForTimeout(settleMs);
+            await page.screenshot({
+              path: `${outDir}/${phase}_${lang}_${theme}_${vp.width}x${vp.height}_${name}.png`,
+            });
+          };
+          for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+            await page.emulateMedia({ reducedMotion });
+            const prefix = reducedMotion === 'reduce' ? 'reduced_' : '';
+            await openNewsDrawer(page, { lang, theme });
+            // Reduced motion changes are instant, so nothing is left to wait for
+            await shot(`${prefix}news_drawer`, prefix ? 0 : 600);
+            await openStack(page, 'news', { lang, theme });
+            await shot(`${prefix}live_dot_headline`);
+            if (vp.width < 768) {
+              await openDistrict(page, { lang, theme });
+              await page.waitForTimeout(600);
+              const { x, y } = await grabHandle(page);
+              await page.mouse.move(x, y - 200, { steps: 8 });
+              await shot(`${prefix}sheet_drag_up_200`, 100);
+              await page.mouse.up();
+              await expect(sheet(page)).toHaveAttribute('data-detent', 'half');
+              await shot(`${prefix}sheet_released`, prefix ? 0 : 600);
+            }
+          }
+          await page.emulateMedia({ reducedMotion: 'no-preference' });
+          await openAlertDrawer(page, { lang, theme });
+          await shot('alert_drawer');
+          await openEventDrawer(page, { lang, theme });
+          await shot('event_drawer');
+        }
+      }
+    }
+    expect(errors).toEqual([]);
   });
 });

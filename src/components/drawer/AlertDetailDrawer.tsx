@@ -322,7 +322,7 @@ export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
         aria-label={isBangla ? 'সরকারি সতর্কতার বিস্তারিত' : 'Official alert details'}
         className={cn(
           drawerShellClass({ isDark, mobileHeight: 'tall' }),
-          'pointer-events-auto transition-transform duration-300 ease-in-out'
+          'pointer-events-auto'
         )}
       >
         {/* Header */}
@@ -422,7 +422,7 @@ export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
                 title={isBangla ? 'লিংক কপি করুন' : 'Copy alert link'}
                 aria-label={isBangla ? 'লিংক কপি করুন' : 'Copy alert link'}
                 className={cn(
-                  'flex h-11 min-w-11 px-3 items-center justify-center gap-1 rounded-xl text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                  'flex h-11 min-w-11 px-3 items-center justify-center gap-1 rounded-xl text-xs font-medium transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
                   isDark
                     ? 'text-slate-300 hover:text-white hover:bg-slate-800'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -449,7 +449,7 @@ export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
         <div className="flex-1 overflow-y-auto custom-scrollbar px-5 py-4 space-y-5">
           {loading && (
             <div className="flex flex-col items-center justify-center py-24 gap-3">
-              <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-300 border-t-amber-500 dark:border-slate-700 dark:border-t-amber-400" />
+              <div className="h-8 w-8 animate-spin motion-reduce:animate-none rounded-full border-2 border-slate-300 border-t-amber-500 dark:border-slate-700 dark:border-t-amber-400" />
               <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
                 {isBangla ? 'সরকারি সতর্কতা লোড হচ্ছে…' : 'Loading official alert…'}
               </p>
@@ -479,7 +479,7 @@ export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
                 <button
                   type="button"
                   onClick={() => setRetrySeq((n) => n + 1)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-amber-600 hover:bg-amber-500 text-white transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-amber-600 hover:bg-amber-500 text-white transition-colors duration-[var(--motion-fast)] cursor-pointer"
                 >
                   <RefreshCw size={13} />
                   <span>{isBangla ? 'আবার চেষ্টা করুন' : 'Retry'}</span>
@@ -615,7 +615,7 @@ export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
                     target="_blank"
                     rel="noopener noreferrer"
                     className={cn(
-                      'flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition-colors',
+                      'flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition-colors duration-[var(--motion-fast)]',
                       isDark
                         ? 'bg-slate-900 border-slate-700 text-slate-100 hover:bg-slate-800'
                         : 'bg-slate-100 border-slate-300 text-slate-900 hover:bg-slate-200'
@@ -634,7 +634,7 @@ export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
                     href={portalAlertsHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-500 px-4 py-2.5 text-xs font-bold text-white shadow-lg transition-colors"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-500 px-4 py-2.5 text-xs font-bold text-white shadow-lg transition-colors duration-[var(--motion-fast)]"
                   >
                     <ShieldAlert size={14} />
                     <span>{isBangla ? 'সকল সরকারি সতর্কতা দেখুন' : 'All Official Alerts'}</span>

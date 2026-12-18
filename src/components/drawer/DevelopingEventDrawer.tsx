@@ -320,7 +320,7 @@ export function DevelopingEventDrawer({ onRequestClose }: DevelopingEventDrawerP
       className={cn(
         // 68dvh on mobile, so the event stepper stays visible above it (ADR 0004)
         drawerShellClass({ isDark, mobileHeight: 'short' }),
-        'pointer-events-auto transition-transform duration-200 ease-out'
+        'pointer-events-auto'
       )}
     >
       {/* Header */}
@@ -461,7 +461,7 @@ export function DevelopingEventDrawer({ onRequestClose }: DevelopingEventDrawerP
                 <div
                   key={n}
                   className={cn(
-                    'h-20 animate-pulse rounded-xl border',
+                    'h-20 animate-pulse motion-reduce:animate-none rounded-xl border',
                     isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-slate-100'
                   )}
                 />

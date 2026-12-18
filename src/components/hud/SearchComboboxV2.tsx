@@ -295,7 +295,7 @@ export default function SearchComboboxV2({
         title={t('hud.homeLink', language)}
         aria-label={t('hud.homeLink', language)}
         className={cn(
-          'flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl transition-all duration-200',
+          'flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl transition-colors duration-[var(--motion-base)]',
           isDark
             ? 'border border-slate-800 bg-slate-950/85 text-slate-200 shadow-2xl backdrop-blur-md hover:border-emerald-500/50 hover:bg-slate-800 hover:text-white'
             : 'border border-slate-200 bg-white/92 text-slate-700 shadow-lg backdrop-blur-md hover:border-emerald-600/40 hover:bg-slate-100 hover:text-slate-950'
@@ -307,7 +307,7 @@ export default function SearchComboboxV2({
       <div className="relative min-w-0 flex-1 md:flex-none">
         <div
           className={cn(
-            'flex h-11 w-full items-center gap-2 rounded-xl px-3.5 transition-all duration-200 md:w-[260px] xl:w-[300px]',
+            'flex h-11 w-full items-center gap-2 rounded-xl px-3.5 transition-shadow duration-[var(--motion-base)] md:w-[260px] xl:w-[300px]',
             isDark
               ? 'border border-slate-800 bg-slate-950/85 text-slate-100 shadow-2xl backdrop-blur-md'
               : 'border border-slate-200 bg-white/92 text-slate-900 shadow-lg backdrop-blur-md',

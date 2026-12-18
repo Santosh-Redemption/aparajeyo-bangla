@@ -277,7 +277,6 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
         data-testid="drawer-backdrop"
         className={cn(
           DRAWER_BACKDROP_CLASS,
-          'transition-opacity duration-300',
           isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         )}
         onClick={handleClose}
@@ -290,9 +289,8 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
         aria-label={isBangla ? 'সংবাদের বিস্তারিত' : 'News cluster details'}
         className={cn(
           drawerShellClass({ isDark, mobileHeight: 'tall' }),
-          'transition-transform duration-300 ease-in-out',
           isOpen ? 'pointer-events-auto' : 'pointer-events-none',
-          isOpen ? 'md:translate-x-0' : 'md:translate-x-full',
+          isOpen ? 'md:translate-x-0' : 'md:translate-x-[calc(100%+1rem)]',
           isOpen ? 'max-md:translate-y-0' : 'max-md:translate-y-full'
         )}
       >
@@ -394,7 +392,7 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
                 title={isBangla ? 'লিংক কপি করুন' : 'Copy share link'}
                 aria-label={isBangla ? 'লিংক কপি করুন' : 'Copy share link'}
                 className={cn(
-                  'flex h-11 min-w-11 px-3 items-center justify-center gap-1 rounded-xl text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                  'flex h-11 min-w-11 px-3 items-center justify-center gap-1 rounded-xl text-xs font-medium transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
                   isDark
                     ? 'text-slate-300 hover:text-white hover:bg-slate-800'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -421,7 +419,7 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
         <div className="flex-1 overflow-y-auto custom-scrollbar px-5 py-4 space-y-5">
           {loading && (
             <div className="flex flex-col items-center justify-center py-24 gap-3">
-              <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-300 border-t-sky-500 dark:border-slate-700 dark:border-t-sky-400" />
+              <div className="h-8 w-8 animate-spin motion-reduce:animate-none rounded-full border-2 border-slate-300 border-t-sky-500 dark:border-slate-700 dark:border-t-sky-400" />
               <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
                 {isBangla ? 'সংবাদের তথ্য লোড হচ্ছে…' : 'Loading news intelligence…'}
               </p>
@@ -453,7 +451,7 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
                 <button
                   type="button"
                   onClick={() => setRetrySeq((n) => n + 1)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition-colors duration-[var(--motion-fast)] cursor-pointer"
                 >
                   <RefreshCw size={13} />
                   <span>{isBangla ? 'আবার চেষ্টা করুন' : 'Retry'}</span>
@@ -605,7 +603,7 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className={cn(
-                                    'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors',
+                                    'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors duration-[var(--motion-fast)]',
                                     isDark
                                       ? 'bg-slate-950 border-slate-700 text-sky-300 hover:border-sky-500'
                                       : 'bg-white border-slate-300 text-sky-700 hover:border-sky-500'
@@ -714,7 +712,7 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
                     href={portalHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-500 px-4 py-2.5 text-xs font-bold text-white shadow-lg transition-colors"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-500 px-4 py-2.5 text-xs font-bold text-white shadow-lg transition-colors duration-[var(--motion-fast)]"
                   >
                     <Newspaper size={14} />
                     <span>{isBangla ? 'পূর্ণাঙ্গ প্রতিবেদন দেখুন' : 'Full Coverage'}</span>

@@ -86,7 +86,7 @@ export function NewsTimeBar() {
               onClick={clearNewsCategories}
               aria-pressed={newsCategories.length === 0}
               className={cn(
-                'shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-semibold border cursor-pointer transition-colors max-md:min-h-11 max-md:min-w-11 max-md:text-sm',
+                'shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-semibold border cursor-pointer transition-colors duration-[var(--motion-fast)] max-md:min-h-11 max-md:min-w-11 max-md:text-sm',
                 newsCategories.length === 0
                   ? isDark
                     ? 'bg-sky-500/20 text-sky-300 border-sky-500/45'
@@ -109,7 +109,7 @@ export function NewsTimeBar() {
                   onClick={() => toggleNewsCategory(cat)}
                   aria-pressed={active}
                   className={cn(
-                    'flex items-center gap-1.5 shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-medium border cursor-pointer transition-colors max-md:min-h-11 max-md:text-sm',
+                    'flex items-center gap-1.5 shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-medium border cursor-pointer transition-colors duration-[var(--motion-fast)] max-md:min-h-11 max-md:text-sm',
                     active
                       ? isDark
                         ? 'bg-slate-800 text-white border-slate-600 ring-1 ring-sky-400/40'
@@ -152,9 +152,6 @@ export function NewsTimeBar() {
             )}
           >
             <span className="relative flex h-2 w-2 shrink-0">
-              {newsStatus.sseConnected && (
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-              )}
               <span
                 className={cn(
                   'relative inline-flex h-2 w-2 rounded-full',
@@ -235,7 +232,7 @@ export function NewsTimeBar() {
               : undefined
           }
           className={cn(
-            'flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1 text-sm font-semibold transition-colors max-md:h-11 max-md:min-w-11',
+            'flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1 text-sm font-semibold transition-colors duration-[var(--motion-fast)] max-md:h-11 max-md:min-w-11',
             showFilters || newsCategories.length > 0
               ? isDark
                 ? 'bg-sky-500/20 text-sky-300 border-sky-500/45'

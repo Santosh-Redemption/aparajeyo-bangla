@@ -15,8 +15,6 @@ import { formatNumber } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 
-const ROTATE_MS = 6000;
-
 /**
  * Compact collapsible HUD strip for non-localized National news stories.
  * Never plots National stories on Dhaka's centroid; clicking any item opens NewsPinDrawer.
@@ -36,7 +34,6 @@ export function NationalNewsBanner({ compact = false }: { compact?: boolean }) {
   const theme = useMapStore((s) => s.theme);
 
   const [isExpanded, setIsExpanded] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const isNewsActive = lens === 'news';
@@ -47,14 +44,6 @@ export function NationalNewsBanner({ compact = false }: { compact?: boolean }) {
     selectedFoodPinId !== null ||
     selectedNewsPinId !== null ||
     selectedAlertId !== null;
-
-  useEffect(() => {
-    if (newsNationalClusters.length <= 1 || isExpanded) return;
-    const timer = setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % newsNationalClusters.length);
-    }, ROTATE_MS);
-    return () => clearInterval(timer);
-  }, [newsNationalClusters.length, isExpanded]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -70,8 +59,7 @@ export function NationalNewsBanner({ compact = false }: { compact?: boolean }) {
     return null;
   }
 
-  const safeIndex = activeIndex % newsNationalClusters.length;
-  const current = newsNationalClusters[safeIndex];
+  const current = newsNationalClusters[0];
   const newsTimeWindow = getNewsTimeWindow(newsDate, newsScrubberMinute);
 
   const isItemActiveAtScrubber = (item: NewsPinDetail): boolean =>
@@ -92,7 +80,7 @@ export function NationalNewsBanner({ compact = false }: { compact?: boolean }) {
         aria-expanded={isExpanded}
         onClick={() => setIsExpanded((prev) => !prev)}
         className={cn(
-          'flex h-11 max-w-full items-center gap-2 rounded-xl border px-3 shadow-lg transition-colors cursor-pointer md:h-10 md:max-w-[340px]',
+          'flex h-11 max-w-full items-center gap-2 rounded-xl border px-3 shadow-lg transition-colors duration-[var(--motion-fast)] cursor-pointer md:h-10 md:max-w-[340px]',
           isDark
             ? 'bg-slate-950/90 backdrop-blur-md border-sky-500/35 text-slate-100 hover:border-sky-400/60'
             : 'bg-white/95 backdrop-blur-md border-sky-500/30 text-slate-900 hover:border-sky-500/60'
@@ -121,7 +109,7 @@ export function NationalNewsBanner({ compact = false }: { compact?: boolean }) {
         <ChevronDown
           size={14}
           className={cn(
-            'shrink-0 text-slate-400 transition-transform duration-200',
+            'shrink-0 text-slate-400 transition-transform duration-[var(--motion-base)] ease-[var(--motion-ease)]',
             isExpanded && 'rotate-180'
           )}
         />
@@ -168,7 +156,7 @@ export function NationalNewsBanner({ compact = false }: { compact?: boolean }) {
                     setIsExpanded(false);
                   }}
                   className={cn(
-                    'w-full text-left p-2.5 rounded-lg transition-colors cursor-pointer space-y-1',
+                    'w-full text-left p-2.5 rounded-lg transition-colors duration-[var(--motion-fast)] cursor-pointer space-y-1',
                     isDark ? 'hover:bg-slate-800/80' : 'hover:bg-slate-100',
                     !activeInWindow && 'opacity-50'
                   )}
