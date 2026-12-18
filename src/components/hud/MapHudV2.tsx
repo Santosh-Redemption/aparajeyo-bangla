@@ -182,6 +182,10 @@ const MAP_CONTROLS_WIDTH = 54;
 const BOTTOM_STACK_GAP = 8;
 /** Width left beside the panel that fits an expanded legend next to the centred time bar. */
 const LEGEND_BESIDE_TIME_BAR_MIN_WIDTH = 1320;
+/** Gap between the right panel column and the filter rows or banners beside it. */
+const BESIDE_PANEL_GAP = 12;
+/** Launcher height before the first measurement (its 44px hit area, PRD decision 10). */
+const LAUNCHER_DEFAULT_HEIGHT = 44;
 
 /**
  * Map UI v2 layout shell with non-overlapping `[data-hud-zone]` regions
@@ -236,6 +240,8 @@ export default function MapHudV2({
   const [isSheetFullModal, setIsSheetFullModal] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [topBarBottomPx, setTopBarBottomPx] = useState(68);
+  const [firstRowBottomPx, setFirstRowBottomPx] = useState(68);
+  const [launcherHeightPx, setLauncherHeightPx] = useState(LAUNCHER_DEFAULT_HEIGHT);
   const [alertIssues, setAlertIssues] = useState<PriorityIssue[]>([]);
   const [topColumnBottomPx, setTopColumnBottomPx] = useState(68);
   const [dockTopPx, setDockTopPx] = useState(75);
@@ -247,6 +253,7 @@ export default function MapHudV2({
   // Set only when the chat closes, to say where focus should go next
   const chatFocusReturnRef = useRef<'close' | 'link' | null>(null);
   const topBarRef = useRef<HTMLDivElement>(null);
+  const firstRowRef = useRef<HTMLDivElement>(null);
   const backgroundHudRef = useRef<HTMLDivElement>(null);
   const topColumnRef = useRef<HTMLDivElement>(null);
   const hudRootRef = useRef<HTMLDivElement>(null);
@@ -262,18 +269,24 @@ export default function MapHudV2({
   const alertsStatus = getDataStatus('alerts');
   const weatherStatus = getDataStatus('weather');
 
-  // Keep desktop panel top offset synchronized with the rendered top bar height
+  // Measure the whole top bar (banners start below it) and its first row, search and app controls
+  // (the tablet panel starts below that, beside the filter rows)
   useEffect(() => {
     const el = topBarRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    const row = firstRowRef.current;
+    if (!el || !row || typeof ResizeObserver === 'undefined') return;
+    const below = (node: HTMLElement) =>
+      Math.max(68, Math.ceil(node.getBoundingClientRect().bottom) + 8);
     const measure = () => {
-      const rect = el.getBoundingClientRect();
-      const next = Math.max(68, Math.ceil(rect.bottom) + 8);
+      const next = below(el);
+      const nextRow = below(row);
       setTopBarBottomPx((prev) => (prev === next ? prev : next));
+      setFirstRowBottomPx((prev) => (prev === nextRow ? prev : nextRow));
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
+    ro.observe(row);
     return () => ro.disconnect();
   }, []);
 
@@ -292,21 +305,30 @@ export default function MapHudV2({
     return () => ro.disconnect();
   }, [topBarBottomPx]);
 
-  // Mark background HUD & map canvas inert while mobile full-height sheet is modal
+  // Mark background HUD & map canvas inert while the mobile full-height sheet is modal, or while
+  // full-screen mobile chat covers them. The chat sits outside the background layer, so only the
+  // modal sheet makes it inert.
+  const isMobileChatOpen = chatOpen && viewport.width < 768;
   useEffect(() => {
+    const backgroundInert = isSheetFullModal || isMobileChatOpen;
     const bgEl = backgroundHudRef.current as (HTMLDivElement & { inert?: boolean }) | null;
     if (bgEl) {
-      bgEl.inert = isSheetFullModal;
+      bgEl.inert = backgroundInert;
+    }
+    const chatEl = chatRef.current as (HTMLDivElement & { inert?: boolean }) | null;
+    if (chatEl) {
+      chatEl.inert = isSheetFullModal;
     }
     const canvasHost = map?.getContainer() as (HTMLElement & { inert?: boolean }) | undefined;
     if (canvasHost) {
-      canvasHost.inert = isSheetFullModal;
+      canvasHost.inert = backgroundInert;
     }
     return () => {
       if (bgEl) bgEl.inert = false;
+      if (chatEl) chatEl.inert = false;
       if (canvasHost) canvasHost.inert = false;
     };
-  }, [isSheetFullModal, map]);
+  }, [isSheetFullModal, isMobileChatOpen, chatOpen, map]);
 
   useEffect(() => {
     if (alertsStatus === 'hidden') return;
@@ -445,6 +467,21 @@ export default function MapHudV2({
   const isLegendVisible =
     overlays.alerts || showWeatherFilters || lens === 'food' || lens === 'travel';
   const gutterPx = isMobile ? 12 : 16;
+  // 768–1023px (PRD decision 5): the right panel and drawers start under the first top-bar row, and
+  // the filter rows and banners below that row keep to the width beside them.
+  const isTablet = !isMobile && !isDesktopWide;
+  const isBesideTabletPanel = isTablet && isAnyDrawerOpen;
+  const panelColumnWidthPx = isDesktopWide ? 400 : 360;
+  const panelTopPx = isTablet ? firstRowBottomPx : topBarBottomPx;
+  const filterRowStyle: CSSProperties | undefined = isBesideTabletPanel
+    ? { marginRight: `${panelColumnWidthPx + BESIDE_PANEL_GAP}px` }
+    : undefined;
+  const bannersBesidePanel = isTablet ? isAnyDrawerOpen : !isMobile && isPanelOpen;
+  // Beside the tablet panel the banner column is about as narrow as a phone, so it uses the phone
+  // layout: two-line headlines that are their own tap target, and 44px buttons.
+  const compactBanners = isMobile || isBesideTabletPanel;
+  const isTopBarPopoverOverPanel =
+    isBesideTabletPanel && (bellOpen || foodMoreOpen || travelMoreOpen || alertsMoreOpen);
 
   const handleClosePanel = useCallback(() => {
     requestCloseV2Panel();
@@ -640,6 +677,11 @@ export default function MapHudV2({
   const showBottomEventStepper = lens === 'news' && isDevelopingEventOpen && !isMobile;
   const showBottomBar =
     (lens === 'news' && !isDevelopingEventOpen) || showBottomEventStepper || showWeatherTimeBar;
+  // Beside the tablet panel, the launcher's column would leave a time bar too narrow for two rows,
+  // so the bar takes the full width there and sits one launcher row higher. The event stepper
+  // scrolls its day chips instead, so it keeps its place 8px above the dock.
+  const isBarAboveLauncher =
+    isTablet && effectiveDrawerOpen && showBottomBar && !showBottomEventStepper;
 
   // Publish the bottom stack (ADR 0001): the top edge of the dock, or of the minimized sheet that
   // replaces it on mobile, and the heights of the time bar or event stepper and the legend.
@@ -650,8 +692,11 @@ export default function MapHudV2({
       : dockRef.current;
     const bar = timeBarRef.current;
     const key = keyRef.current;
+    const launcher = root?.querySelector<HTMLElement>('[data-hud-zone="companion"]');
     if (!root || typeof ResizeObserver === 'undefined') return;
     const measure = () => {
+      // Kept while the launcher is hidden (chat open), so the bar does not drop under the chat
+      if (launcher && launcher.offsetHeight > 0) setLauncherHeightPx(launcher.offsetHeight);
       setDockTopPx(
         !base
           ? 0
@@ -667,18 +712,32 @@ export default function MapHudV2({
     if (base) ro.observe(base);
     if (bar) ro.observe(bar);
     if (key) ro.observe(key);
+    if (launcher) ro.observe(launcher);
     return () => ro.disconnect();
-  }, [isMobile, isSheetMinimized, showDock, showBottomBar, showKey]);
+  }, [isMobile, isSheetMinimized, showDock, showBottomBar, showKey, isBarAboveLauncher]);
 
+  // Measured up from the dock: the launcher row the tablet bar clears, then the bar's own bottom
+  const barLiftPx = isBarAboveLauncher ? launcherHeightPx + BOTTOM_STACK_GAP : 0;
   const bottomStackTopPx =
-    dockTopPx + (timeBarHeightPx > 0 ? BOTTOM_STACK_GAP + timeBarHeightPx : 0);
+    dockTopPx + (timeBarHeightPx > 0 ? BOTTOM_STACK_GAP + barLiftPx + timeBarHeightPx : 0);
 
   const chatFloor = isShortViewport ? 'var(--hud-dock-top)' : 'var(--hud-bottom-stack-top)';
+  // Desktop chat stays below every top-bar row (on tablets the panel starts higher than the
+  // filters). On tablets the banner column reaches under the chat, so it stays below that too,
+  // unless that would leave it under 320px.
+  const chatRoomBelow = (top: string) =>
+    `calc(100dvh - ${chatFloor} - ${BOTTOM_STACK_GAP}px - ${top})`;
+  const chatHeight = isTablet
+    ? `max(min(600px, ${chatRoomBelow(`calc(var(--hud-top-column-bottom) + ${BOTTOM_STACK_GAP}px)`)}), min(320px, ${chatRoomBelow('var(--hud-top-bar-bottom)')}))`
+    : `min(600px, ${chatRoomBelow('var(--hud-top-bar-bottom)')})`;
 
   const rootStyle = {
     '--panel-inset-right': insets.panelInsetRightCss,
     '--sheet-inset-bottom': insets.sheetInsetBottomCss,
-    '--panel-top-offset': `${topBarBottomPx}px`,
+    // Where the right panel and drawers start: under the first top-bar row on tablets
+    '--panel-top-offset': `${panelTopPx}px`,
+    // Where the banner column starts: under every top-bar row, filters included
+    '--hud-top-bar-bottom': `${topBarBottomPx}px`,
     '--hud-top-column-bottom': `${topColumnBottomPx}px`,
     // Both measured up from the bottom of the screen, safe area included
     '--hud-dock-top': `${dockTopPx}px`,
@@ -744,8 +803,16 @@ export default function MapHudV2({
       style={rootStyle}
       className="pointer-events-none fixed inset-0 z-20 h-[100dvh] w-full overflow-hidden"
     >
-      {/* Background HUD layer (marked inert while mobile full-height sheet is modal) */}
-      <div ref={backgroundHudRef} className="pointer-events-none fixed inset-0">
+      {/* Background HUD layer (inert while the mobile full-height sheet is modal or mobile chat is open) */}
+      <div
+        ref={backgroundHudRef}
+        className={cn(
+          'pointer-events-none fixed inset-0',
+          // A top-bar popover beside the tablet panel would open under it: lift this layer (a
+          // stacking context of its own) over the panel and drawers while one is open.
+          isTopBarPopoverOverPanel && 'z-[41]'
+        )}
+      >
         {/* Top Bar: Search + inline Filters (>=1024px) + App controls; stacked Filters (<1024px) */}
         <div
           ref={topBarRef}
@@ -756,7 +823,7 @@ export default function MapHudV2({
             paddingRight: `max(${gutterPx}px, env(safe-area-inset-right, 0px))`,
           }}
         >
-          <div className="flex w-full items-start gap-2 lg:gap-3">
+          <div ref={firstRowRef} className="flex w-full items-start gap-2 lg:gap-3">
             {/* Search zone (top-left) */}
             <div
               data-hud-zone="search"
@@ -915,7 +982,8 @@ export default function MapHudV2({
               lens === 'travel' ? 'mobile-travel-filters-row' : 'mobile-food-filters-row'
             }
             data-hud-zone="filters"
-            className="pointer-events-auto w-full min-w-0"
+            className="pointer-events-auto min-w-0"
+            style={filterRowStyle}
           >
             {lens === 'travel' ? (
               <TravelFilterStripV2
@@ -936,7 +1004,8 @@ export default function MapHudV2({
           <div
             data-testid="weather-filters-row"
             data-hud-zone="filters"
-            className="pointer-events-auto w-full min-w-0"
+            className="pointer-events-auto min-w-0"
+            style={filterRowStyle}
           >
             <WeatherFilterStripV2 />
           </div>
@@ -947,7 +1016,8 @@ export default function MapHudV2({
           <div
             data-testid="alerts-filters-row"
             data-hud-zone={hasFilters || showWeatherFilters ? 'alerts-filters' : 'filters'}
-            className="pointer-events-auto w-full min-w-0"
+            className="pointer-events-auto min-w-0"
+            style={filterRowStyle}
           >
             <AlertsFilterStripV2
               moreOpen={alertsMoreOpen}
@@ -968,24 +1038,23 @@ export default function MapHudV2({
         style={{
           top: `${topBarBottomPx}px`,
           left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
-          right:
-            !isMobile && isPanelOpen
-              ? `calc(${isDesktopWide ? 400 : 360}px + max(${gutterPx}px, env(safe-area-inset-right, 0px)) + 12px)`
-              : `max(${gutterPx}px, env(safe-area-inset-right, 0px))`,
+          right: bannersBesidePanel
+            ? `calc(${panelColumnWidthPx}px + max(${gutterPx}px, env(safe-area-inset-right, 0px)) + ${BESIDE_PANEL_GAP}px)`
+            : `max(${gutterPx}px, env(safe-area-inset-right, 0px))`,
         }}
       >
         <CriticalAlertBanner
           issues={alertIssues}
           alertsStatus={alertsStatus}
-          compact={isMobile}
+          compact={compactBanners}
         />
         <DevelopingEventBanner
           othersOpen={developingOthersOpen}
           onOthersOpenChange={handleDevelopingOthersChange}
-          compact={isMobile}
+          compact={compactBanners}
         />
         {lens === 'news' && !isDevelopingEventOpen && (
-          <NationalNewsBanner compact={isMobile} />
+          <NationalNewsBanner compact={compactBanners} />
         )}
         {lens === 'news' && isDevelopingEventOpen && isMobile && (
           <DevelopingEventStepper inColumn />
@@ -1102,7 +1171,8 @@ export default function MapHudV2({
       )}
 
       {/* Bottom stack, above the dock: news time bar, desktop event stepper or 24-hour weather time bar.
-          The right inset reserves a column for the companion launcher. */}
+          The right inset reserves a column for the companion launcher, except beside the tablet
+          panel, where the bar sits above the launcher instead. */}
       {showBottomBar && (
         <div
           ref={timeBarRef}
@@ -1111,8 +1181,10 @@ export default function MapHudV2({
             left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
             right: isMobile
               ? 'calc(max(12px, env(safe-area-inset-right, 0px)) + 58px)'
-              : 'calc(var(--panel-inset-right, 0px) + 76px)',
-            bottom: `calc(var(--hud-dock-top) + ${BOTTOM_STACK_GAP}px)`,
+              : isBarAboveLauncher
+                ? 'calc(var(--panel-inset-right, 0px) + 16px)'
+                : 'calc(var(--panel-inset-right, 0px) + 76px)',
+            bottom: `calc(var(--hud-dock-top) + ${BOTTOM_STACK_GAP + barLiftPx}px)`,
           }}
         >
           {showWeatherTimeBar ? (
@@ -1141,7 +1213,10 @@ export default function MapHudV2({
             (effectiveDrawerOpen && !(isPanelOpen && effectiveDetent === 'peek')))
         }
       />
+      </div>
 
+      {/* Chat sits outside the background layer, so that layer can be inert behind mobile chat.
+          z-[35] in the HUD root's stacking context, as before: below the drawers and panel. */}
       {chatOpen && (
         <div
           ref={chatRef}
@@ -1163,7 +1238,7 @@ export default function MapHudV2({
                   // Above the measured bottom stack (ADR 0001). Very short windows have no room
                   // for it, so there the chat clears the dock only and covers the time bar.
                   bottom: `calc(${chatFloor} + ${BOTTOM_STACK_GAP}px)`,
-                  height: `min(600px, calc(100dvh - ${chatFloor} - ${BOTTOM_STACK_GAP}px - var(--panel-top-offset)))`,
+                  height: chatHeight,
                 }
           }
         >
@@ -1177,7 +1252,6 @@ export default function MapHudV2({
           />
         </div>
       )}
-      </div>
 
       {/* News Rich Pin Drawer, Developing Event Story Drawer & Official Alert Drawer */}
       {isNewsOpen && <NewsPinDrawer onRequestClose={handleCloseActiveDrawer} />}
@@ -1198,7 +1272,7 @@ export default function MapHudV2({
           isShortViewport={isShortViewport}
           detent={panelDetent}
           onDetentChange={setPanelDetent}
-          topOffsetPx={topBarBottomPx}
+          topOffsetPx={panelTopPx}
           onModalChange={setIsSheetFullModal}
           data-testid={isPlaceOpen ? 'place-panel' : 'district-drawer'}
         >

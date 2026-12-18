@@ -1904,3 +1904,358 @@ test.describe('Map UX filters and touch targets (slice 7)', () => {
     }
   });
 });
+
+const TABLET = { width: 768, height: 1024 };
+const newsDrawer = (page: Page) =>
+  page.locator('aside[aria-label="সংবাদের বিস্তারিত"], aside[aria-label="News cluster details"]');
+
+/** The national story's and the alert's details, so their drawers open without a backend. */
+async function mockDrawerDetails(page: Page) {
+  const json = (body: unknown) => ({
+    status: 200,
+    headers: { 'access-control-allow-origin': '*' },
+    contentType: 'application/json',
+    body: JSON.stringify(body),
+  });
+  await page.route(/\/api\/v1\/pins\/news\//, (route) => route.fulfill(json(NATIONAL_CLUSTERS[0])));
+  await page.route(new RegExp(`/api/v1/alerts/${CRITICAL_ALERT.id}`), (route) =>
+    route.fulfill(json(CRITICAL_ALERT))
+  );
+}
+
+/** Opens the News lens with the alerts filters, then the first national story's drawer. */
+async function openNewsDrawer(page: Page, { lang = 'bn', theme = 'light' } = {}) {
+  await openStack(page, 'news', { lang, theme });
+  await page.getByTestId('national-news-toggle').click();
+  await page.getByTestId('national-news-list').getByRole('button').first().click();
+  await expect(newsDrawer(page)).toBeVisible();
+}
+
+/**
+ * How a banner's headline reads: text cut to one line with an ellipsis (`truncated`), text that
+ * loses lines below a line clamp (`clamped`), the headline's width and its visible line count.
+ */
+async function bannerHeadline(page: Page, testId: string) {
+  return page.getByTestId(testId).evaluate((banner) => {
+    const nodes = Array.from(banner.querySelectorAll<HTMLElement>('p, span, button')).filter(
+      (el) => el.clientWidth > 0
+    );
+    const label = (el: HTMLElement) => (el.textContent ?? '').trim().slice(0, 30);
+    // Bangla glyphs overshoot by a few px; a hidden line is half a line or more.
+    const clamped = nodes.filter((el) => el.scrollHeight - el.clientHeight > 8).map(label);
+    const truncated = nodes.filter((el) => el.scrollWidth - el.clientWidth > 1).map(label);
+    const headline = nodes
+      .filter((el) => el.tagName !== 'BUTTON' && (el.textContent ?? '').trim().length > 12)
+      .sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0];
+    const lineHeight = headline ? parseFloat(getComputedStyle(headline).lineHeight) : 0;
+    return {
+      truncated,
+      clamped,
+      width: headline ? Math.round(headline.getBoundingClientRect().width) : 0,
+      lines: headline && lineHeight ? Math.round(headline.clientHeight / lineHeight) : 0,
+    };
+  });
+}
+
+/** The popover lies inside the viewport, and its corners and centre are not under anything. */
+async function expectPopoverUncovered(page: Page, testId: string) {
+  const popover = page.getByTestId(testId);
+  await expect(popover).toBeVisible();
+  const report = await popover.evaluate((content) => {
+    // The Popover's own panel; some test ids sit on the content inside it
+    const el = content.closest<HTMLElement>('[role="dialog"]') ?? content;
+    const r = el.getBoundingClientRect();
+    const inset = 4;
+    const points = [
+      [r.left + inset, r.top + inset],
+      [r.right - inset, r.top + inset],
+      [r.left + inset, r.bottom - inset],
+      [r.right - inset, r.bottom - inset],
+      [r.left + r.width / 2, r.top + r.height / 2],
+    ];
+    return {
+      inside:
+        r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight,
+      covered: points.flatMap(([x, y]) => {
+        const hit = document.elementFromPoint(x, y);
+        if (el.contains(hit)) return [];
+        const owner = hit?.closest('[data-hud-zone], [data-testid], aside');
+        return [
+          `${Math.round(x)},${Math.round(y)} under ${owner?.getAttribute('data-hud-zone') ?? owner?.getAttribute('data-testid') ?? owner?.tagName ?? hit?.tagName}`,
+        ];
+      }),
+    };
+  });
+  expect(report, testId).toEqual({ inside: true, covered: [] });
+}
+
+/** Boxes of the HUD zones by name, after the stack has settled with no overlap. */
+async function tabletBoxes(page: Page, zones: string[]) {
+  const boxes = await expectStackClear(page, zones);
+  return (zone: string) => boxes.find((b) => b.zone === zone)!;
+}
+
+test.describe('Map UX tablet layout (slice 8)', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route(/127\.0\.0\.1:(8001|8002|8005)\//, (route) =>
+      route.fulfill({
+        status: 200,
+        headers: { 'access-control-allow-origin': '*' },
+        contentType: 'application/json',
+        body: '{"items":[],"features":[],"results":[]}',
+      })
+    );
+    await mockDistrictApis(page);
+    await mockDrawerDetails(page);
+    await mockChatAnswer(page);
+  });
+
+  for (const lang of ['bn', 'en']) {
+    test(`the panel docks under the first top-bar row beside filters and banners (${lang})`, async ({
+      page,
+    }) => {
+      test.setTimeout(90_000);
+      const errors = collectConsoleErrors(page);
+      await page.setViewportSize(TABLET);
+
+      await openStack(page, 'plain', { lang, district: true });
+      const withoutFilters = (await sheet(page).boundingBox())!.y;
+
+      await openStack(page, 'food', { lang, district: true });
+      await expect(page.getByTestId('mobile-food-filters-row')).toBeVisible();
+      const box = await tabletBoxes(page, ['panel', 'filters', 'alert-banner', 'search', 'app']);
+      console.log(
+        `768 ${lang}: panel top ${box('panel').top} (without filters ${withoutFilters}), filters bottom ${box('filters').bottom}`
+      );
+      expect(Math.abs(box('panel').top - withoutFilters)).toBeLessThanOrEqual(8);
+      expect(box('panel').top).toBeLessThan(box('filters').bottom);
+      expect(box('panel').top).toBeGreaterThanOrEqual(box('search').bottom);
+      expect(box('panel').top).toBeGreaterThanOrEqual(box('app').bottom);
+      for (const zone of ['filters', 'alert-banner']) {
+        expect(box('panel').left - box(zone).right, zone).toBeGreaterThanOrEqual(8);
+      }
+      expect(box('alert-banner').top).toBeGreaterThanOrEqual(box('filters').bottom);
+
+      const alert = await bannerHeadline(page, 'critical-alert-banner');
+      expect(alert.truncated, 'alert headline truncated').toEqual([]);
+      expect(alert.clamped, 'alert headline clamped').toEqual([]);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('alert and event headlines stay readable beside the panel', async ({ page }) => {
+    const errors = collectConsoleErrors(page);
+    await page.setViewportSize(TABLET);
+    for (const lang of ['bn', 'en']) {
+      await openStack(page, 'plain', { lang, district: true });
+      const box = await tabletBoxes(page, ['panel', 'alert-banner', 'developing-event-banner']);
+      for (const testId of ['critical-alert-banner', 'developing-event-banner']) {
+        const headline = await bannerHeadline(page, testId);
+        console.log(`768 ${lang} ${testId}: ${JSON.stringify(headline)}`);
+        // The phone layout (PRD decision 3): up to two lines, never cut to one line
+        expect(headline.truncated, `${testId} truncated to one line`).toEqual([]);
+        expect(headline.width, `${testId} headline width`).toBeGreaterThanOrEqual(160);
+        if (headline.clamped.length > 0) expect(headline.lines, `${testId} lines`).toBe(2);
+      }
+      // The whole alert headline fits
+      expect((await bannerHeadline(page, 'critical-alert-banner')).clamped).toEqual([]);
+      expect(box('panel').left - box('developing-event-banner').right).toBeGreaterThanOrEqual(8);
+      for (const id of ['critical-alert-view', 'developing-event-track', 'developing-event-banner-close']) {
+        await expectTouchTarget(page, id);
+      }
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test('a news drawer docks under the first row with the banners and time bar beside it', async ({
+    page,
+  }) => {
+    const errors = collectConsoleErrors(page);
+    await page.setViewportSize(TABLET);
+    await openNewsDrawer(page);
+    const drawer = (await newsDrawer(page).boundingBox())!;
+    const box = await tabletBoxes(page, [
+      'search',
+      'app',
+      'alert-banner',
+      'developing-event-banner',
+      'time-bar',
+      'dock',
+      'companion',
+    ]);
+    console.log(`768 news drawer top ${drawer.y}`);
+    expect(drawer.y).toBeGreaterThanOrEqual(box('app').bottom);
+    expect(drawer.y - box('app').bottom).toBeLessThanOrEqual(12);
+    for (const zone of ['alert-banner', 'developing-event-banner', 'time-bar', 'dock', 'companion']) {
+      expect(drawer.x - box(zone).right, zone).toBeGreaterThanOrEqual(8);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test('alerts filters and their more popover stay beside an alert drawer', async ({ page }) => {
+    const errors = collectConsoleErrors(page);
+    await page.setViewportSize(TABLET);
+    await openFilterState(page, 'alerts');
+    const withoutDrawer = (await page.getByTestId('alerts-filter-bar').boundingBox())!;
+    await page.getByTestId('critical-alert-view').click();
+    const drawer = page.getByTestId('alert-detail-drawer');
+    await expect(drawer).toBeVisible();
+    const drawerBox = (await drawer.boundingBox())!;
+    const bar = (await page.getByTestId('alerts-filter-bar').boundingBox())!;
+    console.log(`768 alert drawer top ${drawerBox.y}, alerts filters ${bar.y}-${bar.y + bar.height}`);
+    expect(drawerBox.y).toBeLessThan(bar.y + bar.height);
+    expect(bar.y).toBeCloseTo(withoutDrawer.y, 0);
+    expect(drawerBox.x - (bar.x + bar.width)).toBeGreaterThanOrEqual(8);
+    await expectStackClear(page, ['filters', 'alert-banner']);
+
+    await page.getByTestId('alerts-more-toggle').click();
+    await expectPopoverUncovered(page, 'alerts-more-popover');
+    expect(errors).toEqual([]);
+  });
+
+  test('the bell popover opens over the panel', async ({ page }) => {
+    await page.setViewportSize(TABLET);
+    await openStack(page, 'plain', { district: true });
+    await page.getByTestId('alert-bell-toggle').click();
+    await expectPopoverUncovered(page, 'alert-bell-popover');
+  });
+
+  for (const lens of ['food', 'travel'] as const) {
+    test(`the ${lens} more popover opens fully beside the panel`, async ({ page }) => {
+      await page.setViewportSize(TABLET);
+      await page.goto(`/?alertsStatus=live&lens=${lens}&d=dhaka`);
+      await waitForMapReady(page);
+      await expect(page.getByTestId('district-panel-title')).toBeVisible();
+      await page.getByTestId(`${lens}-more-toggle`).click();
+      await expectPopoverUncovered(page, `${lens}-more-popover`);
+    });
+  }
+
+  test('the news time bar stays compact beside the panel', async ({ page }) => {
+    await page.setViewportSize(TABLET);
+    for (const lang of ['bn', 'en']) {
+      await openStack(page, 'news', { lang, district: true });
+      const box = await tabletBoxes(page, ['panel', 'time-bar', 'dock', 'companion']);
+      const height = box('time-bar').bottom - box('time-bar').top;
+      console.log(`768 ${lang} news time bar beside panel: ${box('time-bar').right - box('time-bar').left}x${height}`);
+      expect(height).toBeLessThanOrEqual(112);
+      expect(await timeBarSpill(page)).toBe(0);
+    }
+  });
+
+  test('chat clears the dock, time bar and panel', async ({ page }) => {
+    const errors = collectConsoleErrors(page);
+    await page.setViewportSize(TABLET);
+    for (const state of ['plain', 'news'] as const) {
+      await openStack(page, state, { district: true });
+      await openChat(page);
+      await expectChatAbove(page, state === 'plain' ? 'dock' : 'time-bar');
+      const box = await chatBox(page);
+      const panel = (await sheet(page).boundingBox())!;
+      const banners = (await page.locator('[data-hud-zone="banners"]').boundingBox())!;
+      console.log(`768 chat ${state} beside panel: top ${box.y}, height ${box.height}, banners bottom ${banners.y + banners.height}`);
+      expect(box.x + box.width).toBeLessThanOrEqual(panel.x);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y - (banners.y + banners.height)).toBeGreaterThanOrEqual(7.5);
+      await chatClose(page).click();
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test('the map behind mobile chat is inert', async ({ page }) => {
+    const errors = collectConsoleErrors(page);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await openStack(page, 'plain');
+    const isInert = (selector: string) =>
+      page.locator(selector).first().evaluate((el) => el.closest('[inert]') !== null);
+    expect(await isInert('[data-testid="search-input"]')).toBe(false);
+
+    await openChat(page);
+    for (const selector of [
+      '[data-testid="search-input"]',
+      '[data-hud-zone="map-controls"]',
+      '[data-testid="lens-dock"]',
+      '.maplibregl-canvas',
+    ]) {
+      expect(await isInert(selector), selector).toBe(true);
+    }
+    expect(await isInert('[data-hud-zone="chat"]')).toBe(false);
+    // Tab never reaches a control behind the chat. Past the chat's last control it may leave the
+    // page for the browser's own UI, which leaves the body focused.
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press('Tab');
+      const focused = await page.evaluate(() => {
+        const el = document.activeElement;
+        if (!el || el === document.body || el.closest('[data-hud-zone="chat"]')) return 'ok';
+        return `${el.tagName} ${el.getAttribute('data-testid') ?? el.getAttribute('aria-label') ?? ''}`;
+      });
+      expect(focused, `tab ${i + 1}`).toBe('ok');
+    }
+
+    await chatClose(page).click();
+    expect(await isInert('[data-testid="search-input"]')).toBe(false);
+    await expect(launcher(page)).toBeFocused();
+    expect(errors).toEqual([]);
+  });
+
+  test('desktop chat leaves the map interactive', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openStack(page, 'plain');
+    await openChat(page);
+    expect(
+      await page.getByTestId('search-input').evaluate((el) => el.closest('[inert]') !== null)
+    ).toBe(false);
+  });
+
+  test('captures the tablet screenshot matrix', async ({ page }) => {
+    const outDir = process.env.MAP_QA_OUT_DIR;
+    test.skip(!outDir, 'Set MAP_QA_OUT_DIR to capture screenshots');
+    test.setTimeout(900_000);
+    const phase = process.env.MAP_QA_PHASE ?? 'after';
+
+    for (const lang of ['bn', 'en']) {
+      for (const theme of ['light', 'dark']) {
+        const shot = async (vp: { width: number; height: number }, name: string) => {
+          await page.waitForTimeout(600);
+          await page.screenshot({
+            path: `${outDir}/${phase}_${lang}_${theme}_${vp.width}x${vp.height}_${name}.png`,
+          });
+        };
+        await page.setViewportSize(TABLET);
+        for (const state of ['plain', 'food', 'news', 'weather'] as const) {
+          await openStack(page, state, { lang, theme, district: true });
+          const panelTop = (await sheet(page).boundingBox())!.y;
+          const bar =
+            state === 'news' || state === 'weather'
+              ? await page.locator(TIME_BAR).boundingBox()
+              : null;
+          console.log(
+            `${phase} ${lang} ${theme} ${state}_panel: panel top ${panelTop}${bar ? `, time bar ${bar.width}x${bar.height}` : ''}`
+          );
+          await shot(TABLET, `${state}_panel`);
+        }
+        await page.goto('/?alertsStatus=live&lens=travel&d=dhaka');
+        await waitForMapReady(page);
+        await shot(TABLET, 'travel_panel');
+        await openFilterState(page, 'alerts', { lang, theme });
+        await page.getByTestId('critical-alert-view').click();
+        await expect(page.getByTestId('alert-detail-drawer')).toBeVisible();
+        await shot(TABLET, 'alerts_drawer');
+        await openNewsDrawer(page, { lang, theme });
+        await shot(TABLET, 'news_drawer');
+        await openStack(page, 'news', { lang, theme, district: true });
+        await openChat(page);
+        await shot(TABLET, 'chat_news_panel');
+
+        const phone = { width: 360, height: 640 };
+        await page.setViewportSize(phone);
+        await openStack(page, 'plain', { lang, theme });
+        await page.getByTestId('search-input').fill('Dhaka');
+        await shot(phone, 'search');
+        await openStack(page, 'plain', { lang, theme });
+        await openChat(page);
+        await shot(phone, 'chat');
+      }
+    }
+  });
+});
