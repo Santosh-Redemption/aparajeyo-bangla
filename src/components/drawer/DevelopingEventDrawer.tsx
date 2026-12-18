@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -28,6 +28,12 @@ import { renderSummaryWithCitations, safeHttpUrl } from '@/lib/newsCitations';
 import { formatNumber } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
+import {
+  drawerCloseButtonClass,
+  drawerHeaderClass,
+  drawerShellClass,
+  useDrawerFocusOnOpen,
+} from './drawerShell';
 
 export interface DevelopingEventDrawerProps {
   onRequestClose?: () => void;
@@ -249,6 +255,8 @@ export function DevelopingEventDrawer({ onRequestClose }: DevelopingEventDrawerP
 
   const isOpen = activeDevelopingEventId !== null;
   const isDark = theme === 'dark';
+  const drawerRef = useRef<HTMLElement>(null);
+  useDrawerFocusOnOpen(drawerRef, isOpen);
   const isBn = language === 'bn';
 
   const handleClose = useCallback(() => {
@@ -305,24 +313,18 @@ export function DevelopingEventDrawer({ onRequestClose }: DevelopingEventDrawerP
 
   return (
     <aside
+      ref={drawerRef}
+      tabIndex={-1}
       data-testid="developing-event-drawer"
       aria-label={isBn ? 'চলমান ঘটনার সময়রেখা' : 'Developing event timeline'}
       className={cn(
-        'pointer-events-auto fixed z-40 flex flex-col overflow-hidden border transition-transform duration-200 ease-out',
-        isDark
-          ? 'bg-slate-950/96 border-slate-800 text-slate-100 shadow-lg'
-          : 'bg-white/98 border-slate-200 text-slate-900 shadow-lg',
-        'md:top-[var(--panel-top-offset,68px)] md:right-4 md:bottom-4 md:w-[360px] lg:w-[400px] md:rounded-[var(--radius-hud-container)]',
-        'max-md:bottom-0 max-md:left-0 max-md:right-0 max-md:h-[68dvh] max-md:w-full max-md:rounded-t-2xl max-md:border-b-0'
+        // 68dvh on mobile, so the event stepper stays visible above it (ADR 0004)
+        drawerShellClass({ isDark, mobileHeight: 'short' }),
+        'pointer-events-auto transition-transform duration-200 ease-out'
       )}
     >
       {/* Header */}
-      <div
-        className={cn(
-          'shrink-0 border-b px-4 py-3.5 space-y-2.5',
-          isDark ? 'border-slate-800' : 'border-slate-200'
-        )}
-      >
+      <div className={cn('space-y-2.5', drawerHeaderClass(isDark))}>
         <div className="flex items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             {headerData && (
@@ -356,17 +358,12 @@ export function DevelopingEventDrawer({ onRequestClose }: DevelopingEventDrawerP
           <button
             type="button"
             data-testid="developing-event-drawer-close"
+            data-drawer-close
             onClick={handleClose}
             aria-label={isBn ? 'ইভেন্ট মোড বন্ধ করুন' : 'Close event timeline'}
-            className={cn(
-              'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer',
-              isDark
-                ? 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
-                : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900',
-              'focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]'
-            )}
+            className={cn('-mr-2.5 -my-2.5', drawerCloseButtonClass(isDark))}
           >
-            <X size={16} aria-hidden="true" />
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
 

@@ -1,3 +1,4 @@
+import type { Viewport } from 'next';
 import MapPageClient from './MapPageClient';
 import { NEWS_PORTAL_URL, SiteJsonLd, pageMetadata } from './seo';
 
@@ -6,6 +7,10 @@ export const metadata = pageMetadata(
   'বাংলাদেশের জেলা মানচিত্র: সংবাদ, আবহাওয়া ও সতর্কতা | অপরাজেয় বাংলা',
   'অপরাজেয় বাংলা (Aparajeyo Bangla): ৬৪ জেলার ইন্টারঅ্যাক্টিভ মানচিত্রে স্থানীয় সংবাদ, ৪৮ ঘণ্টার আবহাওয়া, সরকারি সতর্কতা ও খাবারের স্থান দেখুন।',
 );
+
+// Only the full-screen map draws under the notch and home indicator; its HUD pads with
+// `env(safe-area-inset-*)`. Other routes keep the default viewport tag.
+export const viewport: Viewport = { viewportFit: 'cover' };
 
 export default function Page() {
   return (

@@ -2259,3 +2259,399 @@ test.describe('Map UX tablet layout (slice 8)', () => {
     }
   });
 });
+
+const SLICE_9_PHONES = [
+  { width: 360, height: 640 },
+  { width: 360, height: 800 },
+  { width: 390, height: 844 },
+];
+const alertDrawer = (page: Page) => page.getByTestId('alert-detail-drawer');
+const eventDrawer = (page: Page) => page.getByTestId('developing-event-drawer');
+const drawerBackdrops = (page: Page) => page.locator('[data-testid="drawer-backdrop"]');
+
+/** Opens the alert drawer from the critical alert banner. */
+async function openAlertDrawer(page: Page, { lang = 'bn', theme = 'light' } = {}) {
+  await openStack(page, 'plain', { lang, theme });
+  await page.getByTestId('critical-alert-view').click();
+  await expect(alertDrawer(page)).toBeVisible();
+}
+
+/** Opens the spotlight event's drawer (and its stepper) from the News lens. */
+async function openEventDrawer(page: Page, { lang = 'bn', theme = 'light' } = {}) {
+  await openStack(page, 'news', { lang, theme });
+  await page.getByTestId('developing-event-track').click();
+  await expect(eventDrawer(page)).toBeVisible();
+  await expect(page.getByTestId('developing-event-stepper')).toBeVisible();
+}
+
+/** The computed `backdrop-filter` of every element the locator matches. */
+async function backdropFilters(locator: ReturnType<Page['locator']>): Promise<string[]> {
+  return locator.evaluateAll((els) =>
+    els.map((el) => {
+      const style = getComputedStyle(el);
+      return style.backdropFilter || style.getPropertyValue('-webkit-backdrop-filter') || 'none';
+    })
+  );
+}
+
+/**
+ * Text that sits straight on the drawer's surface and reads below 4.5:1 against it. The surface is
+ * blended over black and over white, so a see-through surface counts at its worst.
+ */
+async function lowContrastText(locator: ReturnType<Page['locator']>): Promise<string[]> {
+  return locator.evaluate((surface) => {
+    // Computed colours may be oklab() or color(); a canvas pixel turns any of them into sRGB
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const parse = (c: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0)';
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      return { r, g, b, a: a / 255 };
+    };
+    const lum = ({ r, g, b }: { r: number; g: number; b: number }) => {
+      const ch = (v: number) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
+    };
+    const over = (
+      top: { r: number; g: number; b: number; a: number },
+      under: { r: number; g: number; b: number }
+    ) => ({
+      r: top.r * top.a + under.r * (1 - top.a),
+      g: top.g * top.a + under.g * (1 - top.a),
+      b: top.b * top.a + under.b * (1 - top.a),
+    });
+    const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const bg = parse(getComputedStyle(surface).backgroundColor);
+    const backs = [over(bg, { r: 0, g: 0, b: 0 }), over(bg, { r: 255, g: 255, b: 255 })];
+
+    const failures: string[] = [];
+    let checked = 0;
+    const walker = document.createTreeWalker(surface, NodeFilter.SHOW_TEXT);
+    const seen = new Set<Element>();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const el = node.parentElement;
+      if (!el || seen.has(el) || !(node.textContent ?? '').trim()) continue;
+      seen.add(el);
+      if (el.getClientRects().length === 0) continue;
+      // Only text on the surface itself: skip chips, badges and buttons with their own fill
+      let onSurface = true;
+      for (let a: Element | null = el; a && a !== surface; a = a.parentElement) {
+        if (parse(getComputedStyle(a).backgroundColor).a > 0) {
+          onSurface = false;
+          break;
+        }
+      }
+      if (!onSurface) continue;
+      const style = getComputedStyle(el);
+      const fg = parse(style.color);
+      checked += 1;
+      const worst = Math.min(...backs.map((b) => ratio(lum(over(fg, b)), lum(b))));
+      if (worst < 4.5) {
+        failures.push(`${(el.textContent ?? '').trim().slice(0, 24)} ${style.color} ${worst.toFixed(2)}`);
+      }
+    }
+    return checked > 0 ? failures : ['no text checked'];
+  });
+}
+
+test.describe('Map UX drawers, blur and viewport (slice 9)', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route(/127\.0\.0\.1:(8001|8002|8005)\//, (route) =>
+      route.fulfill({
+        status: 200,
+        headers: { 'access-control-allow-origin': '*' },
+        contentType: 'application/json',
+        body: '{"items":[],"features":[],"results":[]}',
+      })
+    );
+    await mockDistrictApis(page);
+    await mockDrawerDetails(page);
+    await mockChatAnswer(page);
+  });
+
+  test('only / opts into viewport-fit=cover and keeps its SEO block and 2 font preloads', async ({
+    page,
+    request,
+  }) => {
+    const root = await request.get('/');
+    const html = await root.text();
+    expect(html).toMatch(
+      /<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"\/>/
+    );
+    expect(html).toContain(
+      '<h1 id="site-summary-heading">অপরাজেয় বাংলা: বাংলাদেশের ৬৪ জেলার নাগরিক তথ্য মানচিত্র</h1>'
+    );
+    expect(html).toContain('<a href="/home" tabindex="-1">');
+    const fontPreloads = (root.headers()['link'] ?? '')
+      .split(/,\s*(?=<)/)
+      .filter((l) => /rel=preload/.test(l) && /as="font"/.test(l));
+    expect(fontPreloads).toHaveLength(2);
+
+    const home = await (await request.get('/home')).text();
+    expect(home).toContain('<meta name="viewport" content="width=device-width, initial-scale=1"/>');
+    expect(home).not.toContain('viewport-fit');
+
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto('/?alertsStatus=live');
+    await waitForMapReady(page);
+    await expect(page.locator('h1#site-summary-heading')).toHaveCount(1);
+  });
+
+  for (const vp of [...SLICE_9_PHONES, TABLET, { width: 1440, height: 900 }]) {
+    test(`the three drawers share one crisp shell at ${vp.width}x${vp.height}`, async ({ page }) => {
+      test.setTimeout(120_000);
+      const errors = collectConsoleErrors(page);
+      await page.setViewportSize(vp);
+      const mobile = vp.width < 768;
+      const shells: { radius: string; bg: string }[] = [];
+
+      for (const kind of ['news', 'alert', 'event'] as const) {
+        if (kind === 'news') await openNewsDrawer(page);
+        if (kind === 'alert') await openAlertDrawer(page);
+        if (kind === 'event') await openEventDrawer(page);
+        const drawer =
+          kind === 'news' ? newsDrawer(page) : kind === 'alert' ? alertDrawer(page) : eventDrawer(page);
+
+        // Focus moves into the drawer, so it never stays on the body
+        await expect
+          .poll(() => drawer.evaluate((el) => el.contains(document.activeElement)))
+          .toBe(true);
+
+        expect(await backdropFilters(drawer), `${kind} drawer`).toEqual(['none']);
+        if (mobile && kind !== 'event') {
+          expect(await backdropFilters(drawerBackdrops(page)), `${kind} backdrop`).toEqual(['none']);
+        }
+        expect(await lowContrastText(drawer), `${kind} contrast`).toEqual([]);
+
+        const close = drawer.locator('[data-drawer-close]');
+        const closeBox = (await close.boundingBox())!;
+        expect(closeBox.width, `${kind} close width`).toBeGreaterThanOrEqual(44);
+        expect(closeBox.height, `${kind} close height`).toBeGreaterThanOrEqual(44);
+        await expect(drawer.locator('[data-testid="sheet-detent-handle"]')).toHaveCount(0);
+
+        const box = (await drawer.boundingBox())!;
+        if (mobile) {
+          const expected = (kind === 'event' ? 0.68 : 0.78) * vp.height;
+          expect(Math.abs(box.height - expected), `${kind} height`).toBeLessThanOrEqual(1);
+          expect(box.y + box.height).toBeCloseTo(vp.height, 0);
+          if (kind === 'event') {
+            const stepper = (await page.getByTestId('developing-event-stepper').boundingBox())!;
+            expect(stepper.y + stepper.height, 'stepper above the event drawer').toBeLessThanOrEqual(box.y);
+            expect(stepper.y).toBeGreaterThanOrEqual(0);
+          }
+        }
+        shells.push(
+          await drawer.evaluate((el) => {
+            const s = getComputedStyle(el);
+            return { radius: s.borderTopLeftRadius, bg: s.backgroundColor };
+          })
+        );
+      }
+      console.log(`${vp.width}x${vp.height} shells: ${JSON.stringify(shells)}`);
+      expect(new Set(shells.map((s) => JSON.stringify(s))).size, 'one shell').toBe(1);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('text on the drawers and the sheet reads at 4.5:1 in dark mode', async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors = collectConsoleErrors(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const dark = { theme: 'dark' };
+    await openNewsDrawer(page, dark);
+    expect(await lowContrastText(newsDrawer(page)), 'news').toEqual([]);
+    await openAlertDrawer(page, dark);
+    expect(await lowContrastText(alertDrawer(page)), 'alert').toEqual([]);
+    await openEventDrawer(page, dark);
+    expect(await lowContrastText(eventDrawer(page)), 'event').toEqual([]);
+    await openDistrict(page, dark);
+    await setDetent(page, 'full');
+    expect(await lowContrastText(sheet(page)), 'sheet').toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  test('a chat link that opens a drawer on mobile moves focus into it', async ({ page }) => {
+    const errors = collectConsoleErrors(page);
+    await page.setViewportSize({ width: 360, height: 800 });
+    // One assistant turn whose only source links to the critical alert
+    const events: [string, unknown][] = [
+      [
+        'sources',
+        {
+          sources: [
+            {
+              n: 1,
+              type: 'help',
+              title_bn: CRITICAL_ALERT.headline_bn,
+              title_en: CRITICAL_ALERT.headline_en,
+              attribution: 'Aparajeyo Bangla',
+              deep_link: `/?alert=${CRITICAL_ALERT.id}`,
+            },
+          ],
+        },
+      ],
+      ['delta', { text: 'সংকেত [1]' }],
+      ['done', {}],
+    ];
+    await page.route(/\/api\/v1\/chat$/, (route) =>
+      route.fulfill({
+        status: 200,
+        headers: {
+          'access-control-allow-origin': '*',
+          'access-control-allow-headers': '*',
+          'content-type': 'text/event-stream',
+        },
+        body: events.map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`).join(''),
+      })
+    );
+    await openStack(page, 'plain');
+    await openChat(page);
+    await chat(page).locator('textarea').fill('সংকেত');
+    await chat(page).locator('textarea').press('Enter');
+    await page.getByTestId('source-chip').click();
+
+    await expect(alertDrawer(page)).toBeVisible();
+    await expect(chat(page)).toHaveCount(0);
+    await expect
+      .poll(() => alertDrawer(page).evaluate((el) => el.contains(document.activeElement)))
+      .toBe(true);
+    // Still there once every focus frame has run
+    await page.waitForTimeout(300);
+    expect(await alertDrawer(page).evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('the full mobile sheet is crisp and traps Tab without reaching unselected tabs', async ({
+    page,
+  }) => {
+    const errors = collectConsoleErrors(page);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await openDistrict(page);
+    await setDetent(page, 'full');
+    expect(await backdropFilters(sheet(page))).toEqual(['none']);
+    const backdrop = page.getByTestId('sheet-modal-backdrop');
+    await expect(backdrop).toBeAttached();
+    expect(await backdropFilters(backdrop)).toEqual(['none']);
+    expect(await lowContrastText(sheet(page))).toEqual([]);
+
+    for (const key of ['Tab', 'Shift+Tab']) {
+      await page.getByTestId('sheet-detent-handle').focus();
+      for (let i = 0; i < 40; i++) {
+        await page.keyboard.press(key);
+        const focused = await page.evaluate(() => {
+          const el = document.activeElement as HTMLElement | null;
+          const panel = document.querySelector('aside[data-hud-zone="panel"]');
+          if (!el || !panel?.contains(el)) return `outside: ${el?.tagName} ${el?.getAttribute('data-testid') ?? ''}`;
+          if (el.getAttribute('tabindex') === '-1' && el !== panel && el.id !== 'map-panel-heading') {
+            return `unselected: ${el.getAttribute('data-testid') ?? el.textContent?.slice(0, 20)}`;
+          }
+          return 'ok';
+        });
+        expect(focused, `${key} ${i + 1}`).toBe('ok');
+      }
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test('the desktop panel is crisp', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openDistrict(page);
+    expect(await backdropFilters(sheet(page))).toEqual(['none']);
+  });
+
+  for (const lens of ['food', 'travel'] as const) {
+    for (const vp of [{ width: 360, height: 640 }, TABLET, { width: 1440, height: 900 }]) {
+      test(`the ${lens} ranked list starts under the top column at ${vp.width}x${vp.height}`, async ({
+        page,
+      }) => {
+        const errors = collectConsoleErrors(page);
+        await page.setViewportSize(vp);
+        await openFilterState(page, lens);
+        await openRankedList(page, lens);
+        const list =
+          lens === 'travel'
+            ? page.getByTestId('travel-ranked-list')
+            : page.getByRole('region', { name: 'খাবারের জায়গার তালিকা' });
+        await expect(list).toBeVisible();
+        const box = (await list.boundingBox())!;
+        const columnBottom = await page
+          .getByTestId('map-hud-v2')
+          .evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue('--hud-top-column-bottom')));
+        console.log(`${lens} ${vp.width}x${vp.height}: list top ${box.y}, column bottom ${columnBottom}`);
+        expect(box.y).toBeGreaterThanOrEqual(columnBottom);
+        expect(box.y + box.height).toBeLessThanOrEqual(vp.height);
+        for (const zone of ['filters', 'banners', 'alert-banner']) {
+          const zoneBox = await page.locator(`[data-hud-zone="${zone}"]`).first().boundingBox();
+          if (zoneBox && zoneBox.height > 0 && zoneBox.x < box.x + box.width && box.x < zoneBox.x + zoneBox.width) {
+            expect(box.y, zone).toBeGreaterThanOrEqual(zoneBox.y + zoneBox.height);
+          }
+        }
+        expect(errors).toEqual([]);
+      });
+    }
+  }
+
+  // The dock sits 32px above the bottom edge, so upwards the hit area may end under the dock.
+  test('the map attribution toggle has a 44px hit area on mobile', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto('/?alertsStatus=live');
+    await waitForMapReady(page);
+    const button = page.locator('.maplibregl-ctrl-attrib-button');
+    await expect(button).toBeVisible();
+    const report = await button.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const points = [
+        [cx - 21, cy],
+        [cx + 21, cy],
+        [cx, cy - 21],
+        [cx, cy + 21],
+      ].filter(([x, y]) => x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight);
+      return points.flatMap(([x, y]) => {
+        const hit = document.elementFromPoint(x, y);
+        if (hit === el || el.contains(hit) || (y < cy && hit?.closest('[data-hud-zone="dock"]'))) return [];
+        return [`${Math.round(x)},${Math.round(y)} ${hit?.className}`];
+      });
+    });
+    expect(report).toEqual([]);
+  });
+
+  test('captures the drawer, panel and ranked list screenshot matrix', async ({ page }) => {
+    const outDir = process.env.MAP_QA_OUT_DIR;
+    test.skip(!outDir, 'Set MAP_QA_OUT_DIR to capture screenshots');
+    test.setTimeout(1_800_000);
+    const phase = process.env.MAP_QA_PHASE ?? 'after';
+
+    for (const vp of [...SLICE_9_PHONES, TABLET, { width: 1440, height: 900 }]) {
+      await page.setViewportSize(vp);
+      for (const lang of ['bn', 'en']) {
+        for (const theme of ['light', 'dark']) {
+          const shot = async (name: string) => {
+            await page.waitForTimeout(600);
+            await page.screenshot({
+              path: `${outDir}/${phase}_${lang}_${theme}_${vp.width}x${vp.height}_${name}.png`,
+            });
+          };
+          await openNewsDrawer(page, { lang, theme });
+          await shot('news_drawer');
+          await openAlertDrawer(page, { lang, theme });
+          await shot('alert_drawer');
+          await openEventDrawer(page, { lang, theme });
+          await shot('event_drawer');
+          await openDistrict(page, { lang, theme });
+          if (vp.width < 768) await setDetent(page, 'full');
+          await shot('panel');
+          await openFilterState(page, 'food', { lang, theme });
+          await openRankedList(page, 'food');
+          await shot('food_list');
+        }
+      }
+    }
+  });
+});

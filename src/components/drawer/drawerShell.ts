@@ -1,0 +1,74 @@
+import { useEffect, type RefObject } from 'react';
+import { cn } from '@/lib/utils';
+
+/**
+ * Shared visual shell for the news, alert and developing-event drawers (ADR 0004).
+ *
+ * The three drawers look like one family but stay outside `MapPanel`: they have no detents and no
+ * drag handle. Surfaces are solid with no `backdrop-filter`, so nothing blurs or ghosts the MapLibre
+ * canvas (PRD decision 23). Heights follow the real viewport (`dvh`): news and alert use 78dvh on
+ * mobile, the event drawer 68dvh so its stepper stays visible above it (PRD decision 24).
+ */
+
+export type DrawerMobileHeight = 'tall' | 'short';
+
+/** Dimmed, unblurred backdrop behind a mobile drawer. */
+export const DRAWER_BACKDROP_CLASS = 'fixed inset-0 z-40 bg-slate-950/40 md:hidden';
+
+export function drawerShellClass({
+  isDark,
+  mobileHeight,
+}: {
+  isDark: boolean;
+  mobileHeight: DrawerMobileHeight;
+}): string {
+  return cn(
+    'fixed z-40 flex flex-col overflow-hidden border shadow-2xl focus:outline-none',
+    isDark
+      ? 'bg-slate-950 border-slate-800 text-slate-100'
+      : 'bg-white border-slate-200 text-slate-900',
+    // Desktop and tablet: a column docked on the right, under the top bar
+    'md:top-[var(--panel-top-offset,68px)] md:right-[max(1rem,env(safe-area-inset-right,0px))] md:bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] md:w-[360px] lg:w-[400px] md:rounded-[var(--radius-hud-container)]',
+    // Mobile: a bottom sheet that clears the home indicator and landscape notches
+    'max-md:inset-x-0 max-md:bottom-0 max-md:w-full max-md:rounded-t-[20px] max-md:border-b-0',
+    'max-md:pb-[env(safe-area-inset-bottom,0px)] max-md:pl-[env(safe-area-inset-left,0px)] max-md:pr-[env(safe-area-inset-right,0px)]',
+    mobileHeight === 'tall' ? 'max-md:h-[78dvh]' : 'max-md:h-[68dvh]'
+  );
+}
+
+export function drawerHeaderClass(isDark: boolean): string {
+  return cn('shrink-0 border-b px-5 py-4', isDark ? 'border-slate-800' : 'border-slate-200');
+}
+
+/**
+ * Header action rows pull 10px into the header padding, so 44px buttons keep their icons on the
+ * padding line.
+ */
+export const DRAWER_HEADER_ACTIONS_CLASS = '-mr-2.5 -mt-2.5 flex shrink-0 items-center gap-1';
+
+/** A true 44×44px close button. */
+export function drawerCloseButtonClass(isDark: boolean): string {
+  return cn(
+    'inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl transition-colors',
+    'focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+    isDark
+      ? 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
+      : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+  );
+}
+
+/**
+ * Moves focus into the drawer when it opens (the drawer sets `tabIndex={-1}`), so a chat link or
+ * deep link that opens it never leaves focus on the body. Focus already inside is left alone.
+ */
+export function useDrawerFocusOnOpen(ref: RefObject<HTMLElement | null>, isOpen: boolean): void {
+  useEffect(() => {
+    if (!isOpen) return;
+    const raf = window.requestAnimationFrame(() => {
+      const el = ref.current;
+      if (!el || el.contains(document.activeElement)) return;
+      el.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [ref, isOpen]);
+}

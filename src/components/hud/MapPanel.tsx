@@ -12,8 +12,14 @@ import { t } from '@/i18n/map';
 import { useMapStore, type PanelDetent } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 
+// Candidates only: anything with `tabIndex < 0` (such as unselected tabs) is filtered out below.
 const FOCUSABLE_SELECTOR =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]';
+
+/** True when `b` comes after `a` in document order. */
+function follows(a: Node, b: Node): boolean {
+  return Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
 
 export interface MapPanelProps {
   open: boolean;
@@ -36,7 +42,7 @@ export interface MapPanelProps {
 
 /**
  * Responsive Map UI v2 panel container (Chunk 12 / SPEC.md §2.3, §2.10):
- * - Desktop (`>=768px`): non-modal left column under search (`400px` at `>=1024px`, `360px` at `768–1023px`).
+ * - Desktop (`>=768px`): non-modal column docked on the right, under search (`400px` at `>=1024px`, `360px` at `768–1023px`).
  * - Mobile (`<768px`): bottom sheet with `peek` (30dvh), `half` (60dvh), `full` (92dvh, capped at `half` when height `<500px`).
  *   Handle is both draggable and a WCAG 2.5.7 button ("Expand"/"Collapse"). `full` is modal with focus trap and inert background.
  * - Moves focus to panel heading (`tabIndex=-1`) on open and restores focus to opener (or search input) on close.
@@ -137,20 +143,28 @@ export default function MapPanel({
       if (!container) return;
       const focusables = Array.from(
         container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-      ).filter((el) => el.offsetParent !== null);
-      if (focusables.length === 0) return;
+      ).filter((el) => el.tabIndex >= 0 && el.offsetParent !== null);
+      // Nothing to tab to: keep focus on the sheet rather than let Tab leave it
+      if (focusables.length === 0) {
+        e.preventDefault();
+        container.focus({ preventScroll: true });
+        return;
+      }
 
       const first = focusables[0];
       const last = focusables[focusables.length - 1];
       const active = document.activeElement;
+      const inside = active !== null && container.contains(active);
 
+      // Wrap when no tabbable element lies ahead of focus (or behind it, for Shift+Tab). Focus may
+      // sit on an element outside the list, such as the heading, so compare document order.
       if (e.shiftKey) {
-        if (active === first || !container.contains(active)) {
+        if (!inside || active === first || !follows(first, active)) {
           e.preventDefault();
           last.focus();
         }
       } else {
-        if (active === last || !container.contains(active)) {
+        if (!inside || active === last || !follows(active, last)) {
           e.preventDefault();
           first.focus();
         }
@@ -218,7 +232,7 @@ export default function MapPanel({
       {isFullModal && (
         <div
           data-testid="sheet-modal-backdrop"
-          className="pointer-events-auto fixed inset-0 z-[39] bg-slate-950/35 backdrop-blur-[2px]"
+          className="pointer-events-auto fixed inset-0 z-[39] bg-slate-950/40"
           onClick={() => onDetentChange('half')}
           aria-hidden="true"
         />
@@ -237,9 +251,8 @@ export default function MapPanel({
         tabIndex={-1}
         className={cn(
           'pointer-events-auto fixed z-40 flex flex-col overflow-hidden border focus:outline-none',
-          isDark
-            ? 'bg-slate-950/94 backdrop-blur-xl text-slate-100'
-            : 'bg-white/95 backdrop-blur-xl text-slate-900',
+          // Solid, with no backdrop blur over the map canvas (PRD decision 23)
+          isDark ? 'bg-slate-950 text-slate-100' : 'bg-white text-slate-900',
           isMobile
             ? 'inset-x-0 bottom-0 rounded-t-[20px] border-b-0 transition-[height] duration-[var(--motion-base)] ease-out'
             : 'rounded-[var(--radius-hud-container)]'

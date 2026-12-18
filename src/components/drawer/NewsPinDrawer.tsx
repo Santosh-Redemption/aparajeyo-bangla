@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -29,6 +29,14 @@ import { getNewsService, getPortalClusterUrl, isNewsApiError } from '@/services/
 import { renderSummaryWithCitations, safeHttpUrl } from '@/lib/newsCitations';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
+import {
+  DRAWER_BACKDROP_CLASS,
+  DRAWER_HEADER_ACTIONS_CLASS,
+  drawerCloseButtonClass,
+  drawerHeaderClass,
+  drawerShellClass,
+  useDrawerFocusOnOpen,
+} from './drawerShell';
 
 function stripPinQueryParam() {
   if (typeof window === 'undefined') return;
@@ -63,6 +71,8 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
   const isDark = theme === 'dark';
   const isBangla = language === 'bn';
   const isOpen = selectedNewsPinId !== null;
+  const drawerRef = useRef<HTMLElement>(null);
+  useDrawerFocusOnOpen(drawerRef, isOpen);
 
   const [fetchState, setFetchState] = useState<{
     pinId: string;
@@ -264,8 +274,10 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
     <>
       {/* Mobile Backdrop */}
       <div
+        data-testid="drawer-backdrop"
         className={cn(
-          'fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-[2px] transition-opacity duration-300 md:hidden',
+          DRAWER_BACKDROP_CLASS,
+          'transition-opacity duration-300',
           isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         )}
         onClick={handleClose}
@@ -273,21 +285,19 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
       />
 
       <aside
+        ref={drawerRef}
+        tabIndex={-1}
         aria-label={isBangla ? 'সংবাদের বিস্তারিত' : 'News cluster details'}
         className={cn(
-          'fixed z-40 flex flex-col overflow-hidden border transition-transform duration-300 ease-in-out',
+          drawerShellClass({ isDark, mobileHeight: 'tall' }),
+          'transition-transform duration-300 ease-in-out',
           isOpen ? 'pointer-events-auto' : 'pointer-events-none',
-          isDark
-            ? 'bg-slate-950/95 backdrop-blur-xl border-slate-800 text-slate-100 shadow-2xl'
-            : 'bg-white/98 backdrop-blur-xl border-slate-200 text-slate-900 shadow-2xl',
-          'md:top-[var(--panel-top-offset,68px)] md:right-4 md:bottom-4 md:w-[360px] lg:w-[400px] md:rounded-[var(--radius-hud-container)]',
           isOpen ? 'md:translate-x-0' : 'md:translate-x-full',
-          'max-md:bottom-0 max-md:left-0 max-md:right-0 max-md:h-[78vh] max-md:w-full max-md:rounded-t-3xl max-md:border-b-0',
           isOpen ? 'max-md:translate-y-0' : 'max-md:translate-y-full'
         )}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b p-5 border-slate-200 dark:border-slate-800/80">
+        <div className={cn('flex items-start justify-between gap-3', drawerHeaderClass(isDark))}>
           <div className="min-w-0 flex-1">
             {loading && (
               <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
@@ -376,7 +386,7 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className={DRAWER_HEADER_ACTIONS_CLASS}>
             {detail && (
               <button
                 type="button"
@@ -384,7 +394,7 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
                 title={isBangla ? 'লিংক কপি করুন' : 'Copy share link'}
                 aria-label={isBangla ? 'লিংক কপি করুন' : 'Copy share link'}
                 className={cn(
-                  'flex h-8 px-2.5 items-center gap-1 rounded-lg text-xs font-medium transition-colors cursor-pointer',
+                  'flex h-11 min-w-11 px-3 items-center justify-center gap-1 rounded-xl text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
                   isDark
                     ? 'text-slate-300 hover:text-white hover:bg-slate-800'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -397,16 +407,12 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
 
             <button
               type="button"
+              data-drawer-close
               onClick={handleClose}
-              className={cn(
-                'flex h-8 w-8 items-center justify-center rounded-lg transition-colors cursor-pointer shrink-0',
-                isDark
-                  ? 'text-slate-400 hover:text-white hover:bg-slate-800'
-                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
-              )}
+              className={drawerCloseButtonClass(isDark)}
               aria-label="Close news drawer"
             >
-              <X size={18} />
+              <X size={18} aria-hidden="true" />
             </button>
           </div>
         </div>
