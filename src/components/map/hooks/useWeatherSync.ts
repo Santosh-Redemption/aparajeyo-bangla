@@ -51,6 +51,7 @@ export function useWeatherSync({
   const weatherOn = useMapStore((s) => Boolean(s.overlays.weather));
   const weatherHour = useMapStore((s) => s.weatherHour);
   const weatherOverlay = useMapStore((s) => s.weatherOverlay);
+  const weatherSource = useMapStore((s) => s.weatherStatus.source);
   const theme = useMapStore((s) => s.theme);
   const setWeatherOverlay = useMapStore((s) => s.setWeatherOverlay);
   const setWeatherStatus = useMapStore((s) => s.setWeatherStatus);
@@ -58,6 +59,7 @@ export function useWeatherSync({
   const bySlugRef = useRef<Map<string, WeatherOverlayDistrict>>(new Map());
   const overlayRef = useRef<WeatherOverlayResponse | null>(weatherOverlay);
   const hourRef = useRef<number | null>(weatherHour);
+  const mockRetryAttemptedRef = useRef(false);
 
   useLayoutEffect(() => {
     overlayRef.current = weatherOverlay;
@@ -73,9 +75,26 @@ export function useWeatherSync({
     });
   }, [setWeatherStatus]);
 
-  // Preload 64-district 24h overlay payload when weather overlay turns on
+  // Reset mock retry guard whenever weather overlay is toggled off
   useEffect(() => {
-    if (!weatherOn || weatherOverlay !== null) return;
+    if (!weatherOn) {
+      mockRetryAttemptedRef.current = false;
+    }
+  }, [weatherOn]);
+
+  // Preload 64-district 24h overlay payload when weather overlay turns on.
+  // If an earlier transient failure locked in mock data, re-attempt live fetch once when toggled back on.
+  useEffect(() => {
+    if (!weatherOn) return;
+    const needsInitialLoad = weatherOverlay === null;
+    const shouldRetryMock =
+      weatherSource === 'mock' &&
+      !mockRetryAttemptedRef.current &&
+      getWeatherService().isLiveConfigured();
+    if (!needsInitialLoad && !shouldRetryMock) return;
+    if (shouldRetryMock) {
+      mockRetryAttemptedRef.current = true;
+    }
 
     let cancelled = false;
     let fallbackDetected: 'stale' | 'mock' | null = null;
@@ -91,7 +110,7 @@ export function useWeatherSync({
         setWeatherOverlay(payload);
         setWeatherStatus({
           loading: false,
-          source: fallbackDetected ?? 'live',
+          source: fallbackDetected ?? getWeatherService().getSource(),
           error: null,
         });
       })
@@ -110,7 +129,7 @@ export function useWeatherSync({
       cancelled = true;
       unsub();
     };
-  }, [weatherOn, weatherOverlay, setWeatherOverlay, setWeatherStatus]);
+  }, [weatherOn, weatherOverlay, weatherSource, setWeatherOverlay, setWeatherStatus]);
 
   // Index 64 districts by GeoJSON `district_code` slug once per overlay payload
   useEffect(() => {

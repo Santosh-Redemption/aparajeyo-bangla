@@ -132,6 +132,7 @@ export function WeatherTab({ districtPcode }: WeatherTabProps) {
   const weatherHour = useMapStore((s) => s.weatherHour);
   const weatherStatus = useMapStore((s) => s.weatherStatus);
   const setWeatherHour = useMapStore((s) => s.setWeatherHour);
+  const setWeatherStatus = useMapStore((s) => s.setWeatherStatus);
   const alertsList = useMapStore((s) => s.alertsList);
   const alertsStatus = useMapStore((s) => s.alertsStatus);
   const openAlertDetail = useMapStore((s) => s.openAlertDetail);
@@ -155,11 +156,16 @@ export function WeatherTab({ districtPcode }: WeatherTabProps) {
     const pcode = districtPcode.toUpperCase();
     const seq = retrySeq;
 
-    getWeatherService()
+    const service = getWeatherService();
+    service
       .getDistrictWeather(pcode)
       .then((res) => {
         if (!cancelled) {
           setFetchState({ pcode, retrySeq: seq, data: res, failed: false });
+          const actualSource = service.getSource();
+          if (actualSource === 'live') {
+            setWeatherStatus({ source: 'live', error: null });
+          }
         }
       })
       .catch(() => {
@@ -171,7 +177,7 @@ export function WeatherTab({ districtPcode }: WeatherTabProps) {
     return () => {
       cancelled = true;
     };
-  }, [districtPcode, retrySeq]);
+  }, [districtPcode, retrySeq, setWeatherStatus]);
 
   const normalizedPcode = districtPcode?.toUpperCase() ?? null;
   const isCurrent =

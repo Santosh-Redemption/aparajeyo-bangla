@@ -77,7 +77,7 @@ export interface WeatherServiceOptions {
 }
 
 const DEFAULT_CACHE_CAPACITY = 64;
-const DEFAULT_TIMEOUT_MS = 5000;
+const DEFAULT_TIMEOUT_MS = 8000;
 const BODILESS_STATUSES: ReadonlySet<number> = new Set([101, 103, 204, 205, 304]);
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -134,7 +134,7 @@ function withResilience(
 ): (request: Request) => Promise<Response> {
   return (request) => {
     const signal = AbortSignal.timeout(timeoutMs);
-    const attempt = () => exchange(send, new Request(request, { signal }));
+    const attempt = () => exchange(send, new Request(request, { signal, cache: "no-store" }));
     const withRetry = async () => {
       if (request.method !== "GET") return attempt();
       try {
