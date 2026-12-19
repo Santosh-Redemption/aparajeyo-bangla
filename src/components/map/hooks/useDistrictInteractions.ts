@@ -29,7 +29,8 @@ import {
 } from '@/features/news';
 import { formatCompactNumber, formatDecimal, t } from '@/i18n/map';
 import { getDataStatus } from '@/config/dataStatus';
-import { computeV2MapPadding } from '@/lib/mapPadding';
+import { computeV2MapPadding, resolveV2PanelCamera } from '@/lib/mapPadding';
+import { parseV2UrlState } from '@/lib/mapUrlState';
 import { TRAVEL_CATEGORY_COLOR, getTravelCategoryLabel } from '@/lib/travelMeta';
 import { useMapStore } from '@/store/useMapStore';
 import { useRegisterFitDistrictBounds } from '../MapContext';
@@ -104,7 +105,6 @@ export function useDistrictInteractions({
   const weatherMetric = useMapStore((s) => s.weatherMetric);
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
   const panelOpen = useMapStore((s) => s.panel.open);
-  const panelDetent = useMapStore((s) => s.panel.detent);
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
   const newsCategories = useMapStore((s) => s.newsCategories);
@@ -138,8 +138,6 @@ export function useDistrictInteractions({
   const lensRef = useRef(effectiveLens);
   const overlaysRef = useRef(overlays);
   const weatherMetricRef = useRef(weatherMetric);
-  const panelOpenRef = useRef(panelOpen);
-  const panelDetentRef = useRef(panelDetent);
   const activeDevelopingEventIdRef = useRef(activeDevelopingEventId);
   const travelShowNewsAlertsRef = useRef(travelShowNewsAlerts);
 
@@ -149,8 +147,6 @@ export function useDistrictInteractions({
     lensRef.current = effectiveLens;
     overlaysRef.current = overlays;
     weatherMetricRef.current = weatherMetric;
-    panelOpenRef.current = panelOpen;
-    panelDetentRef.current = panelDetent;
     activeDevelopingEventIdRef.current = activeDevelopingEventId;
     travelShowNewsAlertsRef.current = travelShowNewsAlerts;
   }, [
@@ -159,8 +155,6 @@ export function useDistrictInteractions({
     effectiveLens,
     overlays,
     weatherMetric,
-    panelOpen,
-    panelDetent,
     activeDevelopingEventId,
     travelShowNewsAlerts,
   ]);
@@ -185,11 +179,12 @@ export function useDistrictInteractions({
         containerRef.current?.clientHeight ||
         (typeof window !== 'undefined' ? window.innerHeight : 800);
 
+      const { panelOpen: covered, detent } = resolveV2PanelCamera(useMapStore.getState());
       const padding = computeV2MapPadding({
-        panelOpen: panelOpenRef.current,
+        panelOpen: covered,
         viewportWidth: containerWidth,
         viewportHeight: containerHeight,
-        detent: panelDetentRef.current,
+        detent,
       });
 
       map.flyTo({
@@ -224,15 +219,18 @@ export function useDistrictInteractions({
         typeof window.matchMedia === 'function' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+      const { panelOpen: covered, detent } = resolveV2PanelCamera(useMapStore.getState());
       const padding = computeV2MapPadding({
-        panelOpen: panelOpenRef.current,
+        panelOpen: covered,
         viewportWidth: containerWidth,
         viewportHeight: containerHeight,
-        detent: panelDetentRef.current,
+        detent,
       });
 
+      // Without `absolutePadding` the fit adds `padding` to the map's own and leaves that unchanged
       map.fitBounds(bounds, {
         padding,
+        absolutePadding: true,
         maxZoom: 12,
         duration: reducedMotion ? 0 : 750,
       });
@@ -241,8 +239,20 @@ export function useDistrictInteractions({
   );
 
   useEffect(() => {
-    registerFitDistrictBounds(fitDistrictBounds);
-    return () => registerFitDistrictBounds(null);
+    let frame: number | null = null;
+    // Callers change the selection or panel in the same handler. A frame later that state is settled,
+    // so the fit aims at the final padding and replaces the moves the change itself started.
+    registerFitDistrictBounds((code) => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        fitDistrictBounds(code);
+      });
+    });
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      registerFitDistrictBounds(null);
+    };
   }, [registerFitDistrictBounds, fitDistrictBounds]);
 
   // Attach map mouse/pointer/touch/click handlers once the MapLibre instance is ready
@@ -1172,6 +1182,25 @@ export function useDistrictInteractions({
     setHoveredAlertPinId,
   ]);
 
+  // Back/Forward restores the camera saved in the URL, so the selection it restores must not fly.
+  // Capture runs this before the URL sync's own popstate listener changes the store.
+  const cameraRestoredRef = useRef(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const handlePopstate = () => {
+      cameraRestoredRef.current = parseV2UrlState(window.location.search).camera !== null;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        cameraRestoredRef.current = false;
+      }, 100);
+    };
+    window.addEventListener('popstate', handlePopstate, { capture: true });
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('popstate', handlePopstate, { capture: true });
+    };
+  }, []);
+
   // Sync selected district outline & camera framing
   useEffect(() => {
     if (!map) return;
@@ -1192,7 +1221,9 @@ export function useDistrictInteractions({
       ]);
     }
 
-    if (!selectedDistrictCode) return;
+    if (!selectedDistrictCode || cameraRestoredRef.current) return;
+    // A place, story, alert or event over the district frames its own pin
+    if (!resolveV2PanelCamera(useMapStore.getState()).districtOpen) return;
     flyToDistrict(selectedDistrictCode);
   }, [map, selectedDistrictCode, panelOpen, flyToDistrict]);
 

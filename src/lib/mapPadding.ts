@@ -105,3 +105,104 @@ export function computeV2MapPadding(input: V2PanelInsetsInput): PaddingOptions {
     right: 68,
   };
 }
+
+/** The store fields that decide which panel or drawer covers the map. */
+export interface V2PanelCameraState {
+  panel: { open: boolean; detent: PanelDetent; minimized?: boolean };
+  selectedDistrictCode: string | null;
+  selectedFoodPinId: string | null;
+  selectedTravelPinId: string | null;
+  selectedNewsPinId: string | null;
+  selectedAlertId: string | null;
+  activeDevelopingEventId: string | null;
+}
+
+export interface V2PanelCamera {
+  /** The district panel is the one on show (minimized or not), not a place, story, alert or event. */
+  districtOpen: boolean;
+  /** A panel or drawer covers part of the map. A minimized district panel does not count. */
+  panelOpen: boolean;
+  detent: PanelDetent;
+}
+
+/**
+ * Resolves what covers the map, so the HUD's padding and the district camera moves aim at the same
+ * padding and the HUD has nothing left to correct after a fly or fit.
+ */
+export function resolveV2PanelCamera(state: V2PanelCameraState): V2PanelCamera {
+  const placeOpen = state.selectedFoodPinId !== null || state.selectedTravelPinId !== null;
+  const drawerOpen =
+    state.selectedNewsPinId !== null ||
+    state.selectedAlertId !== null ||
+    state.activeDevelopingEventId !== null;
+  const districtOpen =
+    state.panel.open && state.selectedDistrictCode !== null && !placeOpen && !drawerOpen;
+  return {
+    districtOpen,
+    panelOpen: placeOpen || drawerOpen || (districtOpen && !state.panel.minimized),
+    detent: drawerOpen ? 'full' : state.panel.detent,
+  };
+}
+
+/** The part of the MapLibre map that `followMapPadding` uses. */
+export interface PaddingMap {
+  isMoving: () => boolean;
+  getPadding: () => PaddingOptions;
+  setPadding: (padding: PaddingOptions) => unknown;
+  easeTo: (options: { padding: PaddingOptions; duration: number }) => unknown;
+  on: (type: 'moveend', listener: () => void) => unknown;
+  off: (type: 'moveend', listener: () => void) => unknown;
+}
+
+const PADDING_SIDES = ['top', 'bottom', 'left', 'right'] as const;
+const PADDING_EASE_MS = 200;
+
+/**
+ * Brings the map's padding to `padding` without cutting off a camera move.
+ *
+ * In maplibre-gl 6.19.0 `setPadding` is a `jumpTo`, and both it and `easeTo` end the move in
+ * progress. So while the map moves this waits for `moveend`, then corrects only what differs: a fly
+ * or fit that already carried this padding needs nothing more. Returns a cleanup function.
+ */
+export function followMapPadding(
+  map: PaddingMap,
+  padding: PaddingOptions,
+  { animate, reducedMotion }: { animate: boolean; reducedMotion: boolean }
+): () => void {
+  let frame: number | null = null;
+
+  const settle = (eased: boolean) => {
+    try {
+      if (map.isMoving()) return;
+      const current = map.getPadding();
+      if (PADDING_SIDES.every((side) => Math.abs((current[side] ?? 0) - (padding[side] ?? 0)) < 1)) {
+        return;
+      }
+      if (eased && !reducedMotion) {
+        map.easeTo({ padding, duration: PADDING_EASE_MS });
+      } else {
+        map.setPadding(padding);
+      }
+    } catch {
+      // Ignore if map instance is tearing down
+    }
+  };
+
+  // `moveend` also fires for a move that a new one is replacing, before the new one starts. Look a
+  // frame later, when the new move is running and can be left alone.
+  const onMoveEnd = () => {
+    if (frame !== null) return;
+    frame = requestAnimationFrame(() => {
+      frame = null;
+      settle(true);
+    });
+  };
+
+  map.on('moveend', onMoveEnd);
+  settle(animate);
+
+  return () => {
+    map.off('moveend', onMoveEnd);
+    if (frame !== null) cancelAnimationFrame(frame);
+  };
+}

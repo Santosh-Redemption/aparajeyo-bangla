@@ -26,7 +26,12 @@ import LayersMenu from '@/components/hud/LayersMenu';
 import MapKeyV2 from '@/components/hud/MapKeyV2';
 import MapPanel from '@/components/hud/MapPanel';
 import SearchComboboxV2 from '@/components/hud/SearchComboboxV2';
-import { computeV2MapPadding, computeV2PanelInsets } from '@/lib/mapPadding';
+import {
+  computeV2MapPadding,
+  computeV2PanelInsets,
+  followMapPadding,
+  resolveV2PanelCamera,
+} from '@/lib/mapPadding';
 import { t } from '@/i18n/map';
 import type { PriorityIssue } from '@/types';
 import { cn } from '@/lib/utils';
@@ -611,16 +616,27 @@ export default function MapHudV2({
     onClosePanel: handleCloseActiveDrawer,
   });
 
-  const effectiveDrawerOpen = isAnyDrawerOpen && !(isDistrictOpen && panelMinimized);
+  const { panelOpen: effectiveDrawerOpen, detent: cameraDetent } = resolveV2PanelCamera({
+    panel: { open: panelOpen, detent: panelDetent, minimized: panelMinimized },
+    selectedDistrictCode,
+    selectedFoodPinId,
+    selectedTravelPinId,
+    selectedNewsPinId,
+    selectedAlertId,
+    activeDevelopingEventId,
+  });
 
   const insets = computeV2PanelInsets({
     panelOpen: effectiveDrawerOpen,
     viewportWidth: viewport.width,
     viewportHeight: viewport.height,
-    detent: isNewsOpen || isAlertOpen || isDevelopingEventOpen ? 'full' : panelDetent,
+    detent: cameraDetent,
   });
 
-  // Sync MapLibre padding when a panel/drawer opens, closes, changes detent, or resizes while open.
+  // Keep MapLibre padding on the visible canvas when a panel/drawer opens, closes, changes detent, or
+  // resizes. A district fly or fit carries this padding itself: `setPadding` and `easeTo` both end a
+  // running camera move in maplibre-gl 6.19.0, so followMapPadding waits for the move to finish.
+  const hasOpenedPanelRef = useRef(false);
   const prevPanelOpenRef = useRef(effectiveDrawerOpen);
   const prevDetentRef = useRef(panelDetent);
 
@@ -632,40 +648,25 @@ export default function MapHudV2({
     prevPanelOpenRef.current = effectiveDrawerOpen;
     prevDetentRef.current = panelDetent;
 
-    // Avoid mutating initial camera padding until a panel actually opens or closes
-    if (!effectiveDrawerOpen && !wasOpen) return;
+    // Avoid mutating initial camera padding until a panel first opens
+    if (effectiveDrawerOpen) hasOpenedPanelRef.current = true;
+    if (!hasOpenedPanelRef.current) return;
 
     const padding = computeV2MapPadding({
       panelOpen: effectiveDrawerOpen,
       viewportWidth: viewport.width,
       viewportHeight: viewport.height,
-      detent: isNewsOpen || isAlertOpen || isDevelopingEventOpen ? 'full' : panelDetent,
+      detent: cameraDetent,
     });
 
     const closingOrDetentShift =
-      (wasOpen && !effectiveDrawerOpen) ||
-      (wasOpen && effectiveDrawerOpen && prevDetent !== panelDetent);
+      wasOpen && (!effectiveDrawerOpen || prevDetent !== panelDetent);
 
-    try {
-      if (closingOrDetentShift && !prefersReducedMotion()) {
-        map.easeTo({ padding, duration: 200 });
-      } else {
-        // Use setPadding on open/resize so in-flight flyTo animations are not cancelled
-        map.setPadding(padding);
-      }
-    } catch {
-      // Ignore if map instance is tearing down
-    }
-  }, [
-    map,
-    effectiveDrawerOpen,
-    isNewsOpen,
-    isAlertOpen,
-    isDevelopingEventOpen,
-    panelDetent,
-    viewport.width,
-    viewport.height,
-  ]);
+    return followMapPadding(map, padding, {
+      animate: closingOrDetentShift,
+      reducedMotion: prefersReducedMotion(),
+    });
+  }, [map, effectiveDrawerOpen, cameraDetent, panelDetent, viewport.width, viewport.height]);
 
   const isSheetMinimized = isMobile && isDistrictOpen && panelMinimized;
   const showDock = !(isMobile && isAnyDrawerOpen);
