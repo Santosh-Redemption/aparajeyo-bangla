@@ -487,6 +487,8 @@ export default function MapHudV2({
   // Beside the tablet panel the banner column is about as narrow as a phone, so it uses the phone
   // layout: two-line headlines that are their own tap target, and 44px buttons.
   const compactBanners = isMobile || isBesideTabletPanel;
+  // The alert and event cards use it at every width below 1024px, since tablets are touch screens.
+  const compactCards = !isDesktopWide;
   const isTopBarPopoverOverPanel =
     isBesideTabletPanel && (bellOpen || foodMoreOpen || travelMoreOpen || alertsMoreOpen);
 
@@ -1046,16 +1048,21 @@ export default function MapHudV2({
             : `max(${gutterPx}px, env(safe-area-inset-right, 0px))`,
         }}
       >
-        <CriticalAlertBanner
-          issues={alertIssues}
-          alertsStatus={alertsStatus}
-          compact={compactBanners}
-        />
-        <DevelopingEventBanner
-          othersOpen={developingOthersOpen}
-          onOthersOpenChange={handleDevelopingOthersChange}
-          compact={compactBanners}
-        />
+        {/* Two cards side by side from 1024px, stacked below that. `empty:hidden` drops the column gap. */}
+        <div
+          className={cn('flex max-w-full gap-2 empty:hidden', compactCards && 'w-full flex-col')}
+        >
+          <CriticalAlertBanner
+            issues={alertIssues}
+            alertsStatus={alertsStatus}
+            compact={compactCards}
+          />
+          <DevelopingEventBanner
+            othersOpen={developingOthersOpen}
+            onOthersOpenChange={handleDevelopingOthersChange}
+            compact={compactCards}
+          />
+        </div>
         {lens === 'news' && !isDevelopingEventOpen && (
           <NationalNewsBanner compact={compactBanners} />
         )}

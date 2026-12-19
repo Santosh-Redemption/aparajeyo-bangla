@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  avoidRailSlivers,
   getRailEdges,
   getRailScrollTarget,
   nextRailIndex,
@@ -34,16 +35,41 @@ describe('ScrollRail tablist keys', () => {
   });
 });
 
+describe('ScrollRail slivers', () => {
+  // 100px items with no gaps: 0, 100, 200, ...
+  const items = Array.from({ length: 6 }, (_, i) => ({ left: i * 100, width: 100 }));
+  const rail = { items, clientWidth: 350, scrollWidth: 600 };
+
+  it('keeps a position with no sliver', () => {
+    assert.equal(avoidRailSlivers({ ...rail, activeIndex: 2, target: 100 }), 100);
+  });
+
+  it('moves just enough to clear a sliver on either side', () => {
+    // At 60 the right edge shows 10px of the item at 400
+    assert.equal(avoidRailSlivers({ ...rail, activeIndex: 2, target: 60 }), 50);
+    // At 90 the left edge shows 10px of the item at 0
+    assert.equal(avoidRailSlivers({ ...rail, activeIndex: 2, target: 90 }), 100);
+  });
+
+  it('keeps the target when the peeks leave no room to move', () => {
+    assert.equal(avoidRailSlivers({ ...rail, clientWidth: 310, activeIndex: 0, target: 0 }), 0);
+  });
+});
+
 describe('ScrollRail active item scroll', () => {
   const rail = { clientWidth: 300, scrollWidth: 600 };
 
-  it('stays put when the item is already clear of both fades', () => {
+  it('stays put when both neighbours already peek', () => {
     assert.equal(getRailScrollTarget({ ...rail, scrollLeft: 0, itemLeft: 100, itemWidth: 80 }), 0);
   });
 
-  it('keeps the item 24px inside whichever edge it was past', () => {
-    assert.equal(getRailScrollTarget({ ...rail, scrollLeft: 0, itemLeft: 320, itemWidth: 80 }), 124);
-    assert.equal(getRailScrollTarget({ ...rail, scrollLeft: 300, itemLeft: 200, itemWidth: 80 }), 176);
+  it('leaves a 48px peek past whichever edge it was near', () => {
+    assert.equal(getRailScrollTarget({ ...rail, scrollLeft: 0, itemLeft: 320, itemWidth: 80 }), 148);
+    assert.equal(getRailScrollTarget({ ...rail, scrollLeft: 300, itemLeft: 200, itemWidth: 80 }), 152);
+  });
+
+  it('centres an item too wide for a peek on both sides', () => {
+    assert.equal(getRailScrollTarget({ ...rail, scrollLeft: 0, itemLeft: 200, itemWidth: 240 }), 170);
   });
 
   it('never scrolls past either end', () => {

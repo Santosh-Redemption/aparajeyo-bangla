@@ -102,6 +102,9 @@ function severityBadgeStyle(sev: SeverityLevel): React.CSSProperties {
 const CARD_SURFACE_CLASS =
   'rounded-xl border border-[var(--hud-border)] bg-slate-50/75 dark:bg-slate-900/55';
 
+/** Names longer than this step down a size in the minimized bar. */
+const LONG_NAME_LENGTH = 10;
+
 // 36px pill with a 44px hit area (the rail's 4px padding keeps it from being clipped).
 const SUMMARY_CHIP_CLASS =
   'relative inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm font-semibold cursor-pointer select-none transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1 before:content-[""] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--map-brand)]';
@@ -488,7 +491,8 @@ export function DistrictPanelV2({
       <div
         className={cn(
           'flex items-center justify-between gap-3 shrink-0',
-          panelMinimized ? 'px-4 py-3' : 'border-b px-5 py-3',
+          // On the desktop column the 44px buttons set the height of the minimized bar
+          panelMinimized ? 'px-4 py-3 md:gap-1 md:py-0 md:pr-0 md:pl-3.5' : 'border-b px-5 py-3',
           isPeek && !panelMinimized && 'max-md:py-1'
         )}
         style={{ borderColor: 'var(--hud-border)' }}
@@ -499,7 +503,15 @@ export function DistrictPanelV2({
               id={headingId}
               tabIndex={-1}
               data-testid="district-panel-title"
-              className="max-w-full shrink-0 truncate text-xl font-bold leading-snug text-[var(--hud-text)] focus:outline-none"
+              className={cn(
+                'truncate text-xl font-bold leading-snug text-[var(--hud-text)] focus:outline-none',
+                panelMinimized
+                  ? cn(
+                      'min-w-0 md:leading-relaxed',
+                      primaryName.length > LONG_NAME_LENGTH ? 'md:text-[13px]' : 'md:text-[15px]'
+                    )
+                  : 'max-w-full shrink-0'
+              )}
             >
               {primaryName}
             </h2>
@@ -521,7 +533,7 @@ export function DistrictPanelV2({
           )}
         </div>
 
-          <div className="flex shrink-0 items-center gap-1">
+          <div className={cn('flex shrink-0 items-center gap-1', panelMinimized && 'md:gap-0')}>
             <button
               type="button"
               data-testid="district-panel-minimize"
@@ -687,8 +699,9 @@ export function DistrictPanelV2({
             )}
             style={{ borderColor: 'var(--hud-border)' }}
           >
+            {/* The two spacings keep the first hidden tab peeking before the rail is scrolled */}
             <div
-              className="rounded-xl"
+              className="@container rounded-xl"
               style={{
                 backgroundColor: isDark ? 'rgba(15, 23, 42, 0.9)' : 'rgba(241, 245, 249, 0.9)',
               }}
@@ -697,7 +710,7 @@ export function DistrictPanelV2({
                 role="tablist"
                 aria-label={primaryName || t('panel.section.overview', language)}
                 activeKey={`${language}:${activeSection}`}
-                className="gap-1"
+                className="gap-1 @min-[350px]:gap-0.5"
               >
                 {visibleTabs.map((tab) => {
                   const Icon = tab.icon;
@@ -714,7 +727,7 @@ export function DistrictPanelV2({
                       data-testid={`district-tab-${tab.id}`}
                       onClick={() => selectSection(tab.id)}
                       className={cn(
-                        'flex min-h-[44px] flex-auto shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] font-semibold transition-colors cursor-pointer select-none',
+                        'flex min-h-[44px] flex-auto shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 @min-[350px]:px-2 text-[13px] font-semibold transition-colors cursor-pointer select-none',
                         'focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
                         selected
                           ? isDark

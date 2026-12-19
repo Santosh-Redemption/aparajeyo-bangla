@@ -3,8 +3,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 
-/** Width of the edge fade, and the room kept between the active item and a faded edge. */
-export const SCROLL_RAIL_FADE_PX = 24;
+/** Width of the edge fade. Narrower than the peek, so the peeking item stays readable. */
+export const SCROLL_RAIL_FADE_PX = 18;
+
+/** Room kept on each side of the active item, so the start of its neighbour shows. */
+export const SCROLL_RAIL_PEEK_PX = 48;
+
+/** An item cut by a faded edge shows at least this much, or it reads as a stray sliver. */
+export const SCROLL_RAIL_MIN_VISIBLE_PX = 36;
 
 /** Which sides of a horizontal scroller have content scrolled out of view. */
 export function getRailEdges(
@@ -41,8 +47,9 @@ export function nextRailIndex(
 }
 
 /**
- * The `scrollLeft` that brings an item fully into view, clear of both fades. `itemLeft` is measured
- * from the start of the scroll content. Returns the current position when the item is already clear.
+ * The `scrollLeft` that brings an item fully into view with a peek of whatever lies on each side.
+ * `itemLeft` is measured from the start of the scroll content. Returns the current position when both
+ * peeks already show. An item too wide for both is centred.
  */
 export function getRailScrollTarget({
   itemLeft,
@@ -57,14 +64,52 @@ export function getRailScrollTarget({
   clientWidth: number;
   scrollWidth: number;
 }): number {
-  const fade = SCROLL_RAIL_FADE_PX;
+  const peek = SCROLL_RAIL_PEEK_PX;
   let target = scrollLeft;
-  if (itemLeft - fade < scrollLeft) {
-    target = itemLeft - fade;
-  } else if (itemLeft + itemWidth + fade > scrollLeft + clientWidth) {
-    target = itemLeft + itemWidth + fade - clientWidth;
+  if (itemWidth + peek * 2 > clientWidth) {
+    target = itemLeft - (clientWidth - itemWidth) / 2;
+  } else if (itemLeft - peek < scrollLeft) {
+    target = itemLeft - peek;
+  } else if (itemLeft + itemWidth + peek > scrollLeft + clientWidth) {
+    target = itemLeft + itemWidth + peek - clientWidth;
   }
   return Math.max(0, Math.min(target, scrollWidth - clientWidth));
+}
+
+/**
+ * The position nearest to `target` where neither edge leaves a sliver of an item, keeping the active
+ * item's peeks. Returns `target` when there is none.
+ */
+export function avoidRailSlivers({
+  items,
+  activeIndex,
+  target,
+  clientWidth,
+  scrollWidth,
+}: {
+  items: readonly { left: number; width: number }[];
+  activeIndex: number;
+  target: number;
+  clientWidth: number;
+  scrollWidth: number;
+}): number {
+  const active = items[activeIndex];
+  const max = Math.max(0, scrollWidth - clientWidth);
+  const clamp = (x: number) => Math.max(0, Math.min(x, max));
+  if (!active) return target;
+  const from = clamp(active.left + active.width + SCROLL_RAIL_PEEK_PX - clientWidth);
+  const to = clamp(active.left - SCROLL_RAIL_PEEK_PX);
+  const isClean = (x: number) =>
+    items.every(({ left, width }) => {
+      const shown = Math.min(left + width, x + clientWidth) - Math.max(left, x);
+      return shown <= 0 || shown >= Math.min(width, SCROLL_RAIL_MIN_VISIBLE_PX);
+    });
+  for (let step = 0; step <= to - from; step++) {
+    for (const x of [target - step, target + step]) {
+      if (x >= from && x <= to && isClean(x)) return x;
+    }
+  }
+  return target;
 }
 
 export interface ScrollRailProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -73,7 +118,7 @@ export interface ScrollRailProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 /**
- * One horizontally scrollable row with a 24px fade only on sides that hide content. Its padding
+ * One horizontally scrollable row with a short fade only on sides that hide content. Its padding
  * leaves room for a child's 44px hit area and focus ring. It scrolls itself and never the page.
  * With `role="tablist"`, Left, Right, Home and End move between tabs and activate them.
  */
@@ -101,15 +146,24 @@ export function ScrollRail({
       '[aria-selected="true"], [data-rail-active="true"]'
     );
     if (!rail || !item) return;
-    const target = getRailScrollTarget({
-      itemLeft:
-        item.getBoundingClientRect().left - rail.getBoundingClientRect().left + rail.scrollLeft,
-      itemWidth: item.offsetWidth,
-      scrollLeft: rail.scrollLeft,
-      clientWidth: rail.clientWidth,
-      scrollWidth: rail.scrollWidth,
+    const { scrollLeft, clientWidth, scrollWidth } = rail;
+    const railLeft = rail.getBoundingClientRect().left;
+    const leftOf = (el: Element) => el.getBoundingClientRect().left - railLeft + scrollLeft;
+    const children = Array.from(rail.children) as HTMLElement[];
+    const target = avoidRailSlivers({
+      items: children.map((el) => ({ left: leftOf(el), width: el.offsetWidth })),
+      activeIndex: children.indexOf(item),
+      target: getRailScrollTarget({
+        itemLeft: leftOf(item),
+        itemWidth: item.offsetWidth,
+        scrollLeft,
+        clientWidth,
+        scrollWidth,
+      }),
+      clientWidth,
+      scrollWidth,
     });
-    if (target === rail.scrollLeft) return;
+    if (target === scrollLeft) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     rail.scrollTo({ left: target, behavior: smooth && !reduced ? 'smooth' : 'auto' });
   }, []);

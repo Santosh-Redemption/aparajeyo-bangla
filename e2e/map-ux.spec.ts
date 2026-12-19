@@ -361,7 +361,11 @@ test.describe('Map UX top banner column (slice 1)', () => {
       expect(findOverlaps(boxes)).toEqual([]);
 
       const top = (zone: string) => boxes.find((b) => b.zone === zone)!.top;
-      expect(top('alert-banner')).toBeLessThan(top('developing-event-banner'));
+      if (vp.width >= 1024) {
+        expect(top('alert-banner')).toBe(top('developing-event-banner'));
+      } else {
+        expect(top('alert-banner')).toBeLessThan(top('developing-event-banner'));
+      }
       expect(top('developing-event-banner')).toBeLessThan(top('national-news'));
 
       const columnBottom = await page
@@ -533,7 +537,7 @@ async function mockDistrictApis(page: Page) {
 
 async function openDistrict(
   page: Page,
-  { lang = 'bn', theme = 'light' }: { lang?: string; theme?: string } = {}
+  { lang = 'bn', theme = 'light', d = 'dhaka' }: { lang?: string; theme?: string; d?: string } = {}
 ) {
   await page.goto('/');
   await page.evaluate(
@@ -545,7 +549,7 @@ async function openDistrict(
     },
     [lang, theme]
   );
-  await page.goto('/?d=dhaka');
+  await page.goto(`/?d=${d}`);
   await waitForMapReady(page);
   await expect(page.getByTestId('district-summary-chips')).toBeAttached();
 }
@@ -1997,9 +2001,7 @@ async function bannerHeadline(page: Page, testId: string) {
     // Bangla glyphs overshoot by a few px; a hidden line is half a line or more.
     const clamped = nodes.filter((el) => el.scrollHeight - el.clientHeight > 8).map(label);
     const truncated = nodes.filter((el) => el.scrollWidth - el.clientWidth > 1).map(label);
-    const headline = nodes
-      .filter((el) => el.tagName !== 'BUTTON' && (el.textContent ?? '').trim().length > 12)
-      .sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0];
+    const headline = banner.querySelector<HTMLElement>('[data-banner-headline]');
     const lineHeight = headline ? parseFloat(getComputedStyle(headline).lineHeight) : 0;
     return {
       truncated,
@@ -3368,5 +3370,354 @@ test.describe('Map UX chatbot and Food pill fixes in a real browser', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openDistrict(page, { lang: 'bn', theme: 'light' });
     await saveShot(page, 'desktop-panel-attribution-1440x900');
+  });
+});
+
+/** Six Dhaka stories: three transport, two economy, one civic. The other six categories are empty. */
+const DISTRICT_NEWS = (['transport', 'transport', 'transport', 'economy', 'economy', 'civic'] as const).map(
+  (category, i) => ({
+    type: 'Feature',
+    id: `c3e7c0de-0000-4000-8000-00000000000${i}`,
+    geometry: { type: 'Point', coordinates: [90.41, 23.81] },
+    properties: {
+      id: `c3e7c0de-0000-4000-8000-00000000000${i}`,
+      pin_type: 'news',
+      district_id: 'BD3026',
+      upazila_id: null,
+      location_precision: 'Exact',
+      corroboration_index: 80,
+      category,
+      is_travel_alert: false,
+      event_time: new Date().toISOString(),
+      event_time_epoch: Math.floor(Date.now() / 1000),
+      headline_en: `Story ${i} about ${category}`,
+      headline_bn: `${category} নিয়ে খবর ${i}`,
+    },
+  })
+);
+
+async function mockDistrictNews(page: Page) {
+  await page.route(/\/api\/v1\/pins\?overlay=news/, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'application/json',
+      body: JSON.stringify({
+        type: 'FeatureCollection',
+        metadata: {
+          overlay: 'news',
+          date: '2026-12-12',
+          timezone: 'Asia/Dhaka',
+          window_default_minutes: 120,
+          decay_tail_minutes: 120,
+          lookback_start_epoch: 1796918400,
+        },
+        features: DISTRICT_NEWS,
+      }),
+    })
+  );
+}
+
+async function openDistrictNews(page: Page, options: { lang?: string; theme?: string } = {}) {
+  await openDistrict(page, options);
+  if ((page.viewportSize()?.width ?? 0) < 768) await setDetent(page, 'full');
+  await page.getByTestId('district-tab-news').click();
+  await expect(page.getByTestId('news-category-trigger')).toContainText(/[6৬]/);
+}
+
+/** Pixels of an item that show inside its scroll rail. */
+async function visibleInRail(page: Page, testId: string): Promise<number> {
+  return page.getByTestId(testId).evaluate((el) => {
+    const a = el.getBoundingClientRect();
+    const b = el.closest('[data-scroll-rail]')!.getBoundingClientRect();
+    return Math.round(Math.min(a.right, b.right) - Math.max(a.left, b.left));
+  });
+}
+
+test.describe('Map UX compact cards, News filter, minimized bar and tab peek', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockDistrictApis(page);
+    await mockDistrictNews(page);
+  });
+
+  for (const vp of [
+    { width: 360, height: 800 },
+    { width: 768, height: 1024 },
+    { width: 1440, height: 900 },
+  ]) {
+    for (const lang of ['bn', 'en']) {
+      test(`News shows one category dropdown that filters at ${vp.width}x${vp.height} (${lang})`, async ({
+        page,
+      }) => {
+        const errors = collectConsoleErrors(page);
+        await page.setViewportSize(vp);
+        await openDistrictNews(page, { lang });
+
+        const section = page.getByTestId('district-section-news');
+        const trigger = page.getByTestId('news-category-trigger');
+        const stories = section.locator('h3');
+        await expect(trigger).toHaveText(lang === 'bn' ? 'বিভাগ:সব (৬)' : 'Category:All (6)');
+        await expect(section.getByTestId('news-category-filter').getByRole('button')).toHaveCount(1);
+        await expect(stories).toHaveCount(6);
+        const row = (await trigger.boundingBox())!;
+        expect(row.height).toBeGreaterThanOrEqual(vp.width < 1024 ? 44 : 36);
+        expect(row.height).toBeLessThanOrEqual(46);
+        const firstCard = (await section.locator('button:has(h3)').first().boundingBox())!;
+        expect(firstCard.y - (row.y + row.height)).toBeLessThanOrEqual(16);
+
+        // Keyboard: opens on the active option, arrows move, Enter selects, focus returns
+        await trigger.focus();
+        await page.keyboard.press('Enter');
+        const options = page.getByTestId('news-category-list').getByRole('option');
+        await expect(options).toHaveCount(10);
+        await expect(page.getByTestId('news-category-option-all')).toBeFocused();
+        const order = await options.evaluateAll((els) =>
+          els.map((el) => el.getAttribute('data-testid')!.replace('news-category-option-', ''))
+        );
+        expect(order.slice(0, 4)).toEqual(['all', 'transport', 'civic', 'economy']);
+        expect(await lowContrastText(page.getByTestId('news-category-list').locator('..'))).toEqual([]);
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await expect(trigger).toBeFocused();
+        await expect(trigger).toContainText(lang === 'bn' ? 'পরিবহন (৩)' : 'Transport (3)');
+        await expect(stories).toHaveCount(3);
+
+        // Escape closes the list and leaves the panel open; so does a click outside
+        await trigger.click();
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('news-category-list')).toHaveCount(0);
+        await expect(page.getByTestId('district-panel-title')).toBeVisible();
+        await trigger.click();
+        await page.getByTestId('district-panel-title').click();
+        await expect(page.getByTestId('news-category-list')).toHaveCount(0);
+
+        await trigger.click();
+        await page.getByTestId('news-category-option-health').click();
+        await expect(stories).toHaveCount(0);
+        await page.getByTestId('news-category-reset').click();
+        await expect(stories).toHaveCount(6);
+        await expect(trigger).toBeFocused();
+        await expect(page.getByTestId('news-category-reset')).toHaveCount(0);
+        await expectNoHorizontalOverflow(page);
+        expect(errors).toEqual([]);
+      });
+    }
+  }
+
+  for (const vp of [
+    { width: 768, height: 1024 },
+    { width: 1440, height: 900 },
+  ]) {
+    test(`the minimized bar keeps one size for every name at ${vp.width}x${vp.height}`, async ({
+      page,
+    }) => {
+      test.setTimeout(150_000);
+      await page.setViewportSize(vp);
+      const widths = new Set<number>();
+      for (const lang of ['bn', 'en']) {
+        for (const d of ['tangail', 'chapainawabganj', 'brahmanbaria', 'coxs_bazar']) {
+          await openDistrict(page, { lang, d });
+          await page.getByTestId('district-panel-minimize').click();
+          await expect(sheet(page)).toHaveAttribute('data-minimized', 'true');
+          const bar = (await sheet(page).boundingBox())!;
+          const app = (await page.locator('[data-hud-zone="app"]').boundingBox())!;
+          const title = await page.getByTestId('district-panel-title').evaluate((el) => ({
+            lines: Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)),
+            cut: el.scrollWidth - el.clientWidth,
+          }));
+          console.log(
+            `minimized ${vp.width} ${lang} ${d}: ${bar.width}x${bar.height}, upper bar ${app.width}x${app.height}, gap ${bar.y - app.y - app.height}, cut ${title.cut}`
+          );
+          widths.add(bar.width);
+          expect(bar.height).toBeGreaterThanOrEqual(44);
+          expect(bar.height).toBeLessThanOrEqual(48);
+          expect(title.lines).toBe(1);
+          expect(title.cut, `${d} name is cut`).toBeLessThanOrEqual(1);
+          expect(bar.x + bar.width).toBeCloseTo(app.x + app.width, 0);
+          expect(bar.y - (app.y + app.height)).toBeGreaterThanOrEqual(7.5);
+          for (const button of await sheet(page).getByRole('button').all()) {
+            const box = (await button.boundingBox())!;
+            expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+          }
+        }
+      }
+      expect([...widths]).toHaveLength(1);
+      expect([...widths][0]).toBeLessThanOrEqual(260);
+    });
+  }
+
+  for (const lang of ['bn', 'en']) {
+    for (const [width, district] of [
+      [1440, false],
+      [1024, true],
+    ] as const) {
+      test(`alert and event cards sit side by side at ${width}px${district ? ' beside the panel' : ''} (${lang})`, async ({
+        page,
+      }) => {
+        const errors = collectConsoleErrors(page);
+        await page.setViewportSize({ width, height: 900 });
+        // Production-sized numbers, so the tag row is as full as it gets
+        const other = MOCK_DEVELOPING_EVENTS_LIST.other_active_events[0];
+        await page.route(/\/api\/v1\/news\/events(?:\?|$)/, (route) =>
+          route.fulfill({
+            status: 200,
+            headers: { 'access-control-allow-origin': '*' },
+            contentType: 'application/json',
+            body: JSON.stringify({
+              ...MOCK_DEVELOPING_EVENTS_LIST,
+              spotlight_event: {
+                ...MOCK_DEVELOPING_EVENTS_LIST.spotlight_event,
+                distinct_bst_days: 17,
+                cluster_count: 130,
+              },
+              other_active_events: Array.from({ length: 19 }, (_, i) => ({
+                ...other,
+                id: i === 0 ? other.id : `d4e7c0de-0000-4000-8000-0000000000${i + 10}`,
+              })),
+            }),
+          })
+        );
+        await openStack(page, 'plain', { lang, district });
+        await expect(page.getByTestId('developing-event-others-toggle')).toContainText(
+          lang === 'bn' ? '(১৯)' : '(19)'
+        );
+        const outDir = process.env.MAP_QA_OUT_DIR;
+        if (outDir) await page.screenshot({ path: `${outDir}/polish2_${lang}_cards19_${width}.png` });
+        const boxes = await expectStackClear(page, ['alert-banner', 'developing-event-banner']);
+        const box = (zone: string) => boxes.find((b) => b.zone === zone)!;
+        const alert = box('alert-banner');
+        const event = box('developing-event-banner');
+        console.log(`cards ${width} ${lang}: ${JSON.stringify([alert, event])}`);
+        expect(alert.top).toBe(event.top);
+        expect(alert.bottom).toBe(event.bottom);
+        expect(event.left - alert.right).toBeCloseTo(8, 0);
+        for (const card of [alert, event]) {
+          expect(card.right - card.left).toBeGreaterThanOrEqual(240);
+          expect(card.right - card.left).toBeLessThanOrEqual(280);
+        }
+        for (const testId of ['critical-alert-banner', 'developing-event-banner']) {
+          const headline = await bannerHeadline(page, testId);
+          expect(headline.truncated, testId).toEqual([]);
+          expect(headline.width, testId).toBeGreaterThanOrEqual(200);
+          expect(await lowContrastText(page.getByTestId(testId).locator('> div')), testId).toEqual([]);
+        }
+        expect((await bannerHeadline(page, 'critical-alert-banner')).clamped).toEqual([]);
+
+        // The other-events list opens on screen, clear of the panel, with both cards and with one
+        await page.getByTestId('developing-event-others-toggle').click();
+        await expectPopoverUncovered(page, `developing-event-other-${MOCK_DEVELOPING_EVENTS_LIST.other_active_events[0].id}`);
+        await page.keyboard.press('Escape');
+        await page.getByTestId('critical-alert-dismiss').click();
+        await page.getByTestId('developing-event-others-toggle').click();
+        await expectPopoverUncovered(page, `developing-event-other-${MOCK_DEVELOPING_EVENTS_LIST.other_active_events[0].id}`);
+        expect(errors).toEqual([]);
+      });
+    }
+  }
+
+  test('a click on the card edge or Enter opens the alert and the event', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openStack(page, 'plain');
+    // The tag row, outside the headline button's own box
+    await page.getByTestId('critical-alert-banner').click({ position: { x: 20, y: 14 } });
+    await expect(alertDrawer(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByTestId('developing-event-track').focus();
+    await page.keyboard.press('Enter');
+    await expect(eventDrawer(page)).toBeVisible();
+  });
+
+  for (const vp of SLICE_1_VIEWPORTS) {
+    for (const lang of ['bn', 'en']) {
+      test(`the next tab and pill peek on both sides at ${vp.width}x${vp.height} (${lang})`, async ({
+        page,
+      }) => {
+        test.setTimeout(120_000);
+        const errors = collectConsoleErrors(page);
+        await page.setViewportSize(vp);
+        await openDistrict(page, { lang });
+        if (vp.width < 768) await setDetent(page, 'half');
+        // Before any scroll, the first tab that does not fit shows its icon, not a sliver
+        const resting = await page.getByRole('tab').evaluateAll((tabs) => {
+          const right = tabs[0].closest('[data-scroll-rail]')!.getBoundingClientRect().right;
+          const shown = tabs.map((tab) => {
+            const box = tab.getBoundingClientRect();
+            return { cut: box.right > right + 1, px: Math.round(right - box.left) };
+          });
+          return shown.find((tab) => tab.cut)?.px ?? null;
+        });
+        console.log(`peek ${vp.width} ${lang} at rest: ${resting}px`);
+        if (resting !== null) expect(resting).toBeGreaterThanOrEqual(20);
+        for (const prefix of ['district-tab', 'district-summary']) {
+          const sections = DISTRICT_SECTIONS.filter((s) => prefix === 'district-tab' || s !== 'overview');
+          // Forwards, then backwards, so every item is reached from both sides
+          for (const id of [...sections, ...[...sections].reverse()]) {
+            await page.getByTestId(`${prefix}-${id}`).click();
+            const at = sections.indexOf(id);
+            for (const neighbour of [sections[at - 1], sections[at + 1]].filter(Boolean)) {
+              await expect
+                .poll(() => visibleInRail(page, `${prefix}-${neighbour}`), {
+                  message: `${neighbour} beside ${prefix}-${id}`,
+                })
+                .toBeGreaterThanOrEqual(32);
+            }
+            await expect.poll(() => isInsideRail(page, `${prefix}-${id}`)).toBe(true);
+          }
+        }
+        for (const [id, neighbour] of [['food', 'travel'], ['alerts', 'weather'], ['news', 'alerts']]) {
+          await page.getByTestId(`district-tab-${id}`).click();
+          await page.waitForTimeout(400);
+          console.log(`peek ${vp.width} ${lang} ${id}: ${neighbour} ${await visibleInRail(page, `district-tab-${neighbour}`)}px, weather ${await visibleInRail(page, 'district-tab-weather')}px`);
+        }
+        const bars = await page
+          .locator('aside [data-scroll-rail]')
+          .evaluateAll((els) => (els as HTMLElement[]).map((el) => {
+              const s = getComputedStyle(el);
+              return el.offsetHeight - el.clientHeight - parseFloat(s.borderTopWidth) - parseFloat(s.borderBottomWidth);
+            })
+          );
+        expect(bars).toEqual([0, 0]);
+        expect(errors).toEqual([]);
+      });
+    }
+  }
+
+  test('captures the UI polish screenshot matrix', async ({ page }) => {
+    const outDir = process.env.MAP_QA_OUT_DIR;
+    test.skip(!outDir, 'Set MAP_QA_OUT_DIR to capture screenshots');
+    test.setTimeout(900_000);
+    for (const vp of SLICE_1_VIEWPORTS.filter((v) => v.height >= 800)) {
+      for (const lang of ['bn', 'en']) {
+        for (const theme of ['light', 'dark']) {
+          const shot = async (state: string) => {
+            await page.waitForTimeout(500);
+            await page.screenshot({
+              path: `${outDir}/polish2_${lang}_${theme}_${vp.width}x${vp.height}_${state}.png`,
+            });
+          };
+          await page.setViewportSize(vp);
+          await openStack(page, 'plain', { lang, theme });
+          await shot('cards');
+          await page.getByTestId('developing-event-others-toggle').click();
+          await shot('others');
+          if (vp.width >= 768) {
+            await openStack(page, 'plain', { lang, theme, district: true });
+            await shot('cards-panel');
+          }
+          await openDistrictNews(page, { lang, theme });
+          await shot('news');
+          await page.getByTestId('news-category-trigger').click();
+          await shot('news-menu');
+          await page.getByTestId('news-category-option-transport').click();
+          await shot('news-transport');
+          await page.getByTestId('district-tab-food').click();
+          await shot('food-peek');
+          if (vp.width < 768) await setDetent(page, 'half');
+          await openDistrict(page, { lang, theme, d: 'chapainawabganj' });
+          await page.getByTestId('district-panel-minimize').click();
+          await shot('minimized');
+        }
+      }
+    }
   });
 });

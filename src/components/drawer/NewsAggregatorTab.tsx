@@ -1,15 +1,17 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
+  Check,
+  ChevronDown,
   ExternalLink,
   Clock,
   Info,
   Newspaper,
-  Filter,
   ShieldCheck,
   AlertTriangle,
   ChevronRight,
+  X,
 } from 'lucide-react';
 import {
   NEWS_CATEGORIES,
@@ -30,6 +32,7 @@ import {
   newsCategoryLabel,
   t,
 } from '@/i18n/map';
+import { Popover } from '@/components/hud/primitives';
 import { cn } from '@/lib/utils';
 import type { NewsCluster, Language, NewsCategory } from '@/types';
 
@@ -49,6 +52,167 @@ const CATEGORIES: readonly NewsCategory[] = [
   'Local',
 ];
 
+interface CategoryOption<Id extends string> {
+  id: Id;
+  label: string;
+  color?: string;
+  count: number;
+}
+
+/** One-row category filter: a trigger naming the active category, its list, and a reset button. */
+function NewsCategoryFilter<Id extends string>({
+  options,
+  value,
+  resetId,
+  language,
+  onChange,
+}: {
+  options: CategoryOption<Id>[];
+  value: Id;
+  /** The "All" option: always first in the list, and what the reset button selects. */
+  resetId: Id;
+  language: Language;
+  onChange: (id: Id) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const isBn = language === 'bn';
+  const active = options.find((o) => o.id === value) ?? options[0];
+  // "All", then categories with news, then empty ones (the sort is stable)
+  const rank = (o: CategoryOption<Id>) => (o.id === resetId ? 0 : o.count > 0 ? 1 : 2);
+  const sorted = [...options].sort((a, b) => rank(a) - rank(b));
+
+  const handleListKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const items = Array.from(
+      e.currentTarget.querySelectorAll<HTMLElement>('[role="option"]')
+    );
+    const current = items.indexOf(document.activeElement as HTMLElement);
+    const last = items.length - 1;
+    const next =
+      e.key === 'ArrowDown'
+        ? Math.min(current + 1, last)
+        : e.key === 'ArrowUp'
+          ? Math.max(current - 1, 0)
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? last
+              : null;
+    if (next === null) return;
+    e.preventDefault();
+    items[next].focus();
+  };
+
+  const dot = (color: string) => (
+    <span
+      aria-hidden="true"
+      className="h-2 w-2 shrink-0 rounded-full"
+      style={{ backgroundColor: color }}
+    />
+  );
+
+  return (
+    <div ref={rowRef} data-testid="news-category-filter" className="flex items-center gap-1">
+      <Popover
+        open={open}
+        onOpenChange={setOpen}
+        align="start"
+        aria-label={isBn ? 'সংবাদের বিভাগ' : 'News category'}
+        className="w-[248px] !bg-white p-1 !backdrop-blur-none dark:!bg-slate-900"
+        trigger={(triggerProps) => (
+          <button
+            {...triggerProps}
+            type="button"
+            data-testid="news-category-trigger"
+            className={cn(
+              'inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--hud-border)] px-3 text-[13px] whitespace-nowrap lg:min-h-9',
+              'cursor-pointer text-[var(--hud-text)] transition-colors duration-[var(--motion-fast)] select-none',
+              'hover:bg-slate-900/5 dark:hover:bg-white/8',
+              'focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]'
+            )}
+          >
+            <span className="text-[var(--hud-text-muted)]">{isBn ? 'বিভাগ:' : 'Category:'}</span>
+            {active.color && dot(active.color)}
+            <span className="font-semibold tabular-nums">
+              {active.label} ({formatNumber(active.count, language)})
+            </span>
+            <ChevronDown
+              size={14}
+              aria-hidden="true"
+              className={cn(
+                'shrink-0 text-[var(--hud-text-muted)] transition-transform duration-[var(--motion-fast)]',
+                open && 'rotate-180'
+              )}
+            />
+          </button>
+        )}
+      >
+        <div
+          role="listbox"
+          aria-label={isBn ? 'সংবাদের বিভাগ' : 'News category'}
+          data-testid="news-category-list"
+          onKeyDown={handleListKeyDown}
+        >
+          {sorted.map((option) => {
+            const selected = option.id === active.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                // Only the selected option is a tab stop, so the popover focuses it on open
+                tabIndex={selected ? 0 : -1}
+                data-testid={`news-category-option-${option.id}`}
+                onClick={() => {
+                  onChange(option.id);
+                  setOpen(false);
+                }}
+                className={cn(
+                  'flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left text-[13px] lg:min-h-9',
+                  'transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 dark:hover:bg-white/10',
+                  'focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--map-brand)]',
+                  option.count > 0 || option.id === resetId
+                    ? 'font-medium text-[var(--hud-text)]'
+                    : 'text-[var(--hud-text-muted)]',
+                  selected && 'bg-slate-900/6 font-semibold dark:bg-white/10'
+                )}
+              >
+                {option.color && dot(option.color)}
+                <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                <span className="text-xs tabular-nums">
+                  {formatNumber(option.count, language)}
+                </span>
+                <Check
+                  size={14}
+                  aria-hidden="true"
+                  className={cn('shrink-0', !selected && 'invisible')}
+                />
+              </button>
+            );
+          })}
+        </div>
+      </Popover>
+
+      {active.id !== resetId && (
+        <button
+          type="button"
+          data-testid="news-category-reset"
+          aria-label={isBn ? 'সব বিভাগ দেখান' : 'Show all categories'}
+          onClick={() => {
+            onChange(resetId);
+            // This button unmounts, so keep keyboard focus in the row
+            rowRef.current?.querySelector('button')?.focus();
+          }}
+          className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--hud-text-muted)] transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 hover:text-[var(--hud-text)] focus-visible:outline-2 focus-visible:outline-[var(--map-brand)] lg:h-9 lg:w-9 dark:hover:bg-white/10"
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
+
 function LiveNewsDistrictView({
   features,
   language,
@@ -63,13 +227,21 @@ function LiveNewsDistrictView({
   const [selectedCategory, setSelectedCategory] = useState<ContractNewsCategory | 'all'>('all');
   const isBn = language === 'bn';
 
-  const categoryCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: features.length };
+  const options = useMemo<CategoryOption<ContractNewsCategory | 'all'>[]>(() => {
+    const counts: Record<string, number> = {};
     for (const f of features) {
       counts[f.properties.category] = (counts[f.properties.category] ?? 0) + 1;
     }
-    return counts;
-  }, [features]);
+    return [
+      { id: 'all', label: isBn ? 'সব' : 'All', count: features.length },
+      ...NEWS_CATEGORIES.map((cat) => ({
+        id: cat,
+        label: isBn ? NEWS_CATEGORY_STYLE[cat].label_bn : NEWS_CATEGORY_STYLE[cat].label_en,
+        color: NEWS_CATEGORY_STYLE[cat].color,
+        count: counts[cat] ?? 0,
+      })),
+    ];
+  }, [features, isBn]);
 
   const filtered = useMemo(() => {
     const list =
@@ -82,79 +254,14 @@ function LiveNewsDistrictView({
   }, [features, selectedCategory]);
 
   return (
-    <div className="space-y-4 pb-4">
-      {/* 9-Category Contract Filter Pills */}
-      <div className="flex flex-wrap gap-1.5 pb-1">
-        <button
-          type="button"
-          onClick={() => setSelectedCategory('all')}
-          className={cn(
-            'rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer select-none flex items-center gap-1.5',
-            selectedCategory === 'all'
-              ? isDark
-                ? 'bg-sky-500 text-white shadow-sm ring-1 ring-sky-400/50'
-                : 'bg-sky-600 text-white shadow-sm ring-1 ring-sky-500/50'
-              : isDark
-              ? 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800'
-              : 'bg-white border border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-100'
-          )}
-        >
-          <span>{isBn ? 'সব' : 'All'}</span>
-          <span
-            className={cn(
-              'text-[10px] px-1.5 rounded-full font-bold',
-              selectedCategory === 'all'
-                ? 'bg-white/20 text-white'
-                : isDark
-                ? 'bg-slate-800 text-slate-400'
-                : 'bg-slate-100 text-slate-500'
-            )}
-          >
-            {categoryCounts.all ?? 0}
-          </span>
-        </button>
-
-        {NEWS_CATEGORIES.map((cat) => {
-          const count = categoryCounts[cat] ?? 0;
-          const meta = NEWS_CATEGORY_STYLE[cat];
-          const isSelected = selectedCategory === cat;
-          return (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setSelectedCategory(cat)}
-              className={cn(
-                'rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer select-none flex items-center gap-1.5',
-                isSelected
-                  ? isDark
-                    ? 'bg-sky-500 text-white shadow-sm ring-1 ring-sky-400/50'
-                    : 'bg-sky-600 text-white shadow-sm ring-1 ring-sky-500/50'
-                  : isDark
-                  ? 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800'
-                  : 'bg-white border border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-100'
-              )}
-            >
-              <span
-                className="h-2 w-2 rounded-full shrink-0"
-                style={{ backgroundColor: isSelected ? '#ffffff' : meta.color }}
-              />
-              <span>{isBn ? meta.label_bn : meta.label_en}</span>
-              <span
-                className={cn(
-                  'text-[10px] px-1.5 rounded-full font-bold',
-                  isSelected
-                    ? 'bg-white/20 text-white'
-                    : isDark
-                    ? 'bg-slate-800 text-slate-400'
-                    : 'bg-slate-100 text-slate-500'
-                )}
-              >
-                {count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+    <div className="space-y-3 pb-4">
+      <NewsCategoryFilter
+        options={options}
+        value={selectedCategory}
+        resetId="all"
+        language={language}
+        onChange={setSelectedCategory}
+      />
 
       {filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
@@ -334,60 +441,28 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
   }
 
   return (
-    <div className="space-y-4 pb-4">
-      {/* Category Filter Pills with Active Counts */}
-      <div className="flex flex-wrap gap-1.5 pb-1">
-        {CATEGORIES.map((cat) => {
-          const isSelected = activeCategory === cat;
-          const count = categoryCounts[cat] || 0;
-          return (
-            <button
-              key={cat}
-              onClick={() => setActiveCategory(cat)}
-              className={cn(
-                'rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer select-none flex items-center gap-1.5',
-                isSelected
-                  ? isDark
-                    ? 'bg-sky-500 text-white shadow-sm ring-1 ring-sky-400/50'
-                    : 'bg-sky-600 text-white shadow-sm ring-1 ring-sky-500/50'
-                  : isDark
-                    ? 'bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800'
-                    : 'bg-white border border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-100'
-              )}
-            >
-              <span>{newsCategoryLabel(cat, language)}</span>
-              <span
-                className={cn(
-                  'text-[10px] px-1.5 py-0.2 rounded-full font-bold tabular-nums',
-                  isSelected
-                    ? 'bg-white/20 text-white'
-                    : isDark
-                      ? 'bg-slate-800 text-slate-400'
-                      : 'bg-slate-100 text-slate-500'
-                )}
-              >
-                {formatNumber(count, language)}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+    <div className="space-y-3 pb-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <NewsCategoryFilter
+          options={CATEGORIES.map((cat) => ({
+            id: cat,
+            label: newsCategoryLabel(cat, language),
+            count: categoryCounts[cat] || 0,
+          }))}
+          value={activeCategory}
+          resetId="All"
+          language={language}
+          onChange={setActiveCategory}
+        />
 
-      {/* Outlet Filter Bar */}
-      {availableOutlets.length > 1 && (
-        <div className="flex items-center gap-2 pt-0.5 pb-1">
-          <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 shrink-0">
-            <Filter size={12} />
-            <span className={cn('font-medium text-[11px]', latinCaps(language))}>
-              {t('news.filterOutlet', language)}
-            </span>
-          </div>
-
+        {availableOutlets.length > 1 && (
           <select
+            aria-label={t('news.filterOutlet', language).replace(/:$/, '')}
             value={selectedOutlet}
             onChange={(e) => setSelectedOutlet(e.target.value)}
             className={cn(
-              'text-xs rounded-lg px-2.5 py-1 font-medium border outline-none cursor-pointer transition-colors',
+              'min-h-11 min-w-0 max-w-full rounded-lg border px-2.5 text-xs font-medium cursor-pointer transition-colors lg:min-h-9',
+              'focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
               isDark
                 ? 'bg-slate-900 border-slate-800 text-slate-200 hover:border-slate-700'
                 : 'bg-white border-slate-200 text-slate-800 hover:border-slate-300'
@@ -402,8 +477,8 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
               </option>
             ))}
           </select>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Clustered News Cards */}
       {filtered.length === 0 ? (

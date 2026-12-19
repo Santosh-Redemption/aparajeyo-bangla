@@ -22,6 +22,9 @@ function follows(a: Node, b: Node): boolean {
   return Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 }
 
+/** Fixed, so a long district name truncates instead of widening the minimized bar. */
+const MINIMIZED_WIDTH_PX = 240;
+
 /** Share of the pointer's movement the sheet follows past its tallest detent. */
 const OVERPULL = 0.2;
 
@@ -294,7 +297,7 @@ export default function MapPanel({
     onDetentChange(nextSheetDetent(detent, isShortViewport));
   };
 
-  const desktopWidth = isDesktopWide ? 400 : 360;
+  const desktopWidth = panelMinimized ? MINIMIZED_WIDTH_PX : isDesktopWide ? 400 : 360;
 
   return (
     <>
