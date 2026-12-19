@@ -29,7 +29,7 @@ export const segment = (isSelected: boolean) =>
     : "text-[var(--hud-text-muted)] hover:text-[var(--hud-text)]");
 
 export const pill = (isSelected: boolean) =>
-  `inline-flex ${TARGET} items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors `
+  `inline-flex ${TARGET} min-w-[44px] items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors `
   + (isSelected
     ? "border-[var(--lens-food)] bg-[var(--lens-food)]/8 text-[var(--lens-food)]"
     : "border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8");
