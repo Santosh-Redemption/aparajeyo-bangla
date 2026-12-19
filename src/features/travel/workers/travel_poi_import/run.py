@@ -13,7 +13,11 @@ from typing import Any
 from urllib.parse import urlparse
 
 from travel_poi_import.models import RejectedPoiCandidate, TravelPoiCandidate
-from travel_poi_import.osm_ingest import fetch_overpass_pois, parse_overpass_elements
+from travel_poi_import.osm_ingest import (
+    fetch_overpass_pois,
+    parse_overpass_elements,
+    resolve_overpass_endpoints,
+)
 from travel_poi_import.overture_ingest import parse_overture_records, read_overture_parquet
 from travel_poi_import.pipeline import import_travel_candidates
 from travel_shared.db import get_pg_connection, now_bst_ymd
@@ -37,6 +41,15 @@ def _build_parser() -> argparse.ArgumentParser:
         "--fetch-overpass",
         action="store_true",
         help="Fetch fresh Bangladesh Travel POIs from Overpass API",
+    )
+    parser.add_argument(
+        "--overpass-url",
+        type=str,
+        default=None,
+        help=(
+            "Primary Overpass API interpreter URL (defaults to OVERPASS_URL env var; "
+            "built-in mirrors used as fallback)"
+        ),
     )
     parser.add_argument(
         "--overture-parquet",
@@ -168,7 +181,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         candidates.extend(cands)
         rejects.extend(rejs)
     elif args.fetch_overpass:
-        elements = fetch_overpass_pois()
+        try:
+            endpoints = resolve_overpass_endpoints(args.overpass_url)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        elements = fetch_overpass_pois(endpoints=endpoints)
         cands, rejs = parse_overpass_elements(elements)
         candidates.extend(cands)
         rejects.extend(rejs)

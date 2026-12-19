@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+import os
+import sys
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 import phonenumbers
@@ -21,7 +24,12 @@ from travel_poi_import.models import (
 )
 from travel_shared.bangla_norm import resolve_bilingual_names
 
-DEFAULT_OVERPASS_URL = "https://overpass-api.de/api/interpreter"
+DEFAULT_OVERPASS_MIRRORS: tuple[str, ...] = (
+    "https://overpass-api.de/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+)
+DEFAULT_OVERPASS_URL = DEFAULT_OVERPASS_MIRRORS[0]
 USER_AGENT = "AparajeyoTravelSync/0.1 (+https://aparajeyo.com)"
 
 
@@ -209,19 +217,90 @@ def build_overpass_query(bbox: tuple[float, float, float, float] = BANGLADESH_BB
     )
 
 
+def resolve_overpass_endpoints(
+    endpoint: str | None = None,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> tuple[str, ...]:
+    """Resolve primary Overpass URL (--overpass-url / OVERPASS_URL) followed by fallback mirrors."""
+    env_map = os.environ if env is None else env
+    raw_primary = (endpoint if endpoint is not None else env_map.get("OVERPASS_URL") or "").strip()
+    if not raw_primary:
+        return DEFAULT_OVERPASS_MIRRORS
+    parsed = urlparse(raw_primary)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError("OVERPASS_URL / --overpass-url must be a valid http:// or https:// URL")
+    return (raw_primary, *(mirror for mirror in DEFAULT_OVERPASS_MIRRORS if mirror != raw_primary))
+
+
+def _is_retryable_status(status_code: int) -> bool:
+    return status_code == 429 or 500 <= status_code <= 599
+
+
 def fetch_overpass_pois(
     *,
-    endpoint: str = DEFAULT_OVERPASS_URL,
+    endpoint: str | None = None,
+    endpoints: Sequence[str] | None = None,
     bbox: tuple[float, float, float, float] = BANGLADESH_BBOX,
     timeout: float = 120.0,
+    env: Mapping[str, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Fetch Overpass JSON elements for Bangladesh travel POIs over HTTPS."""
+    """Fetch Overpass JSON elements for Bangladesh travel POIs with mirror fallback."""
+    targets = (
+        tuple(endpoints) if endpoints is not None else resolve_overpass_endpoints(endpoint, env=env)
+    )
+    if not targets:
+        raise ValueError("At least one Overpass endpoint is required")
+
     query = build_overpass_query(bbox)
+    last_error: Exception | None = None
+
     with httpx.Client(timeout=timeout, headers={"User-Agent": USER_AGENT}) as client:
-        response = client.post(endpoint, data={"data": query})
-        response.raise_for_status()
-        payload = response.json()
-    elements = payload.get("elements")
-    if not isinstance(elements, list):
-        raise ValueError("Overpass response missing 'elements' list")
-    return [dict(el) for el in elements if isinstance(el, Mapping)]
+        for index, target in enumerate(targets, start=1):
+            has_fallback = index < len(targets)
+            try:
+                response = client.post(target, data={"data": query})
+            except httpx.RequestError as exc:
+                last_error = exc
+                suffix = "falling back to next mirror" if has_fallback else "no mirrors left"
+                print(
+                    f"[travel-poi-import] Overpass request error on {target}: {exc} ({suffix})",
+                    file=sys.stderr,
+                )
+                continue
+
+            if _is_retryable_status(response.status_code):
+                last_error = httpx.HTTPStatusError(
+                    f"Overpass HTTP {response.status_code}",
+                    request=response.request,
+                    response=response,
+                )
+                suffix = "falling back to next mirror" if has_fallback else "no mirrors left"
+                print(
+                    f"[travel-poi-import] Overpass HTTP {response.status_code} on {target} "
+                    f"({suffix})",
+                    file=sys.stderr,
+                )
+                continue
+
+            response.raise_for_status()
+
+            try:
+                payload = response.json()
+                elements = payload.get("elements") if isinstance(payload, Mapping) else None
+                if not isinstance(elements, list):
+                    raise ValueError("Overpass response missing 'elements' list")
+            except ValueError as exc:
+                last_error = exc
+                suffix = "falling back to next mirror" if has_fallback else "no mirrors left"
+                print(
+                    f"[travel-poi-import] Invalid Overpass payload from {target}: {exc} ({suffix})",
+                    file=sys.stderr,
+                )
+                continue
+
+            return [dict(el) for el in elements if isinstance(el, Mapping)]
+
+    if last_error is not None:
+        raise last_error
+    raise RuntimeError("Failed to fetch Overpass POIs from all mirrors")

@@ -20,9 +20,11 @@ from travel_poi_import.classify import (
 )
 from travel_poi_import.models import TRAVEL_CATEGORIES
 from travel_poi_import.osm_ingest import (
+    DEFAULT_OVERPASS_MIRRORS,
     DEFAULT_OVERPASS_URL,
     fetch_overpass_pois,
     parse_overpass_elements,
+    resolve_overpass_endpoints,
 )
 from travel_poi_import.overture_ingest import parse_overture_records, read_overture_parquet
 from travel_shared.bangla_norm import (
@@ -286,6 +288,61 @@ def test_fetch_overpass_pois_uses_polite_user_agent() -> None:
     assert len(elements) == 1
     sent_headers = route.calls[0].request.headers
     assert "AparajeyoTravelSync" in sent_headers["user-agent"]
+
+
+@respx.mock
+def test_fetch_overpass_pois_falls_back_across_mirrors_on_429_5xx_and_invalid_json(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert len(DEFAULT_OVERPASS_MIRRORS) == 3
+    m1, m2, m3 = DEFAULT_OVERPASS_MIRRORS
+
+    r1 = respx.post(m1).mock(return_value=httpx.Response(429, text="rate limited"))
+    r2 = respx.post(m2).mock(return_value=httpx.Response(200, text="<html>Overpass busy</html>"))
+    r3 = respx.post(m3).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "elements": [
+                    {
+                        "type": "node",
+                        "id": 43,
+                        "lat": 24.36,
+                        "lon": 88.60,
+                        "tags": {"tourism": "museum", "name": "Varendra Museum"},
+                    }
+                ]
+            },
+        )
+    )
+
+    elements = fetch_overpass_pois()
+    assert r1.called
+    assert r2.called
+    assert r3.called
+    assert len(elements) == 1
+    assert elements[0]["id"] == 43
+    err = capsys.readouterr().err
+    assert "429" in err
+    assert "falling back" in err
+
+
+@respx.mock
+def test_fetch_overpass_pois_respects_env_overpass_url_and_fails_fast_on_400() -> None:
+    custom = "https://mirror.custom.bd/api/interpreter"
+    endpoints = resolve_overpass_endpoints(env={"OVERPASS_URL": custom})
+    assert endpoints[0] == custom
+    assert len(endpoints) == 4
+
+    route_custom = respx.post(custom).mock(return_value=httpx.Response(503, text="unavailable"))
+    route_default = respx.post(DEFAULT_OVERPASS_MIRRORS[0]).mock(
+        return_value=httpx.Response(400, text="bad syntax")
+    )
+
+    with pytest.raises(httpx.HTTPStatusError):
+        fetch_overpass_pois(env={"OVERPASS_URL": custom})
+    assert route_custom.called
+    assert route_default.called
 
 
 def test_normalization_config_and_stable_uuid() -> None:
