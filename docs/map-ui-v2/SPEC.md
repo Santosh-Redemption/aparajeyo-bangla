@@ -35,60 +35,77 @@ lang:       'en' | 'bn'        // stored; drives <html lang> and numerals
 
 ## 2.3 Layout zones
 
-Controls fall into two groups. **App controls** sit top-right: Alerts bell, language, theme. **Map controls** sit on the right edge: Layers, +, −, reset.
+Controls fall into two groups. **App controls** sit top-right: Alerts bell, language, theme. **Map controls** sit on the left edge: Layers, +, −, reset, my location. The detail panel docks on the right ([ADR-0003](../map-ux/adr/0003-detail-panel-docks-right.md)).
 
 ```
 DESKTOP >=1024, nothing selected
 +--------------------------------------------------------------------------+
-| [Search districts or places...] [filters, lens only]   [Bell][EN][Sun]   |
-|                                                                  [Lyr]   |
-|                                                                  [ + ]   |
-|                         PLAIN MAP OF BANGLADESH                  [ - ]   |
-|                         (64 tappable districts)                  [ o ]   |
-|                                                                          |
-| [Map key]              [ Map | Food | News ]                 (c) OSM CARTO|
+| [Search districts or places...] [filters, lens only]     [Bell][EN][Sun] |
+| [Alert / event banner]                                                   |
+| [Lyr]                                                                    |
+| [ + ]                                                                    |
+| [ - ]                   PLAIN MAP OF BANGLADESH                          |
+| [ o ]                   (64 tappable districts)                          |
+| [loc]                                                                    |
+|                                                                    [Ora] |
+| [Map key]       [ Food | News | Travel | Weather | Alerts ](c) OSM CARTO |
 +--------------------------------------------------------------------------+
 
-DESKTOP >=1024, district open (panel docks under search, left)
+DESKTOP >=1024, district open (panel docks on the right)
 +--------------------------------------------------------------------------+
-| [Search districts or places...] [filters, lens only]   [Bell][EN][Sun]   |
-| +------------------------------+                                 [Lyr]   |
-| | Dhaka                    [x] |                                 [ + ]   |
-| | Dhaka Division               |    MAP (padding keeps           [ - ]   |
-| | 3 alerts . 5 news . 320 food |     Dhaka centred here)         [ o ]   |
-| | Overview | Alerts | News |...|                                         |
-| | [Show food in Dhaka]         | [Map key]   [ Map | Food | News ]       |
-| +------------------------------+                             (c) OSM CARTO|
+| [Search districts or places...] [filters, lens only]     [Bell][EN][Sun] |
+| [Alert / event banner]                +--------------------------------+ |
+| [Lyr]                                 | Dhaka  (BN name)         [^][x]| |
+| [ + ]                                 | Dhaka Division                 | |
+| [ - ]     MAP (padding keeps          | [3 alerts][5 news][320 food]>  | |
+| [ o ]      Dhaka centred here)        | Overview | Alerts | News | >   | |
+| [loc]                                 | [Show food in Dhaka]           | |
+| [Map key]                      [Ora]  |                                | |
+| [ Food | News | Travel | ... ]        +--------------------------------+ |
 +--------------------------------------------------------------------------+
 
 MOBILE <768                        MOBILE, sheet at peek
-+---------------------------+      +---------------------------+
-| [Search...     ][Bell][..]|      | [Search...     ][Bell][..]|
-| [All][Restaurants][Str>>  |      |                           |
-|                     [Lyr] |      |          MAP        [ o ] |
-|        MAP          [ + ] |      | +--------=====----------+ |
-|                     [ - ] |      | | Dhaka              [x]| |
-| [Map key]           [ o ] |      | | 3 alerts . 320 food   | |
-| [  Map  | Food  | News  ] |      | | Overview | Alerts |...| |
-+---------------------------+      +---------------------------+
++-----------------------------+    +-----------------------------+
+| [Search...]      [Bell][..] |    | [Search...]      [Bell][..] |
+| [All][Restaurants][Street>> |    | [All][Restaurants][Street>> |
+| [Alert headline, 2 lines][x]|    | [Alert headline, 2 lines][x]|
+| [Lyr]                       |    | [Lyr]        MAP            |
+| [ + ]        MAP            |    | [ o ]                       |
+| [ - ]                       |    | [loc]                 [Ora] |
+| [ o ]                       |    |----------- ===== -----------|
+| [loc]                       |    | Dhaka                [^][x] |
+| [Map key]             [Ora] |    | [3 alerts][5 news][320 fo>> |
+| [Food|News|Travel|Wea.|Al.] |    | Overview | Alerts | News |>>|
++-----------------------------+    +-----------------------------+
                                      dock hidden while sheet open
 ```
 
-**Why put the panel on the left:**
+`[Ora]` is the chat launcher. It sits at the right edge, above the dock or the peek sheet.
 
-- Search, results and details share one column, so the eye never jumps across the screen.
-- The right-side controls never move.
-- It matches the Google and Apple Maps desktop layout users already know.
+**Why the panel is on the right:**
+
+- The shipped map padding, the `--panel-inset-right` variable, the chat offset and the tests all depend on it.
+- The map controls keep the left edge, so the panel never covers them.
+- Moving it left would change the map camera, and the audit showed no benefit.
+
+**Stacking:** layers flow in two measured stacks, not at fixed offsets ([ADR-0001](../map-ux/adr/0001-measured-hud-stacks.md)).
+
+- **Top, below the top bar:** critical alert, developing event, then national news (or the event stepper on mobile).
+- **Bottom, from the screen edge up:** dock, time bar, then map key or hint.
 
 **Responsive rules:**
 
-- **≥ 1024 px:** the filter strip shares the search row. The panel is 400 px wide.
-- **768–1023 px:** the filter strip drops below search. The panel is 360 px wide.
+- **≥ 1024 px:** the filter strip shares the search row. The panel is 400 px wide and starts under the top bar.
+- **768–1023 px:** the filter strip drops below search. The panel is 360 px wide and starts under the search row. Filters and banners use the width beside it.
 - **< 768 px:**
   - The panel becomes a bottom sheet with three detents: peek 30 dvh, half 60 dvh, full 92 dvh.
+  - Peek shows the handle, title, summary chips and section tabs, with no body. If height runs out, the chips drop first, then the tabs. Choosing a chip or tab opens half.
+  - News, alert and event drawers share the panel's look but have no detents and no handle: 78 dvh for news and alerts, 68 dvh for events ([ADR-0004](../map-ux/adr/0004-drawers-share-shell-not-mappanel.md)).
   - The dock hides while the sheet is open.
-  - +/− hide when the sheet is at half or full.
+  - The map controls hide when the sheet is at half or full, or a drawer is open.
+  - Alert and event headlines wrap to two lines and are the tap target. National news is a pill with a count.
   - Language and theme move into the ⋯ menu.
+- **Dock labels:** every item shows its name. The label sits under the icon when the dock has less than 560 px, and beside it otherwise ([ADR-0002](../map-ux/adr/0002-labelled-dock-over-canvas-coverage.md)).
 - **Height < 500 px:** the sheet stops at half and the dock shows icons only.
 - **Everywhere:**
   - Use `dvh` units and `env(safe-area-inset-*)`.
@@ -138,12 +155,14 @@ All non-text colours need at least 3:1 contrast against both basemaps' land colo
 **Surfaces**
 
 - HUD background: white at 92% (light) or slate-900 at 88% (dark), with a 1 px border, a soft shadow and a 12 px blur.
+- No `backdrop-filter` on panels, sheets, drawers, mobile chat or full-screen backdrops. They are solid.
 - Radii: 16 px for containers, 12 px for controls, full for chips.
 - Z-index ladder: map 0, HUD 20, popover 30, panel 40, toast 50.
 
 **Motion**
 
 - HUD transitions take 150–200 ms with ease-out.
+- The sheet follows the finger 1:1, settles in 200 ms, and can be caught while it settles.
 - `flyTo` takes at most 800 ms.
 - Nothing loops.
 - With reduced motion: no transitions, and `jumpTo` replaces `flyTo`.
@@ -151,7 +170,7 @@ All non-text colours need at least 3:1 contrast against both basemaps' land colo
 **Type**
 
 - Bricolage Grotesque for EN headings. Anek Bangla for BN.
-- HUD text is at least 14 px (12 px only for attribution, and for dock labels that sit under their icon).
+- HUD text aims for at least 14 px. Exceptions: 12 px for attribution and for dock labels that sit under their icon; 13 px for district tabs. Some secondary lines are still 10–12 px ([CLOSEOUT](../map-ux/CLOSEOUT.md#known-limits)).
 - Bangla line height is at least 1.5.
 - No `uppercase` or `tracking-*` on Bangla.
 - Numerals are formatted with `Intl.NumberFormat('bn-BD' | 'en-US')`.

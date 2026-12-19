@@ -1,8 +1,8 @@
 # Map UI inventory
 
-Read from `main` at `0a3a959` on 2026-12-17. Static reading only: nothing here has been verified in a browser. Paths are relative to `src/`.
+First read from `main` at `0a3a959` on 2026-12-17. Updated on 2026-12-19 to match `312607c`, after Slices 0–10. Paths are relative to `src/` unless they start with `docs/`, `e2e/` or `tests/`.
 
-Rules for changing any of this: [CLAUDE_RULES.md](CLAUDE_RULES.md). Earlier design spec: `docs/map-ui-v2/SPEC.md`.
+Rules for changing any of this: [CLAUDE_RULES.md](CLAUDE_RULES.md). Design spec: `docs/map-ui-v2/SPEC.md`. Measured results: [CLOSEOUT.md](CLOSEOUT.md).
 
 ## Component tree
 
@@ -14,26 +14,28 @@ app/layout.tsx                     fonts, globals.css, <html lang="bn">
          └─ MapProvider
             ├─ map/BangladeshMap   MapLibre canvas + hover tooltip
             ├─ hud/MapHudV2        root: fixed z-20, data-testid="map-hud-v2"
-            │  ├─ background wrapper (inert while the mobile sheet is full)
+            │  ├─ background layer (inert while the mobile sheet is full
+            │  │  or mobile chat is open)
             │  │  ├─ top bar
-            │  │  │  ├─ SearchComboboxV2
-            │  │  │  ├─ filter strips (inline >=1024px, stacked below <1024px):
-            │  │  │  │   Food / Travel / Weather / AlertsFilterStripV2
-            │  │  │  └─ app controls: AlertBell + language and theme toggles
-            │  │  │      (<768px: overflow Popover)
-            │  │  ├─ banners: CriticalAlertBanner, DevelopingEventBanner
-            │  │  ├─ map/MapControls (with hud/LayersMenu)
+            │  │  │  ├─ first row: SearchComboboxV2, inline filter strip (>=1024px),
+            │  │  │  │   app controls (AlertBell, language and theme toggles;
+            │  │  │  │   <768px: overflow Popover)
+            │  │  │  └─ stacked filter strips (<1024px):
+            │  │  │      Food / Travel / Weather / AlertsFilterStripV2
+            │  │  ├─ top banner column (data-hud-zone="banners"), in this order:
+            │  │  │   CriticalAlertBanner, DevelopingEventBanner, then in the news
+            │  │  │   lens NationalNewsBanner or (mobile) DevelopingEventStepper
+            │  │  ├─ map/MapControls (with hud/LayersMenu), left edge
             │  │  ├─ hud/MapKeyV2 (legend)
             │  │  ├─ hud/FirstRunHint
             │  │  ├─ hud/LensDock (the overlay/lens switcher)
-            │  │  ├─ news lens: NationalNewsBanner, then
-            │  │  │   NewsTimeBar or DevelopingEventStepper
-            │  │  ├─ weather: WeatherTimeBar (NewsTimeBar and WeatherTimeBar
-            │  │  │   share map/BstTimeBar)
+            │  │  ├─ time bar slot above the dock: NewsTimeBar, WeatherTimeBar
+            │  │  │   (both use map/BstTimeBar) or (>=768px) DevelopingEventStepper
             │  │  ├─ FoodRankedList / TravelRankedList
-            │  │  ├─ companion/CompanionDock (TigerCompanion launcher)
-            │  │  └─ chat wrapper → <ChatPanel>
+            │  │  └─ companion/CompanionDock (TigerCompanion launcher)
+            │  ├─ chat wrapper → <ChatPanel> (outside the background layer)
             │  ├─ drawer/NewsPinDrawer, AlertDetailDrawer, DevelopingEventDrawer
+            │  │   (shared look: drawer/drawerShell.ts)
             │  └─ hud/MapPanel (desktop column / mobile sheet)
             │     └─ TravelPlacePanelV2 | PlacePanelV2 | DistrictPanelV2
             │        └─ tabs: overview, weather (WeatherTab), alerts,
@@ -42,24 +44,34 @@ app/layout.tsx                     fonts, globals.css, <html lang="bn">
             └─ food toast (role="status")
 ```
 
-HUD primitives: `hud/primitives/` (`HudSurface`, `IconButton`, `Popover`, `SegmentedControl`, `Switch`, `Chip`). Toggles: `shared/TactileToggles`.
+HUD primitives: `hud/primitives/` (`HudSurface`, `IconButton`, `Popover`, `SegmentedControl`, `Switch`, `Chip`, `ScrollRail`). `ScrollRail` is the one horizontal scroller for district tabs, summary chips, filter strips and event day chips. It fades 24px only on sides that hide content. Toggles: `shared/TactileToggles`.
+
+## Measured stacks
+
+Layers do not use fixed offsets that depend on another layer's height. `MapHudV2` measures two stacks and publishes their edges as CSS variables ([ADR 0001](adr/0001-measured-hud-stacks.md)).
+
+- **Top column:** starts under every top-bar row (`--hud-top-bar-bottom`). Ranked lists start under its bottom edge (`--hud-top-column-bottom`).
+- **Bottom stack**, from the bottom: dock, time bar, then legend or hint, with 8px gaps. The launcher sits at the right edge, 8px above the dock or the peek sheet. At 768–1023px with a panel or drawer open, the time bar sits one launcher row higher.
+- The legend moves beside the map controls when a short screen cannot stack both. The zoom buttons hide only when the controls would reach the banner column. On mobile, all map controls hide while the sheet is above peek or a drawer is open.
+- A new HUD element joins a stack and carries `data-hud-zone`.
 
 ## Z-index
 
-`MapHudV2`'s root (`fixed z-20`) creates a stacking context. Every HUD value below is local to it. The top bar (`fixed z-30`) creates another, so values inside it cannot rise above 30 within the HUD.
+`MapHudV2`'s root (`fixed z-20`) creates a stacking context, so every HUD value below is local to it. The top bar (`fixed z-30`) creates another. The background layer is `fixed` too, so it is also a stacking context: with no `z-index` it sits under the chat, drawers and panel, and everything in it goes with it.
 
 | z | Element | Context |
 | --- | --- | --- |
 | auto | MapLibre canvas | shell |
 | 20 | HUD root | shell |
 | 50 | Food toast (`MapShell`), sits above the whole HUD | shell |
-| 20 | map controls, legend, hint, dock | HUD |
-| 25 (29 when "others" popover open) | banners | HUD |
-| 30 | top bar; map controls while LayersMenu is open | HUD |
-| 30 | time bar, event stepper, national news banner, ranked lists | HUD |
+| auto (41 when a top-bar popover opens beside the tablet panel) | background layer | HUD |
+| 20 | map controls, legend, hint, dock | background layer |
+| 25 (29 when "others" popover open) | banner column, including national news | background layer |
+| 30 | top bar; map controls while LayersMenu is open | background layer |
+| 30 | time bar or desktop event stepper, ranked lists | background layer |
 | `--z-popover` (30) | `Popover`, `IconButton` and toggle tooltips | nearest context |
-| 35 | chat panel, companion dock | HUD |
-| 36 | companion dock while mobile chat is open | HUD |
+| 35 | companion launcher | background layer |
+| 35 | chat wrapper | HUD |
 | 39 | mobile full-sheet backdrop (`MapPanel`) | HUD |
 | 40 | `MapPanel`; news, alert and event drawers and their mobile backdrops | HUD |
 | 50 (local) | search dropdown (inside top bar); national news list (inside its banner) | nested |
@@ -81,7 +93,11 @@ Set at runtime on the HUD root:
 | --- | --- |
 | `--panel-inset-right` | `0px`, or panel width + 16 (`376px` / `416px`) when a panel or drawer is open at `>=768px` |
 | `--sheet-inset-bottom` | `0px`, or `30dvh` / `60dvh` / `92dvh` on mobile |
-| `--panel-top-offset` | measured top-bar bottom + 8, minimum 68px |
+| `--panel-top-offset` | where the right panel and drawers start: 8px under the first top-bar row at 768–1023px, otherwise the same as `--hud-top-bar-bottom` |
+| `--hud-top-bar-bottom` | bottom of the whole top bar, filter rows included, + 8 (minimum 68px) |
+| `--hud-top-column-bottom` | bottom edge of the banner column |
+| `--hud-dock-top` | top of the dock, or of the minimized sheet, measured up from the bottom of the screen |
+| `--hud-bottom-stack-top` | top of the time bar if there is one, else of the dock, measured the same way |
 
 ## Breakpoints
 
@@ -90,26 +106,31 @@ JavaScript (`MapHudV2`, `window.innerWidth/innerHeight` through `useSyncExternal
 | Condition | Meaning |
 | --- | --- |
 | width `<768` | `isMobile`: bottom sheet, overflow menu, full-screen chat, 12px gutter (else 16px) |
+| width `768–1023` | `isTablet`: the panel starts under the first top-bar row; filters and banners keep to the width beside it |
 | width `>=1024` | `isDesktopWide`: inline filters, 400px panel (else 360px) |
-| width `<1280` with a drawer open | legend stacks above the dock |
-| height `<500` | `isShortViewport`: sheet capped at `half`, compact dock |
+| width `<1024`, or `<1280` with a drawer open, or under 1320px of free width with a time bar | legend stacks above the bottom stack |
+| height `<500` | `isShortViewport`: sheet capped at `half`, icon-only dock, chat may cover the time bar |
+
+The dock label layout is a container query, not a viewport one: icon over a 12px label below 560px of dock slot, icon beside a 14px label from 560px ([ADR 0002](adr/0002-labelled-dock-over-canvas-coverage.md)).
 
 Tailwind classes use `sm:`, `md:`, `max-md:`, `lg:` and `xl:` (mostly `md` / `max-md`). Map hooks and `lib/mapPadding.ts` also branch on 768px.
 
 ## Viewport units and safe areas
 
-- `100dvh`: shell and HUD root. Sheet detents 30/60/92dvh (`lib/mapSheet.ts`). Desktop chat `min(600px, 100dvh - 140px)`. Search results `min(60dvh, 26rem)`.
-- Not `dvh`: loading screen `h-screen`; `FoodRankedList` and `TravelRankedList` `max-h-[calc(100vh-12rem)]`; News and Alert drawers `max-md:h-[78vh]`. The event drawer uses `68dvh`.
-- `body { min-height: 100vh; overflow-y: auto }` in the base layer.
-- `env(safe-area-inset-*)` is used in `MapHudV2`, `MapPanel` and `CompanionDock`. No `viewport-fit=cover` was found (no `viewport` export), so on iOS these insets are expected to resolve to 0.
-- The three news, alert and event drawers have no safe-area padding in their container classes.
+- `100dvh`: shell and HUD root. Loading screen `h-dvh`. Sheet detents 30/60/92dvh (`lib/mapSheet.ts`). News and alert drawers 78dvh on mobile, event drawer 68dvh. Search results `min(60dvh, 26rem)`.
+- Desktop chat is at most 600px tall and shrinks to the room between the top bar and the bottom stack. Ranked lists and the national news list are also limited by the measured stacks.
+- Not `dvh`: `body { min-height: 100vh; overflow-y: auto }` in the base layer, shared with other routes.
+- `app/page.tsx` exports `viewport-fit=cover`, for `/` only. `env(safe-area-inset-*)` is used in `MapHudV2`, `MapPanel`, `CompanionDock`, `drawerShell.ts` and the map attribution rules in `globals.css`. **Not verified on iOS.**
 
 ## Panel and sheet behaviour (`hud/MapPanel.tsx`)
 
-- `>=768px`: non-modal column docked on the **right** (16px), top at `--panel-top-offset`. (Its doc comment says "left column"; the style sets `right`.)
-- `<768px`: bottom sheet, detents `peek` / `half` / `full`. Handle is draggable and also a button (44px). `full` is modal: focus trap, inert background, blurred backdrop.
-- Uses `backdrop-blur-xl` on the panel itself, as do the news drawer and others: check against the WebGL rule.
-- `DistrictPanelV2` scroll container: one `flex-1 overflow-y-auto ... px-5 py-4` below the header and tab list (a second identical branch serves the other load state).
+- `>=768px`: non-modal column docked on the **right** (16px), top at `--panel-top-offset` ([ADR 0003](adr/0003-detail-panel-docks-right.md)).
+- `<768px`: bottom sheet, detents `peek` / `half` / `full`. The handle is draggable and also a button (44px). `full` is modal: focus trap, inert background, dimmed backdrop.
+- The sheet follows the pointer 1:1 and settles in 200ms. A new drag can catch it while it settles. `snapDetentFromDrag` decides the detent.
+- Panel, drawers and backdrops are solid, with no `backdrop-filter`. Small HUD pieces keep their blur.
+- `DistrictPanelV2` has one scroll container, `district-panel-body` (`flex-1 overflow-y-auto … px-5 py-4`), below the header, summary chips and tab list. The loading skeleton renders inside it; there is no second branch. At mobile peek it is hidden, and chips drop before tabs when height runs out.
+- Choosing a chip or tab at peek also opens the sheet to `half`.
+- The news, alert and event drawers share `drawerShell.ts` but stay outside `MapPanel`: no detents and no drag handle ([ADR 0004](adr/0004-drawers-share-shell-not-mappanel.md)). They take focus on open. They do not restore it on close, and they unmount without an exit animation.
 - MapLibre padding follows the panel via `computeV2MapPadding` (`lib/mapPadding.ts`).
 
 ## Protected contracts
@@ -123,12 +144,13 @@ Props: `lang`, `selectedDistrictPcode: string | null`, `lens: "map" | "food" | "
 Mounted in `MapHudV2` only while `chatOpen`:
 
 - wrapper `data-hud-zone="chat"`, `z-[35]`
-- mobile: `fixed inset-0`, `className="rounded-none"`
-- desktop: 380px wide, `right: calc(var(--panel-inset-right) + 16px)`, `bottom: 40px + safe area`
+- mobile: `fixed inset-0`, opaque background, `className="rounded-none !backdrop-blur-none"`
+- desktop: 380px wide, `right: calc(var(--panel-inset-right) + 16px)`, 8px above the bottom stack (above the dock only when height is under 500px)
+- the wrapper (`role="group"`, `tabIndex={-1}`) takes focus on open; closing returns it to the launcher, or to search when the launcher is hidden
 - passes `lang={language}`, `lens={lens === 'travel' ? 'map' : lens}`, `navigate={navigateFromChat}`
 - `navigateFromChat` calls `applyChatDeepLink` (`lib/chatNavigation.ts`), which updates the store without `router.push`; on mobile it then closes the chat
 
-`CompanionDock` (props include `chatOpen`, `onToggleChat`, `isMobile`, `isPanelOpen`) positions itself relative to the same chat height expression, so change both together.
+`CompanionDock` (props `chatOpen`, `onToggleChat`, `isMobile`, `aboveSheet`, `hidden`) is the 44px launcher. It is not shown while chat is open. On mobile it is also hidden at half and full, while a drawer is open and while a ranked list is open.
 
 ### `<DistrictFoodCommunity>` (`features/food/ui`, off-limits)
 
@@ -152,16 +174,18 @@ Parameters the parser reads: `lens`, `overlay`, `view`, `metric`, `hour`, `date`
 
 ## Existing tests
 
-- Unit (`bun run test:unit`): `tests/unit/`, including `mapPadding`, `mapSheet`, `mapUrlState`, `mapStore`, `panels`, `primitives`, `tokens`, `chatNavigation`.
-- E2E: `e2e/` (`hud-v2`, `map-smoke`, `qa-v2`, `weather-v2`, `developing-events`). `playwright.config.ts` starts the server with `node`.
+- Unit (`bun run test:unit`): `tests/unit/`, including `mapPadding`, `mapSheet`, `mapUrlState`, `mapStore`, `panels`, `primitives`, `scrollRail`, `tokens`, `chatNavigation`.
+- E2E: `e2e/` (`map-ux`, `hud-v2`, `map-smoke`, `qa-v2`, `weather-v2`, `developing-events`). `map-ux` is the suite for this work. It needs a build with the API URLs set, and `MAP_QA_OUT_DIR` for its screenshot tests; see [CLOSEOUT.md](CLOSEOUT.md#how-to-reproduce). `playwright.config.ts` starts the server with `node`.
 - `data-testid` and `data-hud-zone` attributes are test hooks: keep them.
 
-## Candidates to check in the baseline audit
+## Candidates from the first reading
 
-Found by reading, not yet reproduced:
+All five were addressed:
 
-1. Missing `viewport-fit=cover`.
-2. `vh` instead of `dvh` in ranked lists and two drawers.
-3. News, alert and event drawers do not use `MapPanel`'s sheet, so mobile sheet behaviour differs.
-4. Blur on large surfaces over the canvas.
-5. Fixed pixel offsets for legend, dock, time bar and national banner (`top-[68px]`, `top-[122px]`, `bottom-[92px]`, `right-[436px]`) may collide with taller Bangla content.
+| Candidate | Result |
+| --- | --- |
+| Missing `viewport-fit=cover` | Added for `/` in Slice 9. Not verified on iOS |
+| `vh` instead of `dvh` in ranked lists and two drawers | Changed in Slice 9 |
+| News, alert and event drawers differ from `MapPanel`'s sheet | Shared visual shell in Slice 9. They stay separate on purpose (ADR 0004) |
+| Blur on large surfaces over the canvas | Removed from mobile chat in Slice 6, and from the panel, drawers and backdrops in Slice 9. Desktop chat keeps its own blur (off-limits file) |
+| Fixed offsets for legend, dock, time bar and national banner | Replaced by the measured stacks in Slices 1 and 3 |
