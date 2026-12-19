@@ -1,6 +1,6 @@
 # Map UI inventory
 
-First read from `main` at `0a3a959` on 2026-12-17. Updated on 2026-12-19 to match `312607c`, after Slices 0–10. Paths are relative to `src/` unless they start with `docs/`, `e2e/` or `tests/`.
+First read from `main` at `0a3a959` on 2026-12-17. Updated on 2026-12-19 to match `6b11e24`, after Slices 0–10. Paths are relative to `src/` unless they start with `docs/`, `e2e/` or `tests/`.
 
 Rules for changing any of this: [CLAUDE_RULES.md](CLAUDE_RULES.md). Design spec: `docs/map-ui-v2/SPEC.md`. Measured results: [CLOSEOUT.md](CLOSEOUT.md).
 

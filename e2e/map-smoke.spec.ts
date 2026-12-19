@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { prepareLegacyPage } from './support/legacy';
 
 interface TestMapHandle {
   loaded: () => boolean;
@@ -124,6 +125,10 @@ async function turnAllLayersOff(page: Page) {
 }
 
 test.describe('Map smoke suite', () => {
+  test.beforeEach(async ({ page }) => {
+    await prepareLegacyPage(page);
+  });
+
   test('a & b: "/" loads, map canvas is visible, reaches ready state with no console errors', async ({
     page,
   }) => {

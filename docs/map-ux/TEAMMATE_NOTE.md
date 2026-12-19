@@ -1,72 +1,33 @@
 # Map UX: items for other owners
 
-We found these during the map UX audit (2026-12-17). Except where marked **Resolved**, they are outside the cosmetic scope of this work and are still open. Last updated 2026-12-19. Results: [CLOSEOUT.md](CLOSEOUT.md).
+We found these during the map UX audit (2026-12-17). Last updated 2026-12-19. Results: [CLOSEOUT.md](CLOSEOUT.md).
 
-## Map
+Everything the audit found that sat outside the cosmetic scope is now fixed, except the two notes under [Still open](#still-open).
 
-### `?lens=food&district=dhaka` sometimes opens the Alerts tab
+## Resolved
 
-- **Seen:** on the live site, `/?lens=food&district=dhaka` sometimes settled on the Alerts tab, and the URL gained `s=alerts`. Expected: the Food tab.
-- **Status:** intermittent, cause not investigated.
-- **Where to start:** URL hydration in `src/components/MapShell.tsx`, `src/lib/mapHistory.ts` and `src/hooks/useMapUrlSync.ts`, and section selection in `src/store/useMapStore.ts`.
+| Item | Commit | How it was checked |
+| --- | --- | --- |
+| Chat close (×) was 24×33px | `e128058` | 44×44 in the browser (Slice 6) |
+| Chat Send was 58×36px | `7c8a966` | 58×44 at `360×800`, `e2e/map-ux.spec.ts` |
+| Empty-chat text failed contrast (`text-amber-950/60`) | `7c8a966` | `axe` `color-contrast`, light and dark, no violations |
+| Desktop chat blurred the map | `7c8a966` | computed `backdrop-filter: none` at `1440×900` |
+| Food community pills "সব" (41×44) and "প্রশ্ন" (43×44) were narrow | `52764fc` | both 44×44 at `360×800`, Bangla, light and dark, no overflow |
+| `?lens=food&district=dhaka` sometimes opened the Alerts tab | `80295d0` | unit test `mapLensUrlSection.test.ts` |
+| Bangladesh cropped on narrow phones | `80295d0` | `MAX_BOUNDS` widened, `minZoom` 5.0; country-in-view test |
+| Map crashed when browser storage was blocked | `80295d0` | unit test `mapBlockedStorage.test.ts`. `reviewerToken.ts` already read storage inside `try`, so it needed no change |
+| Language toggle inactive label was 3.3:1 | `6312c62` | 8.9:1 |
+| Drawers did not return focus to their opener | `6312c62` | `e2e/map-ux.spec.ts` |
+| Sheets and drawers closed with no exit animation | `6312c62` | exit-ghost test |
+| Selecting a district, or "Show food in …", never zoomed the map. The HUD's padding update (`setPadding` or `easeTo`) ended the `flyTo` or `fitBounds` that had just started | `06538a2` | Dhaka click reaches zoom 8.8 and "Show food" fits closer, `e2e/hud-v2.spec.ts` "Chunk 11"; unit test `mapPadding.test.ts` |
+| The 16 older E2E failures (15 from stale expectations and mocks, 1 from the zoom bug above) | this session's `test(map-ux)` commit | see [CLOSEOUT.md](CLOSEOUT.md#test-results) |
 
-### Bangladesh is cropped on narrow phones
+## Still open
 
-- **Seen:** at `360×800` the first view cuts off the east of the country.
-- **Cause (calculated, not tested):** `MAX_BOUNDS` in `src/components/map/layers/types.ts` limits zoom-out to about 6.0 on an 800px-tall screen. The country is then about 428px wide, so changing the padding cannot fix it.
-- **Possible fix:** loosen `MAX_BOUNDS`, which also lets people pan further away. `minZoom` is 5.5, which would make the country about 303px wide.
+### Short phones: attribution toggle is 44×32
 
-### The map can crash when browser storage is blocked
+On phones shorter than 700px (`360×640`) the attribution toggle responds over 44px across but only about 32px up and down. Making it 44×44 there would push the dock over the Weather zoom buttons. It is a full 44×44 at `360×800` and `390×844`.
 
-- **Cause (from reading the code, not reproduced):** when site data is blocked, reading `window.localStorage` can itself throw a `SecurityError`. `typeof window.localStorage` does read it, and these checks run before the `try` block:
-  - `src/store/useMapStore.ts:147` (`readStorage`)
-  - `src/store/useMapStore.ts:158` (`writeStorage`)
-  - `src/lib/panelHelpers.ts:96` (`defaultLocalStorage`)
-  - `src/lib/alerts.ts:112` (the same pattern with `sessionStorage`)
-- **Suggested fix:** move the check inside the `try`.
+### Not verified on iOS
 
-This predates the map UX work.
-
-## Chatbot (`src/features/chatbot`)
-
-Touch targets measured on mobile, against our 44×44px standard:
-
-| Control | Before | Now | Status |
-| --- | --- | --- | --- |
-| Close chat (×) | 24×33 | 44×44 | **Resolved** in `f9807ce`, checked in the browser in Slice 6 |
-| Send | 58×36 | 58×36 | Open: 8px too short |
-
-Also open:
-
-- **Low contrast:** `axe` reports a serious contrast issue on the empty-chat text (`src/features/chatbot/ui/ChatPanel.tsx:119`, `text-amber-950/60`). The colour predates this work.
-- **Desktop chat blur:** the panel still blurs the map behind it. Other large surfaces no longer do.
-
-## Food (`src/features/food`)
-
-Community filter pills in `<DistrictFoodCommunity>` are slightly narrow on mobile:
-
-| Control | Size |
-| --- | --- |
-| "সব" | 41×44 |
-| "প্রশ্ন" | 43×44 |
-
-A 44px minimum width would fix both.
-
-## Language toggle (`src/components/shared/TactileToggles.tsx`)
-
-The inactive label ("EN" or "বাং") has 3.3:1 contrast in the light theme; normal text needs 4.5:1. This work did not change that file.
-
-## Older E2E tests
-
-`BASELINE.md` lists **17** failing tests from before this work. On 2026-12-19, **16** of them still fail and no new test does. The 17th, `qa-v2.spec.ts:157`, passes because its canvas target was changed on purpose ([ADR 0002](adr/0002-labelled-dock-over-canvas-coverage.md)).
-
-Most have stale expectations: English text in a Bangla-first app, alert UI that is hidden without a News API URL, or a Food mock with no `attributions`. `BASELINE.md` lists the cause of each.
-
-## Map polish for later
-
-Small items in the map UI itself. None blocks release.
-
-- **Attribution toggle on phones:** its hit area is 44px wide but only about 32px high, because the dock sits just above it.
-- **Focus after closing a drawer:** the news, alert and event drawers do not return focus to the control that opened them.
-- **Closing is instant:** sheets and drawers unmount without an exit animation.
-- **iOS safe areas:** **not verified on iOS.** Someone needs to check the notch and home-indicator spacing on a real iPhone.
+The notch and home-indicator spacing (`viewport-fit=cover`, `dvh`, safe-area insets) were checked in Chromium only. **Not verified on iOS.** Check on a real iPhone after Vercel deploys.

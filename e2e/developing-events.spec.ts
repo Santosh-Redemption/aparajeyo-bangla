@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { prepareLegacyPage } from './support/legacy';
 import {
   MOCK_DEVELOPING_EVENT_DETAIL,
   MOCK_DEVELOPING_EVENTS_LIST,
@@ -32,6 +33,7 @@ async function waitForMapReady(page: Page) {
 
 test.describe('Contract v2.5 Developing Events & Event Story Mode', () => {
   test.beforeEach(async ({ page }) => {
+    await prepareLegacyPage(page);
     const corsHeaders = { 'access-control-allow-origin': '*' };
     await page.route(/\/api\/v1\/news\/events(?:\?|$)/, (route) =>
       route.fulfill({

@@ -1,6 +1,6 @@
 # Map UX baseline (Slice 0)
 
-Measured on 2026-12-17 on Windows 11. `src/**` is as it was at `7649487`.
+Measured on 2026-12-17 on Windows 11. `src/**` is as it was at `8a18669`.
 
 Later slices gate G3 against this file: no failure beyond the list below, except assertion changes named in the ticket.
 

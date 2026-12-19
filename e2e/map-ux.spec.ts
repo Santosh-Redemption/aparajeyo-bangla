@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Page } from '@playwright/test';
 import {
   MOCK_DEVELOPING_EVENT_DETAIL,
@@ -3246,5 +3247,126 @@ test.describe('Map core and polish', () => {
       await expect(page.locator('[data-exit-ghost]')).toHaveCount(0, { timeout: 400 });
     }
     expect(errors).toEqual([]);
+  });
+});
+
+/** Saves a screenshot outside the repo when `MAP_QA_OUT_DIR` is set. */
+async function saveShot(page: Page, name: string) {
+  const outDir = process.env.MAP_QA_OUT_DIR;
+  if (!outDir) return;
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${outDir}/${name}.png` });
+}
+
+/** Rounded width and height of an element's box, for the log. */
+async function boxOf(locator: ReturnType<Page['locator']>) {
+  const box = (await locator.boundingBox())!;
+  return { x: Math.round(box.x), y: Math.round(box.y), width: box.width, height: box.height };
+}
+
+/** Real-browser checks of the chatbot (7c8a966) and Food community pill (52764fc) fixes. */
+test.describe('Map UX chatbot and Food pill fixes in a real browser', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockDistrictApis(page);
+    await mockChatAnswer(page);
+  });
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`chat at 360x800 (${theme}): Send is at least 44px tall and the empty-chat text passes contrast`, async ({
+      page,
+    }) => {
+      const errors = collectConsoleErrors(page);
+      await page.setViewportSize({ width: 360, height: 800 });
+      await page.goto('/');
+      await page.evaluate((t) => {
+        localStorage.clear();
+        localStorage.setItem('ab.lang', 'bn');
+        localStorage.setItem('ab.theme', t);
+      }, theme);
+      await page.goto('/');
+      await waitForMapReady(page);
+      await openChat(page);
+
+      const send = chat(page).locator('button[type="submit"]');
+      await expect(send).toBeVisible();
+      const box = await boxOf(send);
+      console.log(`chat Send 360x800 ${theme}: ${box.width}x${box.height} at ${box.x},${box.y}`);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+
+      const empty = chat(page).locator('li').first();
+      await expect(empty).toBeVisible();
+      const axe = await new AxeBuilder({ page })
+        .include('[data-hud-zone="chat"]')
+        .withRules(['color-contrast'])
+        .analyze();
+      console.log(
+        `chat axe color-contrast ${theme}: ${axe.violations.length} violations, ${axe.passes.flatMap((p) => p.nodes).length} passing nodes`
+      );
+      expect(axe.violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
+      await saveShot(page, `chatbot-360x800-${theme}`);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('desktop chat panel has no backdrop blur', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await waitForMapReady(page);
+    await openChat(page);
+    const filters = await backdropFilters(chat(page));
+    console.log(`desktop chat backdrop-filter: ${filters.join(', ')}`);
+    expect(filters).toEqual(['none']);
+    await saveShot(page, 'chatbot-1440x900');
+  });
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`Food community filter pills at 360x800 (${theme}, Bangla) are 44x44 and do not overflow`, async ({
+      page,
+    }) => {
+      const errors = collectConsoleErrors(page);
+      await page.setViewportSize({ width: 360, height: 800 });
+      await openDistrict(page, { lang: 'bn', theme });
+      await page.getByTestId('district-summary-food').click();
+      await setDetent(page, 'full');
+      await page.getByTestId('district-section-food').locator('button[aria-pressed]').nth(1).click();
+      await expect(page.getByText(/কাচ্চি/)).toBeVisible();
+
+      const pills = page.getByTestId('district-section-food').locator('[role="group"] button[aria-pressed]');
+      const labels = await pills.allTextContents();
+      expect(labels.map((l) => l.trim())).toEqual(expect.arrayContaining(['সব', 'প্রশ্ন']));
+      const small: string[] = [];
+      for (let i = 0; i < (await pills.count()); i++) {
+        const pill = pills.nth(i);
+        const box = await boxOf(pill);
+        const label = (await pill.textContent())!.trim();
+        console.log(`food pill ${theme} "${label}": ${box.width}x${box.height}`);
+        if (box.width < 44 || box.height < 44) small.push(`${label} ${box.width}x${box.height}`);
+      }
+      expect(small).toEqual([]);
+      await expectNoHorizontalOverflow(page);
+      await saveShot(page, `food-community-pills-360x800-${theme}`);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('captures the final screenshots: dark toggle, mobile and desktop attribution', async ({ page }) => {
+    test.skip(!process.env.MAP_QA_OUT_DIR, 'Set MAP_QA_OUT_DIR to capture screenshots');
+    // The language and theme toggles sit in the top-right corner on desktop, in the overflow popover on phones.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openDistrict(page, { lang: 'bn', theme: 'dark' });
+    await page.keyboard.press('Escape');
+    await saveShot(page, 'dark-toggle-1440x900');
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.getByTestId('app-overflow-toggle').click();
+    await expect(page.getByTestId('theme-toggle')).toBeVisible();
+    await saveShot(page, 'dark-toggle-360x800');
+    await page.keyboard.press('Escape');
+    await page.goto('/');
+    await waitForMapReady(page);
+    await saveShot(page, 'mobile-attribution-360x800');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openDistrict(page, { lang: 'bn', theme: 'light' });
+    await saveShot(page, 'desktop-panel-attribution-1440x900');
   });
 });

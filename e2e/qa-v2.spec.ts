@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Page } from '@playwright/test';
+import { prepareLegacyPage } from './support/legacy';
 
 interface ZoneBox {
   zone: string;
@@ -154,6 +155,10 @@ async function setLangAndTheme(page: Page, width: number, lang: 'en' | 'bn', the
 }
 
 test.describe('Map UI v2 QA & Cutover Suite (Chunk 15 / SPEC §2.11)', () => {
+  test.beforeEach(async ({ page }) => {
+    await prepareLegacyPage(page);
+  });
+
   test('unobstructed canvas >= 90% at 1440x900 and >= 80% at 390x844 on first load', async ({
     page,
   }) => {
@@ -375,6 +380,14 @@ test.describe('Map UI v2 QA & Cutover Suite (Chunk 15 / SPEC §2.11)', () => {
             url: 'https://www.openstreetmap.org/copyright',
             license: 'ODbL',
           },
+          attributions: [
+            {
+              source: 'osm',
+              text: '© OpenStreetMap contributors',
+              url: 'https://www.openstreetmap.org/copyright',
+              license: 'ODbL-1.0',
+            },
+          ],
           rating: 4.5,
           review_count: 2,
           view_count: 19,
@@ -423,7 +436,8 @@ test.describe('Map UI v2 QA & Cutover Suite (Chunk 15 / SPEC §2.11)', () => {
     );
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
+    // Alerts are live in this build; the task test reads the sample alerts (Khulna is `pri-006`).
+    await page.goto('/?alertsStatus=sample');
     await waitForMapReady(page);
 
     // Task 1: "Open a street-food place in Sylhet" <= 4 actions

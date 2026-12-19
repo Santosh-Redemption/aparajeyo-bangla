@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { prepareLegacyPage } from './support/legacy';
 
 interface WeatherMapHandle {
   isStyleLoaded: () => boolean;
@@ -29,6 +30,10 @@ async function waitForWeatherMapReady(page: Page) {
 }
 
 test.describe('Phase 3 Weather Overlay, 60fps BST Time-Bar & District WeatherTab', () => {
+  test.beforeEach(async ({ page }) => {
+    await prepareLegacyPage(page);
+  });
+
   test('shades all 64 districts via feature-state, scrubs 24h BST with zero extra network calls, toggles metrics/lang/theme, and opens Dhaka WeatherTab', async ({
     page,
   }) => {

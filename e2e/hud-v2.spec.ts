@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { mockLiveCriticalAlert, prepareLegacyPage } from './support/legacy';
 
 interface ZoneBox {
   zone: string;
@@ -104,6 +105,10 @@ const VIEWPORTS = [
 ] as const;
 
 test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
+  test.beforeEach(async ({ page }) => {
+    await prepareLegacyPage(page);
+  });
+
   test('mobile <768px moves language and theme into the overflow popover; desktop panel updates map padding', async ({
     page,
   }) => {
@@ -138,12 +143,18 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await page.mouse.click(pt.x, pt.y);
     await expect(page.getByTestId('district-drawer')).toContainText(/Dhaka|ঢাকা/);
 
-    const openPadding = await page.evaluate(() => {
-      const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
-        .__aparajeyo_map;
-      return map?.getPadding() ?? {};
-    });
-    expect(openPadding.right ?? 0).toBeGreaterThanOrEqual(400);
+    // The district fly carries the padding, so it grows with the animation.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
+              .__aparajeyo_map;
+            return map?.getPadding().right ?? 0;
+          }),
+        { timeout: 5000 }
+      )
+      .toBeGreaterThanOrEqual(400);
 
     await page.keyboard.press('Escape');
     await expect
@@ -387,8 +398,9 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
   test('Chunk 9: AlertBell severity ordering & glyphs, sample tagging, live critical banner + dismissal, and theme switch', async ({
     page,
   }) => {
-    // 1. Default sample alerts: quiet on map, no critical banner, sample tag shown in bell
-    await page.goto('/');
+    // 1. Sample alerts: quiet on map, no critical banner, sample tag shown in bell.
+    // The News API URL is set in this build, which makes alerts live, so ask for sample explicitly.
+    await page.goto('/?alertsStatus=sample');
     await waitForMapReady(page);
 
     await expect(page.getByTestId('critical-alert-banner')).toHaveCount(0);
@@ -445,7 +457,8 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     expect(afterSelectVis.outlineVis).toBe('visible');
     expect(afterSelectVis.badgeVis).toBe('visible');
 
-    // 2. Live critical fixture: banner & critical outlines appear even with alerts overlay OFF
+    // 2. Live critical fixture: the banner appears even with the alerts overlay OFF
+    await mockLiveCriticalAlert(page);
     await page.goto('/?alertsStatus=live');
     await waitForMapReady(page);
 
@@ -461,7 +474,8 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
         badgeVis: map?.getLayoutProperty('districts-alert-badge', 'visibility'),
       };
     });
-    expect(liveOffState.outlineVis).toBe('visible');
+    // An unrequested outline stays off on a calm map (16210e7, tests/unit/alerts.test.ts): the banner is the signal.
+    expect(liveOffState.outlineVis).toBe('none');
     expect(liveOffState.badgeVis).toBe('none');
 
     // Dismissing banner persists across reloads for the session
@@ -577,7 +591,7 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
   test('Chunk 11: context-aware DistrictPanel section routing, tap rule, Show food in district, and first-run hint', async ({
     page,
   }) => {
-    await page.goto('/');
+    await page.goto('/?alertsStatus=sample');
     await page.evaluate(() => localStorage.clear());
     await page.reload();
     await waitForMapReady(page);
@@ -596,6 +610,13 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
       });
       await page.mouse.click(pt.x, pt.y);
     };
+
+    const mapZoom = () =>
+      page.evaluate(() => {
+        const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
+          .__aparajeyo_map;
+        return map?.getZoom() ?? 0;
+      });
 
     // 2. Plain map -> Dhaka opens Overview, dismisses first-run hint forever, no "N/A" / "undefined"
     await clickDhaka();
@@ -632,6 +653,10 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await page.keyboard.press('Escape');
     await expect(drawer).toHaveCount(0);
     await page.getByTestId('lens-option-food').click();
+    // The alert flew the map to its own district, so bring Dhaka back on screen first.
+    await page.getByTestId('map-controls').getByRole('button', { name: /reset/i }).click();
+    await waitForMapReady(page);
+    await expect.poll(mapZoom, { timeout: 10_000 }).toBeCloseTo(6.8, 2);
     await clickDhaka();
     await expect(page.getByTestId('district-tab-food')).toHaveAttribute(
       'aria-selected',
@@ -639,6 +664,9 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     );
     await expect(page.getByTestId('district-section-food')).toBeVisible();
     await expect(page.getByTestId('food-district-chip')).toHaveCount(0);
+
+    // The click flies to the district (zoom 8.8), panel padding included
+    await expect.poll(mapZoom, { timeout: 10_000 }).toBeGreaterThan(8.7);
 
     // 5. Clicking "Show food in Dhaka" sets Food lens, district filter, and fits bounds
     await page.getByTestId('district-show-food-btn').click();
@@ -648,13 +676,8 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await expect(chip).toContainText(/Dhaka|ঢাকা/);
     await expect(chip).not.toContainText('BD3026');
 
-    await page.waitForTimeout(400);
-    const zoomAfterFit = await page.evaluate(() => {
-      const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
-        .__aparajeyo_map;
-      return map?.getZoom() ?? 0;
-    });
-    expect(zoomAfterFit).toBeGreaterThan(7.5);
+    // Fitting the district zooms closer than the click did.
+    await expect.poll(mapZoom, { timeout: 10_000 }).toBeGreaterThan(9);
 
     // 6. First-run hint stays permanently hidden after reload
     await page.reload();
@@ -848,6 +871,14 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
         url: 'https://www.openstreetmap.org/copyright',
         license: 'ODbL',
       },
+      attributions: [
+        {
+          source: 'osm',
+          text: '© OpenStreetMap contributors',
+          url: 'https://www.openstreetmap.org/copyright',
+          license: 'ODbL-1.0',
+        },
+      ],
       rating: 4.5,
       review_count: 3,
       view_count: 42,
@@ -933,7 +964,9 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
       .evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
     expect(groupIdsMap[0]).toBe('search-group-districts');
     expect(groupIdsMap).toContain('search-group-news');
-    await expect(page.getByTestId('search-group-news')).toContainText('Sample data');
+    // With the News API URL set, news is live: the group lists the story without a "Sample data" tag.
+    await expect(page.getByTestId('search-group-news')).toContainText('Sylhet');
+    await expect(page.getByTestId('search-group-news')).not.toContainText('Sample data');
 
     await page.keyboard.press('ArrowDown');
     const firstActivedesc = await input.getAttribute('aria-activedescendant');
@@ -1059,6 +1092,14 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
             url: 'https://www.openstreetmap.org/copyright',
             license: 'ODbL',
           },
+          attributions: [
+            {
+              source: 'osm',
+              text: '© OpenStreetMap contributors',
+              url: 'https://www.openstreetmap.org/copyright',
+              license: 'ODbL-1.0',
+            },
+          ],
           rating: 4.7,
           review_count: 5,
           view_count: 88,
