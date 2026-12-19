@@ -329,7 +329,8 @@ export function LanguagePillVisual({
           initial={false}
           animate={{
             scale: item.active ? 1 : hovered ? 0.97 : 0.92,
-            opacity: item.active ? 1 : hovered ? 0.9 : 0.7,
+            // Inactive label keeps full opacity: dimming dropped it below WCAG AA (4.5:1).
+            opacity: 1,
           }}
           transition={transition}
           style={{ width: spec.knobW, height: spec.knobH }}
@@ -343,7 +344,7 @@ export function LanguagePillVisual({
                 : 'text-white'
               : isDark
                 ? 'text-slate-300'
-                : 'text-slate-600'
+                : 'text-slate-700'
           )}
         >
           {item.label}

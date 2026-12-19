@@ -8,6 +8,7 @@ import {
   sheetHeightDvh,
   snapDetentFromDrag,
 } from '@/lib/mapSheet';
+import { drawerExitDirection, useExitGhost } from '@/hooks/useExitGhost';
 import { t } from '@/i18n/map';
 import { useMapStore, type PanelDetent } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
@@ -125,6 +126,9 @@ export default function MapPanel({
       if (isFullModal) onModalChange?.(false);
     };
   }, [isFullModal, onModalChange]);
+
+  // Slide out on close (inert copy, so reopening never waits on it); skipped under reduced motion
+  useExitGhost('panel', [panelRef], open, drawerExitDirection);
 
   // Focus heading on open / selection change; restore focus to opener (or search) on close
   useEffect(() => {

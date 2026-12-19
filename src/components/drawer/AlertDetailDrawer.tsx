@@ -39,7 +39,7 @@ import {
   drawerCloseButtonClass,
   drawerHeaderClass,
   drawerShellClass,
-  useDrawerFocusOnOpen,
+  useDrawerLifecycle,
 } from './drawerShell';
 
 function safeHttpUrl(raw: string | null | undefined): string | null {
@@ -98,7 +98,8 @@ export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
   const isBangla = language === 'bn';
   const isOpen = selectedAlertId !== null;
   const drawerRef = useRef<HTMLElement>(null);
-  useDrawerFocusOnOpen(drawerRef, isOpen);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  useDrawerLifecycle('alert', drawerRef, backdropRef, isOpen);
 
   const [fetchState, setFetchState] = useState<{
     alertId: string;
@@ -309,6 +310,8 @@ export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
     <>
       {/* Mobile Backdrop */}
       <div
+        ref={backdropRef}
+        data-exit-backdrop=""
         data-testid="drawer-backdrop"
         className={cn('pointer-events-auto', DRAWER_BACKDROP_CLASS)}
         onClick={handleClose}

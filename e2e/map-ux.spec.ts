@@ -2648,9 +2648,48 @@ test.describe('Map UX drawers, blur and viewport (slice 9)', () => {
     }
   }
 
-  // The dock sits 32px above the bottom edge, so upwards the hit area may end under the dock.
-  test('the map attribution toggle has a 44px hit area on mobile', async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 800 });
+  // From 700px tall, the dock starts 44px above the bottom edge on phones, so the whole 44x44
+  // target is reachable. On 360x640 the dock stays at 32px (see MapHudV2), so only 32px is.
+  for (const vp of [
+    { width: 360, height: 800 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`the map attribution toggle has a full 44x44 hit area on ${vp.width}x${vp.height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(vp);
+      await page.goto('/?alertsStatus=live');
+      await waitForMapReady(page);
+      const button = page.locator('.maplibregl-ctrl-attrib-button');
+      await expect(button).toBeVisible();
+      const report = await button.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const failures: string[] = [];
+        // Nine points across a 44x44 box around the button's centre, inset 1px from its edges
+        for (const dx of [-21, 0, 21]) {
+          for (const dy of [-21, 0, 21]) {
+            const x = cx + dx;
+            const y = cy + dy;
+            if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) {
+              failures.push(`${Math.round(x)},${Math.round(y)} outside the viewport`);
+              continue;
+            }
+            const hit = document.elementFromPoint(x, y);
+            if (hit !== el && !el.contains(hit)) {
+              failures.push(`${Math.round(x)},${Math.round(y)} ${hit?.className}`);
+            }
+          }
+        }
+        return failures;
+      });
+      expect(report).toEqual([]);
+    });
+  }
+
+  test('the map attribution toggle stays 44px wide and 32px tall on 360x640', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
     await page.goto('/?alertsStatus=live');
     await waitForMapReady(page);
     const button = page.locator('.maplibregl-ctrl-attrib-button');
@@ -2659,16 +2698,9 @@ test.describe('Map UX drawers, blur and viewport (slice 9)', () => {
       const r = el.getBoundingClientRect();
       const cx = r.left + r.width / 2;
       const cy = r.top + r.height / 2;
-      const points = [
-        [cx - 21, cy],
-        [cx + 21, cy],
-        [cx, cy - 21],
-        [cx, cy + 21],
-      ].filter(([x, y]) => x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight);
-      return points.flatMap(([x, y]) => {
-        const hit = document.elementFromPoint(x, y);
-        if (hit === el || el.contains(hit) || (y < cy && hit?.closest('[data-hud-zone="dock"]'))) return [];
-        return [`${Math.round(x)},${Math.round(y)} ${hit?.className}`];
+      return ([[-21, 0], [21, 0], [0, 21]] as const).flatMap(([dx, dy]) => {
+        const hit = document.elementFromPoint(cx + dx, cy + dy);
+        return hit === el || el.contains(hit) ? [] : [`${dx},${dy} ${hit?.className}`];
       });
     });
     expect(report).toEqual([]);
@@ -3031,6 +3063,187 @@ test.describe('Map UX motion (slice 10)', () => {
           await shot('event_drawer');
         }
       }
+    }
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('Map core and polish', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route(/127\.0\.0\.1:(8001|8002|8005)\//, (route) =>
+      route.fulfill({
+        status: 200,
+        headers: { 'access-control-allow-origin': '*' },
+        contentType: 'application/json',
+        body: '{"items":[],"features":[],"results":[]}',
+      })
+    );
+    await mockDistrictApis(page);
+    await mockDrawerDetails(page);
+  });
+
+  // BANGLADESH_BOUNDS from src/components/map/layers/types.ts (not imported: it pulls in app aliases)
+  for (const vp of [
+    { width: 360, height: 800 },
+    { width: 360, height: 640 },
+  ]) {
+    test(`the whole country is visible on first load at ${vp.width}x${vp.height}`, async ({
+      page,
+    }) => {
+      const errors = collectConsoleErrors(page);
+      await page.setViewportSize(vp);
+      await page.goto('/');
+      await waitForMapReady(page);
+      await page.waitForTimeout(1500);
+      const view = await page.evaluate(() => {
+        const m = (window as unknown as {
+          __aparajeyo_map: {
+            getBounds: () => { getWest(): number; getSouth(): number; getEast(): number; getNorth(): number };
+          };
+        }).__aparajeyo_map;
+        const b = m.getBounds();
+        return { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() };
+      });
+      expect(view.west).toBeLessThanOrEqual(88.0);
+      expect(view.south).toBeLessThanOrEqual(20.55);
+      expect(view.east).toBeGreaterThanOrEqual(92.7);
+      expect(view.north).toBeGreaterThanOrEqual(26.65);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`the inactive language label reads at 4.5:1 or more (${theme})`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto('/');
+      await page.evaluate(
+        (t) => {
+          localStorage.clear();
+          localStorage.setItem('ab.lang', 'bn');
+          localStorage.setItem('ab.theme', t);
+        },
+        theme
+      );
+      await page.goto('/');
+      await waitForMapReady(page);
+      const toggle = page.getByTestId('language-toggle').first();
+      await expect(toggle).toBeVisible();
+      await page.waitForTimeout(800);
+      const result = await toggle.evaluate((el, t) => {
+        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+        const parse = (c: string) => {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = c;
+          ctx.fillRect(0, 0, 1, 1);
+          const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+          return { r, g, b, a: a / 255 };
+        };
+        const lum = ({ r, g, b }: { r: number; g: number; b: number }) => {
+          const ch = (v: number) => {
+            const x = v / 255;
+            return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+          };
+          return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
+        };
+        // Pill track fill: the darkest stop of the light gradient, or the dark solid
+        const back = t === 'light' ? { r: 0xec, g: 0xee, b: 0xf2 } : { r: 0x16, g: 0x16, b: 0x18 };
+        const labels = Array.from(el.querySelectorAll('span span')).filter((n) =>
+          ['EN', 'বাং'].includes((n.textContent ?? '').trim())
+        );
+        return labels.map((n) => {
+          const cs = getComputedStyle(n);
+          const fg = parse(cs.color);
+          const alpha = Number(cs.opacity) * fg.a;
+          const blended = {
+            r: fg.r * alpha + back.r * (1 - alpha),
+            g: fg.g * alpha + back.g * (1 - alpha),
+            b: fg.b * alpha + back.b * (1 - alpha),
+          };
+          const l1 = lum(blended);
+          const l2 = lum(back);
+          return {
+            label: (n.textContent ?? '').trim(),
+            opacity: Number(cs.opacity),
+            ratio: (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05),
+          };
+        });
+      }, theme);
+      // Bangla is active, so the inactive label is "EN"
+      const inactive = result.find((r) => r.label === 'EN')!;
+      expect(inactive.ratio).toBeGreaterThanOrEqual(4.5);
+      expect(inactive.opacity).toBe(1);
+    });
+  }
+
+  // `returnsTo`: the news list button and the event banner's button unmount when their drawer
+  // opens, so focus falls back to the search input; the alert banner's button stays mounted.
+  const drawerCases = [
+    { name: 'news', open: openNewsDrawer, drawer: newsDrawer, returnsTo: 'search-input' },
+    { name: 'alert', open: openAlertDrawer, drawer: alertDrawer, returnsTo: 'critical-alert-view' },
+    { name: 'event', open: openEventDrawer, drawer: eventDrawer, returnsTo: 'search-input' },
+  ];
+
+  for (const c of drawerCases) {
+    test(`closing the ${c.name} drawer returns focus to ${c.returnsTo}`, async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await c.open(page);
+      await c.drawer(page).first().waitFor({ state: 'visible' });
+      await page.keyboard.press('Escape');
+      await expect(c.drawer(page)).toHaveCount(0);
+      await expect(page.getByTestId(c.returnsTo)).toBeFocused();
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('a close followed at once by a reopen leaves the drawer open, with no stale copy', async ({
+    page,
+  }) => {
+    const errors = collectConsoleErrors(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openAlertDrawer(page);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('critical-alert-view').click();
+    await expect(alertDrawer(page)).toHaveCount(1);
+    await expect(alertDrawer(page)).toBeVisible();
+    await page.waitForTimeout(400);
+    await expect(page.locator('[data-exit-ghost]')).toHaveCount(0);
+    await expect(alertDrawer(page)).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('closing leaves an inert exit copy that is gone within 400ms; reduced motion has none', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openAlertDrawer(page);
+    await page.keyboard.press('Escape');
+    await expect(alertDrawer(page)).toHaveCount(0);
+    await expect(page.locator('[data-exit-ghost]')).toHaveCount(0, { timeout: 400 });
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.getByTestId('critical-alert-view').click();
+    await expect(alertDrawer(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(alertDrawer(page)).toHaveCount(0);
+    await expect(page.locator('[data-exit-ghost]')).toHaveCount(0);
+  });
+
+  test('the district sheet and column leave without a stale copy', async ({ page }) => {
+    const errors = collectConsoleErrors(page);
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 1440, height: 900 },
+    ]) {
+      await page.setViewportSize(vp);
+      await openDistrict(page);
+      await expect(sheet(page)).toHaveCount(1);
+      await page.keyboard.press('Escape');
+      await expect(sheet(page)).toHaveCount(0);
+      for (const filter of await backdropFilters(page.locator('[data-exit-ghost]'))) {
+        expect(filter).toBe('none');
+      }
+      await expect(page.locator('[data-exit-ghost]')).toHaveCount(0, { timeout: 400 });
     }
     expect(errors).toEqual([]);
   });

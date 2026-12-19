@@ -1,4 +1,5 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, type RefObject } from 'react';
+import { drawerExitDirection, useExitGhost } from '@/hooks/useExitGhost';
 import { cn } from '@/lib/utils';
 
 /**
@@ -11,6 +12,7 @@ import { cn } from '@/lib/utils';
  *
  * Drawers slide in from the edge they dock to. This is a transition from a starting style, not a
  * keyframe animation, so it can turn around halfway. The motion tokens are 0ms under reduced motion.
+ * Closing slides them back out on an inert ghost copy (`useExitGhost`), skipped under reduced motion.
  */
 
 export type DrawerMobileHeight = 'tall' | 'short';
@@ -77,4 +79,49 @@ export function useDrawerFocusOnOpen(ref: RefObject<HTMLElement | null>, isOpen:
     });
     return () => window.cancelAnimationFrame(raf);
   }, [ref, isOpen]);
+}
+
+/**
+ * Returns focus to the element that had it before the drawer opened. Falls back to the search input
+ * when that element is gone or hidden (or was the map canvas or the page body, as after a pin
+ * click or a chat link). Focus the user has already moved elsewhere is left alone.
+ */
+export function useDrawerFocusReturn(ref: RefObject<HTMLElement | null>, isOpen: boolean): void {
+  // A layout effect runs before `useDrawerFocusOnOpen`'s frame, so it sees the true opener.
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const active = document.activeElement as HTMLElement | null;
+    const opener =
+      active && active !== document.body && !active.classList.contains('maplibregl-canvas')
+        ? active
+        : null;
+    const drawer = ref.current;
+    return () => {
+      const now = document.activeElement;
+      const focusIsFree = !now || now === document.body || Boolean(drawer?.contains(now));
+      if (!focusIsFree) return;
+      if (opener && opener.isConnected && !drawer?.contains(opener) && opener.offsetParent !== null) {
+        opener.focus({ preventScroll: true });
+        return;
+      }
+      document
+        .querySelector<HTMLElement>('[data-testid="search-input"]')
+        ?.focus({ preventScroll: true });
+    };
+  }, [ref, isOpen]);
+}
+
+/**
+ * Everything a drawer does around opening and closing: focus in on open, focus back and an exit
+ * slide on close. Call it before any early return.
+ */
+export function useDrawerLifecycle(
+  owner: string,
+  drawerRef: RefObject<HTMLElement | null>,
+  backdropRef: RefObject<HTMLElement | null> | null,
+  isOpen: boolean
+): void {
+  useDrawerFocusOnOpen(drawerRef, isOpen);
+  useDrawerFocusReturn(drawerRef, isOpen);
+  useExitGhost(owner, backdropRef ? [drawerRef, backdropRef] : [drawerRef], isOpen, drawerExitDirection);
 }

@@ -32,7 +32,7 @@ import {
   drawerCloseButtonClass,
   drawerHeaderClass,
   drawerShellClass,
-  useDrawerFocusOnOpen,
+  useDrawerLifecycle,
 } from './drawerShell';
 
 export interface DevelopingEventDrawerProps {
@@ -256,7 +256,7 @@ export function DevelopingEventDrawer({ onRequestClose }: DevelopingEventDrawerP
   const isOpen = activeDevelopingEventId !== null;
   const isDark = theme === 'dark';
   const drawerRef = useRef<HTMLElement>(null);
-  useDrawerFocusOnOpen(drawerRef, isOpen);
+  useDrawerLifecycle('event', drawerRef, null, isOpen);
   const isBn = language === 'bn';
 
   const handleClose = useCallback(() => {

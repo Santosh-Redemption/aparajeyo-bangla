@@ -35,7 +35,7 @@ import {
   drawerCloseButtonClass,
   drawerHeaderClass,
   drawerShellClass,
-  useDrawerFocusOnOpen,
+  useDrawerLifecycle,
 } from './drawerShell';
 
 function stripPinQueryParam() {
@@ -72,7 +72,8 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
   const isBangla = language === 'bn';
   const isOpen = selectedNewsPinId !== null;
   const drawerRef = useRef<HTMLElement>(null);
-  useDrawerFocusOnOpen(drawerRef, isOpen);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  useDrawerLifecycle('news', drawerRef, backdropRef, isOpen);
 
   const [fetchState, setFetchState] = useState<{
     pinId: string;
@@ -274,6 +275,8 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
     <>
       {/* Mobile Backdrop */}
       <div
+        ref={backdropRef}
+        data-exit-backdrop=""
         data-testid="drawer-backdrop"
         className={cn(
           DRAWER_BACKDROP_CLASS,

@@ -178,6 +178,8 @@ const MAP_CONTROLS_FULL_HEIGHT = 244;
 /** Height of the same column with the zoom buttons hidden. */
 const MAP_CONTROLS_COMPACT_HEIGHT = 156;
 const MAP_CONTROLS_WIDTH = 54;
+/** Phones at least this tall lift the dock above the attribution toggle's 44px hit area. */
+const DOCK_LIFT_MIN_HEIGHT = 700;
 /** Vertical gap between neighbouring layers of the bottom stack. */
 const BOTTOM_STACK_GAP = 8;
 /** Width left beside the panel that fits an expanded legend next to the centred time bar. */
@@ -1147,8 +1149,12 @@ export default function MapHudV2({
           className="@container pointer-events-none fixed left-0 z-20 flex justify-center transition-[right] duration-[var(--motion-base)] ease-out"
           style={{
             right: isMobile ? '0px' : 'var(--panel-inset-right, 0px)',
+            // Phones: the compact attribution toggle (24px, 10px margin) has a 44px hit area that
+            // reaches 44px up, so the dock starts above it. Tablets only clear the 24px strip.
+            // Phones under 700px tall have no 12px to spare (the map controls would lose their
+            // zoom buttons), so there the dock keeps 32px and the toggle is reachable for 32px.
             bottom: isDockAboveAttribution
-              ? 'calc(32px + env(safe-area-inset-bottom, 0px))'
+              ? `calc(${isMobile && viewport.height >= DOCK_LIFT_MIN_HEIGHT ? 44 : 32}px + env(safe-area-inset-bottom, 0px))`
               : 'calc(16px + env(safe-area-inset-bottom, 0px))',
             paddingLeft: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
             paddingRight: `max(${gutterPx}px, env(safe-area-inset-right, 0px))`,
