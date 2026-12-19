@@ -76,7 +76,7 @@ export function ChatPanel(props: ChatPanelProps) {
       lang={lang}
       aria-label={t.title}
       className={
-        "flex h-full max-h-[100dvh] w-full flex-col overflow-hidden rounded-2xl border border-amber-950/15 bg-[#FFFDF9]/95 text-[#18110A] shadow-2xl backdrop-blur-xl dark:border-amber-500/20 dark:bg-[#120D09]/92 dark:text-[#FAF4EC] " +
+        "flex h-full max-h-[100dvh] w-full flex-col overflow-hidden rounded-2xl border border-amber-950/15 bg-[#FFFDF9] text-[#18110A] shadow-2xl dark:border-amber-500/20 dark:bg-[#120D09] dark:text-[#FAF4EC] " +
         (className ?? "")
       }
     >
@@ -116,7 +116,7 @@ export function ChatPanel(props: ChatPanelProps) {
       )}
 
       <ol aria-live="polite" className="custom-scrollbar flex-1 space-y-3 overflow-y-auto px-4 py-3 text-sm">
-        {messages.length === 0 && <li className="py-6 text-center text-xs text-amber-950/60 dark:text-amber-200/65">{t.empty}</li>}
+        {messages.length === 0 && <li className="py-6 text-center text-xs text-[#6B5744] dark:text-amber-200/65">{t.empty}</li>}
         {messages.map((m) =>
           m.role === "user" ? (
             <li key={m.id} className="ml-8 rounded-2xl rounded-br-sm bg-[#C24E0A] px-3 py-2 text-[#FFFDF7] dark:bg-[#E07410] dark:text-[#160E06]">
@@ -150,7 +150,7 @@ export function ChatPanel(props: ChatPanelProps) {
         <button
           type="submit"
           disabled={!canSend}
-          className="rounded-xl bg-[#C24E0A] px-3 py-2 text-sm font-semibold text-[#FFFDF7] transition-colors hover:bg-[#A64006] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#E07410] dark:text-[#160E06] dark:hover:bg-[#F0851B]"
+          className="min-h-[44px] rounded-xl bg-[#C24E0A] px-3 py-2 text-sm font-semibold text-[#FFFDF7] transition-colors hover:bg-[#A64006] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#E07410] dark:text-[#160E06] dark:hover:bg-[#F0851B]"
         >
           {t.send}
         </button>

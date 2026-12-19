@@ -497,3 +497,27 @@ describe("ChatPanel header", () => {
     assert.equal(closed, 1);
   });
 });
+
+describe("ChatPanel surface and contrast", () => {
+  // happy-dom has no layout or computed styles, so these are pinned through classes.
+  it("gives the Send button a 44px touch target", async () => {
+    const c = await mount();
+    const send = q(c, 'button[type="submit"]')!;
+    assert.ok(send.classList.contains("min-h-[44px]"), send.className);
+  });
+
+  it("uses a >=4.5:1 empty-state colour, not the failing amber-950/60", async () => {
+    const c = await mount();
+    const empty = q(c, "ol > li")!;
+    assert.ok(empty.classList.contains("text-[#6B5744]"), empty.className); // 6.73:1 on #FFFDF9
+    assert.ok(!empty.classList.contains("text-amber-950/60"), empty.className);
+    assert.ok(empty.classList.contains("dark:text-amber-200/65"), empty.className); // 6.91:1 on #120D09
+  });
+
+  it("is a crisp opaque panel: no backdrop blur, no translucent surface", async () => {
+    const c = await mount();
+    const root = q(c, "section")!;
+    assert.ok(!/backdrop-blur/.test(root.className), root.className);
+    assert.ok(root.classList.contains("bg-[#FFFDF9]") && root.classList.contains("dark:bg-[#120D09]"), root.className);
+  });
+});
