@@ -4,16 +4,23 @@
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
 
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
 if [[ -n "${CONTRACT_DIR:-}" ]]; then
   real_contract=$(cd "$CONTRACT_DIR" && pwd) || exit 1
 elif [[ -n "${DOCS_DIR:-}" ]]; then
   real_contract=$(cd "$DOCS_DIR/contracts/travel_map" && pwd) || exit 1
-else
+elif [[ -d "../../../../Docs/contracts/travel_map" ]]; then
   real_contract=$(cd "../../../../Docs/contracts/travel_map" && pwd) || exit 1
+else
+  # Standalone checkout (e.g. GitHub Actions without sibling Docs repo):
+  # synthesize a seed contract directory from the verified vendored files.
+  real_contract="$work/seed_contract"
+  mkdir -p "$real_contract/mocks" || exit 1
+  cp types.ts "$real_contract/types.ts" || exit 1
+  cp testdata/contract_mocks/*.json "$real_contract/mocks/" || exit 1
 fi
-
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
 
 failures=0
 pass() { echo "ok   - $1"; }
