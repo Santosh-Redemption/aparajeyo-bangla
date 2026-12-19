@@ -28,6 +28,7 @@ import { useSetMapInstance } from './MapContext';
 import {
   BANGLADESH_BOUNDS,
   MAX_BOUNDS,
+  MIN_ZOOM,
   STYLE_URLS,
   applyNewsCountsToCentroids,
   buildCentroidsCollection,
@@ -296,7 +297,7 @@ export default function BangladeshMap() {
             padding: { top: 80, bottom: 40, left: 80, right: 40 },
           },
         }),
-      minZoom: 5.5,
+      minZoom: MIN_ZOOM,
       maxZoom: 17,
       maxBounds: MAX_BOUNDS,
       attributionControl: false,

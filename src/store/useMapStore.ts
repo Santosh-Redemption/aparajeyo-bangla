@@ -144,10 +144,10 @@ export function sectionForDistrict(
 }
 
 function readStorage(key: string): string | null {
-  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
-    return null;
-  }
+  if (typeof window === 'undefined') return null;
   try {
+    // Reading `window.localStorage` itself can throw SecurityError when site data is blocked.
+    if (typeof window.localStorage === 'undefined') return null;
     return window.localStorage.getItem(key);
   } catch {
     return null;
@@ -155,10 +155,9 @@ function readStorage(key: string): string | null {
 }
 
 function writeStorage(key: string, value: string): void {
-  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
-    return;
-  }
+  if (typeof window === 'undefined') return;
   try {
+    if (typeof window.localStorage === 'undefined') return;
     window.localStorage.setItem(key, value);
   } catch {
     // Ignore storage quota or private-mode security errors

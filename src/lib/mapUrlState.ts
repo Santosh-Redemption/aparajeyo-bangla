@@ -446,7 +446,11 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
           ? 'news'
           : legacyOverlay === 'weather'
             ? 'weather'
-            : 'alerts');
+            : // Legacy bare `?district=` links opened Alerts. An explicit non-map `lens=`
+              // (e.g. `?lens=food&district=dhaka`) must settle on that lens's own tab.
+              lens !== 'map'
+              ? sectionForLens(lens)
+              : 'alerts');
     selectedDistrictCode = legacyDistrictInfo.slug;
     selectedDistrictPcode = legacyDistrictInfo.pcode;
   } else if (foodDistrictPcode && !fdInfo.pcode && legacyOverlay === 'food') {

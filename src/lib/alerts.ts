@@ -109,10 +109,10 @@ export interface StorageLike {
 }
 
 function getDefaultSessionStorage(): StorageLike | null {
-  if (typeof window === 'undefined' || typeof window.sessionStorage === 'undefined') {
-    return null;
-  }
+  if (typeof window === 'undefined') return null;
   try {
+    // Reading `window.sessionStorage` itself can throw SecurityError when site data is blocked.
+    if (typeof window.sessionStorage === 'undefined') return null;
     return window.sessionStorage;
   } catch {
     return null;

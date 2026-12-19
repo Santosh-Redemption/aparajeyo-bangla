@@ -26,10 +26,15 @@ export const BANGLADESH_BOUNDS: [[number, number], [number, number]] = [
 ];
 
 // Constrain pan extent so user cannot wander endlessly into empty ocean
+// Wide enough that the whole country still fits on tall, narrow phones (360x800): there the
+// fit zoom is width-limited (~5.2) and the viewport shows ~16 degrees of latitude.
 export const MAX_BOUNDS: [[number, number], [number, number]] = [
-  [85.5, 19.5],
-  [95.0, 27.5],
+  [83.5, 15.5],
+  [97.5, 31.5],
 ];
+
+/** Lowest zoom allowed; MAX_BOUNDS clamps it higher on short viewports. */
+export const MIN_ZOOM = 5.0;
 
 export const EMPTY_GEOJSON: GeoJSON.FeatureCollection = {
   type: 'FeatureCollection',

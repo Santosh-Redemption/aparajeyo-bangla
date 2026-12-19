@@ -93,10 +93,10 @@ export interface SimpleStorageLike {
 }
 
 function defaultLocalStorage(): SimpleStorageLike | null {
-  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
-    return null;
-  }
+  if (typeof window === 'undefined') return null;
   try {
+    // Reading `window.localStorage` itself can throw SecurityError when site data is blocked.
+    if (typeof window.localStorage === 'undefined') return null;
     return window.localStorage;
   } catch {
     return null;
