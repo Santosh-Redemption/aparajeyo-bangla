@@ -1003,6 +1003,57 @@ test.describe('Map UX bottom stack and companion (slice 3)', () => {
     }
   });
 
+  // The licence needs the credit itself to be readable, so this samples its text, not the strip's box.
+  const creditTextFailures = (page: Page) =>
+    page.locator('.maplibregl-ctrl-attrib').evaluate((el) => {
+      const inner = el.querySelector('.maplibregl-ctrl-attrib-inner')!;
+      const text = inner.textContent ?? '';
+      const out = ['OpenStreetMap', 'CARTO'].filter((name) => !text.includes(name)).map((name) => `${name} missing`);
+      const range = document.createRange();
+      range.selectNodeContents(inner);
+      const lines = Array.from(range.getClientRects()).filter((r) => r.width > 2);
+      if (lines.length === 0) out.push('no visible text');
+      for (const r of lines) {
+        for (let x = r.left + 1; x < r.right; x += 4) {
+          for (const y of [r.top + 1, (r.top + r.bottom) / 2, r.bottom - 1]) {
+            const hit = document.elementFromPoint(x, y);
+            if (!hit || !el.contains(hit)) {
+              const owner = hit?.closest('[data-hud-zone]')?.getAttribute('data-hud-zone') ?? hit?.tagName;
+              out.push(`${Math.round(x)},${Math.round(y)} under ${owner}`);
+            }
+          }
+        }
+      }
+      return out;
+    });
+
+  for (const vp of [{ width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }]) {
+    test(`the map credit stays readable below the district panel at ${vp.width}x${vp.height}`, async ({
+      page,
+    }) => {
+      test.setTimeout(120_000);
+      const errors = collectConsoleErrors(page);
+      await page.setViewportSize(vp);
+      for (const state of Object.keys(STACK_STATES) as StackState[]) {
+        await test.step(state, async () => {
+          await openStack(page, state, { district: true });
+          await expect.poll(() => creditTextFailures(page)).toEqual([]);
+        });
+      }
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('the map credit is readable on phones', async ({ page }) => {
+    const errors = collectConsoleErrors(page);
+    for (const vp of SLICE_1_VIEWPORTS.filter((v) => v.width < 768)) {
+      await page.setViewportSize(vp);
+      await openStack(page, 'plain');
+      await expect.poll(() => creditTextFailures(page), { message: `${vp.width}x${vp.height}` }).toEqual([]);
+    }
+    expect(errors).toEqual([]);
+  });
+
   test('captures the bottom stack screenshot matrix', async ({ page }) => {
     const outDir = process.env.MAP_QA_OUT_DIR;
     test.skip(!outDir, 'Set MAP_QA_OUT_DIR to capture screenshots');
