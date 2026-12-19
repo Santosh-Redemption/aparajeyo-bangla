@@ -175,7 +175,10 @@ test.describe('Map UI v2 QA & Cutover Suite (Chunk 15 / SPEC §2.11)', () => {
       // is showing, but keep the first-run hint.
       const banner = page.locator('[data-hud-zone="developing-event-banner"]');
       if (await banner.isVisible()) {
-        await banner.getByRole('button', { name: /^(Dismiss|বন্ধ করুন)$/ }).click();
+        // On phones the dismiss button sits in the list of other events, when there are any
+        const others = page.getByTestId('developing-event-others-toggle');
+        if (vp.width < 768 && (await others.isVisible())) await others.click();
+        await page.getByTestId('developing-event-banner-close').click();
         await expect(banner).toHaveCount(0);
       }
       const boxes = await getVisibleZoneBoxes(page);

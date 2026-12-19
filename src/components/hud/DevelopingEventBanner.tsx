@@ -1,22 +1,26 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import React, { useState } from 'react';
+import { ChevronDown, Radio, X } from 'lucide-react';
 import type { DevelopingEventSummary } from '@/features/news';
 import { Popover } from '@/components/hud/primitives';
 import { formatNumber } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
-import { BANNER_CARD_COMPACT, BANNER_CARD_WIDE, BannerCard } from './CriticalAlertBanner';
-
-/** Width of the other-events list with its padding and a screen-edge gap. */
-const OTHERS_LIST_WIDTH_PX = 360;
+import {
+  BANNER_CARD_WIDTH,
+  BANNER_PILL_BUTTON_CLASS,
+  BannerCard,
+  BannerPill,
+  type BannerLayout,
+} from './CriticalAlertBanner';
 
 export interface DevelopingEventBannerProps {
   othersOpen?: boolean;
   onOthersOpenChange?: (open: boolean) => void;
-  /** Below 1024px: 44px buttons beside the text. */
-  compact?: boolean;
+  layout?: BannerLayout;
+  /** Below 1024px: 44px buttons in the card. */
+  touch?: boolean;
 }
 
 function getTierBadgeLabel(
@@ -33,13 +37,14 @@ function getTierBadgeLabel(
 }
 
 /**
- * Contract v2.5 Spotlight Developing Event card placed with `CriticalAlertBanner`
+ * Contract v2.5 Spotlight Developing Event card (a pill on phones) placed with `CriticalAlertBanner`
  * in `MapHudV2`. Visible on `map` and `news` lenses when not already in Event Story Mode.
  */
 export default function DevelopingEventBanner({
   othersOpen,
   onOthersOpenChange,
-  compact = false,
+  layout = 'card',
+  touch = false,
 }: DevelopingEventBannerProps) {
   const language = useMapStore((s) => s.language);
   const lens = useMapStore((s) => s.lens);
@@ -47,8 +52,6 @@ export default function DevelopingEventBanner({
   const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
   const enterDevelopingEvent = useMapStore((s) => s.enterDevelopingEvent);
   const [dismissedId, setDismissedId] = useState<string | null>(null);
-  const [othersAlign, setOthersAlign] = useState<'start' | 'end'>('end');
-  const cardRef = useRef<HTMLDivElement>(null);
 
   const spotlight = developingEvents.spotlight;
   if (
@@ -75,15 +78,16 @@ export default function DevelopingEventBanner({
   const others = developingEvents.others;
   const othersCount = formatNumber(others.length, language);
 
-  const handleOthersOpenChange = (next: boolean) => {
-    // A card at the left edge has no room for a list that opens leftwards
-    const right = cardRef.current?.getBoundingClientRect().right ?? Infinity;
-    if (next) setOthersAlign(!compact && right < OTHERS_LIST_WIDTH_PX ? 'start' : 'end');
-    onOthersOpenChange?.(next);
+  const isPill = layout === 'pill';
+  const updatesText = isBn ? 'আপডেট' : 'updates';
+  const dismissLabel = isBn ? 'বন্ধ করুন' : 'Dismiss';
+  const handleDismiss = () => {
+    onOthersOpenChange?.(false);
+    setDismissedId(spotlight.id);
   };
 
   const meta = (
-    <span className={cn('flex min-w-0 items-center leading-4', compact ? 'gap-1.5 text-xs' : 'gap-1 text-[11px]')}>
+    <span className="flex min-w-0 items-center gap-1 text-[11px] leading-4">
       <span className={cn('shrink-0 rounded-[6px] px-1.5 font-semibold', tierBadgeClass)}>
         {getTierBadgeLabel(spotlight, isBn)}
       </span>
@@ -96,8 +100,8 @@ export default function DevelopingEventBanner({
   const othersMenu = others.length > 0 && (
     <Popover
       open={othersOpen}
-      onOpenChange={handleOthersOpenChange}
-      align={othersAlign}
+      onOpenChange={onOthersOpenChange}
+      align="start"
       side="bottom"
       disableEscapeKey
       aria-label={isBn ? 'অন্যান্য চলমান ঘটনা' : 'Other developing events'}
@@ -107,21 +111,27 @@ export default function DevelopingEventBanner({
           type="button"
           data-testid="developing-event-others-toggle"
           aria-label={
-            compact
-              ? `+${othersCount} ${isBn ? 'অন্যান্য চলমান ঘটনা' : 'other developing events'}`
+            isPill || touch
+              ? `${isBn ? 'অন্যান্য চলমান ঘটনা' : 'Other developing events'} (${othersCount})`
               : undefined
           }
-          className={cn(
-            'inline-flex shrink-0 items-center justify-center gap-0.5 rounded-[8px] font-medium whitespace-nowrap',
-            compact ? 'h-11 min-w-11 px-1.5 text-xs' : 'h-7 px-1 text-[11px]',
-            'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)] hover:bg-slate-900/6 dark:hover:bg-white/10',
-            'transition-colors duration-[var(--motion-fast)] cursor-pointer tabular-nums',
-            'focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]'
-          )}
+          className={
+            isPill
+              ? cn(BANNER_PILL_BUTTON_CLASS, 'w-11')
+              : cn(
+                  'relative z-10 inline-flex shrink-0 items-center justify-center gap-0.5 rounded-[8px] px-1 text-[11px] font-medium whitespace-nowrap',
+                  touch ? 'h-11 min-w-11' : 'h-7',
+                  'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)] hover:bg-slate-900/6 dark:hover:bg-white/10',
+                  'transition-colors duration-[var(--motion-fast)] cursor-pointer tabular-nums',
+                  'focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]'
+                )
+          }
         >
-          <span>
-            {compact ? `+${othersCount}` : `${isBn ? 'অন্যান্য' : 'Other'} (${othersCount})`}
-          </span>
+          {!isPill && (
+            <span>
+              {touch ? `+${othersCount}` : `${isBn ? 'অন্যান্য' : 'Other'} (${othersCount})`}
+            </span>
+          )}
           <ChevronDown size={13} aria-hidden="true" />
         </button>
       )}
@@ -176,31 +186,76 @@ export default function DevelopingEventBanner({
           );
         })}
       </div>
+      {/* The pill has room for one trailing control, so its dismiss button sits under the list */}
+      {isPill && (
+        <button
+          type="button"
+          data-testid="developing-event-banner-close"
+          onClick={handleDismiss}
+          className={cn(
+            'mt-1 flex h-11 w-full items-center gap-2 border-t border-[var(--hud-border)] px-2.5 text-xs font-semibold',
+            'text-[var(--hud-text-muted)] hover:bg-slate-900/6 hover:text-[var(--hud-text)] dark:hover:bg-white/10 cursor-pointer',
+            'focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]'
+          )}
+        >
+          <X size={14} aria-hidden="true" />
+          {isBn ? 'চলমান ঘটনা লুকান' : 'Hide developing events'}
+        </button>
+      )}
     </Popover>
   );
 
   return (
     <div
-      ref={cardRef}
       data-hud-zone="developing-event-banner"
       data-testid="developing-event-banner"
-      className={cn('pointer-events-auto', compact ? BANNER_CARD_COMPACT : BANNER_CARD_WIDE)}
+      className={cn('pointer-events-auto', !isPill && BANNER_CARD_WIDTH)}
     >
-      <BannerCard
-        compact={compact}
-        meta={meta}
-        title={title}
-        viewLabel={`${isBn ? 'ইভেন্ট দেখুন' : 'Track Event'}: ${title} (${daysText}, ${updateCount} ${isBn ? 'আপডেট' : 'updates'})`}
-        viewTestId="developing-event-track"
-        onView={() => enterDevelopingEvent(spotlight.id)}
-        action={othersMenu}
-        dismissLabel={isBn ? 'বন্ধ করুন' : 'Dismiss'}
-        dismissTestId="developing-event-banner-close"
-        onDismiss={() => {
-          onOthersOpenChange?.(false);
-          setDismissedId(spotlight.id);
-        }}
-      />
+      {isPill ? (
+        <BannerPill
+          icon={
+            <Radio
+              size={16}
+              aria-hidden="true"
+              className={cn(
+                'shrink-0',
+                isCrisis ? 'text-[#b91c1c] dark:text-red-300' : 'text-[#1d4ed8] dark:text-blue-300'
+              )}
+            />
+          }
+          label={isBn ? 'চলমান' : 'Developing'}
+          count={others.length > 0 ? othersCount : null}
+          description={`${title} (${daysText}, ${updateCount} ${updatesText})`}
+          viewTestId="developing-event-track"
+          onView={() => enterDevelopingEvent(spotlight.id)}
+          action={
+            othersMenu || (
+              <button
+                type="button"
+                data-testid="developing-event-banner-close"
+                onClick={handleDismiss}
+                aria-label={dismissLabel}
+                className={cn(BANNER_PILL_BUTTON_CLASS, 'w-11')}
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            )
+          }
+        />
+      ) : (
+        <BannerCard
+          touch={touch}
+          meta={meta}
+          title={title}
+          viewLabel={`${isBn ? 'ইভেন্ট দেখুন' : 'Track Event'}: ${title} (${daysText}, ${updateCount} ${updatesText})`}
+          viewTestId="developing-event-track"
+          onView={() => enterDevelopingEvent(spotlight.id)}
+          action={othersMenu}
+          dismissLabel={dismissLabel}
+          dismissTestId="developing-event-banner-close"
+          onDismiss={handleDismiss}
+        />
+      )}
     </div>
   );
 }

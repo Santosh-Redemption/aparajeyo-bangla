@@ -657,6 +657,11 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await page.getByTestId('map-controls').getByRole('button', { name: /reset/i }).click();
     await waitForMapReady(page);
     await expect.poll(mapZoom, { timeout: 10_000 }).toBeCloseTo(6.8, 2);
+    // The zoom can match while the map still pans, which would put the click on a neighbour.
+    await page.waitForFunction(
+      () =>
+        !(window as unknown as { __aparajeyo_map: { isMoving: () => boolean } }).__aparajeyo_map.isMoving()
+    );
     await clickDhaka();
     await expect(page.getByTestId('district-tab-food')).toHaveAttribute(
       'aria-selected',

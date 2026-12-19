@@ -248,6 +248,7 @@ export default function MapHudV2({
   const [chatOpen, setChatOpen] = useState(false);
   const [topBarBottomPx, setTopBarBottomPx] = useState(68);
   const [firstRowBottomPx, setFirstRowBottomPx] = useState(68);
+  const [appWidthPx, setAppWidthPx] = useState(200);
   const [launcherHeightPx, setLauncherHeightPx] = useState(LAUNCHER_DEFAULT_HEIGHT);
   const [alertIssues, setAlertIssues] = useState<PriorityIssue[]>([]);
   const [topColumnBottomPx, setTopColumnBottomPx] = useState(68);
@@ -261,6 +262,7 @@ export default function MapHudV2({
   const chatFocusReturnRef = useRef<'close' | 'link' | null>(null);
   const topBarRef = useRef<HTMLDivElement>(null);
   const firstRowRef = useRef<HTMLDivElement>(null);
+  const appRef = useRef<HTMLDivElement>(null);
   const backgroundHudRef = useRef<HTMLDivElement>(null);
   const topColumnRef = useRef<HTMLDivElement>(null);
   const hudRootRef = useRef<HTMLDivElement>(null);
@@ -277,11 +279,13 @@ export default function MapHudV2({
   const weatherStatus = getDataStatus('weather');
 
   // Measure the whole top bar (banners start below it) and its first row, search and app controls
-  // (the tablet panel starts below that, beside the filter rows)
+  // (the tablet panel starts below that, beside the filter rows). The minimized panel takes the
+  // width of the app controls above it.
   useEffect(() => {
     const el = topBarRef.current;
     const row = firstRowRef.current;
-    if (!el || !row || typeof ResizeObserver === 'undefined') return;
+    const app = appRef.current;
+    if (!el || !row || !app || typeof ResizeObserver === 'undefined') return;
     const below = (node: HTMLElement) =>
       Math.max(68, Math.ceil(node.getBoundingClientRect().bottom) + 8);
     const measure = () => {
@@ -289,11 +293,13 @@ export default function MapHudV2({
       const nextRow = below(row);
       setTopBarBottomPx((prev) => (prev === next ? prev : next));
       setFirstRowBottomPx((prev) => (prev === nextRow ? prev : nextRow));
+      setAppWidthPx(app.offsetWidth);
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     ro.observe(row);
+    ro.observe(app);
     return () => ro.disconnect();
   }, []);
 
@@ -487,10 +493,10 @@ export default function MapHudV2({
   // Beside the tablet panel the banner column is about as narrow as a phone, so it uses the phone
   // layout: two-line headlines that are their own tap target, and 44px buttons.
   const compactBanners = isMobile || isBesideTabletPanel;
-  // The alert and event cards use it at every width below 1024px, since tablets are touch screens.
-  const compactCards = !isDesktopWide;
   const isTopBarPopoverOverPanel =
-    isBesideTabletPanel && (bellOpen || foodMoreOpen || travelMoreOpen || alertsMoreOpen);
+    !isMobile &&
+    isAnyDrawerOpen &&
+    (bellOpen || foodMoreOpen || travelMoreOpen || alertsMoreOpen);
 
   const handleClosePanel = useCallback(() => {
     requestCloseV2Panel();
@@ -813,7 +819,7 @@ export default function MapHudV2({
         ref={backgroundHudRef}
         className={cn(
           'pointer-events-none fixed inset-0',
-          // A top-bar popover beside the tablet panel would open under it: lift this layer (a
+          // A top-bar popover would open under the right panel, minimized or not: lift this layer (a
           // stacking context of its own) over the panel and drawers while one is open.
           isTopBarPopoverOverPanel && 'z-[41]'
         )}
@@ -869,8 +875,14 @@ export default function MapHudV2({
 
           {/* App controls zone (top-right: bell slot, language, theme; <768px uses overflow popover) */}
           <div
+            ref={appRef}
             data-hud-zone="app"
-            className="pointer-events-auto shrink-0 ml-auto"
+            className={cn(
+              'pointer-events-auto shrink-0 ml-auto',
+              // HUD surfaces are slightly see-through: over the panel, its title would show in the list
+              isTopBarPopoverOverPanel &&
+                '[&_[role=dialog]>div]:!bg-white dark:[&_[role=dialog]>div]:!bg-slate-950'
+            )}
           >
             <HudSurface className="flex items-center gap-1 p-1">
               {bellSlot ?? (
@@ -1048,19 +1060,22 @@ export default function MapHudV2({
             : `max(${gutterPx}px, env(safe-area-inset-right, 0px))`,
         }}
       >
-        {/* Two cards side by side from 1024px, stacked below that. `empty:hidden` drops the column gap. */}
+        {/* Stacked cards from 768px, one row of pills below that. `relative` anchors the pills'
+            list of other events. `empty:hidden` drops the column gap. */}
         <div
-          className={cn('flex max-w-full gap-2 empty:hidden', compactCards && 'w-full flex-col')}
+          className={cn('relative flex max-w-full gap-2 empty:hidden', !isMobile && 'flex-col')}
         >
           <CriticalAlertBanner
             issues={alertIssues}
             alertsStatus={alertsStatus}
-            compact={compactCards}
+            layout={isMobile ? 'pill' : 'card'}
+            touch={!isDesktopWide}
           />
           <DevelopingEventBanner
             othersOpen={developingOthersOpen}
             onOthersOpenChange={handleDevelopingOthersChange}
-            compact={compactCards}
+            layout={isMobile ? 'pill' : 'card'}
+            touch={!isDesktopWide}
           />
         </div>
         {lens === 'news' && !isDevelopingEventOpen && (
@@ -1287,6 +1302,7 @@ export default function MapHudV2({
           detent={panelDetent}
           onDetentChange={setPanelDetent}
           topOffsetPx={panelTopPx}
+          minimizedWidthPx={appWidthPx}
           onModalChange={setIsSheetFullModal}
           data-testid={isPlaceOpen ? 'place-panel' : 'district-drawer'}
         >

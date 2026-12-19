@@ -331,6 +331,15 @@ function collectConsoleErrors(page: Page): string[] {
   return errors;
 }
 
+/** Dismisses the event banner. On phones its dismiss button sits in the list of other events. */
+async function dismissEventBanner(page: Page) {
+  if (page.viewportSize()!.width < 768) {
+    await page.getByTestId('developing-event-others-toggle').click();
+  }
+  await page.getByTestId('developing-event-banner-close').click();
+  await expect(page.getByTestId('developing-event-banner')).toHaveCount(0);
+}
+
 async function expectTouchTarget(page: Page, testId: string) {
   const box = await page.getByTestId(testId).boundingBox();
   expect(box?.width, `${testId} width`).toBeGreaterThanOrEqual(44);
@@ -361,7 +370,7 @@ test.describe('Map UX top banner column (slice 1)', () => {
       expect(findOverlaps(boxes)).toEqual([]);
 
       const top = (zone: string) => boxes.find((b) => b.zone === zone)!.top;
-      if (vp.width >= 1024) {
+      if (vp.width < 768) {
         expect(top('alert-banner')).toBe(top('developing-event-banner'));
       } else {
         expect(top('alert-banner')).toBeLessThan(top('developing-event-banner'));
@@ -382,22 +391,15 @@ test.describe('Map UX top banner column (slice 1)', () => {
           'critical-alert-dismiss',
           'developing-event-track',
           'developing-event-others-toggle',
-          'developing-event-banner-close',
         ]) {
           await expectTouchTarget(page, id);
         }
-        const clipped = await page
-          .getByTestId('critical-alert-view')
-          .evaluate((el) =>
-            Array.from(el.querySelectorAll('*')).some(
-              (node) =>
-                // Bangla glyphs overshoot by a few px; a hidden line is half a line or more.
-                node.clientHeight > 0 && node.scrollHeight - node.clientHeight > 8
-            )
-          );
-        expect(clipped, 'alert headline is clipped').toBe(false);
-        await expect(page.getByTestId('critical-alert-view')).toContainText(
-          CRITICAL_ALERT.headline_bn
+        await page.getByTestId('developing-event-others-toggle').click();
+        await expectTouchTarget(page, 'developing-event-banner-close');
+        await page.keyboard.press('Escape');
+        // The pill has no room for the headline, so it is in the button's accessible name
+        await expect(page.getByTestId('critical-alert-view')).toHaveAccessibleName(
+          new RegExp(`^সতর্কতা.*${CRITICAL_ALERT.headline_bn}`)
         );
       }
       expect(errors).toEqual([]);
@@ -551,7 +553,8 @@ async function openDistrict(
   );
   await page.goto(`/?d=${d}`);
   await waitForMapReady(page);
-  await expect(page.getByTestId('district-summary-chips')).toBeAttached();
+  // The alert count shows once the district's details have loaded
+  await expect(page.getByTestId('district-tab-alerts-count')).toBeAttached();
 }
 
 const sheet = (page: Page) => page.locator('aside[data-hud-zone="panel"]');
@@ -568,7 +571,7 @@ async function setDetent(page: Page, detent: 'peek' | 'half' | 'full') {
 /** True when the element's label is cut by its own box or by an ancestor. */
 async function isLabelTruncated(page: Page, testId: string): Promise<boolean> {
   return page.getByTestId(testId).evaluate((el) =>
-    [el, ...Array.from(el.querySelectorAll('span'))].some(
+    [el, ...Array.from(el.querySelectorAll('span:not(.sr-only)'))].some(
       (node) => node.scrollWidth - node.clientWidth > 1
     )
   );
@@ -620,20 +623,24 @@ test.describe('Map UX district tabs and peek (slice 2)', () => {
 
         for (const id of DISTRICT_SECTIONS) {
           const testId = `district-tab-${id}`;
-          await expect(page.getByTestId(testId)).toHaveText(/\S/);
+          if (id !== 'overview') await expect(page.getByTestId(testId)).toHaveText(/\S/);
           expect(await isLabelTruncated(page, testId), `${testId} label`).toBe(false);
-          const size = await page
+          const fontSize = await page
             .getByTestId(testId)
-            .evaluate((el) => [parseFloat(getComputedStyle(el).fontSize), el.getBoundingClientRect().height]);
-          expect(size[0]).toBeGreaterThanOrEqual(13);
-          expect(size[0]).toBeLessThanOrEqual(14);
-          expect(size[1]).toBeGreaterThanOrEqual(44);
+            .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+          expect(fontSize).toBeGreaterThanOrEqual(13);
+          expect(fontSize).toBeLessThanOrEqual(14);
+          await expectTouchTarget(page, testId);
           await page.getByTestId(testId).scrollIntoViewIfNeeded();
           await expect.poll(() => isInsideRail(page, testId)).toBe(true);
         }
-        await expect(page.getByTestId('district-tab-overview')).toHaveText(
-          lang === 'bn' ? 'একনজরে' : 'Overview'
-        );
+        // Overview shows its icon only, and keeps its name for screen readers and as a tooltip
+        const overview = page.getByTestId('district-tab-overview');
+        const overviewName = lang === 'bn' ? 'একনজরে' : 'Overview';
+        await expect(overview).toHaveText('');
+        await expect(overview.locator('svg')).toHaveCount(1);
+        await expect(overview).toHaveAttribute('aria-label', overviewName);
+        await expect(overview).toHaveAttribute('title', overviewName);
 
         const pageScroll = () => page.evaluate(() => [window.scrollX, window.scrollY]);
         const before = await pageScroll();
@@ -659,7 +666,7 @@ test.describe('Map UX district tabs and peek (slice 2)', () => {
     }
   }
 
-  test('peek shows title, chips and tabs with no body, and a tab opens half', async ({
+  test('peek shows title and tabs with no body, and a tab opens half', async ({
     page,
   }) => {
     const errors = collectConsoleErrors(page);
@@ -667,7 +674,7 @@ test.describe('Map UX district tabs and peek (slice 2)', () => {
     await openDistrict(page);
     await setDetent(page, 'peek');
 
-    for (const id of ['district-panel-title', 'district-summary-chips', 'district-tab-overview']) {
+    for (const id of ['district-panel-title', 'district-tab-overview']) {
       await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
     }
     await expect(page.getByTestId('district-panel-body')).toBeHidden();
@@ -695,20 +702,19 @@ test.describe('Map UX district tabs and peek (slice 2)', () => {
     }
   });
 
-  test('a chip at peek opens half on its section', async ({ page }) => {
+  test('the Food tab at peek opens half on its section', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openDistrict(page);
     await setDetent(page, 'peek');
-    await page.getByTestId('district-summary-food').click();
+    await page.getByTestId('district-tab-food').click();
     await expect(sheet(page)).toHaveAttribute('data-detent', 'half');
     await expect(page.getByTestId('district-tab-food')).toHaveAttribute('aria-selected', 'true');
   });
 
-  test('a short peek drops the chips and keeps the tabs', async ({ page }) => {
+  test('a short peek keeps the whole tab bar', async ({ page }) => {
     await page.setViewportSize(SHORT_PHONE);
     await openDistrict(page);
     await setDetent(page, 'peek');
-    await expect(page.getByTestId('district-summary-chips')).toBeHidden();
     await expect(page.getByTestId('district-tab-overview')).toBeInViewport({ ratio: 1 });
   });
 
@@ -717,7 +723,6 @@ test.describe('Map UX district tabs and peek (slice 2)', () => {
     await openDistrict(page);
     await page.getByTestId('district-panel-minimize').click();
     await expect(page.getByTestId('district-panel-title')).toBeInViewport({ ratio: 1 });
-    await expect(page.getByTestId('district-summary-chips')).toHaveCount(0);
     await expect(page.getByRole('tablist')).toHaveCount(0);
   });
 
@@ -727,7 +732,7 @@ test.describe('Map UX district tabs and peek (slice 2)', () => {
     const errors = collectConsoleErrors(page);
     await page.setViewportSize({ width: 360, height: 800 });
     await openDistrict(page);
-    await page.getByTestId('district-summary-food').click();
+    await page.getByTestId('district-tab-food').click();
     await setDetent(page, 'full');
     await expect(page.getByTestId('district-section-food')).toBeVisible();
 
@@ -765,7 +770,7 @@ test.describe('Map UX district tabs and peek (slice 2)', () => {
             await setDetent(page, detent);
             await shot(detent);
           }
-          await page.getByTestId('district-summary-food').click();
+          await page.getByTestId('district-tab-food').click();
           await shot('food-places');
           await page.getByTestId('district-section-food').locator('button[aria-pressed]').nth(1).click();
           await shot('food-community');
@@ -958,7 +963,7 @@ test.describe('Map UX bottom stack and companion (slice 3)', () => {
         await test.step(state, async () => {
           await openStack(page, state);
           await page.getByTestId('critical-alert-dismiss').click();
-          if (state !== 'food') await page.getByTestId('developing-event-banner-close').click();
+          if (state !== 'food') await dismissEventBanner(page);
           await expectStackClear(page, ['map-controls', 'dock', 'companion']);
           await expect(page.getByTestId('map-controls').getByRole('button')).toHaveCount(5);
 
@@ -1199,7 +1204,14 @@ test.describe('Map UX time bar (slice 4)', () => {
   }
 
   test('a short screen puts the legend beside the map controls', async ({ page }) => {
+    // The one-row event pills leave room to stack both at 360x640.
     await page.setViewportSize({ width: 360, height: 640 });
+    await openStack(page, 'weather');
+    const stacked = await expectStackClear(page, ['map-controls', 'key', 'time-bar', 'companion']);
+    const stackedBox = (zone: string) => stacked.find((b) => b.zone === zone)!;
+    expect(stackedBox('key').top - stackedBox('map-controls').bottom).toBeGreaterThanOrEqual(8);
+
+    await page.setViewportSize({ width: 360, height: 560 });
     await openStack(page, 'weather');
     const boxes = await expectStackClear(page, ['map-controls', 'key', 'time-bar', 'companion']);
     const box = (zone: string) => boxes.find((b) => b.zone === zone)!;
@@ -3329,7 +3341,7 @@ test.describe('Map UX chatbot and Food pill fixes in a real browser', () => {
       const errors = collectConsoleErrors(page);
       await page.setViewportSize({ width: 360, height: 800 });
       await openDistrict(page, { lang: 'bn', theme });
-      await page.getByTestId('district-summary-food').click();
+      await page.getByTestId('district-tab-food').click();
       await setDetent(page, 'full');
       await page.getByTestId('district-section-food').locator('button[aria-pressed]').nth(1).click();
       await expect(page.getByText(/কাচ্চি/)).toBeVisible();
@@ -3425,6 +3437,49 @@ async function openDistrictNews(page: Page, options: { lang?: string; theme?: st
   await expect(page.getByTestId('news-category-trigger')).toContainText(/[6৬]/);
 }
 
+/** Production-sized event numbers: 19 other events, so every label is as wide as it gets. */
+async function mockManyEvents(page: Page) {
+  const other = MOCK_DEVELOPING_EVENTS_LIST.other_active_events[0];
+  await page.route(/\/api\/v1\/news\/events(?:\?|$)/, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ...MOCK_DEVELOPING_EVENTS_LIST,
+        spotlight_event: {
+          ...MOCK_DEVELOPING_EVENTS_LIST.spotlight_event,
+          distinct_bst_days: 17,
+          cluster_count: 130,
+        },
+        other_active_events: Array.from({ length: 19 }, (_, i) => ({
+          ...other,
+          id: i === 0 ? other.id : `d4e7c0de-0000-4000-8000-0000000000${i + 10}`,
+        })),
+      }),
+    })
+  );
+}
+
+/** Contrast of a badge's text on its own opaque fill. */
+async function badgeContrast(badge: ReturnType<Page['locator']>): Promise<number> {
+  return badge.evaluate((el) => {
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const lum = (colour: string) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = colour;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      if (a !== 255) throw new Error(`${colour} is not opaque`);
+      const ch = (v: number) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
+    };
+    const style = getComputedStyle(el);
+    const [x, y] = [lum(style.color), lum(style.backgroundColor)];
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  });
+}
+
 /** Pixels of an item that show inside its scroll rail. */
 async function visibleInRail(page: Page, testId: string): Promise<number> {
   return page.getByTestId(testId).evaluate((el) => {
@@ -3508,12 +3563,11 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
     { width: 768, height: 1024 },
     { width: 1440, height: 900 },
   ]) {
-    test(`the minimized bar keeps one size for every name at ${vp.width}x${vp.height}`, async ({
+    test(`the minimized bar lines up with the app controls for every name at ${vp.width}x${vp.height}`, async ({
       page,
     }) => {
       test.setTimeout(150_000);
       await page.setViewportSize(vp);
-      const widths = new Set<number>();
       for (const lang of ['bn', 'en']) {
         for (const d of ['tangail', 'chapainawabganj', 'brahmanbaria', 'coxs_bazar']) {
           await openDistrict(page, { lang, d });
@@ -3524,75 +3578,120 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
           const title = await page.getByTestId('district-panel-title').evaluate((el) => ({
             lines: Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)),
             cut: el.scrollWidth - el.clientWidth,
+            font: getComputedStyle(el).fontSize,
           }));
           console.log(
-            `minimized ${vp.width} ${lang} ${d}: ${bar.width}x${bar.height}, upper bar ${app.width}x${app.height}, gap ${bar.y - app.y - app.height}, cut ${title.cut}`
+            `minimized ${vp.width} ${lang} ${d}: ${bar.width}x${bar.height}, upper bar ${app.width}x${app.height}, gap ${bar.y - app.y - app.height}, title ${JSON.stringify(title)}`
           );
-          widths.add(bar.width);
-          expect(bar.height).toBeGreaterThanOrEqual(44);
-          expect(bar.height).toBeLessThanOrEqual(48);
+          expect(bar.width).toBeLessThanOrEqual(216);
+          expect(bar.height).toBeGreaterThanOrEqual(36);
+          expect(bar.height).toBeLessThanOrEqual(40);
           expect(title.lines).toBe(1);
           expect(title.cut, `${d} name is cut`).toBeLessThanOrEqual(1);
-          expect(bar.x + bar.width).toBeCloseTo(app.x + app.width, 0);
+          // Flush with the app controls on both sides
+          expect(Math.abs(bar.x - app.x)).toBeLessThanOrEqual(1);
+          expect(Math.abs(bar.x + bar.width - app.x - app.width)).toBeLessThanOrEqual(1);
           expect(bar.y - (app.y + app.height)).toBeGreaterThanOrEqual(7.5);
-          for (const button of await sheet(page).getByRole('button').all()) {
-            const box = (await button.boundingBox())!;
-            expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+
+          // The buttons look 32px but respond over 44x44 each, without sharing any point
+          const hits = await sheet(page)
+            .getByRole('button')
+            .evaluateAll((buttons) =>
+              buttons.map((button) => {
+                const r = button.getBoundingClientRect();
+                const y = r.top + r.height / 2;
+                const x = r.left + r.width / 2;
+                const owns = (px: number, py: number) =>
+                  document.elementFromPoint(px, py)?.closest('button') === button;
+                let left = x;
+                let right = x;
+                let top = y;
+                let bottom = y;
+                while (owns(left - 1, y)) left -= 1;
+                while (owns(right + 1, y)) right += 1;
+                while (owns(x, top - 1)) top -= 1;
+                while (owns(x, bottom + 1)) bottom += 1;
+                return { width: right - left + 1, height: bottom - top + 1 };
+              })
+            );
+          expect(hits).toHaveLength(2);
+          for (const hit of hits) {
+            expect(Math.min(hit.width, hit.height), JSON.stringify(hits)).toBeGreaterThanOrEqual(43);
           }
         }
       }
-      expect([...widths]).toHaveLength(1);
-      expect([...widths][0]).toBeLessThanOrEqual(260);
     });
+
+    for (const minimized of [true, false]) {
+      test(`the bell popover opens over the ${minimized ? 'minimized' : 'expanded'} panel at ${vp.width}x${vp.height}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(vp);
+        await openStack(page, 'plain', { lang: 'en' });
+        await openDistrict(page, { lang: 'en', d: 'chapainawabganj' });
+        if (minimized) await page.getByTestId('district-panel-minimize').click();
+        await page.getByTestId('alert-bell-toggle').click();
+        await expectPopoverUncovered(page, 'alert-bell-popover');
+        // Every point where the two boxes meet belongs to the popover
+        const shared = await page.getByTestId('alert-bell-popover').evaluate((content) => {
+          const popover = content.closest('[role="dialog"]')!;
+          const a = popover.getBoundingClientRect();
+          const b = document.querySelector('aside[data-hud-zone="panel"]')!.getBoundingClientRect();
+          let points = 0;
+          const under: string[] = [];
+          for (let x = Math.max(a.left, b.left) + 3; x < Math.min(a.right, b.right) - 3; x += 12) {
+            for (let y = Math.max(a.top, b.top) + 3; y < Math.min(a.bottom, b.bottom) - 3; y += 6) {
+              // The popover's own rounded corners
+              if (Math.min(x - a.left, a.right - x) + Math.min(y - a.top, a.bottom - y) < 12) continue;
+              points += 1;
+              if (!popover.contains(document.elementFromPoint(x, y))) under.push(`${x},${y}`);
+            }
+          }
+          return { points, under };
+        });
+        expect(shared.points).toBeGreaterThan(20);
+        expect(shared.under).toEqual([]);
+      });
+    }
   }
 
   for (const lang of ['bn', 'en']) {
-    for (const [width, district] of [
-      [1440, false],
-      [1024, true],
+    for (const [vp, district] of [
+      [{ width: 1440, height: 900 }, false],
+      [{ width: 1440, height: 900 }, true],
+      [{ width: 1024, height: 900 }, true],
+      [TABLET, false],
+      [TABLET, true],
     ] as const) {
-      test(`alert and event cards sit side by side at ${width}px${district ? ' beside the panel' : ''} (${lang})`, async ({
+      test(`alert and event cards stack vertically at ${vp.width}x${vp.height}${district ? ' beside the panel' : ''} (${lang})`, async ({
         page,
       }) => {
         const errors = collectConsoleErrors(page);
-        await page.setViewportSize({ width, height: 900 });
-        // Production-sized numbers, so the tag row is as full as it gets
-        const other = MOCK_DEVELOPING_EVENTS_LIST.other_active_events[0];
-        await page.route(/\/api\/v1\/news\/events(?:\?|$)/, (route) =>
-          route.fulfill({
-            status: 200,
-            headers: { 'access-control-allow-origin': '*' },
-            contentType: 'application/json',
-            body: JSON.stringify({
-              ...MOCK_DEVELOPING_EVENTS_LIST,
-              spotlight_event: {
-                ...MOCK_DEVELOPING_EVENTS_LIST.spotlight_event,
-                distinct_bst_days: 17,
-                cluster_count: 130,
-              },
-              other_active_events: Array.from({ length: 19 }, (_, i) => ({
-                ...other,
-                id: i === 0 ? other.id : `d4e7c0de-0000-4000-8000-0000000000${i + 10}`,
-              })),
-            }),
-          })
-        );
+        await page.setViewportSize(vp);
+        await mockManyEvents(page);
         await openStack(page, 'plain', { lang, district });
-        await expect(page.getByTestId('developing-event-others-toggle')).toContainText(
-          lang === 'bn' ? '(১৯)' : '(19)'
+        await expect(page.getByTestId('developing-event-others-toggle')).toHaveAccessibleName(
+          lang === 'bn' ? /\(১৯\)/ : /\(19\)/
         );
-        const outDir = process.env.MAP_QA_OUT_DIR;
-        if (outDir) await page.screenshot({ path: `${outDir}/polish2_${lang}_cards19_${width}.png` });
-        const boxes = await expectStackClear(page, ['alert-banner', 'developing-event-banner']);
+        const boxes = await expectStackClear(page, [
+          'alert-banner',
+          'developing-event-banner',
+          'map-controls',
+        ]);
         const box = (zone: string) => boxes.find((b) => b.zone === zone)!;
         const alert = box('alert-banner');
         const event = box('developing-event-banner');
-        console.log(`cards ${width} ${lang}: ${JSON.stringify([alert, event])}`);
-        expect(alert.top).toBe(event.top);
-        expect(alert.bottom).toBe(event.bottom);
-        expect(event.left - alert.right).toBeCloseTo(8, 0);
+        const controls = box('map-controls');
+        console.log(
+          `cards ${vp.width} ${lang} panel=${district}: ${JSON.stringify({ alert, event, controlsTop: controls.top })}`
+        );
+        expect(event.top - alert.bottom).toBeCloseTo(8, 0);
+        expect(event.left).toBe(alert.left);
+        expect(alert.left).toBe(box('search').left);
+        expect(controls.top).toBeGreaterThanOrEqual(event.bottom + 8);
+        await expect(page.getByTestId('map-controls').getByRole('button')).toHaveCount(5);
         for (const card of [alert, event]) {
-          expect(card.right - card.left).toBeGreaterThanOrEqual(240);
+          expect(card.right - card.left).toBeGreaterThanOrEqual(260);
           expect(card.right - card.left).toBeLessThanOrEqual(280);
         }
         for (const testId of ['critical-alert-banner', 'developing-event-banner']) {
@@ -3602,16 +3701,183 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
           expect(await lowContrastText(page.getByTestId(testId).locator('> div')), testId).toEqual([]);
         }
         expect((await bannerHeadline(page, 'critical-alert-banner')).clamped).toEqual([]);
+        if (vp.width < 1024) {
+          for (const id of [
+            'critical-alert-view',
+            'critical-alert-dismiss',
+            'developing-event-track',
+            'developing-event-others-toggle',
+            'developing-event-banner-close',
+          ]) {
+            await expectTouchTarget(page, id);
+          }
+        }
 
         // The other-events list opens on screen, clear of the panel, with both cards and with one
+        const otherId = `developing-event-other-${MOCK_DEVELOPING_EVENTS_LIST.other_active_events[0].id}`;
         await page.getByTestId('developing-event-others-toggle').click();
-        await expectPopoverUncovered(page, `developing-event-other-${MOCK_DEVELOPING_EVENTS_LIST.other_active_events[0].id}`);
+        await expectPopoverUncovered(page, otherId);
         await page.keyboard.press('Escape');
         await page.getByTestId('critical-alert-dismiss').click();
         await page.getByTestId('developing-event-others-toggle').click();
-        await expectPopoverUncovered(page, `developing-event-other-${MOCK_DEVELOPING_EVENTS_LIST.other_active_events[0].id}`);
+        await expectPopoverUncovered(page, otherId);
         expect(errors).toEqual([]);
       });
+    }
+  }
+
+  for (const vp of SLICE_1_VIEWPORTS.filter((v) => v.width < 768)) {
+    for (const lang of ['bn', 'en']) {
+      test(`alert and event are one row of icon and label pills at ${vp.width}x${vp.height} (${lang})`, async ({
+        page,
+      }) => {
+        test.setTimeout(90_000);
+        const errors = collectConsoleErrors(page);
+        await page.setViewportSize(vp);
+        await mockDrawerDetails(page);
+        await mockManyEvents(page);
+        await openStack(page, 'plain', { lang });
+
+        const boxes = await expectStackClear(page, [
+          'search',
+          'alert-banner',
+          'developing-event-banner',
+          'map-controls',
+        ]);
+        const box = (zone: string) => boxes.find((b) => b.zone === zone)!;
+        const alert = box('alert-banner');
+        const event = box('developing-event-banner');
+        console.log(
+          `pills ${vp.width}x${vp.height} ${lang}: ${JSON.stringify([alert, event].map((b) => [b.left, b.top, b.right - b.left, b.bottom - b.top]))}`
+        );
+        expect(event.top).toBe(alert.top);
+        expect(event.left - alert.right).toBeCloseTo(8, 0);
+        expect(event.right).toBeLessThanOrEqual(vp.width - 12);
+        expect(box('banners').bottom - box('banners').top).toBe(44);
+
+        for (const [testId, label, count] of [
+          ['critical-alert-view', lang === 'bn' ? 'সতর্কতা' : 'Alert', lang === 'bn' ? '১' : '1'],
+          ['developing-event-track', lang === 'bn' ? 'চলমান' : 'Developing', lang === 'bn' ? '১৯' : '19'],
+        ]) {
+          const pill = page.getByTestId(testId);
+          await expect(pill.locator('> span:not(.sr-only)').filter({ hasText: label })).toBeVisible();
+          await expect(page.getByTestId(`${testId}-count`)).toHaveText(count);
+          const cut = await pill
+            .locator('> span:not(.sr-only)')
+            .evaluateAll((els) => els.filter((el) => el.scrollWidth - el.clientWidth > 1).length);
+          expect(cut, `${testId} clipped`).toBe(0);
+          expect(await badgeContrast(page.getByTestId(`${testId}-count`))).toBeGreaterThanOrEqual(4.5);
+        }
+        for (const id of [
+          'critical-alert-view',
+          'critical-alert-dismiss',
+          'developing-event-track',
+          'developing-event-others-toggle',
+        ]) {
+          await expectTouchTarget(page, id);
+        }
+
+        // The list of other events opens on screen with both pills and with one
+        const other = `developing-event-other-${MOCK_DEVELOPING_EVENTS_LIST.other_active_events[0].id}`;
+        await page.getByTestId('developing-event-others-toggle').click();
+        await expectPopoverUncovered(page, other);
+        await expectTouchTarget(page, 'developing-event-banner-close');
+        await page.keyboard.press('Escape');
+
+        // Each pill opens its drawer
+        await page.getByTestId('critical-alert-view').click();
+        await expect(alertDrawer(page)).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(alertDrawer(page)).toHaveCount(0);
+        await page.getByTestId('developing-event-track').click();
+        await expect(eventDrawer(page)).toBeVisible();
+        await page.keyboard.press('Escape');
+
+        await openStack(page, 'plain', { lang });
+        await page.getByTestId('critical-alert-dismiss').click();
+        await expect(page.getByTestId('critical-alert-banner')).toHaveCount(0);
+        await page.getByTestId('developing-event-others-toggle').click();
+        await expectPopoverUncovered(page, other);
+        await page.getByTestId('developing-event-banner-close').click();
+        await expect(page.getByTestId('developing-event-banner')).toHaveCount(0);
+        expect(errors).toEqual([]);
+      });
+    }
+  }
+
+  test('the pills keep at least 80% of the map clear at 390x844', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockManyEvents(page);
+    // English has the wider pills
+    await openStack(page, 'plain', { lang: 'en' });
+    await expectStackClear(page, ['alert-banner', 'developing-event-banner', 'map-controls', 'hint']);
+    /** Share of the screen with no HUD surface on it. A pill counts as drawn: 36px, not its 44px target. */
+    const clearCanvas = (skip: string[]) =>
+      page.evaluate((skipped) => {
+        const rects = Array.from(document.querySelectorAll<HTMLElement>('[data-hud-zone]')).flatMap((el) => {
+          const zone = el.dataset.hudZone!;
+          // The banner column is a transparent wrapper that lets clicks through
+          if (zone === 'banners' || skipped.includes(zone)) return [];
+          const pill = zone === 'alert-banner' || zone === 'developing-event-banner';
+          return [(pill ? el.querySelector('[aria-hidden="true"]')! : el).getBoundingClientRect()];
+        });
+        let covered = 0;
+        for (let y = 0.5; y < window.innerHeight; y++) {
+          for (let x = 0.5; x < window.innerWidth; x++) {
+            if (rects.some((r) => x >= r.left && x < r.right && y >= r.top && y < r.bottom)) covered++;
+          }
+        }
+        return 1 - covered / (window.innerWidth * window.innerHeight);
+      }, skip);
+    const pills = ['alert-banner', 'developing-event-banner'];
+    const firstVisit = await clearCanvas([]);
+    const withoutPills = await clearCanvas(pills);
+    await page.getByTestId('first-run-hint-dismiss').click();
+    await expect(page.getByTestId('first-run-hint')).toHaveCount(0);
+    const settled = await clearCanvas([]);
+    console.log(
+      `clear canvas 390x844: pills ${(settled * 100).toFixed(2)}%, pills and first-run hint ${(firstVisit * 100).toFixed(2)}%, hint only ${(withoutPills * 100).toFixed(2)}%`
+    );
+    expect(settled).toBeGreaterThanOrEqual(0.8);
+    expect(withoutPills).toBeGreaterThanOrEqual(0.8);
+    // Both pills together cost at most 3.5% of the screen
+    expect(withoutPills - firstVisit).toBeLessThanOrEqual(0.035);
+  });
+
+  for (const theme of ['light', 'dark']) {
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 1440, height: 900 },
+    ]) {
+      for (const lang of ['bn', 'en']) {
+        test(`the district panel has one tab bar with count badges at ${vp.width}x${vp.height} (${theme}, ${lang})`, async ({
+          page,
+        }) => {
+          const errors = collectConsoleErrors(page);
+          await page.setViewportSize(vp);
+          await openDistrict(page, { lang, theme });
+          if (vp.width < 768) await setDetent(page, 'half');
+          await expect(sheet(page).getByRole('tablist')).toHaveCount(1);
+          await expect(sheet(page).locator('[data-scroll-rail]')).toHaveCount(1);
+          await expect(page.getByTestId('district-tab-news-count')).toHaveText(lang === 'bn' ? '৬' : '6');
+          const digits = lang === 'bn' ? /^[০-৯,]+\+?$/ : /^[0-9,]+\+?$/;
+          // Once with each badge on a selected tab, once on an unselected one
+          for (const id of ['alerts', 'news', 'food', 'travel']) {
+            const badge = page.getByTestId(`district-tab-${id}-count`);
+            await expect(badge).toHaveText(digits);
+            await page.getByTestId('district-tab-overview').click();
+            await page.waitForTimeout(250);
+            expect(await badgeContrast(badge), `${id} unselected`).toBeGreaterThanOrEqual(4.5);
+            await page.getByTestId(`district-tab-${id}`).click();
+            await page.waitForTimeout(250);
+            expect(await badgeContrast(badge), `${id} selected`).toBeGreaterThanOrEqual(4.5);
+          }
+          for (const id of ['overview', 'weather']) {
+            await expect(page.getByTestId(`district-tab-${id}-count`)).toHaveCount(0);
+          }
+          expect(errors).toEqual([]);
+        });
+      }
     }
   }
 
@@ -3629,7 +3895,7 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
 
   for (const vp of SLICE_1_VIEWPORTS) {
     for (const lang of ['bn', 'en']) {
-      test(`the next tab and pill peek on both sides at ${vp.width}x${vp.height} (${lang})`, async ({
+      test(`the next tab peeks on both sides at ${vp.width}x${vp.height} (${lang})`, async ({
         page,
       }) => {
         test.setTimeout(120_000);
@@ -3648,21 +3914,18 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
         });
         console.log(`peek ${vp.width} ${lang} at rest: ${resting}px`);
         if (resting !== null) expect(resting).toBeGreaterThanOrEqual(20);
-        for (const prefix of ['district-tab', 'district-summary']) {
-          const sections = DISTRICT_SECTIONS.filter((s) => prefix === 'district-tab' || s !== 'overview');
-          // Forwards, then backwards, so every item is reached from both sides
-          for (const id of [...sections, ...[...sections].reverse()]) {
-            await page.getByTestId(`${prefix}-${id}`).click();
-            const at = sections.indexOf(id);
-            for (const neighbour of [sections[at - 1], sections[at + 1]].filter(Boolean)) {
-              await expect
-                .poll(() => visibleInRail(page, `${prefix}-${neighbour}`), {
-                  message: `${neighbour} beside ${prefix}-${id}`,
-                })
-                .toBeGreaterThanOrEqual(32);
-            }
-            await expect.poll(() => isInsideRail(page, `${prefix}-${id}`)).toBe(true);
+        // Forwards, then backwards, so every tab is reached from both sides
+        for (const id of [...DISTRICT_SECTIONS, ...[...DISTRICT_SECTIONS].reverse()]) {
+          await page.getByTestId(`district-tab-${id}`).click();
+          const at = DISTRICT_SECTIONS.indexOf(id);
+          for (const neighbour of [DISTRICT_SECTIONS[at - 1], DISTRICT_SECTIONS[at + 1]].filter(Boolean)) {
+            await expect
+              .poll(() => visibleInRail(page, `district-tab-${neighbour}`), {
+                message: `${neighbour} beside district-tab-${id}`,
+              })
+              .toBeGreaterThanOrEqual(32);
           }
+          await expect.poll(() => isInsideRail(page, `district-tab-${id}`)).toBe(true);
         }
         for (const [id, neighbour] of [['food', 'travel'], ['alerts', 'weather'], ['news', 'alerts']]) {
           await page.getByTestId(`district-tab-${id}`).click();
@@ -3676,7 +3939,7 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
               return el.offsetHeight - el.clientHeight - parseFloat(s.borderTopWidth) - parseFloat(s.borderBottomWidth);
             })
           );
-        expect(bars).toEqual([0, 0]);
+        expect(bars).toEqual([0]);
         expect(errors).toEqual([]);
       });
     }
@@ -3686,13 +3949,14 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
     const outDir = process.env.MAP_QA_OUT_DIR;
     test.skip(!outDir, 'Set MAP_QA_OUT_DIR to capture screenshots');
     test.setTimeout(900_000);
-    for (const vp of SLICE_1_VIEWPORTS.filter((v) => v.height >= 800)) {
+    await mockManyEvents(page);
+    for (const vp of SLICE_1_VIEWPORTS) {
       for (const lang of ['bn', 'en']) {
         for (const theme of ['light', 'dark']) {
           const shot = async (state: string) => {
             await page.waitForTimeout(500);
             await page.screenshot({
-              path: `${outDir}/polish2_${lang}_${theme}_${vp.width}x${vp.height}_${state}.png`,
+              path: `${outDir}/polish3_${lang}_${theme}_${vp.width}x${vp.height}_${state}.png`,
             });
           };
           await page.setViewportSize(vp);
@@ -3700,22 +3964,33 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
           await shot('cards');
           await page.getByTestId('developing-event-others-toggle').click();
           await shot('others');
+          await openStack(page, 'news', { lang, theme });
+          await shot('news-lens');
           if (vp.width >= 768) {
             await openStack(page, 'plain', { lang, theme, district: true });
             await shot('cards-panel');
+          } else {
+            await page.getByTestId('developing-event-track').click();
+            await shot('event-stepper');
           }
-          await openDistrictNews(page, { lang, theme });
+          await openDistrict(page, { lang, theme });
+          if (vp.width < 768) {
+            await setDetent(page, 'peek');
+            await shot('peek');
+            await setDetent(page, 'half');
+          }
+          await shot('overview');
+          await page.getByTestId('district-tab-news').click();
           await shot('news');
-          await page.getByTestId('news-category-trigger').click();
-          await shot('news-menu');
-          await page.getByTestId('news-category-option-transport').click();
-          await shot('news-transport');
           await page.getByTestId('district-tab-food').click();
-          await shot('food-peek');
-          if (vp.width < 768) await setDetent(page, 'half');
-          await openDistrict(page, { lang, theme, d: 'chapainawabganj' });
-          await page.getByTestId('district-panel-minimize').click();
-          await shot('minimized');
+          await shot('food');
+          for (const d of ['tangail', 'chapainawabganj']) {
+            await openDistrict(page, { lang, theme, d });
+            await page.getByTestId('district-panel-minimize').click();
+            await shot(`minimized-${d}`);
+          }
+          await page.getByTestId('alert-bell-toggle').click();
+          await shot('minimized-chapainawabganj-bell');
         }
       }
     }

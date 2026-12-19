@@ -21,10 +21,6 @@ import {
 } from 'lucide-react';
 import { getDataStatus } from '@/config/dataStatus';
 import {
-  formatRainLevel,
-  formatWeatherNumber,
-} from '@/features/weather';
-import {
   ALERT_CATEGORY_STYLE,
   ALERT_SEVERITY_STYLE,
 } from '@/features/news';
@@ -105,9 +101,15 @@ const CARD_SURFACE_CLASS =
 /** Names longer than this step down a size in the minimized bar. */
 const LONG_NAME_LENGTH = 10;
 
-// 36px pill with a 44px hit area (the rail's 4px padding keeps it from being clipped).
-const SUMMARY_CHIP_CLASS =
-  'relative inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm font-semibold cursor-pointer select-none transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1 before:content-[""] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--map-brand)]';
+/** Larger counts show as "999+", so a badge never outgrows its tab. The tab's name has the full count. */
+const MAX_BADGE_COUNT = 999;
+
+const HEADER_BUTTON_CLASS =
+  'relative flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-hud-control)] text-[var(--hud-text-muted)] hover:bg-slate-900/8 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]';
+// Minimized desktop bar: 32px buttons that respond over 44px. The two areas meet between the
+// buttons, so one reaches left over the title and the other right past the bar.
+const MINIMIZED_BUTTON_CLASS =
+  'md:h-8 md:w-8 md:rounded-[8px] md:before:absolute md:before:-inset-y-1.5 md:before:content-[""]';
 
 function CardSectionHeader({
   icon: Icon,
@@ -175,7 +177,6 @@ export function DistrictPanelV2({
   const setPanelDetent = useMapStore((s) => s.setPanelDetent);
   const setPanelMinimized = useMapStore((s) => s.setPanelMinimized);
   const closePanel = useMapStore((s) => s.closePanel);
-  const lens = useMapStore((s) => s.lens);
   const setLens = useMapStore((s) => s.setLens);
   const setFoodDistrictPcode = useMapStore((s) => s.setFoodDistrictPcode);
   const selectPlace = useMapStore((s) => s.selectPlace);
@@ -184,7 +185,7 @@ export function DistrictPanelV2({
   const alertsStoreStatus = useMapStore((s) => s.alertsStatus);
   const openAlertDetail = useMapStore((s) => s.openAlertDetail);
   const newsDaySlice = useMapStore((s) => s.newsDaySlice);
-  const weatherOverlay = useMapStore((s) => s.weatherOverlay);
+  const newsDate = useMapStore((s) => s.newsDate);
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
 
@@ -248,11 +249,9 @@ export function DistrictPanelV2({
 
   const [loadedFood, setLoadedFood] = useState<DistrictFoodSummary | null>(null);
 
+  // Fetched with the panel, whatever the section: the tab badge shows the count
   const shouldFetchFoodSummary =
-    isPanelOpen &&
-    Boolean(districtPcode) &&
-    foodStatus !== 'hidden' &&
-    (panelSection === 'food' || lens === 'food');
+    isPanelOpen && Boolean(districtPcode) && foodStatus !== 'hidden';
 
   useEffect(() => {
     if (!shouldFetchFoodSummary || !districtPcode) return;
@@ -296,10 +295,7 @@ export function DistrictPanelV2({
   const [loadedTravel, setLoadedTravel] = useState<DistrictTravelSummary | null>(null);
 
   const shouldFetchTravelSummary =
-    isPanelOpen &&
-    Boolean(districtPcode) &&
-    travelStatus !== 'hidden' &&
-    (panelSection === 'travel' || lens === 'travel');
+    isPanelOpen && Boolean(districtPcode) && travelStatus !== 'hidden';
 
   useEffect(() => {
     if (!shouldFetchTravelSummary || !districtPcode) return;
@@ -338,6 +334,43 @@ export function DistrictPanelV2({
       districtPcode &&
       loadedTravel?.pcode !== districtPcode
   );
+
+  // The map loads the day's news only for the News lens or tab. Until then, ask for this district's
+  // own count, so the News badge is right whichever section opens first.
+  const [loadedNewsCount, setLoadedNewsCount] = useState<{ key: string; count: number } | null>(
+    null
+  );
+  const newsCountKey = `${newsDate}:${districtPcode}`;
+  const shouldFetchNewsCount =
+    isPanelOpen &&
+    Boolean(districtPcode) &&
+    hasLiveNewsApi &&
+    newsStatus !== 'hidden' &&
+    panelSection !== 'news' &&
+    newsDaySlice === null;
+
+  useEffect(() => {
+    const service = getNewsService();
+    if (!shouldFetchNewsCount || !districtPcode || !service) return;
+    let cancelled = false;
+    service
+      .getDaySlice(newsDate, { districtId: districtPcode })
+      .then((slice) => {
+        if (cancelled) return;
+        const target = districtPcode.toUpperCase();
+        setLoadedNewsCount({
+          key: `${newsDate}:${districtPcode}`,
+          count: slice.features.filter((f) => f.properties.district_id.toUpperCase() === target)
+            .length,
+        });
+      })
+      .catch(() => {
+        // Silent: the tab has no badge until a count is known
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldFetchNewsCount, districtPcode, newsDate]);
 
   // Build visible tabs according to MAP_REGISTRY & dataStatus
   const visibleTabs = useMemo<
@@ -429,15 +462,20 @@ export function DistrictPanelV2({
     ).length;
   }, [hasLiveNewsApi, newsDaySlice, districtPcode]);
 
-  const displayedAlertsCount = hasLiveNewsApi ? liveDistrictAlerts.length : activeAlerts.length;
-  const displayedNewsCount = liveDistrictNewsCount ?? detail?.news.length ?? 0;
+  // `null` while a live count is unknown: no badge is better than a wrong one
+  const liveAlertsUnknown =
+    alertsStoreStatus.unsupported ||
+    (alertsList.length === 0 && (alertsStoreStatus.loading || alertsStoreStatus.error !== null));
+  const alertsTabCount = !hasLiveNewsApi
+    ? activeAlerts.length
+    : liveAlertsUnknown
+      ? null
+      : liveDistrictAlerts.length;
+  const newsTabCount = !hasLiveNewsApi
+    ? (detail?.news.length ?? 0)
+    : (liveDistrictNewsCount ??
+      (loadedNewsCount?.key === newsCountKey ? loadedNewsCount.count : null));
   const portalAlertsHref = safeHttpUrl(getPortalAlertsUrl());
-  const cachedDistrictWeather = useMemo(() => {
-    if (!weatherOverlay || !districtPcode) return null;
-    const target = districtPcode.toUpperCase();
-    return weatherOverlay.districts.find((d) => d.district_id === target) ?? null;
-  }, [weatherOverlay, districtPcode]);
-
   const overviewText = detail
     ? language === 'bn'
       ? detail.civic.overviewBn
@@ -448,6 +486,23 @@ export function DistrictPanelV2({
     () => (detail ? filterPresentAdminFacts(detail.civic.adminInfo, language) : []),
     [detail, language]
   );
+
+  /** Counts for the tab badges, with the copy that names them. A count still loading has no badge. */
+  const tabCounts: Partial<Record<PanelSection, { n: number; summaryKey: MapCopyKey }>> = {};
+  if (detail) {
+    if (alertsTabCount !== null) {
+      tabCounts.alerts = { n: alertsTabCount, summaryKey: 'panel.summary.alerts' };
+    }
+    if (newsTabCount !== null) {
+      tabCounts.news = { n: newsTabCount, summaryKey: 'panel.summary.news' };
+    }
+  }
+  if (foodSummary && !foodSummary.failed) {
+    tabCounts.food = { n: foodSummary.totalCount, summaryKey: 'panel.summary.food' };
+  }
+  if (travelSummary && !travelSummary.failed) {
+    tabCounts.travel = { n: travelSummary.totalCount, summaryKey: 'panel.summary.travel' };
+  }
 
   // At peek the sheet has no body, so choosing a section also opens the sheet to half.
   const selectSection = (section: PanelSection) => {
@@ -491,9 +546,11 @@ export function DistrictPanelV2({
       <div
         className={cn(
           'flex items-center justify-between gap-3 shrink-0',
-          // On the desktop column the 44px buttons set the height of the minimized bar
-          panelMinimized ? 'px-4 py-3 md:gap-1 md:py-0 md:pr-0 md:pl-3.5' : 'border-b px-5 py-3',
-          isPeek && !panelMinimized && 'max-md:py-1'
+          // 36px plus the panel's border: a 38px bar on the desktop column
+          panelMinimized
+            ? 'px-4 py-3 md:h-9 md:gap-1 md:py-0 md:pr-0.5 md:pl-3'
+            : 'border-b px-5 py-3',
+          isPeek && !panelMinimized && 'max-md:[@container(max-height:170px)]:py-1'
         )}
         style={{ borderColor: 'var(--hud-border)' }}
       >
@@ -508,7 +565,7 @@ export function DistrictPanelV2({
                 panelMinimized
                   ? cn(
                       'min-w-0 md:leading-relaxed',
-                      primaryName.length > LONG_NAME_LENGTH ? 'md:text-[13px]' : 'md:text-[15px]'
+                      primaryName.length > LONG_NAME_LENGTH ? 'md:text-xs' : 'md:text-[13px]'
                     )
                   : 'max-w-full shrink-0'
               )}
@@ -525,7 +582,7 @@ export function DistrictPanelV2({
             <p
               className={cn(
                 'mt-0.5 text-xs font-medium text-[var(--hud-text-muted)]',
-                isPeek && 'max-md:hidden'
+                isPeek && 'max-md:[@container(max-height:170px)]:hidden'
               )}
             >
               {t('panel.divisionLine', language, { division: divisionName })}
@@ -544,7 +601,10 @@ export function DistrictPanelV2({
                   : t('panel.sheet.collapse', language)
               }
               aria-expanded={!panelMinimized}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-hud-control)] text-[var(--hud-text-muted)] hover:bg-slate-900/8 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+              className={cn(
+                HEADER_BUTTON_CLASS,
+                panelMinimized && cn(MINIMIZED_BUTTON_CLASS, 'md:before:right-0 md:before:-left-3')
+              )}
             >
               {panelMinimized ? (
                 <ChevronDown size={18} aria-hidden="true" />
@@ -557,145 +617,24 @@ export function DistrictPanelV2({
               type="button"
               onClick={onRequestClose ?? closePanel}
               aria-label={t('panel.close', language)}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-hud-control)] text-[var(--hud-text-muted)] hover:bg-slate-900/8 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+              className={cn(
+                HEADER_BUTTON_CLASS,
+                panelMinimized && cn(MINIMIZED_BUTTON_CLASS, 'md:before:left-0 md:before:-right-3')
+              )}
             >
               <X size={18} aria-hidden="true" />
             </button>
           </div>
         </div>
 
-        {/* Summary Chips */}
-        {!panelMinimized && !loading && detail && (
-          <ScrollRail
-            data-testid="district-summary-chips"
-            activeKey={`${language}:${activeSection}`}
-            className={cn(
-              'shrink-0 gap-1.5 border-b border-[var(--hud-border)] px-5 py-2',
-              isPeek && 'max-md:py-1 max-md:[@container(max-height:149px)]:hidden'
-            )}
-          >
-            {weatherStatus !== 'hidden' && (
-              <button
-                type="button"
-                data-testid="district-summary-weather"
-                data-rail-active={activeSection === 'weather' || undefined}
-                onClick={() => selectSection('weather')}
-                className={cn(
-                  SUMMARY_CHIP_CLASS,
-                  activeSection === 'weather'
-                    ? 'border-[var(--map-brand)] bg-[var(--map-brand)]/8 text-[var(--map-brand)]'
-                    : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
-                )}
-              >
-                <CloudRain size={14} aria-hidden="true" />
-                <span className="tabular-nums">
-                  {cachedDistrictWeather
-                    ? `${formatWeatherNumber(cachedDistrictWeather.temperature_c, language, 0)}${
-                        isBangla ? '°সে' : '°C'
-                      } · ${formatRainLevel(cachedDistrictWeather.rain_level_24h, language)}`
-                    : t('panel.section.weather', language)}
-                </span>
-              </button>
-            )}
-
-            {alertsStatus !== 'hidden' && (
-              <button
-                type="button"
-                data-testid="district-summary-alerts"
-                data-rail-active={activeSection === 'alerts' || undefined}
-                onClick={() => selectSection('alerts')}
-                className={cn(
-                  SUMMARY_CHIP_CLASS,
-                  activeSection === 'alerts'
-                    ? 'border-[var(--alert-critical)] bg-[var(--alert-critical)]/8 text-[var(--alert-critical)]'
-                    : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
-                )}
-              >
-                <span className="tabular-nums">
-                  {t('panel.summary.alerts', language, { n: displayedAlertsCount })}
-                </span>
-                {alertsStatus === 'sample' && (
-                  <span className="text-xs font-medium text-[var(--hud-text-muted)]">
-                    · {t('hud.sampleData', language)}
-                  </span>
-                )}
-              </button>
-            )}
-
-            {newsStatus !== 'hidden' && (
-              <button
-                type="button"
-                data-testid="district-summary-news"
-                data-rail-active={activeSection === 'news' || undefined}
-                onClick={() => selectSection('news')}
-                className={cn(
-                  SUMMARY_CHIP_CLASS,
-                  activeSection === 'news'
-                    ? 'border-[var(--lens-news)] bg-[var(--lens-news)]/8 text-[var(--lens-news)]'
-                    : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
-                )}
-              >
-                <span className="tabular-nums">
-                  {t('panel.summary.news', language, { n: displayedNewsCount })}
-                </span>
-                {newsStatus === 'sample' && (
-                  <span className="text-xs font-medium text-[var(--hud-text-muted)]">
-                    · {t('hud.sampleData', language)}
-                  </span>
-                )}
-              </button>
-            )}
-
-            {foodStatus !== 'hidden' && (
-              <button
-                type="button"
-                data-testid="district-summary-food"
-                data-rail-active={activeSection === 'food' || undefined}
-                onClick={() => selectSection('food')}
-                className={cn(
-                  SUMMARY_CHIP_CLASS,
-                  activeSection === 'food'
-                    ? 'border-[var(--lens-food)] bg-[var(--lens-food)]/8 text-[var(--lens-food)]'
-                    : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
-                )}
-              >
-                <span className="tabular-nums">
-                  {foodLoading || !foodSummary || foodSummary.failed
-                    ? t('panel.section.food', language)
-                    : t('panel.summary.food', language, { n: foodSummary.totalCount })}
-                </span>
-              </button>
-            )}
-
-            {travelStatus !== 'hidden' && (
-              <button
-                type="button"
-                data-testid="district-summary-travel"
-                data-rail-active={activeSection === 'travel' || undefined}
-                onClick={() => selectSection('travel')}
-                className={cn(
-                  SUMMARY_CHIP_CLASS,
-                  activeSection === 'travel'
-                    ? 'border-[var(--lens-travel)] bg-[var(--lens-travel)]/8 text-[var(--lens-travel)]'
-                    : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
-                )}
-              >
-                <span className="tabular-nums">
-                  {travelLoading || !travelSummary || travelSummary.failed
-                    ? t('panel.section.travel', language)
-                    : t('panel.summary.travel', language, { n: travelSummary.totalCount })}
-                </span>
-              </button>
-            )}
-          </ScrollRail>
-        )}
-
-        {/* Section Tablist: Overview | Alerts | News | Food */}
+        {/* Section tabs: Overview is icon only, the rest carry a label and, where there is one, a count */}
         {!panelMinimized && (
           <div
             className={cn(
               'shrink-0 border-b px-3 py-2',
-              isPeek && 'max-md:py-1 max-md:[@container(max-height:104px)]:hidden'
+              // At peek the tabs end the sheet: they take its spare height, with no line under them
+              isPeek &&
+                'max-md:flex max-md:flex-1 max-md:flex-col max-md:justify-center max-md:border-b-0 max-md:py-1 max-md:[@container(max-height:104px)]:hidden'
             )}
             style={{ borderColor: 'var(--hud-border)' }}
           >
@@ -715,6 +654,9 @@ export function DistrictPanelV2({
                 {visibleTabs.map((tab) => {
                   const Icon = tab.icon;
                   const selected = activeSection === tab.id;
+                  const isOverview = tab.id === 'overview';
+                  const label = t(tab.labelKey, language);
+                  const count = tabCounts[tab.id];
                   return (
                     <button
                       key={tab.id}
@@ -723,11 +665,14 @@ export function DistrictPanelV2({
                       role="tab"
                       aria-selected={selected}
                       aria-controls="district-tabpanel"
+                      aria-label={isOverview ? label : undefined}
+                      title={isOverview ? label : undefined}
                       tabIndex={selected ? 0 : -1}
                       data-testid={`district-tab-${tab.id}`}
                       onClick={() => selectSection(tab.id)}
                       className={cn(
-                        'flex min-h-[44px] flex-auto shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 @min-[350px]:px-2 text-[13px] font-semibold transition-colors cursor-pointer select-none',
+                        'relative flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg text-[13px] font-semibold transition-colors cursor-pointer select-none',
+                        isOverview ? 'w-11 flex-none' : 'flex-auto px-2.5 @min-[350px]:px-2',
                         'focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
                         selected
                           ? isDark
@@ -736,8 +681,28 @@ export function DistrictPanelV2({
                           : 'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)]'
                       )}
                     >
-                      <Icon size={14} className="shrink-0" aria-hidden="true" />
-                      <span>{t(tab.labelKey, language)}</span>
+                      <Icon size={isOverview ? 18 : 14} className="shrink-0" aria-hidden="true" />
+                      {!isOverview && <span>{label}</span>}
+                      {count && (
+                        <span className="sr-only">
+                          {`, ${t(count.summaryKey, language, { n: count.n })}`}
+                        </span>
+                      )}
+                      {count && (
+                        <span
+                          aria-hidden="true"
+                          data-testid={`district-tab-${tab.id}-count`}
+                          className={cn(
+                            'inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] leading-none font-bold tabular-nums',
+                            selected
+                              ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                              : 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100'
+                          )}
+                        >
+                          {formatNumber(Math.min(count.n, MAX_BADGE_COUNT), language)}
+                          {count.n > MAX_BADGE_COUNT && '+'}
+                        </span>
+                      )}
                     </button>
                   );
                 })}

@@ -44,7 +44,7 @@ app/layout.tsx                     fonts, globals.css, <html lang="bn">
             └─ food toast (role="status")
 ```
 
-HUD primitives: `hud/primitives/` (`HudSurface`, `IconButton`, `Popover`, `SegmentedControl`, `Switch`, `Chip`, `ScrollRail`). `ScrollRail` is the one horizontal scroller for district tabs, summary chips, filter strips and event day chips. It fades 24px only on sides that hide content. Toggles: `shared/TactileToggles`.
+HUD primitives: `hud/primitives/` (`HudSurface`, `IconButton`, `Popover`, `SegmentedControl`, `Switch`, `Chip`, `ScrollRail`). `ScrollRail` is the one horizontal scroller for district tabs, filter strips and event day chips. It fades 18px only on sides that hide content. Toggles: `shared/TactileToggles`.
 
 ## Measured stacks
 
@@ -55,6 +55,11 @@ Layers do not use fixed offsets that depend on another layer's height. `MapHudV2
 - The legend moves beside the map controls when a short screen cannot stack both. The zoom buttons hide only when the controls would reach the banner column. On mobile, all map controls hide while the sheet is above peek or a drawer is open.
 - A new HUD element joins a stack and carries `data-hud-zone`.
 
+The alert and event banners have two layouts (`BannerLayout` in `CriticalAlertBanner.tsx`):
+
+- **`>=768px`, `card`:** two 280px cards, one above the other, left-aligned under the search bar with an 8px gap. Below 1024px their buttons are 44px.
+- **`<768px`, `pill`:** one 44px row of icon, short label and count. The alert pill counts the alerts that qualify for the banner. The event pill counts the *other* events, and its chevron opens their list. That list also holds the event's dismiss button. The full headline stays in each pill's accessible name.
+
 ## Z-index
 
 `MapHudV2`'s root (`fixed z-20`) creates a stacking context, so every HUD value below is local to it. The top bar (`fixed z-30`) creates another. The background layer is `fixed` too, so it is also a stacking context: with no `z-index` it sits under the chat, drawers and panel, and everything in it goes with it.
@@ -64,7 +69,7 @@ Layers do not use fixed offsets that depend on another layer's height. `MapHudV2
 | auto | MapLibre canvas | shell |
 | 20 | HUD root | shell |
 | 50 | Food toast (`MapShell`), sits above the whole HUD | shell |
-| auto (41 when a top-bar popover opens beside the tablet panel) | background layer | HUD |
+| auto (41 at `>=768px` while a top-bar popover is open with a panel or drawer, minimized panel included) | background layer | HUD |
 | 20 | map controls, legend, hint, dock | background layer |
 | 25 (29 when "others" popover open) | banner column, including national news | background layer |
 | 30 | top bar; map controls while LayersMenu is open | background layer |
@@ -128,8 +133,10 @@ Tailwind classes use `sm:`, `md:`, `max-md:`, `lg:` and `xl:` (mostly `md` / `ma
 - `<768px`: bottom sheet, detents `peek` / `half` / `full`. The handle is draggable and also a button (44px). `full` is modal: focus trap, inert background, dimmed backdrop.
 - The sheet follows the pointer 1:1 and settles in 200ms. A new drag can catch it while it settles. `snapDetentFromDrag` decides the detent.
 - Panel, drawers and backdrops are solid, with no `backdrop-filter`. Small HUD pieces keep their blur.
-- `DistrictPanelV2` has one scroll container, `district-panel-body` (`flex-1 overflow-y-auto … px-5 py-4`), below the header, summary chips and tab list. The loading skeleton renders inside it; there is no second branch. At mobile peek it is hidden, and chips drop before tabs when height runs out.
-- Choosing a chip or tab at peek also opens the sheet to `half`.
+- `DistrictPanelV2` has one scroll container, `district-panel-body` (`flex-1 overflow-y-auto … px-5 py-4`), below the header and the tab bar. The loading skeleton renders inside it; there is no second branch. At mobile peek it is hidden, and the tab bar takes the spare height.
+- There is one tab bar and no summary chips. Overview shows only its icon (44×44px, named by `aria-label` and `title`). Alerts, News, Food and Travel carry a count badge, capped at "999+". Food and Travel counts are fetched when the panel opens, so a badge appears once its count has loaded, and not at all if the request fails.
+- Choosing a tab at peek also opens the sheet to `half`.
+- Minimized at `>=768px`, the panel is a 38px bar with the measured width of the app controls above it. Its 32px buttons respond over 44×44px, so the bar must not clip its overflow.
 - The news, alert and event drawers share `drawerShell.ts` but stay outside `MapPanel`: no detents and no drag handle ([ADR 0004](adr/0004-drawers-share-shell-not-mappanel.md)). They take focus on open. They do not restore it on close, and they unmount without an exit animation.
 - MapLibre padding follows the panel via `computeV2MapPadding` (`lib/mapPadding.ts`).
 

@@ -22,8 +22,8 @@ function follows(a: Node, b: Node): boolean {
   return Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 }
 
-/** Fixed, so a long district name truncates instead of widening the minimized bar. */
-const MINIMIZED_WIDTH_PX = 240;
+/** Room for a short name and both buttons when the app controls above are narrower (no bell). */
+const MINIMIZED_MIN_WIDTH_PX = 180;
 
 /** Share of the pointer's movement the sheet follows past its tallest detent. */
 const OVERPULL = 0.2;
@@ -65,6 +65,11 @@ export interface MapPanelProps {
   onDetentChange: (detent: PanelDetent) => void;
   /** Top offset in px on desktop so the panel docks cleanly below search/filters/banner. */
   topOffsetPx: number;
+  /**
+   * Width of the app controls above the desktop column. The minimized bar takes the same width, so
+   * the two line up and a long district name truncates instead of widening the bar.
+   */
+  minimizedWidthPx: number;
   /** Notifies parent when the mobile sheet enters/exits full-height modal mode (`inert` bg). */
   onModalChange?: (isModal: boolean) => void;
   'data-testid'?: string;
@@ -89,6 +94,7 @@ export default function MapPanel({
   detent,
   onDetentChange,
   topOffsetPx,
+  minimizedWidthPx,
   onModalChange,
   'data-testid': testId,
   children,
@@ -297,7 +303,11 @@ export default function MapPanel({
     onDetentChange(nextSheetDetent(detent, isShortViewport));
   };
 
-  const desktopWidth = panelMinimized ? MINIMIZED_WIDTH_PX : isDesktopWide ? 400 : 360;
+  const desktopWidth = panelMinimized
+    ? Math.max(MINIMIZED_MIN_WIDTH_PX, minimizedWidthPx)
+    : isDesktopWide
+      ? 400
+      : 360;
 
   return (
     <>
@@ -323,12 +333,16 @@ export default function MapPanel({
         aria-labelledby={headingId}
         tabIndex={-1}
         className={cn(
-          'pointer-events-auto fixed z-40 flex flex-col overflow-hidden border focus:outline-none',
+          'pointer-events-auto fixed z-40 flex flex-col border focus:outline-none',
+          // The minimized bar's buttons respond past its edges, so nothing may clip them
+          isMobile || !panelMinimized ? 'overflow-hidden' : 'overflow-visible',
           // Solid, with no backdrop blur over the map canvas (PRD decision 23)
           isDark ? 'bg-slate-950 text-slate-100' : 'bg-white text-slate-900',
           isMobile
             ? 'inset-x-0 bottom-0 rounded-t-[20px] border-b-0 transition-[height,transform] duration-[var(--motion-base)] ease-[var(--motion-ease)]'
-            : 'rounded-[var(--radius-hud-container)]'
+            : panelMinimized
+              ? 'rounded-[var(--radius-hud-control)]'
+              : 'rounded-[var(--radius-hud-container)]'
         )}
         style={{
           borderColor: 'var(--hud-border)',
