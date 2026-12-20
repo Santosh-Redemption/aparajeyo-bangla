@@ -4525,7 +4525,7 @@ test.describe('Map UX UI polish pass 4', () => {
   });
 });
 
-test.describe('ui-polish-5: district tabs drive the map lens, Ora wears the flag', () => {
+test.describe('ui-polish-5: district tabs drive the map lens, Ora is transparent with an outlined mascot', () => {
   const noShowCta = async (page: Page) => {
     await expect(page.getByRole('button', { name: /^Show (food|travel|news|alerts) in/i })).toHaveCount(0);
     await expect(page.getByTestId('district-show-food-btn')).toHaveCount(0);
@@ -4589,7 +4589,7 @@ test.describe('ui-polish-5: district tabs drive the map lens, Ora wears the flag
   });
 
   for (const theme of ['light', 'dark']) {
-    test(`Ora launcher is a Bangladesh flag circle in ${theme} mode`, async ({ page }) => {
+    test(`Ora launcher is transparent with an outlined mascot in ${theme} mode`, async ({ page }) => {
       await page.goto('/');
       await page.evaluate((t) => localStorage.setItem('ab.theme', t), theme);
       await page.reload();
@@ -4599,12 +4599,30 @@ test.describe('ui-polish-5: district tabs drive the map lens, Ora wears the flag
       const style = await btn.evaluate((el) => {
         const cs = getComputedStyle(el);
         const r = el.getBoundingClientRect();
-        return { bg: cs.backgroundColor, img: cs.backgroundImage, w: r.width, h: r.height };
+        const mascot = el.querySelector('span');
+        const m = mascot?.getBoundingClientRect();
+        return {
+          bg: cs.backgroundColor,
+          img: cs.backgroundImage,
+          border: cs.borderTopWidth,
+          shadow: cs.boxShadow,
+          w: r.width,
+          h: r.height,
+          filter: mascot ? getComputedStyle(mascot).filter : '',
+          mw: m?.width ?? 0,
+          mh: m?.height ?? 0,
+        };
       });
-      expect(style.bg).toBe('rgb(0, 106, 78)');
-      expect(style.img).toContain('rgb(244, 42, 65)');
+      expect(style.bg).toBe('rgba(0, 0, 0, 0)');
+      expect(style.img).toBe('none');
+      expect(style.border).toBe('0px');
+      // `shadow-none` leaves Tailwind's all-transparent ring layers behind
+      expect(style.shadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px,? ?/g, '').replace(/^none$/, '')).toBe('');
       expect(style.w).toBeGreaterThanOrEqual(44);
       expect(style.h).toBeGreaterThanOrEqual(44);
+      expect(style.filter).toContain('drop-shadow');
+      expect(style.mw).toBeGreaterThanOrEqual(34);
+      expect(style.mh).toBeGreaterThanOrEqual(34);
       await expect(btn).toHaveAttribute('aria-label', /Ora|অরা/);
     });
   }

@@ -117,11 +117,21 @@ function isWritingTarget(target: EventTarget | null): boolean {
   return false;
 }
 
-/** Bangladesh flag: bottle green field, crimson disc nudged toward the hoist as on the flag. */
-const BANGLADESH_FLAG_STYLE = {
-  backgroundColor: '#006A4E',
-  backgroundImage: 'radial-gradient(circle 15px at 45% 50%, #F42A41 0 14.5px, transparent 15px)',
-} as const;
+/**
+ * Thin contour around the mascot silhouette: four 0-blur 1px shadows, then a soft lift.
+ * Warm dark on light maps, pale on dark maps.
+ */
+const mascotOutline = (isDark: boolean) => {
+  const c = isDark ? 'rgba(255,247,237,0.95)' : 'rgba(67,28,4,0.9)';
+  const soft = isDark ? 'rgba(0,0,0,0.55)' : 'rgba(2,6,23,0.3)';
+  return [
+    `drop-shadow(1px 0 0 ${c})`,
+    `drop-shadow(-1px 0 0 ${c})`,
+    `drop-shadow(0 1px 0 ${c})`,
+    `drop-shadow(0 -1px 0 ${c})`,
+    `drop-shadow(0 2px 3px ${soft})`,
+  ].join(' ');
+};
 
 /**
  * "Ora" ("অরা") — Chatbot HUD Companion & Launcher mounted in `MapHudV2`.
@@ -454,19 +464,13 @@ export function CompanionDock({
           }
           title={isBn ? `${oraName} — ${stateMeta.status_bn}` : `${oraName} — ${stateMeta.status_en}`}
           className={cn(
-            'pointer-events-auto relative inline-flex h-11 w-11 items-center justify-center overflow-visible border-[1.5px] border-white p-0 cursor-pointer',
-            'shadow-[0_2px_8px_rgba(2,6,23,0.35)] transition-[transform,box-shadow] duration-150 hover:scale-[1.04] hover:shadow-[0_3px_12px_rgba(2,6,23,0.45)] active:scale-95 motion-reduce:transition-none',
-            'dark:border-slate-100/90 dark:shadow-[0_2px_10px_rgba(0,0,0,0.6)]',
-            'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#DF6B0E] dark:focus-visible:outline-[#F08218] rounded-full'
+            'pointer-events-auto relative inline-flex h-11 w-11 items-center justify-center overflow-visible rounded-full border-0 bg-transparent p-0 shadow-none cursor-pointer',
+            'transition-transform duration-150 hover:scale-[1.06] active:scale-95 motion-reduce:transition-none',
+            'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#DF6B0E] dark:focus-visible:outline-[#F08218]'
           )}
-          style={BANGLADESH_FLAG_STYLE}
         >
-          {/* White halo keeps the orange mascot clear of the red disc */}
-          <span
-            className="inline-flex -translate-x-px"
-            style={{ filter: 'drop-shadow(0 0 1px #fff) drop-shadow(0 0 1.5px rgba(255,255,255,0.9))' }}
-          >
-            <TigerCompanion state={effectiveState} theme={theme} size={30} />
+          <span className="inline-flex" style={{ filter: mascotOutline(theme === 'dark') }}>
+            <TigerCompanion state={effectiveState} theme={theme} size={38} />
           </span>
         </button>
       )}
