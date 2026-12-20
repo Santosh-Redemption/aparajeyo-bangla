@@ -22,6 +22,7 @@ describe("where the reader was", () => {
     document.body.appendChild(panel);
     const first = await mount(api, {}, panel);
     await press(first.container, /^Community/);
+    await press(first.container, "Filter");
     await press(first.container, "Request");
     panel.scrollTop = 480;
     await press(first.container, /Post number 1/);

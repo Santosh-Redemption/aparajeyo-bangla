@@ -60,6 +60,7 @@ describe("filters, sort and pages", () => {
     await press(container, "Community (5)");
     const asked = () => api.sent.at(-1)!.query;
 
+    await press(container, "Filter");
     await press(container, "Reviews & Tips");
     assert.deepEqual(asked(), { district_id: "BD3026", type: "discussion" });
     await press(container, "Open"); // a discussion is never open, so the two exclude each other
@@ -68,7 +69,8 @@ describe("filters, sort and pages", () => {
     assert.deepEqual(asked(), { district_id: "BD3026", type: "request", open: "true" });
     await press(container, "Mine");
     assert.deepEqual(asked(), { district_id: "BD3026", type: "request", open: "true", mine: "true" });
-    await press(container, "All");
+    await press(container, "Reset");
+    assert.deepEqual(asked(), { district_id: "BD3026" });
     await fill(container, "Sort by", "top");
     assert.deepEqual(asked(), { district_id: "BD3026", sort: "top" });
     has(container, '"sort":"top"');
@@ -103,6 +105,7 @@ describe("Show more", () => {
     const { container } = await mount(api);
     await press(container, "Community (1)");
     api.answers[LIST] = failure(400, "INVALID_QUERY");
+    await press(container, "Filter");
     await press(container, "Question");
     has(container, "Could not load the posts.");
     lacks(container, "Post number 1");
@@ -117,6 +120,8 @@ describe("Mine", () => {
     const api = fakeApi({ [LIST]: feed([post(1)]) });
     const anonymous = await mount(api, { authorToken: undefined });
     await press(anonymous.container, "Community (1)");
+    await press(anonymous.container, "Filter");
+    assert.equal(buttons(anonymous.container).includes("Open"), true);
     assert.equal(buttons(anonymous.container).includes("Mine"), false);
     has(anonymous.container, "Your browser blocks storage");
     await anonymous.unmount();
@@ -127,6 +132,7 @@ describe("Mine", () => {
       const blocked = await mount(api);
       await press(blocked.container, "Community (1)");
       has(blocked.container, "Post number 1");
+      await press(blocked.container, "Filter");
       assert.equal(buttons(blocked.container).includes("Mine"), false);
     } finally {
       Object.defineProperty(globalThis, "localStorage", storage);
@@ -164,6 +170,7 @@ describe("an empty district", () => {
 
     const filtered = await mount(fakeApi({ [LIST]: ({ query }) => feed(query.type ? [] : [post(1)], { district_post_count: 1 }) }));
     await press(filtered.container, "Community (1)");
+    await press(filtered.container, "Filter");
     await press(filtered.container, "Question");
     has(filtered.container, "No posts match");
     assert.equal(findButton(filtered.container, /What should I eat/), undefined);
@@ -200,7 +207,7 @@ describe("states", () => {
     const { container, unmount } = await mount(api);
     await press(container, "Community (2)");
     const marked = () => buttons(container).filter((name) => name.includes("New replies"));
-    assert.deepEqual(marked().map((name) => /Mine|Post number \d/.exec(name)?.[0]), ["Mine", "Post number 1"]);
+    assert.deepEqual(marked().map((name) => /Filter|Post number \d/.exec(name)?.[0]), ["Filter", "Post number 1"]);
 
     await press(container, /Post number 1/);
     await press(container, "Back");
@@ -212,6 +219,7 @@ describe("states", () => {
     await press(later.container, "Community (2)");
     lacks(later.container, "New replies");
     api.answers[LIST] = feed([{ ...mine, reply_count: 2, last_activity_at: "2026-12-16T11:00:00+06:00" }, others]);
+    await press(later.container, "Filter");
     await press(later.container, "Question");
     has(later.container, "New replies");
   });

@@ -33,3 +33,13 @@ export const pill = (isSelected: boolean) =>
   + (isSelected
     ? "border-[var(--lens-food)] bg-[var(--lens-food)]/8 text-[var(--lens-food)]"
     : "border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8");
+
+/** The filter button and the sort select of the feed's one-row toolbar: 44 px on touch, 36 px from md up. */
+export const TOOLBAR_CONTROL =
+  "inline-flex min-h-[44px] md:min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[var(--radius-hud-control)] border border-[var(--hud-border)] "
+  + "bg-white px-3 text-[13px] font-semibold text-[var(--hud-text)] transition-colors hover:bg-slate-900/5 dark:bg-slate-900 dark:hover:bg-white/8 "
+  + FOCUS;
+/** Opaque, so the posts below never show through. */
+export const POPOVER =
+  "absolute left-0 top-full z-20 mt-1.5 w-[min(18rem,calc(100vw-2rem))] space-y-3 rounded-xl border border-[var(--hud-border)] "
+  + "bg-white p-3 shadow-lg dark:bg-slate-900";

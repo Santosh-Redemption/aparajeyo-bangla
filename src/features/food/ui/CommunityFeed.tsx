@@ -1,15 +1,15 @@
 "use client";
 // The posts of a district, with their filters.
-import { useLayoutEffect, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { COMMUNITY_POST_SORTS, COMMUNITY_POST_TYPES } from "../contract/enums";
 import type { CommunityPost, CommunityPostSort, CommunityPostType } from "../types";
 import type { CommunityAccess } from "./access";
-import { STRINGS, type Language } from "./i18n";
+import { formatCount, STRINGS, type Language } from "./i18n";
 import { Dot } from "./labels";
 import { LoadFailed } from "./LoadFailed";
 import { PostCard } from "./PostCard";
 import type { Filters } from "./storage";
-import { CARD, FIELD, MUTED, pill, PRIMARY, SECONDARY } from "./styles";
+import { CARD, MUTED, pill, POPOVER, PRIMARY, QUIET, SECONDARY, TOOLBAR_CONTROL } from "./styles";
 import { type Feed, NO_FILTERS } from "./useFeed";
 
 interface CommunityFeedProps {
@@ -105,27 +105,78 @@ interface FeedFiltersProps {
 function FeedFilters({ filters, onChange, isAuthor, hasUnread, language }: FeedFiltersProps) {
   const t = STRINGS[language];
   const { type, isOpen, isMine } = filters;
-  const isAll = type === null && !isOpen && !isMine;
+  const count = (type === null ? 0 : 1) + (isOpen ? 1 : 0) + (isMine ? 1 : 0);
+  const [isShown, setIsShown] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!isShown) return;
+    const away = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setIsShown(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setIsShown(false);
+      trigger.current?.focus();
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [isShown]);
+
   const toggle = (label: string, isSelected: boolean, next: Partial<Filters>, mark?: ReactNode) => (
     <button key={label} type="button" aria-pressed={isSelected} className={pill(isSelected)} onClick={() => onChange({ ...filters, ...next })}>
       {label}{mark}
     </button>
   );
   return (
-    <div className="space-y-2">
-      <div role="group" aria-label={t.filters} className="flex flex-wrap gap-1.5">
-        {toggle(t.all, isAll, { ...NO_FILTERS, sort: filters.sort })}
-        {COMMUNITY_POST_TYPES.map((each) =>
-          // A discussion is never open or resolved, so the two filters together would always be empty.
-          toggle(t.types[each], type === each, { type: type === each ? null : each, isOpen: isOpen && each !== "discussion" }))}
-        {toggle(t.open, isOpen, { isOpen: !isOpen, type: type === "discussion" ? null : type })}
-        {isAuthor && toggle(t.mine, isMine, { isMine: !isMine }, hasUnread && <Dot label={t.newReplies} />)}
+    <div className="flex items-center justify-between gap-2">
+      <div ref={root} className="relative min-w-0">
+        <button
+          ref={trigger} type="button" aria-haspopup="dialog" aria-expanded={isShown} className={TOOLBAR_CONTROL}
+          onClick={() => setIsShown(!isShown)}
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" />
+          </svg>
+          <span className="truncate">{count === 0 ? t.filter : t.filterActive(formatCount(count, language))}</span>
+          {hasUnread && <Dot label={t.newReplies} />}
+        </button>
+        {isShown && (
+          <div role="dialog" aria-label={t.filters} className={POPOVER}>
+            <div role="group" aria-label={t.typeGroup} className="space-y-1.5">
+              <p className={MUTED}>{t.typeGroup}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {toggle(t.all, type === null, { type: null })}
+                {COMMUNITY_POST_TYPES.map((each) =>
+                  // A discussion is never open or resolved, so the two filters together would always be empty.
+                  toggle(t.types[each], type === each, { type: type === each ? null : each, isOpen: isOpen && each !== "discussion" }))}
+              </div>
+            </div>
+            <div role="group" aria-label={t.viewGroup} className="space-y-1.5">
+              <p className={MUTED}>{t.viewGroup}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {toggle(t.open, isOpen, { isOpen: !isOpen, type: type === "discussion" ? null : type })}
+                {isAuthor && toggle(t.mine, isMine, { isMine: !isMine }, hasUnread && <Dot label={t.newReplies} />)}
+              </div>
+            </div>
+            {count > 0 && (
+              <button type="button" className={`${QUIET} text-[var(--lens-food)]`} onClick={() => onChange({ ...NO_FILTERS, sort: filters.sort })}>
+                {t.reset}
+              </button>
+            )}
+          </div>
+        )}
       </div>
       <select
         aria-label={t.sortBy}
         value={filters.sort}
         onChange={(event) => onChange({ ...filters, sort: event.target.value as CommunityPostSort })}
-        className={`${FIELD} cursor-pointer`}
+        className={`${TOOLBAR_CONTROL} w-auto min-w-0 max-w-[60%] truncate`}
       >
         {COMMUNITY_POST_SORTS.map((sort) => <option key={sort} value={sort}>{t.sorts[sort]}</option>)}
       </select>
