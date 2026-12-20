@@ -89,11 +89,11 @@ export default function TravelFilterStripV2({
   return (
     <div data-testid="travel-filter-bar" className="relative flex w-full min-w-0 flex-col gap-2">
       <HudSurface
-        className="relative z-10 flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-0"
+        className="relative z-10 flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-0 max-md:w-full"
         style={{ borderRadius: 'var(--radius-hud-control)' }}
       >
         {/* Shared ScrollRail: 24px fade only on sides with hidden chips */}
-        <ScrollRail className="-my-px min-w-0 gap-1.5 py-1">
+        <ScrollRail className="-my-px min-w-0 gap-1.5 py-1 max-md:flex-1">
           {/* Travel · {count} */}
           <div
             className="flex shrink-0 items-center gap-1.5 border-r pr-2.5 text-sm font-semibold"

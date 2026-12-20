@@ -64,18 +64,21 @@ test.describe('Contract v2.5 Developing Events & Event Story Mode', () => {
     await expect(page.getByTestId('layers-developing-dot')).toBeVisible();
     const section = page.getByTestId('layers-developing');
     await page.getByTestId('layers-menu-toggle').click();
+    await page.getByTestId('layers-developing-toggle').click();
     await expect(section).toContainText(SPOTLIGHT.title_en);
     await page.keyboard.press('Escape');
 
     // 2. It is there in the Food lens too
     await page.getByTestId('lens-option-food').click();
     await page.getByTestId('layers-menu-toggle').click();
+    await page.getByTestId('layers-developing-toggle').click();
     await expect(section).toContainText(SPOTLIGHT.title_en);
     await page.keyboard.press('Escape');
     await page.getByTestId('lens-option-food').click();
 
     // 3. Track Event enters Event Story Mode and closes the menu
     await page.getByTestId('layers-menu-toggle').click();
+    await page.getByTestId('layers-developing-toggle').click();
     await page.getByTestId('developing-event-track').click();
     await expect(section).toHaveCount(0);
 
@@ -148,6 +151,7 @@ test.describe('Contract v2.5 Developing Events & Event Story Mode', () => {
 
     // 8. Re-enter and switch to Food lens -> auto-exits Event Story Mode
     await page.getByTestId('layers-menu-toggle').click();
+    await page.getByTestId('layers-developing-toggle').click();
     await page.getByTestId('developing-event-track').click();
     await expect(drawer).toBeVisible();
     await page.getByTestId('lens-option-food').click();

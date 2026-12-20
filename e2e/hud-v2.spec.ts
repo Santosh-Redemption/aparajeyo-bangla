@@ -543,6 +543,7 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
 
     // Contextual Map key shows Food section only (Alerts is off)
     await page.getByTestId('layers-menu-toggle').click();
+    await page.getByTestId('map-key-toggle').click();
     await expect(page.getByTestId('map-key-food')).toBeVisible();
     await expect(page.getByTestId('map-key-alerts')).toHaveCount(0);
     await page.keyboard.press('Escape');

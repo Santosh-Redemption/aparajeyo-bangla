@@ -1,6 +1,8 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import { ChevronDown, Map as MapGlyph } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { getDataStatus } from '@/config/dataStatus';
 import {
   ALERT_SEVERITIES,
@@ -37,6 +39,21 @@ import type { SeverityLevel } from '@/types';
 
 const SEVERITIES: readonly SeverityLevel[] = ['Critical', 'High', 'Advisory'];
 
+/** One marker row: a fixed 24px icon column (centred on the first line) and a wrapping label. */
+function KeyRow({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[1.5rem_minmax(0,1fr)] items-start gap-x-2">
+      <span aria-hidden="true" className="flex h-5 w-6 items-center justify-center">
+        {icon}
+      </span>
+      <span className="min-w-0 text-xs leading-5 font-medium">{children}</span>
+    </div>
+  );
+}
+
+/** Divider between the key's lens blocks. */
+const KEY_BLOCK_DIVIDER = 'border-t border-[var(--hud-border)] pt-3';
+
 export interface MapKeyV2Props {
   entries?: readonly MapRegistryEntry[];
 }
@@ -71,21 +88,58 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
   const isWeatherOn = activeKeys.some((k) => k.kind === 'weather');
   const hasLiveNewsApi = getNewsService() !== null && alertsStatus === 'live';
   const isBn = language === 'bn';
+  const [open, setOpen] = useState(false);
 
   if (activeKeys.length === 0 && !isNewsOn) return null;
+
+  const blockNames = [
+    isWeatherOn && t('lens.weather', language),
+    isAlertsOn && t('overlay.alerts', language),
+    isNewsOn && t('lens.news', language),
+    isFoodOn && t('lens.food', language),
+    isTravelOn && t('lens.travel', language),
+  ].filter((name): name is string => Boolean(name));
+  const pill = blockNames.length === 1 ? blockNames[0] : formatNumber(blockNames.length, language);
 
   const weatherScale =
     weatherMetric === 'temp' ? WEATHER_TEMP_SCALE[theme] : WEATHER_RAIN_SCALE[theme];
 
   return (
-    <section data-testid="map-legend" aria-labelledby="map-key-title" className="flex flex-col gap-2 px-1">
-      <h3 id="map-key-title" className="text-sm font-medium text-[var(--hud-text)]">
-        {t('hud.legend', language)}
+    <section data-testid="map-legend" aria-labelledby="map-key-title" className="flex flex-col">
+      <h3 id="map-key-title" className="m-0">
+        <button
+          type="button"
+          data-testid="map-key-toggle"
+          aria-expanded={open}
+          aria-controls="map-key-content"
+          onClick={() => setOpen((prev) => !prev)}
+          className={cn(
+            'flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[var(--radius-hud-control)] px-1 text-left text-sm font-medium text-[var(--hud-text)]',
+            'transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 dark:hover:bg-white/10',
+            'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)]'
+          )}
+        >
+          <MapGlyph size={16} aria-hidden="true" className="shrink-0 text-[var(--hud-text-muted)]" />
+          <span className="min-w-0 flex-1 truncate">{t('hud.legend', language)}</span>
+          <span className="shrink-0 rounded-full bg-slate-900/8 px-2 py-0.5 text-xs font-semibold text-[var(--hud-text-muted)] tabular-nums dark:bg-white/10">
+            {pill}
+          </span>
+          <ChevronDown
+            size={16}
+            aria-hidden="true"
+            className={cn(
+              'shrink-0 text-[var(--hud-text-muted)] transition-transform duration-[var(--motion-fast)]',
+              open && 'rotate-180'
+            )}
+          />
+        </button>
       </h3>
 
+      {open && (
         <div
+          id="map-key-content"
           data-testid="map-key-content"
-          className="flex flex-col gap-3 text-xs text-[var(--hud-text)]"
+          className="custom-scrollbar flex max-h-[min(46dvh,22rem)] flex-col gap-3 overflow-y-auto overscroll-contain px-1 pt-2 pb-1 text-xs text-[var(--hud-text)]"
         >
           {/* Weather key (dynamic Rain vs Feels-Like scale + bilingual BMD / comfort labels) */}
           {isWeatherOn && (
@@ -99,9 +153,9 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
                 )}
               </span>
 
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-3 gap-x-2 gap-y-1.5">
                 {weatherScale.map((stop) => (
-                  <div key={stop.value} className="flex items-center gap-1.5 min-w-0">
+                  <div key={stop.value} className="flex min-w-0 items-center gap-1.5">
                     <span
                       aria-hidden="true"
                       className="inline-block h-3.5 w-3.5 shrink-0 rounded-[3px] border border-slate-900/20 dark:border-white/20"
@@ -114,27 +168,18 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
                 ))}
               </div>
 
-              <div
-                className="flex flex-wrap gap-1 border-t pt-2"
-                style={{ borderColor: 'var(--hud-border)' }}
-              >
-                {weatherMetric === 'temp'
-                  ? COMFORT_TIERS.map((tier) => (
-                      <span
-                        key={tier}
-                        className="rounded border border-[var(--hud-border)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--hud-text-muted)]"
-                      >
-                        {COMFORT_TIER_LABELS[tier][language]}
-                      </span>
-                    ))
-                  : RAIN_LEVELS.map((level) => (
-                      <span
-                        key={level}
-                        className="rounded border border-[var(--hud-border)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--hud-text-muted)]"
-                      >
-                        {RAIN_LEVEL_LABELS[level][language]}
-                      </span>
-                    ))}
+              <div className="flex flex-wrap gap-1 border-t border-[var(--hud-border)] pt-2">
+                {(weatherMetric === 'temp'
+                  ? COMFORT_TIERS.map((tier) => [tier, COMFORT_TIER_LABELS[tier][language]] as const)
+                  : RAIN_LEVELS.map((level) => [level, RAIN_LEVEL_LABELS[level][language]] as const)
+                ).map(([id, label]) => (
+                  <span
+                    key={id}
+                    className="rounded border border-[var(--hud-border)] px-1.5 py-0.5 text-[10px] leading-4 font-medium text-[var(--hud-text-muted)]"
+                  >
+                    {label}
+                  </span>
+                ))}
               </div>
             </div>
           )}
@@ -143,15 +188,7 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
           {isAlertsOn && (
             <div
               data-testid="map-key-alerts"
-              className="flex flex-col gap-1.5"
-              style={
-                isWeatherOn
-                  ? {
-                      borderTop: '1px solid var(--hud-border)',
-                      paddingTop: '10px',
-                    }
-                  : undefined
-              }
+              className={cn('flex flex-col gap-1.5', isWeatherOn && KEY_BLOCK_DIVIDER)}
             >
               <span className="font-semibold text-[var(--hud-text-muted)]">
                 {t('overlay.alerts', language)}
@@ -160,18 +197,19 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
                 ? ALERT_SEVERITIES.map((sev) => {
                     const meta = ALERT_SEVERITY_STYLE[sev];
                     return (
-                      <div key={sev} className="flex items-center gap-2.5">
-                        <span
-                          aria-hidden="true"
-                          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold text-white"
-                          style={{ backgroundColor: meta.color }}
-                        >
-                          {meta.glyph}
-                        </span>
-                        <span className="font-medium">
-                          {isBn ? meta.label_bn : meta.label_en}
-                        </span>
-                      </div>
+                      <KeyRow
+                        key={sev}
+                        icon={
+                          <span
+                            className="inline-flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-extrabold text-white"
+                            style={{ backgroundColor: meta.color }}
+                          >
+                            {meta.glyph}
+                          </span>
+                        }
+                      >
+                        {isBn ? meta.label_bn : meta.label_en}
+                      </KeyRow>
                     );
                   })
                 : SEVERITIES.map((sev) => {
@@ -188,18 +226,21 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
                           ? 'rotate-45 rounded-[3px]'
                           : 'rounded-[4px]';
                     return (
-                      <div key={sev} className="flex items-center gap-2.5">
-                        <span
-                          aria-hidden="true"
-                          className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[10px] font-extrabold text-white dark:text-slate-950 ${shapeClass}`}
-                          style={{ backgroundColor: colorVar }}
-                        >
-                          <span className={sev === 'High' ? '-rotate-45' : undefined}>
-                            {SEVERITY_GLYPH[sev]}
+                      <KeyRow
+                        key={sev}
+                        icon={
+                          <span
+                            className={`inline-flex h-5 w-5 items-center justify-center text-[10px] font-extrabold text-white dark:text-slate-950 ${shapeClass}`}
+                            style={{ backgroundColor: colorVar }}
+                          >
+                            <span className={sev === 'High' ? '-rotate-45' : undefined}>
+                              {SEVERITY_GLYPH[sev]}
+                            </span>
                           </span>
-                        </span>
-                        <span className="font-medium">{severityLabel(sev, language)}</span>
-                      </div>
+                        }
+                      >
+                        {severityLabel(sev, language)}
+                      </KeyRow>
                     );
                   })}
             </div>
@@ -209,12 +250,7 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
           {isNewsOn && (
             <div
               data-testid="map-key-news"
-              className="flex flex-col gap-1.5"
-              style={
-                isAlertsOn || isWeatherOn
-                  ? { borderTop: '1px solid var(--hud-border)', paddingTop: '10px' }
-                  : undefined
-              }
+              className={cn('flex flex-col gap-2', (isAlertsOn || isWeatherOn) && KEY_BLOCK_DIVIDER)}
             >
               <span className="font-semibold" style={{ color: 'var(--lens-news)' }}>
                 {t('lens.news', language)}
@@ -223,16 +259,17 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
                 {NEWS_CATEGORIES.map((category) => {
                   const meta = NEWS_CATEGORY_STYLE[category];
                   return (
-                    <div key={category} className="flex min-w-0 items-center gap-2">
-                      <span
-                        aria-hidden="true"
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: meta.color }}
-                      />
-                      <span className="min-w-0 font-medium">
-                        {isBn ? meta.label_bn : meta.label_en}
-                      </span>
-                    </div>
+                    <KeyRow
+                      key={category}
+                      icon={
+                        <span
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: meta.color }}
+                        />
+                      }
+                    >
+                      {isBn ? meta.label_bn : meta.label_en}
+                    </KeyRow>
                   );
                 })}
               </div>
@@ -243,78 +280,66 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
           {isFoodOn && (
             <div
               data-testid="map-key-food"
-              className="flex flex-col gap-2"
-              style={
-                isAlertsOn
-                  ? {
-                      borderTop: '1px solid var(--hud-border)',
-                      paddingTop: '10px',
-                    }
-                  : undefined
-              }
+              className={cn('flex flex-col gap-2', isAlertsOn && KEY_BLOCK_DIVIDER)}
             >
               <span className="font-semibold" style={{ color: 'var(--lens-food)' }}>
                 {t('lens.food', language)}
               </span>
 
-              {/* Pin, Cluster, Video badge */}
               <div className="flex flex-col gap-1.5">
-                <div className="flex items-center gap-2.5">
-                  <span
-                    aria-hidden="true"
-                    className="inline-block h-4 w-4 shrink-0 rounded-full border-2 border-white shadow-sm"
-                    style={{ backgroundColor: 'var(--lens-food)' }}
-                  />
-                  <span>{t('food.key.pin', language)}</span>
-                </div>
-
-                <div className="flex items-center gap-2.5">
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-white text-[10px] font-bold text-white dark:text-slate-950 tabular-nums"
-                    style={{ backgroundColor: 'var(--lens-food)' }}
-                  >
-                    {formatNumber(12, language)}
-                  </span>
-                  <span>{t('food.key.cluster', language)}</span>
-                </div>
-
-                <div className="flex items-center gap-2.5">
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--hud-text)] text-[8px] text-[var(--bg-primary)]"
-                  >
-                    ▶
-                  </span>
-                  <span>{t('food.key.videoBadge', language)}</span>
-                </div>
+                <KeyRow
+                  icon={
+                    <span
+                      className="inline-block h-4 w-4 rounded-full border-2 border-white shadow-sm"
+                      style={{ backgroundColor: 'var(--lens-food)' }}
+                    />
+                  }
+                >
+                  {t('food.key.pin', language)}
+                </KeyRow>
+                <KeyRow
+                  icon={
+                    <span
+                      className="inline-flex h-5 w-5 items-center justify-center rounded-full border-2 border-white text-[10px] font-bold text-white tabular-nums dark:text-slate-950"
+                      style={{ backgroundColor: 'var(--lens-food)' }}
+                    >
+                      {formatNumber(12, language)}
+                    </span>
+                  }
+                >
+                  {t('food.key.cluster', language)}
+                </KeyRow>
+                <KeyRow
+                  icon={
+                    <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[var(--hud-text)] text-[8px] text-[var(--bg-primary)]">
+                      ▶
+                    </span>
+                  }
+                >
+                  {t('food.key.videoBadge', language)}
+                </KeyRow>
               </div>
 
               {/* Group glyphs */}
-              <div className="grid grid-cols-2 gap-x-3 gap-y-1 pt-1">
+              <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-[var(--hud-border)] pt-2">
                 {FOOD_GROUPS.map((group) => (
-                  <div key={group.id} className="flex items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white dark:text-slate-950"
-                      style={{ backgroundColor: 'var(--lens-food)' }}
-                    >
-                      <svg
-                        viewBox="0 0 24 24"
-                        width="12"
-                        height="12"
-                        fill="currentColor"
-                        aria-hidden="true"
+                  <KeyRow
+                    key={group.id}
+                    icon={
+                      <span
+                        className="inline-flex h-5 w-5 items-center justify-center rounded-full text-white dark:text-slate-950"
+                        style={{ backgroundColor: 'var(--lens-food)' }}
                       >
-                        {FOOD_GROUP_SVG_PATHS[group.id].map((d) => (
-                          <path key={d} d={d} />
-                        ))}
-                      </svg>
-                    </span>
-                    <span className="min-w-0 font-medium">
-                      {t(group.labelKey, language)}
-                    </span>
-                  </div>
+                        <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true">
+                          {FOOD_GROUP_SVG_PATHS[group.id].map((d) => (
+                            <path key={d} d={d} />
+                          ))}
+                        </svg>
+                      </span>
+                    }
+                  >
+                    {t(group.labelKey, language)}
+                  </KeyRow>
                 ))}
               </div>
             </div>
@@ -324,120 +349,92 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
           {isTravelOn && (
             <div
               data-testid="map-key-travel"
-              className="flex flex-col gap-2"
-              style={
-                isAlertsOn || isFoodOn
-                  ? {
-                      borderTop: '1px solid var(--hud-border)',
-                      paddingTop: '10px',
-                    }
-                  : undefined
-              }
+              className={cn('flex flex-col gap-2', (isAlertsOn || isFoodOn) && KEY_BLOCK_DIVIDER)}
             >
               <span className="font-semibold" style={{ color: 'var(--lens-travel)' }}>
                 {t('lens.travel', language)}
               </span>
 
               <div className="flex flex-col gap-1.5">
-                <div className="flex items-center gap-2.5">
-                  <span
-                    aria-hidden="true"
-                    className="inline-block h-4 w-4 shrink-0 rounded-full border-2 border-white shadow-sm"
-                    style={{ backgroundColor: 'var(--lens-travel)' }}
-                  />
-                  <span>{t('travel.key.pin', language)}</span>
-                </div>
-
-                <div className="flex items-center gap-2.5">
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-white text-[10px] font-bold text-white dark:text-slate-950 tabular-nums"
-                    style={{ backgroundColor: 'var(--lens-travel)' }}
-                  >
-                    {formatNumber(12, language)}
-                  </span>
-                  <span>{t('travel.key.cluster', language)}</span>
-                </div>
-
-                <div className="flex items-center gap-2.5">
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--hud-text)] text-[8px] text-[var(--bg-primary)]"
-                  >
-                    ▶
-                  </span>
-                  <span>{t('travel.key.videoBadge', language)}</span>
-                </div>
-
-                {travelShowNewsAlerts && (
-                  <div className="flex items-center gap-2.5">
+                <KeyRow
+                  icon={
                     <span
-                      aria-hidden="true"
-                      className="inline-block h-4 w-4 shrink-0 rounded-full border-2 border-amber-400 bg-sky-600 shadow-sm"
+                      className="inline-block h-4 w-4 rounded-full border-2 border-white shadow-sm"
+                      style={{ backgroundColor: 'var(--lens-travel)' }}
                     />
-                    <span>{t('travel.key.newsAlert', language)}</span>
-                  </div>
+                  }
+                >
+                  {t('travel.key.pin', language)}
+                </KeyRow>
+                <KeyRow
+                  icon={
+                    <span
+                      className="inline-flex h-5 w-5 items-center justify-center rounded-full border-2 border-white text-[10px] font-bold text-white tabular-nums dark:text-slate-950"
+                      style={{ backgroundColor: 'var(--lens-travel)' }}
+                    >
+                      {formatNumber(12, language)}
+                    </span>
+                  }
+                >
+                  {t('travel.key.cluster', language)}
+                </KeyRow>
+                <KeyRow
+                  icon={
+                    <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[var(--hud-text)] text-[8px] text-[var(--bg-primary)]">
+                      ▶
+                    </span>
+                  }
+                >
+                  {t('travel.key.videoBadge', language)}
+                </KeyRow>
+                {travelShowNewsAlerts && (
+                  <KeyRow
+                    icon={
+                      <span className="inline-block h-4 w-4 rounded-full border-2 border-amber-400 bg-sky-600 shadow-sm" />
+                    }
+                  >
+                    {t('travel.key.newsAlert', language)}
+                  </KeyRow>
                 )}
               </div>
 
               {/* Category group glyphs */}
-              <div className="grid grid-cols-2 gap-x-3 gap-y-1 pt-1">
+              <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-[var(--hud-border)] pt-2">
                 {TRAVEL_GLYPH_ORDER.map((glyphId) => (
-                  <div key={glyphId} className="flex items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white dark:text-slate-950"
-                      style={{ backgroundColor: 'var(--lens-travel)' }}
-                    >
-                      <svg
-                        viewBox="0 0 24 24"
-                        width="12"
-                        height="12"
-                        fill="currentColor"
-                        aria-hidden="true"
+                  <KeyRow
+                    key={glyphId}
+                    icon={
+                      <span
+                        className="inline-flex h-5 w-5 items-center justify-center rounded-full text-white dark:text-slate-950"
+                        style={{ backgroundColor: 'var(--lens-travel)' }}
                       >
-                        {TRAVEL_GLYPH_SVG_PATHS[glyphId].map((d) => (
-                          <path key={d} d={d} />
-                        ))}
-                      </svg>
-                    </span>
-                    <span className="min-w-0 font-medium">
-                      {t(`travel.key.glyph.${glyphId}` as MapCopyKey, language)}
-                    </span>
-                  </div>
+                        <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true">
+                          {TRAVEL_GLYPH_SVG_PATHS[glyphId].map((d) => (
+                            <path key={d} d={d} />
+                          ))}
+                        </svg>
+                      </span>
+                    }
+                  >
+                    {t(`travel.key.glyph.${glyphId}` as MapCopyKey, language)}
+                  </KeyRow>
                 ))}
               </div>
             </div>
           )}
 
           {/* Data credits footer */}
-          {isWeatherOn && (
-            <div
-              className="border-t pt-2 text-[11px] leading-snug text-[var(--hud-text-muted)]"
-              style={{ borderColor: 'var(--hud-border)' }}
-            >
-              {t('weather.credits', language)}
-            </div>
-          )}
-
-          {isFoodOn && (
-            <div
-              className="border-t pt-2 text-[11px] leading-snug text-[var(--hud-text-muted)]"
-              style={{ borderColor: 'var(--hud-border)' }}
-            >
-              {foodPinsStatus.attributionText || t('food.key.credits', language)}
-            </div>
-          )}
-
-          {isTravelOn && (
-            <div
-              className="border-t pt-2 text-[11px] leading-snug text-[var(--hud-text-muted)]"
-              style={{ borderColor: 'var(--hud-border)' }}
-            >
-              {travelPinsStatus.attributionText || t('travel.key.credits', language)}
+          {(isWeatherOn || isFoodOn || isTravelOn) && (
+            <div className="flex flex-col gap-1 border-t border-[var(--hud-border)] pt-2 text-[11px] leading-snug text-[var(--hud-text-muted)]">
+              {isWeatherOn && <p>{t('weather.credits', language)}</p>}
+              {isFoodOn && <p>{foodPinsStatus.attributionText || t('food.key.credits', language)}</p>}
+              {isTravelOn && (
+                <p>{travelPinsStatus.attributionText || t('travel.key.credits', language)}</p>
+              )}
             </div>
           )}
         </div>
+      )}
     </section>
   );
 }

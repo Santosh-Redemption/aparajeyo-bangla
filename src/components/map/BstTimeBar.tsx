@@ -49,8 +49,8 @@ export interface BstTimeBarProps {
  * Shared 24-hour BST Time-Bar primitive used by both `NewsTimeBar` and `WeatherTimeBar`.
  * `MapHudV2` places it in the measured bottom stack, above the dock (docs/map-ux/adr/0001).
  *
- * One solid surface with no inner boxes. Phones get two 44px rows: metadata, then the scrubber. From
- * 768px both sit on one row.
+ * One solid surface with no inner boxes. Every width gets one 44px row: metadata, scrubber, action.
+ * On phones the labels shrink (reset pill and readout 11px) so nothing wraps to a second row.
  */
 export function BstTimeBar({
   anyRightDrawerOpen,
@@ -97,22 +97,21 @@ export function BstTimeBar({
       >
         {topSlot}
 
-        <div className="flex flex-wrap items-center md:gap-1">
-          {/* On phones: metadata and the right slot on row 1, the scrubber on row 2. */}
-          <div className="flex min-w-0 grow items-center md:grow-0">{leftSlot}</div>
+        <div className="flex items-center max-md:flex-nowrap md:flex-wrap md:gap-1">
+          <div className="flex min-w-0 shrink-0 items-center">{leftSlot}</div>
 
-          <div className="flex min-w-0 flex-1 items-center max-md:order-1 max-md:basis-full md:min-w-[200px]">
+          <div className="flex min-w-0 flex-1 items-center md:min-w-[200px]">
             <button
               type="button"
               data-testid={resetTestId}
               onClick={onToggleDefaultMode}
               aria-pressed={isDefaultMode}
-              className="group/reset inline-flex h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center px-1 focus-visible:outline-none md:h-9"
+              className="group/reset inline-flex h-11 shrink-0 cursor-pointer items-center justify-center px-0.5 focus-visible:outline-none max-md:min-w-0 md:h-9 md:min-w-11 md:px-1"
             >
               {/* Drawn at 28px inside the 44px target */}
               <span
                 className={cn(
-                  'inline-flex h-7 items-center rounded-full px-2.5 text-xs font-semibold whitespace-nowrap transition-colors duration-[var(--motion-fast)]',
+                  'inline-flex h-7 items-center rounded-full px-2 text-[11px] font-semibold md:px-2.5 md:text-xs whitespace-nowrap transition-colors duration-[var(--motion-fast)]',
                   'group-focus-visible/reset:outline-2 group-focus-visible/reset:outline-offset-1 group-focus-visible/reset:outline-[var(--map-brand)]',
                   isDefaultMode
                     ? 'bg-[color-mix(in_srgb,var(--bar-accent)_13%,transparent)] text-[var(--bar-accent)]'
@@ -133,7 +132,7 @@ export function BstTimeBar({
               onChange={(e) => onChange(Number(e.target.value))}
               aria-label={sliderAriaLabel}
               aria-valuetext={readoutText}
-              className="hud-range mx-1.5 h-11 min-w-0 flex-1 md:h-9"
+              className="hud-range mx-1 h-11 min-w-12 flex-1 md:mx-1.5 md:h-9"
               style={
                 {
                   '--range-accent': 'var(--bar-accent)',
@@ -145,7 +144,8 @@ export function BstTimeBar({
             <span
               data-testid={readoutTestId}
               className={cn(
-                'min-w-12 shrink-0 px-1.5 text-right text-[13px] font-semibold whitespace-nowrap tabular-nums',
+                'shrink-0 px-1 text-right text-[11px] font-semibold whitespace-nowrap tabular-nums md:min-w-12 md:px-1.5 md:text-[13px]',
+                isDefaultMode && 'max-md:hidden',
                 readoutHighlighted ? 'text-[var(--bar-accent)]' : 'text-[var(--hud-text-muted)]'
               )}
             >

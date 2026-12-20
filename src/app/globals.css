@@ -321,8 +321,12 @@
 }
 
 .maplibregl-ctrl-attrib {
-  font-size: 10px !important;
+  font-size: 9px !important;
+  line-height: 1.25;
   opacity: 0.78;
+}
+.maplibregl-ctrl-attrib:not(.maplibregl-compact) {
+  padding: 0 4px;
 }
 
 /*
@@ -340,11 +344,11 @@
 }
 .maplibregl-ctrl-bottom-right > .maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact {
   margin-right: calc(10px + env(safe-area-inset-right, 0px));
-  margin-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  margin-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
 }
 .maplibregl-ctrl-bottom-left > .maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact {
   margin-left: calc(10px + env(safe-area-inset-left, 0px));
-  margin-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  margin-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
 }
 
 /* The compact attribution toggle is 24px; give it a 44px hit area on touch-sized screens */

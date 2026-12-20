@@ -184,6 +184,8 @@ const MAP_CONTROLS_COMPACT_HEIGHT = 156;
 const DOCK_LIFT_MIN_HEIGHT = 700;
 /** Vertical gap between neighbouring layers of the bottom stack. */
 const BOTTOM_STACK_GAP = 8;
+/** On phones Ora sits above the time bar: 8px (its own offset) + this = 11px clear. */
+const ORA_BAR_GAP_EXTRA = 3;
 /** Gap between the right panel column and the filter rows or banners beside it. */
 const BESIDE_PANEL_GAP = 12;
 /** Launcher height before the first measurement (its 44px hit area, PRD decision 10). */
@@ -863,6 +865,7 @@ export default function MapHudV2({
                   align="end"
                   side="bottom"
                   disableEscapeKey
+                  portal
                   aria-label={t('hud.moreOptions', language)}
                   trigger={(triggerProps) => (
                     <IconButton
@@ -1083,12 +1086,12 @@ export default function MapHudV2({
           className="@container pointer-events-none fixed left-0 z-20 flex justify-center transition-[right] duration-[var(--motion-base)] ease-out"
           style={{
             right: isMobile ? '0px' : 'var(--panel-inset-right, 0px)',
-            // Phones: the compact attribution toggle (24px, 10px margin) has a 44px hit area that
-            // reaches 44px up, so the dock starts above it. Tablets only clear the 24px strip.
-            // Phones under 700px tall have no 12px to spare (the map controls would lose their
-            // zoom buttons), so there the dock keeps 32px and the toggle is reachable for 32px.
+            // Phones: the compact attribution toggle (24px, 6px margin) has a 44px hit area that
+            // reaches 40px up, so the dock starts above it. Tablets only clear the 24px strip.
+            // Phones under 700px tall have no 10px to spare (the map controls would lose their
+            // zoom buttons), so there the dock keeps 30px and the toggle is reachable for 30px.
             bottom: isDockAboveAttribution
-              ? `calc(${isMobile && viewport.height >= DOCK_LIFT_MIN_HEIGHT ? 44 : 32}px + env(safe-area-inset-bottom, 0px))`
+              ? `calc(${isMobile && viewport.height >= DOCK_LIFT_MIN_HEIGHT ? 40 : 30}px + env(safe-area-inset-bottom, 0px))`
               : 'calc(16px + env(safe-area-inset-bottom, 0px))',
             paddingLeft: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
             paddingRight: `max(${gutterPx}px, env(safe-area-inset-right, 0px))`,
@@ -1119,8 +1122,9 @@ export default function MapHudV2({
           className="pointer-events-none fixed z-30 transition-[right] duration-[var(--motion-base)] ease-out"
           style={{
             left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
+            // Phones: full width, aligned with the dock; Ora docks above the bar, not beside it
             right: isMobile
-              ? 'calc(max(12px, env(safe-area-inset-right, 0px)) + 58px)'
+              ? 'max(12px, env(safe-area-inset-right, 0px))'
               : isBarAboveLauncher
                 ? 'calc(var(--panel-inset-right, 0px) + 16px)'
                 : 'calc(var(--panel-inset-right, 0px) + 76px)',
@@ -1142,6 +1146,14 @@ export default function MapHudV2({
       {isTravelListOpen && <TravelRankedList />}
 
       {/* Aparajeyo Assistant ("Ora") companion launcher & panel (Ticket 0019 + Ora Companion; z-[35] stays below z-[39]/z-40 drawers) */}
+      <div
+        className="contents"
+        style={
+          isMobile && timeBarHeightPx > 0
+            ? ({ '--hud-dock-top': `${bottomStackTopPx + ORA_BAR_GAP_EXTRA}px` } as CSSProperties)
+            : undefined
+        }
+      >
       <CompanionDock
         chatOpen={chatOpen}
         onToggleChat={() => setChatOpen((prev) => !prev)}
@@ -1153,6 +1165,7 @@ export default function MapHudV2({
             (effectiveDrawerOpen && !(isPanelOpen && effectiveDetent === 'peek')))
         }
       />
+      </div>
       </div>
 
       {/* Chat sits outside the background layer, so that layer can be inert behind mobile chat.

@@ -128,7 +128,7 @@ export function NewsTimeBar() {
                 ? 'স্ট্যাটিক / পুনরায় সংযোগ হচ্ছে'
                 : 'Standby / reconnecting'
             }
-            className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 px-2 text-[13px] font-semibold md:h-9"
+            className="flex h-11 shrink-0 items-center justify-center gap-1 px-1.5 text-[13px] font-semibold md:h-9 md:min-w-11 md:gap-1.5 md:px-2"
           >
             <span className="relative flex h-2 w-2 shrink-0">
               <span
@@ -152,7 +152,7 @@ export function NewsTimeBar() {
             )}
           >
             <Calendar size={14} className="shrink-0 text-[var(--hud-text-muted)]" aria-hidden="true" />
-            <span className="whitespace-nowrap" aria-hidden="true">
+            <span className="whitespace-nowrap max-md:sr-only" aria-hidden="true">
               {formatDateLabel(newsDate, todayBst, isBn)}
             </span>
             {/* The native field covers the localized label, so a tap or Enter still edits the date. */}

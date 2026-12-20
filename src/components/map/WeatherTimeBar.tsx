@@ -65,15 +65,15 @@ export function WeatherTimeBar() {
       testId="weather-time-bar"
       anyRightDrawerOpen={anyRightDrawerOpen}
       leftSlot={
-        <div className="flex h-11 min-w-0 items-center gap-1.5 px-2.5 text-[13px] font-semibold md:h-9">
+        <div className="flex h-11 min-w-0 items-center gap-1.5 px-2 text-[13px] font-semibold md:h-9 md:px-2.5">
           <MetricIcon size={14} className="shrink-0 text-[var(--map-brand)]" aria-hidden="true" />
-          <span className="truncate">
+          <span className="truncate max-md:hidden">
             {t(
               weatherMetric === 'temp' ? 'weather.metric.temp' : 'weather.metric.rain',
               language
             )}
           </span>
-          <span aria-hidden="true" className="text-[var(--hud-text-muted)]">
+          <span aria-hidden="true" className="text-[var(--hud-text-muted)] max-md:hidden">
             ·
           </span>
           <span data-testid="weather-time-offset" className="shrink-0 tabular-nums">

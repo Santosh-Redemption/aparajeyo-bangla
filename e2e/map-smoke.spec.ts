@@ -332,6 +332,7 @@ test.describe('Map smoke suite', () => {
     await setAlertsOverlay(page, true);
     await expect(page.getByTestId('map-legend')).toHaveCount(0);
     await page.getByTestId('layers-menu-toggle').click();
+    await page.getByTestId('map-key-toggle').click();
     await expect(page.getByTestId('map-key-alerts')).toBeVisible();
     await page.keyboard.press('Escape');
 

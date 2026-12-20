@@ -340,6 +340,7 @@ async function openLayers(page: Page) {
 /** Opens the spotlight event from the Layers menu. */
 async function openSpotlightEvent(page: Page) {
   await openLayers(page);
+  await page.getByTestId('layers-developing-toggle').click();
   await page.getByTestId('developing-event-track').click();
   await expect(page.getByTestId('layers-menu-popover')).toHaveCount(0);
 }
@@ -873,7 +874,13 @@ test.describe('Map UX bottom stack and companion (slice 3)', () => {
             expect(box('companion').bottom).toBeLessThanOrEqual(box('dock').top);
             expect(vp.width - box('companion').right).toBeLessThanOrEqual(16);
             if (zones.includes('time-bar')) {
-              expect(box('companion').left - box('time-bar').right).toBeGreaterThanOrEqual(8);
+              if (isPhone) {
+                // Ora docks above the single-row bar, not beside it
+                expect(box('time-bar').top - box('companion').bottom).toBeGreaterThanOrEqual(8);
+                expect(box('time-bar').bottom - box('time-bar').top).toBeLessThanOrEqual(52);
+              } else {
+                expect(box('companion').left - box('time-bar').right).toBeGreaterThanOrEqual(8);
+              }
               expect(box('dock').top - box('time-bar').bottom).toBeCloseTo(8, 0);
               expect(await timeBarSpill(page)).toBe(0);
             }
@@ -963,6 +970,7 @@ test.describe('Map UX bottom stack and companion (slice 3)', () => {
 
           // The key for the active lens is in the Layers menu, inside the screen at every size
           await openLayers(page);
+          await page.getByTestId('map-key-toggle').click();
           await expect(page.getByTestId(`map-key-${state}`)).toBeVisible();
           await expectPopoverUncovered(page, 'layers-menu-popover');
         });
@@ -1204,7 +1212,8 @@ test.describe('Map UX time bar (slice 4)', () => {
     await openStack(page, 'weather');
     await expectStackClear(page, ['map-controls', 'time-bar', 'companion']);
     await openLayers(page);
-    await page.getByTestId('developing-event-others-toggle').click();
+    await page.getByTestId('layers-developing-toggle').click();
+    await page.getByTestId('map-key-toggle').click();
     await expectPopoverUncovered(page, 'layers-menu-popover');
     await page.getByTestId('map-key-weather').scrollIntoViewIfNeeded();
     await expect(page.getByTestId('map-key-weather')).toBeInViewport();
@@ -3869,6 +3878,7 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
     await page.keyboard.press('Escape');
     await page.getByTestId('layers-menu-toggle').focus();
     await page.keyboard.press('Enter');
+    await page.getByTestId('layers-developing-toggle').click();
     await page.getByTestId('developing-event-track').focus();
     await page.keyboard.press('Enter');
     await expect(eventDrawer(page)).toBeVisible();
@@ -3944,7 +3954,7 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
           await openStack(page, 'plain', { lang, theme });
           await shot('cards');
           await openLayers(page);
-          await page.getByTestId('developing-event-others-toggle').click();
+          await page.getByTestId('layers-developing-toggle').click();
           await shot('others');
           await openStack(page, 'news', { lang, theme });
           await shot('news-lens');
@@ -4184,6 +4194,7 @@ test.describe('Map UX HUD refinement', () => {
         await page.goto(url);
         await waitForMapReady(page);
         await openLayers(page);
+        await page.getByTestId('map-key-toggle').click();
         const content = page.getByTestId('map-key-content');
         await expect(content.locator('> [data-testid^="map-key-"]')).toHaveCount(1);
         await page.getByTestId(`map-key-${key}`).scrollIntoViewIfNeeded();
@@ -4194,7 +4205,7 @@ test.describe('Map UX HUD refinement', () => {
       }
 
       // Switching to another event from the list
-      await page.getByTestId('developing-event-others-toggle').click();
+      await page.getByTestId('layers-developing-toggle').click();
       const other = MOCK_DEVELOPING_EVENTS_LIST.other_active_events[0].id;
       await page.route(new RegExp(`/api/v1/news/events/${other}(?:\\?|$)`), (route) =>
         route.fulfill({
@@ -4208,6 +4219,7 @@ test.describe('Map UX HUD refinement', () => {
       await expect(page).toHaveURL(new RegExp(`event=${other}`));
       if (vp.width >= 768) {
         await openLayers(page);
+        await page.getByTestId('layers-developing-toggle').click();
         await expect(page.getByTestId('developing-event-track')).toHaveAttribute('aria-current', 'true');
         await expect(page.getByTestId('developing-event-track')).toContainText(
           MOCK_DEVELOPING_EVENTS_LIST.other_active_events[0].title_en
@@ -4315,7 +4327,7 @@ test.describe('Map UX HUD refinement', () => {
           await openNewsLens(page);
           await shot('05-news-time-bar');
           await page.getByTestId('layers-menu-toggle').click();
-          await page.getByTestId('developing-event-others-toggle').click();
+          await page.getByTestId('layers-developing-toggle').click();
           await shot('06-layers-news-key-events');
           await openStack(page, 'weather', { lang, theme });
           await shot('07-weather-time-bar');
@@ -4328,5 +4340,187 @@ test.describe('Map UX HUD refinement', () => {
         }
       }
     }
+  });
+});
+
+test.describe('Map UX UI polish pass 4', () => {
+  test.beforeEach(async ({ page }) => {
+    // Registered first so the specific mocks below win: search also calls Food and Travel.
+    await page.route(/127\.0\.0\.1:(8001|8002|8005)\//, (route) =>
+      route.fulfill({
+        status: 200,
+        headers: { 'access-control-allow-origin': '*' },
+        contentType: 'application/json',
+        body: '{"items":[],"features":[],"results":[]}',
+      })
+    );
+    await mockDistrictApis(page);
+  });
+
+  const PHONES = [
+    { width: 360, height: 800 },
+    { width: 390, height: 844 },
+  ];
+
+  for (const vp of PHONES) {
+    for (const lang of ['bn', 'en']) {
+      test(`polish4 single-row time bar with Ora above at ${vp.width}x${vp.height} (${lang})`, async ({
+        page,
+      }) => {
+        test.setTimeout(90_000);
+        await page.setViewportSize(vp);
+        for (const state of ['news', 'weather'] as const) {
+          await openStack(page, state, { lang });
+          const boxes = await expectStackClear(page, ['time-bar', 'companion', 'dock']);
+          const box = (zone: string) => boxes.find((b) => b.zone === zone)!;
+          const bar = box('time-bar');
+          const height = bar.bottom - bar.top;
+          expect(height, `${state} bar height`).toBeLessThanOrEqual(52);
+          expect(height, `${state} bar height`).toBeGreaterThanOrEqual(44);
+          const gap = bar.top - box('companion').bottom;
+          expect(gap, `${state} Ora clearance`).toBeGreaterThanOrEqual(10);
+          expect(gap, `${state} Ora clearance`).toBeLessThanOrEqual(14);
+          expect(await timeBarSpill(page)).toBe(0);
+          // Bar edges line up with the dock's
+          expect(Math.abs(bar.left - box('dock').left)).toBeLessThanOrEqual(1);
+          expect(Math.abs(bar.right - box('dock').right)).toBeLessThanOrEqual(1);
+          // Every control keeps a 44px target, and nothing sits on a second row
+          const rows = await page.locator('[data-hud-zone="time-bar"]').evaluate((card) => {
+            const tops = Array.from(
+              card.querySelectorAll('button, input'),
+              (el) => Math.round(el.getBoundingClientRect().top / 8)
+            );
+            const slider = card.querySelector('input[type="range"]')!.getBoundingClientRect();
+            return { distinctRows: new Set(tops).size, sliderWidth: slider.width };
+          });
+          expect(rows.distinctRows, `${state} rows`).toBe(1);
+          expect(rows.sliderWidth, `${state} slider width`).toBeGreaterThanOrEqual(60);
+          if (state === 'news') {
+            await expectTouchTarget(page, 'chat-launcher');
+            const dateBox = (await page.locator('[data-hud-zone="time-bar"] input[type="date"]').boundingBox())!;
+            expect(dateBox.width).toBeGreaterThanOrEqual(44);
+            expect(dateBox.height).toBeGreaterThanOrEqual(44);
+          }
+          console.log(`polish4 ${vp.width} ${lang} ${state}: bar ${Math.round(bar.right - bar.left)}x${Math.round(height)}, Ora clearance ${Math.round(gap)}`);
+        }
+      });
+    }
+
+    test(`polish4 the overflow menu stays on top of the Alerts filter bar at ${vp.width}x${vp.height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(vp);
+      await openStack(page, 'plain', { lang: 'en' });
+      await page.goto('/?alertsStatus=live&overlay=alerts');
+      await waitForMapReady(page);
+      await expect(page.getByTestId('alerts-filter-bar')).toBeVisible();
+      await page.getByTestId('app-overflow-toggle').click();
+      const panel = page.getByRole('dialog', { name: /more options/i });
+      await expect(panel).toBeVisible();
+      const hits = await panel.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const pts: [number, number][] = [
+          [r.left + 6, r.top + 6],
+          [r.right - 6, r.top + 6],
+          [r.left + 6, r.bottom - 6],
+          [r.right - 6, r.bottom - 6],
+          [(r.left + r.right) / 2, (r.top + r.bottom) / 2],
+        ];
+        return pts.map(([x, y]) => document.elementFromPoint(x, y)?.closest('[role="dialog"]') === el);
+      });
+      expect(hits).toEqual([true, true, true, true, true]);
+    });
+
+    test(`polish4 filter bars span Row 1 at ${vp.width}x${vp.height}`, async ({ page }) => {
+      test.setTimeout(90_000);
+      await page.setViewportSize(vp);
+      for (const key of ['food', 'travel', 'alerts', 'weather'] as const) {
+        await openFilterState(page, key, { lang: 'en' });
+        const bar = (await page.getByTestId(FILTER_STATES[key].bar).boundingBox())!;
+        const search = (await page.locator('[data-hud-zone="search"]').boundingBox())!;
+        const app = (await page.getByTestId('app-island').boundingBox())!;
+        const home = (await page.getByTestId('home-island').boundingBox())!;
+        expect(Math.abs(bar.x - home.x), `${key} left`).toBeLessThanOrEqual(1.5);
+        expect(Math.abs(bar.x + bar.width - (app.x + app.width)), `${key} right`).toBeLessThanOrEqual(1.5);
+        expect(search.y).toBeLessThan(bar.y);
+        console.log(`polish4 ${vp.width} ${key}: bar ${Math.round(bar.width)} vs row ${Math.round(app.x + app.width - home.x)}`);
+      }
+    });
+  }
+
+  test('polish4 Layers sections are collapsed rows that expand', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openStack(page, 'news', { lang: 'en' });
+    await openLayers(page);
+    const popover = page.getByTestId('layers-menu-popover');
+    const devToggle = page.getByTestId('layers-developing-toggle');
+    const keyToggle = page.getByTestId('map-key-toggle');
+    await expect(devToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(keyToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('#layers-developing-list')).toHaveCount(0);
+    await expect(page.getByTestId('map-key-content')).toHaveCount(0);
+    for (const toggle of [devToggle, keyToggle]) {
+      expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    const collapsed = (await popover.boundingBox())!.height;
+    await devToggle.click();
+    await expect(page.locator('#layers-developing-list')).toBeVisible();
+    const devOpen = (await popover.boundingBox())!.height;
+    await devToggle.click();
+    await keyToggle.click();
+    await expect(page.getByTestId('map-key-news')).toBeVisible();
+    const keyOpen = (await popover.boundingBox())!.height;
+    expect(devOpen).toBeGreaterThan(collapsed);
+    expect(keyOpen).toBeGreaterThan(collapsed);
+    await expectPopoverUncovered(page, 'layers-menu-popover');
+    // Icon column: every key marker is centred in a 24px column
+    const cols = await page.getByTestId('map-key-news').evaluate((el) =>
+      Array.from(el.querySelectorAll('.grid > div > span:first-child'), (s) => Math.round(s.getBoundingClientRect().width))
+    );
+    expect(new Set(cols)).toEqual(new Set([24]));
+    console.log(`polish4 Layers popover height collapsed ${Math.round(collapsed)}, Developing open ${Math.round(devOpen)}, Map key open ${Math.round(keyOpen)}`);
+  });
+
+  test('polish4 attribution is 9px and the dock keeps a gap above it', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openStack(page, 'plain', { lang: 'en' });
+    const dock = (await page.locator('[data-hud-zone="dock"]').boundingBox())!;
+    const attrib = (await page.locator('.maplibregl-ctrl-attrib').boundingBox())!;
+    expect(attrib.y).toBeGreaterThanOrEqual(dock.y + dock.height);
+    console.log(`polish4 phone dock bottom gap ${Math.round(844 - (dock.y + dock.height))}, attribution top gap ${Math.round(attrib.y - (dock.y + dock.height))}`);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await openStack(page, 'plain', { lang: 'en' });
+    const font = await page.locator('.maplibregl-ctrl-attrib').evaluate((el) => getComputedStyle(el).fontSize);
+    const box = (await page.locator('.maplibregl-ctrl-attrib').boundingBox())!;
+    expect(font).toBe('9px');
+    console.log(`polish4 attribution strip ${Math.round(box.width)}x${Math.round(box.height)} at 9px`);
+  });
+
+  test('polish4 captures the screenshots', async ({ page }) => {
+    const outDir = process.env.MAP_QA_OUT_DIR;
+    test.skip(!outDir, 'Set MAP_QA_OUT_DIR to capture screenshots');
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const shot = async (name: string) => {
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: `${outDir}/${name}.png` });
+    };
+    await openStack(page, 'news', { lang: 'en' });
+    await shot('01-news-single-row-slider-ora-above');
+    await openStack(page, 'weather', { lang: 'bn', theme: 'dark' });
+    await shot('02-weather-single-row-bn-dark');
+    await page.goto('/?alertsStatus=live&overlay=alerts');
+    await waitForMapReady(page);
+    await page.getByTestId('app-overflow-toggle').click();
+    await shot('03-alerts-full-width-bar-overflow-open');
+    await page.keyboard.press('Escape');
+    await openStack(page, 'news', { lang: 'en' });
+    await openLayers(page);
+    await shot('04-layers-collapsed');
+    await page.getByTestId('layers-developing-toggle').click();
+    await shot('05-layers-developing-expanded');
+    await page.getByTestId('layers-developing-toggle').click();
+    await page.getByTestId('map-key-toggle').click();
+    await shot('06-layers-map-key-expanded');
   });
 });

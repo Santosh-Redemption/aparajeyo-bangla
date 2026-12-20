@@ -81,22 +81,22 @@ function EventRow({
 }
 
 /**
- * Developing events inside the Layers menu: the active count, the open event (or the spotlight), and
- * the rest behind one toggle. Choosing an event opens its tracker, or switches to it.
+ * Developing events inside the Layers menu: a collapsed row with the active count that opens the
+ * list, the open event (or the spotlight) first. Choosing an event opens its tracker, or switches to it.
  */
 export default function DevelopingEventsSection({ onOpenEvent }: DevelopingEventsSectionProps) {
   const language = useMapStore((s) => s.language);
   const activeId = useMapStore((s) => s.activeDevelopingEventId);
   const enterDevelopingEvent = useMapStore((s) => s.enterDevelopingEvent);
   const events = useActiveDevelopingEvents();
-  const [showOthers, setShowOthers] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
   if (events.length === 0) return null;
 
   const isBn = language === 'bn';
   const lead = events.find((event) => event.id === activeId) ?? events[0];
   const others = events.filter((event) => event !== lead);
-  const othersCount = formatNumber(others.length, language);
+  const count = formatNumber(events.length, language);
   const open = (id: string) => {
     onOpenEvent();
     enterDevelopingEvent(id);
@@ -106,61 +106,54 @@ export default function DevelopingEventsSection({ onOpenEvent }: DevelopingEvent
     <section
       data-testid="layers-developing"
       aria-labelledby="layers-developing-title"
-      className="flex flex-col gap-0.5"
+      className="flex flex-col"
     >
-      <h3
-        id="layers-developing-title"
-        className="flex items-center gap-2 px-1 pb-0.5 text-sm font-medium text-[var(--hud-text)]"
-      >
-        <Radio
-          size={16}
-          aria-hidden="true"
-          className="shrink-0 text-[#b91c1c] dark:text-red-300"
-        />
-        <span data-testid="layers-developing-count" className="tabular-nums">
-          {isBn ? 'চলমান ঘটনা' : 'Developing'} ({formatNumber(events.length, language)})
-        </span>
-      </h3>
-
-      <EventRow
-        event={lead}
-        active={lead.id === activeId}
-        testId="developing-event-track"
-        onOpen={() => open(lead.id)}
-      />
-
-      {others.length > 0 && (
+      <h3 id="layers-developing-title" className="m-0">
         <button
           type="button"
-          data-testid="developing-event-others-toggle"
-          aria-expanded={showOthers}
-          aria-controls="layers-developing-others"
-          onClick={() => setShowOthers((prev) => !prev)}
+          data-testid="layers-developing-toggle"
+          aria-expanded={expanded}
+          aria-controls="layers-developing-list"
+          onClick={() => setExpanded((prev) => !prev)}
           className={cn(
-            'flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-hud-control)] px-2 text-xs font-semibold',
-            'text-[var(--hud-text-muted)] transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 hover:text-[var(--hud-text)] dark:hover:bg-white/10',
+            'flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[var(--radius-hud-control)] px-1 text-left text-sm font-medium text-[var(--hud-text)]',
+            'transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 dark:hover:bg-white/10',
             'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)]'
           )}
         >
-          {isBn ? `আরও ${othersCount}টি ঘটনা` : `${othersCount} more ${others.length === 1 ? 'event' : 'events'}`}
+          <Radio size={16} aria-hidden="true" className="shrink-0 text-[#b91c1c] dark:text-red-300" />
+          <span data-testid="layers-developing-count" className="min-w-0 flex-1 truncate tabular-nums">
+            {isBn ? 'চলমান ঘটনা' : 'Developing'} ({count})
+          </span>
+          <span className="shrink-0 rounded-full bg-[#b91c1c]/10 px-2 py-0.5 text-xs font-semibold text-[#b91c1c] tabular-nums dark:bg-red-300/15 dark:text-red-300">
+            {tierLabel(lead, isBn)}
+          </span>
           <ChevronDown
-            size={14}
+            size={16}
             aria-hidden="true"
             className={cn(
-              'shrink-0 transition-transform duration-[var(--motion-fast)]',
-              showOthers && 'rotate-180'
+              'shrink-0 text-[var(--hud-text-muted)] transition-transform duration-[var(--motion-fast)]',
+              expanded && 'rotate-180'
             )}
           />
         </button>
-      )}
+      </h3>
 
-      {showOthers && (
+      {expanded && (
         <ul
-          id="layers-developing-others"
-          className="custom-scrollbar flex max-h-[min(40dvh,15rem)] flex-col gap-0.5 overflow-y-auto"
+          id="layers-developing-list"
+          className="custom-scrollbar flex max-h-[min(40dvh,16rem)] flex-col divide-y divide-[var(--hud-border)] overflow-y-auto overscroll-contain"
         >
+          <li className="py-0.5">
+            <EventRow
+              event={lead}
+              active={lead.id === activeId}
+              testId="developing-event-track"
+              onOpen={() => open(lead.id)}
+            />
+          </li>
           {others.map((event) => (
-            <li key={event.id}>
+            <li key={event.id} className="py-0.5">
               <EventRow
                 event={event}
                 active={false}
