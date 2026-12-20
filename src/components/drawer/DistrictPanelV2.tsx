@@ -508,34 +508,39 @@ export function DistrictPanelV2({
     tabCounts.travel = { n: travelSummary.totalCount, summaryKey: 'panel.summary.travel' };
   }
 
+  // Choosing Food, Travel, News or Alerts also puts that district's pins on the map. Only a tab
+  // click gets here, so URL hydration and Back/Forward never re-run it. The panel stays as the
+  // user left it: `setLens` would minimise it and drop a mobile sheet to peek.
+  const syncMapToSection = (section: PanelSection) => {
+    if (!selectedDistrictCode) return;
+    const { setOverlay } = useMapStore.getState();
+    const { minimized, detent } = useMapStore.getState().panel;
+    if (section === 'food') {
+      setLens('food');
+      setFoodDistrictPcode(districtPcode ?? null);
+    } else if (section === 'travel') {
+      setLens('travel');
+      setTravelDistrictPcode(districtPcode ?? null);
+    } else if (section === 'news') {
+      setLens('news');
+    } else if (section === 'alerts') {
+      setOverlay('alerts', true);
+    } else {
+      return;
+    }
+    useMapStore.setState((state) => ({
+      panel: { ...state.panel, section, minimized, detent },
+    }));
+    fitDistrictBounds(selectedDistrictCode);
+  };
+
   // At peek the sheet has no body, so choosing a section also opens the sheet to half.
   const selectSection = (section: PanelSection) => {
     setPanelSection(section);
+    syncMapToSection(section);
     if (isPeek && window.matchMedia('(max-width: 767px)').matches) {
       setPanelDetent('half');
     }
-  };
-
-  const handleShowFoodInDistrict = () => {
-    if (!selectedDistrictCode) return;
-    setLens('food');
-    if (districtPcode) {
-      setFoodDistrictPcode(districtPcode);
-    }
-    fitDistrictBounds(selectedDistrictCode);
-    setPanelMinimized(true);
-    setPanelDetent('peek');
-  };
-
-  const handleShowTravelInDistrict = () => {
-    if (!selectedDistrictCode) return;
-    setLens('travel');
-    if (districtPcode) {
-      setTravelDistrictPcode(districtPcode);
-    }
-    fitDistrictBounds(selectedDistrictCode);
-    setPanelMinimized(true);
-    setPanelDetent('peek');
   };
 
   return (
@@ -1068,21 +1073,6 @@ export function DistrictPanelV2({
           {/* Food Tab */}
           {!loading && detail && activeSection === 'food' && (
             <div data-testid="district-section-food" className="space-y-4 pb-4">
-              <button
-                type="button"
-                data-testid="district-show-food-btn"
-                onClick={handleShowFoodInDistrict}
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[var(--radius-hud-control)] px-4 py-2.5 text-sm font-semibold text-white dark:text-slate-950 transition-opacity hover:opacity-92 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]"
-                style={{ backgroundColor: 'var(--map-brand)' }}
-              >
-                <Utensils size={16} aria-hidden="true" />
-                <span>
-                  {t('panel.showFoodInDistrict', language, {
-                    district: primaryName,
-                  })}
-                </span>
-              </button>
-
               {districtPcode && (
                 <DistrictFoodCommunity
                   key={districtPcode}
@@ -1169,21 +1159,6 @@ export function DistrictPanelV2({
           {/* Travel Tab */}
           {!loading && detail && activeSection === 'travel' && (
             <div data-testid="district-section-travel" className="space-y-4 pb-4">
-              <button
-                type="button"
-                data-testid="district-show-travel-btn"
-                onClick={handleShowTravelInDistrict}
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[var(--radius-hud-control)] px-4 py-2.5 text-sm font-semibold text-white dark:text-slate-950 transition-opacity hover:opacity-92 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]"
-                style={{ backgroundColor: 'var(--lens-travel)' }}
-              >
-                <Compass size={16} aria-hidden="true" />
-                <span>
-                  {t('panel.showTravelInDistrict', language, {
-                    district: primaryName,
-                  })}
-                </span>
-              </button>
-
               {travelLoading && (
                 <div role="status" className="space-y-2.5">
                   <span className="sr-only">{t('travel.loadingPlaces', language)}</span>

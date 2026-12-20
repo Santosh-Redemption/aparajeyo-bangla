@@ -591,7 +591,7 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await expect(districtChip).toHaveCount(0);
   });
 
-  test('Chunk 11: context-aware DistrictPanel section routing, tap rule, Show food in district, and first-run hint', async ({
+  test('Chunk 11: context-aware DistrictPanel section routing, tap rule, food tab auto-shows district pins, and first-run hint', async ({
     page,
   }) => {
     await page.goto('/?alertsStatus=sample');
@@ -676,8 +676,10 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     // The click flies to the district (zoom 8.8), panel padding included
     await expect.poll(mapZoom, { timeout: 10_000 }).toBeGreaterThan(8.7);
 
-    // 5. Clicking "Show food in Dhaka" sets Food lens, district filter, and fits bounds
-    await page.getByTestId('district-show-food-btn').click();
+    // 5. Selecting the Food tab sets Food lens, district filter, and fits bounds. No CTA button.
+    await expect(page.getByTestId('district-show-food-btn')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Show food in/ })).toHaveCount(0);
+    await page.getByTestId('district-tab-food').click();
     await expect(page.getByTestId('lens-option-food')).toHaveAttribute('aria-checked', 'true');
     const chip = page.getByTestId('food-district-chip');
     await expect(chip).toBeVisible();

@@ -4524,3 +4524,88 @@ test.describe('Map UX UI polish pass 4', () => {
     await shot('06-layers-map-key-expanded');
   });
 });
+
+test.describe('ui-polish-5: district tabs drive the map lens, Ora wears the flag', () => {
+  const noShowCta = async (page: Page) => {
+    await expect(page.getByRole('button', { name: /^Show (food|travel|news|alerts) in/i })).toHaveCount(0);
+    await expect(page.getByTestId('district-show-food-btn')).toHaveCount(0);
+    await expect(page.getByTestId('district-show-travel-btn')).toHaveCount(0);
+  };
+
+  test('Food, Travel, News and Alerts tabs show that district on the map with no Show CTA', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/?alertsStatus=sample&district=BD3026');
+    await waitForMapReady(page);
+    await expect(page.getByTestId('district-panel-title')).toBeVisible();
+    await noShowCta(page);
+
+    await page.getByTestId('district-tab-food').click();
+    await expect(page.getByTestId('lens-option-food')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('food-district-chip')).toContainText(/Dhaka|ঢাকা/);
+    await expect(page.getByTestId('district-section-food')).toBeVisible();
+    await noShowCta(page);
+
+    await page.getByTestId('district-tab-travel').click();
+    await expect(page.getByTestId('lens-option-travel')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('district-section-travel')).toBeVisible();
+    await noShowCta(page);
+
+    await page.getByTestId('district-tab-news').click();
+    await expect(page.getByTestId('lens-option-news')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('district-section-news')).toBeVisible();
+
+    await page.getByTestId('district-tab-alerts').click();
+    await expect(page.getByTestId('lens-option-news')).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByTestId('district-section-alerts')).toBeVisible();
+
+    // Overview keeps the panel open and does not wipe the district
+    await page.getByTestId('district-tab-overview').click();
+    await expect(page.getByTestId('district-section-overview')).toBeVisible();
+    await expect(page.getByTestId('district-panel-title')).toBeVisible();
+  });
+
+  test('URL hydration on the Food lens stays intact with no Show CTA', async ({ page }) => {
+    // `district=` is the Food filter here: the chip appears and no panel button is needed
+    await page.goto('/?overlay=food&district=BD3026');
+    await waitForMapReady(page);
+    await expect(page.getByTestId('lens-option-food')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('food-district-chip')).toContainText(/Dhaka|ঢাকা/);
+    await noShowCta(page);
+
+    // An open district on the Food lens hydrates on the Food tab and never filters on its own
+    await page.goto('/?overlay=food&d=dhaka');
+    await waitForMapReady(page);
+    await expect(page.getByTestId('district-panel-title')).toBeVisible();
+    await expect(page.getByTestId('district-tab-food')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('food-district-chip')).toHaveCount(0);
+    await noShowCta(page);
+    await page.goBack();
+    await page.goForward();
+    await waitForMapReady(page);
+    await expect(page.getByTestId('lens-option-food')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('food-district-chip')).toHaveCount(0);
+  });
+
+  for (const theme of ['light', 'dark']) {
+    test(`Ora launcher is a Bangladesh flag circle in ${theme} mode`, async ({ page }) => {
+      await page.goto('/');
+      await page.evaluate((t) => localStorage.setItem('ab.theme', t), theme);
+      await page.reload();
+      await waitForMapReady(page);
+      const btn = launcher(page);
+      await expect(btn).toBeVisible();
+      const style = await btn.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        return { bg: cs.backgroundColor, img: cs.backgroundImage, w: r.width, h: r.height };
+      });
+      expect(style.bg).toBe('rgb(0, 106, 78)');
+      expect(style.img).toContain('rgb(244, 42, 65)');
+      expect(style.w).toBeGreaterThanOrEqual(44);
+      expect(style.h).toBeGreaterThanOrEqual(44);
+      await expect(btn).toHaveAttribute('aria-label', /Ora|অরা/);
+    });
+  }
+});

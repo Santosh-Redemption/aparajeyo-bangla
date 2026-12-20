@@ -117,6 +117,12 @@ function isWritingTarget(target: EventTarget | null): boolean {
   return false;
 }
 
+/** Bangladesh flag: bottle green field, crimson disc nudged toward the hoist as on the flag. */
+const BANGLADESH_FLAG_STYLE = {
+  backgroundColor: '#006A4E',
+  backgroundImage: 'radial-gradient(circle 15px at 45% 50%, #F42A41 0 14.5px, transparent 15px)',
+} as const;
+
 /**
  * "Ora" ("অরা") — Chatbot HUD Companion & Launcher mounted in `MapHudV2`.
  * Replaces the static launcher button with an expressive Royal Bengal Tiger companion
@@ -448,11 +454,20 @@ export function CompanionDock({
           }
           title={isBn ? `${oraName} — ${stateMeta.status_bn}` : `${oraName} — ${stateMeta.status_en}`}
           className={cn(
-            'pointer-events-auto relative inline-flex h-11 w-11 items-center justify-center overflow-visible border border-[var(--hud-border)] bg-[var(--hud-solid)] p-0 shadow-[var(--hud-shadow)] cursor-pointer',
+            'pointer-events-auto relative inline-flex h-11 w-11 items-center justify-center overflow-visible border-[1.5px] border-white p-0 cursor-pointer',
+            'shadow-[0_2px_8px_rgba(2,6,23,0.35)] transition-[transform,box-shadow] duration-150 hover:scale-[1.04] hover:shadow-[0_3px_12px_rgba(2,6,23,0.45)] active:scale-95 motion-reduce:transition-none',
+            'dark:border-slate-100/90 dark:shadow-[0_2px_10px_rgba(0,0,0,0.6)]',
             'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#DF6B0E] dark:focus-visible:outline-[#F08218] rounded-full'
           )}
+          style={BANGLADESH_FLAG_STYLE}
         >
-          <TigerCompanion state={effectiveState} theme={theme} size={34} />
+          {/* White halo keeps the orange mascot clear of the red disc */}
+          <span
+            className="inline-flex -translate-x-px"
+            style={{ filter: 'drop-shadow(0 0 1px #fff) drop-shadow(0 0 1.5px rgba(255,255,255,0.9))' }}
+          >
+            <TigerCompanion state={effectiveState} theme={theme} size={30} />
+          </span>
         </button>
       )}
     </div>
