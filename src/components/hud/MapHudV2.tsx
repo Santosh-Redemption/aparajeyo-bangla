@@ -184,6 +184,11 @@ const MAP_CONTROLS_COMPACT_HEIGHT = 156;
 const DOCK_LIFT_MIN_HEIGHT = 700;
 /** Vertical gap between neighbouring layers of the bottom stack. */
 const BOTTOM_STACK_GAP = 8;
+/** Height of the minimized district bar, and the gap kept between it and the desktop chat. */
+const MINIMIZED_BAR_HEIGHT = 38;
+const CHAT_MINIMIZED_GAP = 10;
+/** Smallest desktop chat height before it stops shrinking for the top and bottom clearances. */
+const CHAT_MIN_HEIGHT = 200;
 /** On phones Ora sits above the time bar: 8px (its own offset) + this = 11px clear. */
 const ORA_BAR_GAP_EXTRA = 3;
 /** Gap between the right panel column and the filter rows or banners beside it. */
@@ -704,9 +709,15 @@ export default function MapHudV2({
   // unless that would leave it under 320px.
   const chatRoomBelow = (top: string) =>
     `calc(100dvh - ${chatFloor} - ${BOTTOM_STACK_GAP}px - ${top})`;
+  // A minimized district bar (z-40) hangs under the top bar: the chat's top edge stays below it
+  // so a time bar that lifts the chat never covers the bar or Ora's close button.
+  const chatTopClear = (top: string) =>
+    isDistrictOpen && panelMinimized
+      ? `calc(${top} + ${MINIMIZED_BAR_HEIGHT}px + ${CHAT_MINIMIZED_GAP}px)`
+      : top;
   const chatHeight = isTablet
-    ? `max(min(600px, ${chatRoomBelow(`calc(var(--hud-top-column-bottom) + ${BOTTOM_STACK_GAP}px)`)}), min(320px, ${chatRoomBelow('var(--hud-top-bar-bottom)')}))`
-    : `min(600px, ${chatRoomBelow('var(--hud-top-bar-bottom)')})`;
+    ? `max(min(600px, ${chatRoomBelow(chatTopClear(`calc(var(--hud-top-column-bottom) + ${BOTTOM_STACK_GAP}px)`))}), min(320px, ${chatRoomBelow(chatTopClear('var(--hud-top-bar-bottom)'))}))`
+    : `max(${CHAT_MIN_HEIGHT}px, min(600px, ${chatRoomBelow(chatTopClear('var(--hud-top-bar-bottom)'))}))`;
 
   const rootStyle = {
     '--panel-inset-right': insets.panelInsetRightCss,

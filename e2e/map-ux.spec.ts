@@ -4627,3 +4627,154 @@ test.describe('ui-polish-5: district tabs drive the map lens, Ora is transparent
     });
   }
 });
+
+test.describe('Map UX news calendar and desktop Ora clearance', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockDistrictApis(page);
+    await mockDistrictNews(page);
+  });
+
+  const shotPath = (name: string) =>
+    process.env.MAP_QA_OUT_DIR ? `${process.env.MAP_QA_OUT_DIR}/${name}` : null;
+
+  for (const vp of [
+    { width: 360, height: 800 },
+    { width: 390, height: 844 },
+    { width: 768, height: 1024 },
+    { width: 1440, height: 900 },
+  ]) {
+    for (const lang of ['en', 'bn']) {
+      test(`news calendar shares the category row and sets the date at ${vp.width}x${vp.height} (${lang})`, async ({
+        page,
+      }) => {
+        const errors = collectConsoleErrors(page);
+        await page.setViewportSize(vp);
+        await openDistrictNews(page, { lang });
+
+        const cat = (await page.getByTestId('news-category-trigger').boundingBox())!;
+        const cal = (await page.getByTestId('news-date-trigger').boundingBox())!;
+        expect(Math.abs(cat.y - cal.y)).toBeLessThanOrEqual(4);
+        expect(Math.abs(cat.height - cal.height)).toBeLessThanOrEqual(2);
+        expect(cal.x).toBeGreaterThan(cat.x + cat.width - 1);
+        await expectNoHorizontalOverflow(page);
+        const panelBox = (await page.getByTestId('district-panel-body').boundingBox())!;
+        expect(cal.x + cal.width).toBeLessThanOrEqual(panelBox.x + panelBox.width + 1);
+        const p1 = shotPath('01-news-calendar-row.png');
+        if (p1 && vp.width === 390 && lang === 'en') await sheet(page).screenshot({ path: p1 });
+
+        await page.getByTestId('news-date-trigger').click();
+        const grid = page.getByTestId('news-calendar-grid');
+        await expect(grid).toBeVisible();
+        const box = (await page.getByTestId('news-calendar').boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(vp.width);
+        expect(box.y + box.height).toBeLessThanOrEqual(vp.height);
+        await expect(page.getByTestId('news-calendar-next')).toBeDisabled();
+        const surface = await page
+          .getByTestId('news-calendar')
+          .evaluate((el) => getComputedStyle(el.parentElement!).backdropFilter);
+        expect(surface).toBe('none');
+
+        const today = (await page
+          .locator('[data-testid^="news-calendar-day-"][aria-current="date"]')
+          .getAttribute('data-date'))!;
+        expect(today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        const tomorrow = new Date(`${today}T00:00:00Z`);
+        tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+        const tomorrowIso = tomorrow.toISOString().slice(0, 10);
+        if (tomorrowIso.slice(0, 7) === today.slice(0, 7)) {
+          await expect(page.getByTestId(`news-calendar-day-${tomorrowIso}`)).toBeDisabled();
+        }
+
+        // Previous month, first day: the date label changes and the calendar closes
+        await page.getByTestId('news-calendar-prev').click();
+        const first = page.locator('[data-testid^="news-calendar-day-"][data-day="1"]');
+        await first.click();
+        await expect(page.getByTestId('news-calendar')).toHaveCount(0);
+        await expect(page.getByTestId('news-date-trigger')).toBeFocused();
+        await expect(page.getByTestId('news-date-trigger')).toHaveAttribute(
+          'aria-label',
+          new RegExp(lang === 'bn' ? 'সংবাদের তারিখ' : 'News date')
+        );
+        await expect(page.getByTestId('news-date-trigger')).not.toHaveAttribute(
+          'aria-label',
+          new RegExp(`${Number(today.slice(8))} `)
+        );
+
+        // Reopen: Escape closes, Today restores
+        await page.getByTestId('news-date-trigger').click();
+        await expect(page.getByTestId('news-calendar')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('news-calendar')).toHaveCount(0);
+        await page.getByTestId('news-date-trigger').click();
+        await page.getByTestId('news-calendar-today').click();
+        await expect(page.getByTestId('news-calendar')).toHaveCount(0);
+        await page.getByTestId('news-date-trigger').click();
+        await expect(page.getByTestId(`news-calendar-day-${today}`)).toHaveAttribute('aria-selected', 'true');
+        await page.mouse.click(5, 5);
+        await expect(page.getByTestId('news-calendar')).toHaveCount(0);
+        expect(errors).toEqual([]);
+      });
+    }
+  }
+
+  test('news calendar screenshots', async ({ page }) => {
+    test.skip(!process.env.MAP_QA_OUT_DIR, 'Set MAP_QA_OUT_DIR to capture screenshots');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openDistrictNews(page, { lang: 'en', theme: 'light' });
+    await page.getByTestId('news-date-trigger').click();
+    await expect(page.getByTestId('news-calendar')).toBeVisible();
+    await page.screenshot({ path: shotPath('02-news-calendar-open-light.png')!, clip: { x: 900, y: 0, width: 540, height: 600 } });
+    await page.keyboard.press('Escape');
+    await openDistrictNews(page, { lang: 'bn', theme: 'dark' });
+    await page.getByTestId('news-date-trigger').click();
+    await expect(page.getByTestId('news-calendar')).toBeVisible();
+    await page.screenshot({ path: shotPath('03-news-calendar-open-dark-bn.png')!, clip: { x: 900, y: 0, width: 540, height: 600 } });
+  });
+
+  for (const vp of [
+    { width: 1280, height: 720 },
+    { width: 1366, height: 768 },
+    { width: 1440, height: 900 },
+  ]) {
+    test(`Ora clears the minimized bar with the News time bar at ${vp.width}x${vp.height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(vp);
+      await page.goto('/');
+      await page.evaluate(() => {
+        localStorage.clear();
+        sessionStorage.clear();
+        localStorage.setItem('ab.lang', 'en');
+        localStorage.setItem('ab.theme', 'light');
+      });
+      await page.goto('/?d=tangail&lens=news');
+      await waitForMapReady(page);
+      await expect(page.getByTestId('district-tab-alerts-count')).toBeAttached();
+      await page.getByTestId('district-panel-minimize').click();
+      await expect(sheet(page)).toHaveAttribute('data-minimized', 'true');
+      await openChat(page);
+
+      await expect
+        .poll(async () => {
+          const bar = (await sheet(page).boundingBox())!;
+          const c = await chatBox(page);
+          return Math.round(c.y - (bar.y + bar.height));
+        })
+        .toBeGreaterThanOrEqual(6);
+      const bar = (await sheet(page).boundingBox())!;
+      const c = await chatBox(page);
+      const closeBtn = chat(page).getByRole('button', { name: /close/i }).first();
+      const x = (await closeBtn.boundingBox())!;
+      const hit = await page.evaluate(
+        ([px, py]) => document.elementFromPoint(px, py)?.closest('button')?.getAttribute('aria-label'),
+        [x.x + x.width / 2, x.y + x.height / 2]
+      );
+      expect(hit).toBe(await closeBtn.getAttribute('aria-label'));
+      console.log(`ora clearance ${vp.width}x${vp.height}: ${Math.round(c.y - (bar.y + bar.height))}px, chat ${Math.round(c.height)}px tall`);
+      const p4 = shotPath('04-desktop-ora-minimized-with-slider.png');
+      if (p4 && vp.width === 1280) await page.screenshot({ path: p4 });
+    });
+  }
+});

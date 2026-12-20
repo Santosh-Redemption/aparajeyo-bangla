@@ -34,6 +34,7 @@ import {
 } from '@/i18n/map';
 import { Popover } from '@/components/hud/primitives';
 import { cn } from '@/lib/utils';
+import { NewsDatePicker } from './NewsDatePicker';
 import type { NewsCluster, Language, NewsCategory } from '@/types';
 
 interface NewsAggregatorTabProps {
@@ -112,7 +113,7 @@ function NewsCategoryFilter<Id extends string>({
   );
 
   return (
-    <div ref={rowRef} data-testid="news-category-filter" className="flex items-center gap-1">
+    <div ref={rowRef} data-testid="news-category-filter" className="flex min-w-0 items-center gap-1">
       <Popover
         open={open}
         onOpenChange={setOpen}
@@ -125,15 +126,15 @@ function NewsCategoryFilter<Id extends string>({
             type="button"
             data-testid="news-category-trigger"
             className={cn(
-              'inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--hud-border)] px-3 text-[13px] whitespace-nowrap lg:min-h-9',
+              'inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-lg border border-[var(--hud-border)] px-3 text-[13px] whitespace-nowrap lg:min-h-9',
               'cursor-pointer text-[var(--hud-text)] transition-colors duration-[var(--motion-fast)] select-none',
               'hover:bg-slate-900/5 dark:hover:bg-white/8',
               'focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]'
             )}
           >
-            <span className="text-[var(--hud-text-muted)]">{isBn ? 'বিভাগ:' : 'Category:'}</span>
+            <span className="shrink-0 text-[var(--hud-text-muted)]">{isBn ? 'বিভাগ:' : 'Category:'}</span>
             {active.color && dot(active.color)}
-            <span className="font-semibold tabular-nums">
+            <span className="min-w-0 truncate font-semibold tabular-nums">
               {active.label} ({formatNumber(active.count, language)})
             </span>
             <ChevronDown
@@ -255,13 +256,16 @@ function LiveNewsDistrictView({
 
   return (
     <div className="space-y-3 pb-4">
-      <NewsCategoryFilter
-        options={options}
-        value={selectedCategory}
-        resetId="all"
-        language={language}
-        onChange={setSelectedCategory}
-      />
+      <div className="flex items-center justify-between gap-2">
+        <NewsCategoryFilter
+          options={options}
+          value={selectedCategory}
+          resetId="all"
+          language={language}
+          onChange={setSelectedCategory}
+        />
+        <NewsDatePicker language={language} />
+      </div>
 
       {filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
@@ -442,7 +446,7 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
 
   return (
     <div className="space-y-3 pb-4">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <NewsCategoryFilter
           options={CATEGORIES.map((cat) => ({
             id: cat,
@@ -454,6 +458,7 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
           language={language}
           onChange={setActiveCategory}
         />
+        <NewsDatePicker language={language} />
 
         {availableOutlets.length > 1 && (
           <select
