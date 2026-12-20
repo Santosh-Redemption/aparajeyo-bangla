@@ -100,7 +100,7 @@ export function ChatPanel(props: ChatPanelProps) {
             <rect x="22.5" y="28.5" width="4.8" height="10.2" rx="2.4" fill="#FFFBEB" stroke="#1A1008" strokeWidth="1.4" />
             <rect x="36.7" y="28.5" width="4.8" height="10.2" rx="2.4" fill="#FFFBEB" stroke="#1A1008" strokeWidth="1.4" />
           </svg>
-          <h2 className="text-sm font-semibold">{t.title}</h2>
+          <h2 translate="no" className="notranslate text-sm font-semibold">{t.title}</h2>
         </div>
         {onClose && (
           <button type="button" onClick={onClose} aria-label={t.close} className="-my-1.5 -mr-2 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-md text-amber-950/60 hover:bg-amber-900/10 hover:text-amber-950 dark:text-amber-200/70 dark:hover:bg-amber-500/15 dark:hover:text-amber-100">
