@@ -35,6 +35,8 @@
   --hud-border: rgba(226, 232, 240, 0.95);
   --hud-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
   --hud-blur: 12px;
+  /* Opaque fill for large or text-heavy surfaces: popovers, lists, time bars */
+  --hud-solid: #ffffff;
   --hud-text: #0f172a;
   --hud-text-muted: #475569;
   --map-brand: #005a43;
@@ -55,6 +57,7 @@
   --z-popover: 30;
   --z-panel: 40;
   --z-toast: 50;
+  --z-overlay: 60;
   --motion-fast: 150ms;
   --motion-base: 200ms;
   --motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -89,6 +92,7 @@
   --hud-bg: rgba(15, 23, 42, 0.88);
   --hud-border: rgba(51, 65, 85, 0.78);
   --hud-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --hud-solid: #020617;
   --hud-text: #f8fafc;
   --hud-text-muted: #94a3b8;
   --map-brand: #10b981;
@@ -229,6 +233,86 @@
 
 .dark .paper-grain::before {
   opacity: 0.04;
+}
+
+/* ─── Map HUD islands and time slider ──────────────────────── */
+@layer components {
+  /* One envelope for every top-bar island: 44px tall, border included */
+  .hud-island {
+    height: 44px;
+    border: 1px solid var(--hud-border);
+    border-radius: var(--radius-hud-control);
+    background-color: var(--hud-bg);
+    box-shadow: var(--hud-shadow);
+    color: var(--hud-text);
+    -webkit-backdrop-filter: blur(var(--hud-blur));
+    backdrop-filter: blur(var(--hud-blur));
+  }
+
+  /* Icon button in an island: a full 44px target whose hover fill stays 4px inside the border */
+  .hud-island-button {
+    border: 4px solid transparent;
+    background-clip: padding-box;
+  }
+
+  /* Hairline range slider. The input keeps its full height as the touch target. */
+  .hud-range {
+    --range-fill: 0%;
+    --range-accent: var(--map-brand);
+    --range-track: color-mix(in srgb, var(--hud-text) 18%, transparent);
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+  }
+  .hud-range::-webkit-slider-runnable-track {
+    height: 3px;
+    border-radius: 9999px;
+    background: linear-gradient(
+      to right,
+      var(--range-accent) var(--range-fill),
+      var(--range-track) var(--range-fill)
+    );
+  }
+  .hud-range::-moz-range-track {
+    height: 3px;
+    border-radius: 9999px;
+    background: var(--range-track);
+  }
+  .hud-range::-moz-range-progress {
+    height: 3px;
+    border-radius: 9999px;
+    background: var(--range-accent);
+  }
+  .hud-range::-webkit-slider-thumb {
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    margin-top: -7.5px;
+    border: 3px solid var(--hud-solid);
+    border-radius: 9999px;
+    background: var(--range-accent);
+    box-shadow: 0 0 0 1px var(--range-accent), 0 1px 4px rgba(15, 23, 42, 0.3);
+  }
+  .hud-range::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 18px;
+    height: 18px;
+    border: 3px solid var(--hud-solid);
+    border-radius: 9999px;
+    background: var(--range-accent);
+    box-shadow: 0 0 0 1px var(--range-accent), 0 1px 4px rgba(15, 23, 42, 0.3);
+  }
+  .hud-range:focus-visible {
+    outline: none;
+  }
+  .hud-range:focus-visible::-webkit-slider-thumb {
+    outline: 2px solid var(--map-brand);
+    outline-offset: 3px;
+  }
+  .hud-range:focus-visible::-moz-range-thumb {
+    outline: 2px solid var(--map-brand);
+    outline-offset: 3px;
+  }
 }
 
 /* ─── MapLibre Canvas Overrides ────────────────────────────── */

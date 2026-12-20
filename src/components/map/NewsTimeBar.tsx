@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Calendar, Filter, Radio } from 'lucide-react';
+import { Calendar, Filter } from 'lucide-react';
 import {
   NEWS_CATEGORIES,
   NEWS_CATEGORY_STYLE,
@@ -16,7 +16,11 @@ import { toBanglaDigits } from '@/features/weather';
 import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
-import { BstTimeBar } from './BstTimeBar';
+import { BstTimeBar, TIME_BAR_CONTROL_CLASS } from './BstTimeBar';
+
+/** A chosen category, or the filter button while a filter is on. */
+const CHIP_ACTIVE_CLASS =
+  'bg-[color-mix(in_srgb,var(--bar-accent)_13%,transparent)] text-[var(--bar-accent)] hover:bg-[color-mix(in_srgb,var(--bar-accent)_20%,transparent)] dark:hover:bg-[color-mix(in_srgb,var(--bar-accent)_20%,transparent)]';
 
 /** Display form of a `YYYY-MM-DD` date: `১৭ ডিসেম্বর` / `17 Dec`, with the year only when it is not this year. */
 function formatDateLabel(date: string, today: string, isBn: boolean): string {
@@ -44,7 +48,6 @@ export function NewsTimeBar() {
   const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
   const selectedAlertId = useMapStore((s) => s.selectedAlertId);
   const language = useMapStore((s) => s.language);
-  const theme = useMapStore((s) => s.theme);
 
   const setNewsDate = useMapStore((s) => s.setNewsDate);
   const setNewsScrubberMinute = useMapStore((s) => s.setNewsScrubberMinute);
@@ -55,7 +58,6 @@ export function NewsTimeBar() {
 
   if (lens !== 'news') return null;
 
-  const isDark = theme === 'dark';
   const isBn = language === 'bn';
   const anyRightDrawerOpen =
     panelOpen ||
@@ -75,25 +77,18 @@ export function NewsTimeBar() {
 
   return (
     <BstTimeBar
-      variant="frosted"
+      accent="var(--lens-news)"
       anyRightDrawerOpen={anyRightDrawerOpen}
-      isDark={isDark}
       topSlot={
         showFilters ? (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1.5 border-b border-slate-200/70 dark:border-slate-800/80">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-[var(--hud-border)] px-1 max-md:py-1 md:pb-1">
             <button
               type="button"
               onClick={clearNewsCategories}
               aria-pressed={newsCategories.length === 0}
               className={cn(
-                'shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-semibold border cursor-pointer transition-colors duration-[var(--motion-fast)] max-md:min-h-11 max-md:min-w-11 max-md:text-sm',
-                newsCategories.length === 0
-                  ? isDark
-                    ? 'bg-sky-500/20 text-sky-300 border-sky-500/45'
-                    : 'bg-sky-50 text-sky-700 border-sky-300'
-                  : isDark
-                  ? 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
-                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                TIME_BAR_CONTROL_CLASS,
+                newsCategories.length === 0 && CHIP_ACTIVE_CLASS
               )}
             >
               {isBn ? 'সব ধরন' : 'All'}
@@ -108,16 +103,7 @@ export function NewsTimeBar() {
                   type="button"
                   onClick={() => toggleNewsCategory(cat)}
                   aria-pressed={active}
-                  className={cn(
-                    'flex items-center gap-1.5 shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-medium border cursor-pointer transition-colors duration-[var(--motion-fast)] max-md:min-h-11 max-md:text-sm',
-                    active
-                      ? isDark
-                        ? 'bg-slate-800 text-white border-slate-600 ring-1 ring-sky-400/40'
-                        : 'bg-slate-900 text-white border-slate-900'
-                      : isDark
-                      ? 'bg-slate-900/60 text-slate-300 border-slate-800 hover:bg-slate-800'
-                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                  )}
+                  className={cn(TIME_BAR_CONTROL_CLASS, active && CHIP_ACTIVE_CLASS)}
                 >
                   <span
                     className="h-2 w-2 rounded-full shrink-0"
@@ -131,7 +117,7 @@ export function NewsTimeBar() {
         ) : undefined
       }
       leftSlot={
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center">
           <div
             title={
               newsStatus.sseConnected
@@ -142,14 +128,7 @@ export function NewsTimeBar() {
                 ? 'স্ট্যাটিক / পুনরায় সংযোগ হচ্ছে'
                 : 'Standby / reconnecting'
             }
-            className={cn(
-              'flex items-center gap-1.5 px-2 py-1 rounded-lg text-sm font-semibold border max-md:!flex-none max-md:justify-center max-md:min-w-11',
-              newsStatus.sseConnected
-                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30'
-                : isDark
-                ? 'bg-slate-900 text-slate-400 border-slate-800'
-                : 'bg-slate-100 text-slate-600 border-slate-200'
-            )}
+            className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 px-2 text-[13px] font-semibold md:h-9"
           >
             <span className="relative flex h-2 w-2 shrink-0">
               <span
@@ -163,20 +142,16 @@ export function NewsTimeBar() {
                 )}
               />
             </span>
-            <Radio size={12} className="shrink-0 max-md:hidden" />
             <span className="tabular-nums">{formatNumber(totalPins, language)}</span>
           </div>
 
           <label
             className={cn(
-              'relative flex cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-1 text-sm font-medium max-md:h-11 max-md:flex-1 max-md:justify-center',
-              'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-sky-500',
-              isDark
-                ? 'bg-slate-900/80 border-slate-800 text-slate-200'
-                : 'bg-slate-50 border-slate-200 text-slate-700'
+              TIME_BAR_CONTROL_CLASS,
+              'relative has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-[var(--map-brand)]'
             )}
           >
-            <Calendar size={14} className="shrink-0 text-sky-500" aria-hidden="true" />
+            <Calendar size={14} className="shrink-0 text-[var(--hud-text-muted)]" aria-hidden="true" />
             <span className="whitespace-nowrap" aria-hidden="true">
               {formatDateLabel(newsDate, todayBst, isBn)}
             </span>
@@ -199,7 +174,7 @@ export function NewsTimeBar() {
                 }
               }}
               aria-label={isBn ? 'সংবাদের তারিখ (BST)' : 'News date (BST)'}
-              className="absolute -inset-px h-[calc(100%+2px)] w-[calc(100%+2px)] cursor-pointer text-base opacity-0"
+              className="absolute inset-0 h-full w-full cursor-pointer text-base opacity-0"
             />
           </label>
         </div>
@@ -232,14 +207,8 @@ export function NewsTimeBar() {
               : undefined
           }
           className={cn(
-            'flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1 text-sm font-semibold transition-colors duration-[var(--motion-fast)] max-md:h-11 max-md:min-w-11',
-            showFilters || newsCategories.length > 0
-              ? isDark
-                ? 'bg-sky-500/20 text-sky-300 border-sky-500/45'
-                : 'bg-sky-50 text-sky-700 border-sky-300'
-              : isDark
-              ? 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800'
-              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+            TIME_BAR_CONTROL_CLASS,
+            (showFilters || newsCategories.length > 0) && CHIP_ACTIVE_CLASS
           )}
         >
           <Filter size={14} aria-hidden="true" />

@@ -23,8 +23,9 @@ import {
   getSegmentedTabIndex,
   nextSegmentedIndex,
 } from '@/components/hud/primitives';
-import { formatNumber, t } from '@/i18n/map';
+import { t } from '@/i18n/map';
 import { cn } from '@/lib/utils';
+import { formatBadgeCount } from './alertBadge';
 
 export interface LensDockProps {
   /** Stretch across available dock width (used on <768px viewports). */
@@ -76,8 +77,8 @@ const ITEM_BASE = cn(
 );
 const ITEM_COMPACT = 'h-11 rounded-full px-3';
 const ITEM_LABELLED = cn(
-  'h-12 min-w-[60px] flex-col gap-0.5 rounded-[18px] px-1 text-xs leading-4',
-  '@[560px]:h-11 @[560px]:flex-row @[560px]:gap-1.5 @[560px]:rounded-full @[560px]:px-2.5 @[560px]:text-sm @[560px]:leading-5'
+  'h-12 min-w-[60px] flex-wrap content-center gap-x-0.5 gap-y-0.5 rounded-[18px] px-1 text-xs leading-4',
+  '@[560px]:h-11 @[560px]:flex-nowrap @[560px]:gap-1.5 @[560px]:rounded-full @[560px]:px-2.5 @[560px]:text-sm @[560px]:leading-5'
 );
 
 interface DockItemContentProps {
@@ -103,7 +104,12 @@ function DockItemContent({ icon, label, selected, hovered, compact, count }: Doc
       </motion.span>
 
       {!compact && (
-        <span data-dock-label="" aria-hidden="true">
+        // Stacked, the label takes the second row, so the count sits beside the icon and not over it
+        <span
+          data-dock-label=""
+          aria-hidden="true"
+          className="order-2 basis-full text-center @[560px]:order-none @[560px]:basis-auto"
+        >
           {label}
         </span>
       )}
@@ -113,8 +119,8 @@ function DockItemContent({ icon, label, selected, hovered, compact, count }: Doc
           data-dock-count=""
           aria-hidden="true"
           className={cn(
-            'absolute left-1/2 top-0.5 ml-1 min-w-4 rounded-full px-1 text-center text-xs font-bold leading-4 tabular-nums',
-            '@[560px]:static @[560px]:ml-0 @[560px]:min-w-5 @[560px]:px-1.5 @[560px]:leading-5',
+            'order-1 min-w-4 rounded-full px-1 text-center text-[11px] font-bold leading-4 tabular-nums',
+            '@[560px]:order-none @[560px]:min-w-5 @[560px]:px-1.5 @[560px]:text-xs @[560px]:leading-5',
             selected
               ? 'bg-white text-slate-900 dark:bg-slate-950 dark:text-white'
               : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-100'
@@ -336,7 +342,7 @@ export default function LensDock({
             selected={overlays.alerts}
             hovered={alertsHovered}
             compact={compact}
-            count={activeAlertCount > 0 ? formatNumber(activeAlertCount, language) : undefined}
+            count={activeAlertCount > 0 ? formatBadgeCount(activeAlertCount, language) : undefined}
           />
         </button>
       )}

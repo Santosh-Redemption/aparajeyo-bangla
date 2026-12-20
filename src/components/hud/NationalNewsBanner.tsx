@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Globe2, Info, ShieldCheck } from 'lucide-react';
+import { Globe2, Info, ShieldCheck } from 'lucide-react';
 import {
   NEWS_CATEGORY_STYLE,
   formatBstDateTime,
@@ -14,13 +14,20 @@ import { formatShortBstDate } from '@/components/map/DevelopingEventStepper';
 import { formatNumber } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
+import { BANNER_CARD_WIDTH, BannerCard, BannerPill, type BannerLayout } from './CriticalAlertBanner';
+
+export interface NationalNewsBannerProps {
+  layout?: BannerLayout;
+  /** Below 1024px: 44px rows in the card. */
+  touch?: boolean;
+}
 
 /**
- * Compact collapsible HUD strip for non-localized National news stories.
- * Never plots National stories on Dhaka's centroid; clicking any item opens NewsPinDrawer.
- * Sits last in the top banner column; `compact` (below 768px) shows only a count pill.
+ * Collapsible banner for non-localized National news stories, drawn with the alert banner's card and
+ * pill. Never plots National stories on Dhaka's centroid; clicking any item opens NewsPinDrawer.
+ * Sits after the alert banner: under its card, or beside its pill on phones.
  */
-export function NationalNewsBanner({ compact = false }: { compact?: boolean }) {
+export function NationalNewsBanner({ layout = 'card', touch = false }: NationalNewsBannerProps) {
   const lens = useMapStore((s) => s.lens);
   const newsNationalClusters = useMapStore((s) => s.newsNationalClusters);
   const newsDate = useMapStore((s) => s.newsDate);
@@ -60,6 +67,16 @@ export function NationalNewsBanner({ compact = false }: { compact?: boolean }) {
   }
 
   const current = newsNationalClusters[0];
+  const title = isBn
+    ? current.headline_bn || current.headline_en
+    : current.headline_en || current.headline_bn;
+  const count = formatNumber(newsNationalClusters.length, language);
+  const label = isBn ? 'জাতীয়' : 'National';
+  const storiesText = isBn ? `${count}টি খবর` : `${count} ${newsNationalClusters.length === 1 ? 'story' : 'stories'}`;
+  const toggle = () => setIsExpanded((prev) => !prev);
+  const icon = (
+    <Globe2 size={16} aria-hidden="true" className="shrink-0 text-sky-700 dark:text-sky-300" />
+  );
   const newsTimeWindow = getNewsTimeWindow(newsDate, newsScrubberMinute);
 
   const isItemActiveAtScrubber = (item: NewsPinDetail): boolean =>
@@ -70,61 +87,51 @@ export function NationalNewsBanner({ compact = false }: { compact?: boolean }) {
       ref={containerRef}
       data-hud-zone="national-news"
       className={cn(
-        'pointer-events-auto relative max-w-full',
+        'pointer-events-auto',
+        layout === 'card' && cn('relative', BANNER_CARD_WIDTH),
         anyRightDrawerOpen && 'max-md:hidden'
       )}
     >
-      <button
-        type="button"
-        data-testid="national-news-toggle"
-        aria-expanded={isExpanded}
-        onClick={() => setIsExpanded((prev) => !prev)}
-        className={cn(
-          'flex h-11 max-w-full items-center gap-2 rounded-xl border px-3 shadow-lg transition-colors duration-[var(--motion-fast)] cursor-pointer md:h-10 md:max-w-[340px]',
-          isDark
-            ? 'bg-slate-950/90 backdrop-blur-md border-sky-500/35 text-slate-100 hover:border-sky-400/60'
-            : 'bg-white/95 backdrop-blur-md border-sky-500/30 text-slate-900 hover:border-sky-500/60'
-        )}
-      >
-        <Globe2 size={14} className="shrink-0 text-sky-500" />
-        {compact ? (
-          <span className="text-sm font-semibold whitespace-nowrap">
-            {formatNumber(newsNationalClusters.length, language)}{' '}
-            {isBn ? 'জাতীয় খবর' : 'National news'}
-          </span>
-        ) : (
-          <>
-            <span className="text-xs font-bold text-sky-700 dark:text-sky-400 whitespace-nowrap">
-              {formatNumber(newsNationalClusters.length, language)}{' '}
-              {isBn ? 'জাতীয়' : 'National'}
-            </span>
-            <span className={cn('w-px h-3.5 shrink-0', isDark ? 'bg-slate-800' : 'bg-slate-200')} />
-            <span className="text-xs font-semibold truncate text-left">
-              {isBn
-                ? current.headline_bn || current.headline_en
-                : current.headline_en || current.headline_bn}
-            </span>
-          </>
-        )}
-        <ChevronDown
-          size={14}
-          className={cn(
-            'shrink-0 text-slate-400 transition-transform duration-[var(--motion-base)] ease-[var(--motion-ease)]',
-            isExpanded && 'rotate-180'
-          )}
+      {layout === 'pill' ? (
+        <BannerPill
+          icon={icon}
+          label={label}
+          count={count}
+          description={title}
+          viewTestId="national-news-toggle"
+          onView={toggle}
+          expanded={isExpanded}
         />
-      </button>
+      ) : (
+        <BannerCard
+          touch={touch}
+          meta={
+            <span className="flex min-w-0 items-center gap-1.5 text-[11px] leading-4">
+              {icon}
+              <span className="shrink-0 font-bold text-sky-700 dark:text-sky-300">{label}</span>
+              <span className="min-w-0 truncate font-medium text-[var(--hud-text-muted)] tabular-nums">
+                {storiesText}
+              </span>
+            </span>
+          }
+          title={title}
+          viewLabel={`${label}, ${storiesText}: ${title}`}
+          viewTestId="national-news-toggle"
+          onView={toggle}
+          expanded={isExpanded}
+        />
+      )}
 
       {isExpanded && (
         <div
           data-testid="national-news-list"
           className={cn(
-            'absolute top-full left-0 mt-2 w-[min(380px,calc(100vw-24px))] rounded-xl border shadow-2xl overflow-y-auto custom-scrollbar z-50 p-2 space-y-1',
+            'absolute top-full left-0 mt-2 w-[min(380px,calc(100vw-24px))] rounded-[var(--radius-hud-control)] border shadow-[var(--hud-shadow)] overflow-y-auto custom-scrollbar z-50 p-2 space-y-1',
             // Stops above the measured bottom stack (ADR 0001): 8px below the toggle, 8px above the stack
             'max-h-[max(120px,min(20rem,calc(100dvh-var(--hud-top-column-bottom,240px)-var(--hud-bottom-stack-top,200px)-16px)))]',
             isDark
-              ? 'bg-slate-950/95 backdrop-blur-xl border-slate-800 text-slate-100'
-              : 'bg-white/98 backdrop-blur-xl border-slate-200 text-slate-900'
+              ? 'bg-slate-950 border-slate-800 text-slate-100'
+              : 'bg-white border-slate-200 text-slate-900'
           )}
         >
           <div className="flex items-center justify-between px-2.5 py-1 border-b pb-1.5 border-slate-200 dark:border-slate-800">
@@ -135,7 +142,7 @@ export function NationalNewsBanner({ compact = false }: { compact?: boolean }) {
               )}
             >
               <Globe2 size={13} />
-              {isBn ? 'জাতীয় সংবাদ (অবস্থান-নিরপেক্ষ)' : 'National News Banner'}
+              {isBn ? 'জাতীয় সংবাদ (অবস্থান-নিরপেক্ষ)' : 'National news'}
             </span>
             <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">
               {formatShortBstDate(newsDate, language)}

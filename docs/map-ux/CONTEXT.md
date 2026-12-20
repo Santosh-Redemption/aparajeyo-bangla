@@ -1,6 +1,6 @@
 # Map UI inventory
 
-First read from `main` at `0a3a959` on 2026-12-17. Updated on 2026-12-19 to match `6b11e24`, after Slices 0–10. Paths are relative to `src/` unless they start with `docs/`, `e2e/` or `tests/`.
+First read from `main` at `0a3a959` on 2026-12-17. Updated on 2026-12-19 to match `6b11e24`, after Slices 0–10, and on 2026-12-20 for the HUD refinement (Layers menu, bell, time bars, mobile chat). Paths are relative to `src/` unless they start with `docs/`, `e2e/` or `tests/`.
 
 Rules for changing any of this: [CLAUDE_RULES.md](CLAUDE_RULES.md). Design spec: `docs/map-ui-v2/SPEC.md`. Measured results: [CLOSEOUT.md](CLOSEOUT.md).
 
@@ -23,10 +23,10 @@ app/layout.tsx                     fonts, globals.css, <html lang="bn">
             │  │  │  └─ stacked filter strips (<1024px):
             │  │  │      Food / Travel / Weather / AlertsFilterStripV2
             │  │  ├─ top banner column (data-hud-zone="banners"), in this order:
-            │  │  │   CriticalAlertBanner, DevelopingEventBanner, then in the news
+            │  │  │   CriticalAlertBanner (not in the Alerts lens), then in the news
             │  │  │   lens NationalNewsBanner or (mobile) DevelopingEventStepper
-            │  │  ├─ map/MapControls (with hud/LayersMenu), left edge
-            │  │  ├─ hud/MapKeyV2 (legend)
+            │  │  ├─ map/MapControls, left edge, with hud/LayersMenu: overlay switches,
+            │  │  │   DevelopingEventsSection, MapKeyV2 (legend)
             │  │  ├─ hud/FirstRunHint
             │  │  ├─ hud/LensDock (the overlay/lens switcher)
             │  │  ├─ time bar slot above the dock: NewsTimeBar, WeatherTimeBar
@@ -51,14 +51,26 @@ HUD primitives: `hud/primitives/` (`HudSurface`, `IconButton`, `Popover`, `Segme
 Layers do not use fixed offsets that depend on another layer's height. `MapHudV2` measures two stacks and publishes their edges as CSS variables ([ADR 0001](adr/0001-measured-hud-stacks.md)).
 
 - **Top column:** starts under every top-bar row (`--hud-top-bar-bottom`). Ranked lists start under its bottom edge (`--hud-top-column-bottom`).
-- **Bottom stack**, from the bottom: dock, time bar, then legend or hint, with 8px gaps. The launcher sits at the right edge, 8px above the dock or the peek sheet. At 768–1023px with a panel or drawer open, the time bar sits one launcher row higher.
-- The legend moves beside the map controls when a short screen cannot stack both. The zoom buttons hide only when the controls would reach the banner column. On mobile, all map controls hide while the sheet is above peek or a drawer is open.
+- **Bottom stack**, from the bottom: dock, time bar, then hint, with 8px gaps. The launcher sits at the right edge, 8px above the dock or the peek sheet. At 768–1023px with a panel or drawer open, the time bar sits one launcher row higher.
+- The map controls move up when the bottom stack needs their space. The zoom buttons hide only when the controls would reach the banner column. On mobile, all map controls hide while the sheet is above peek or a drawer is open.
 - A new HUD element joins a stack and carries `data-hud-zone`.
 
-The alert and event banners have two layouts (`BannerLayout` in `CriticalAlertBanner.tsx`):
+The alert and national news banners share `BannerCard` and `BannerPill` (`CriticalAlertBanner.tsx`), so their size, radius, padding, shadow and type always match:
 
-- **`>=768px`, `card`:** two 280px cards, one above the other, left-aligned under the search bar with an 8px gap. Below 1024px their buttons are 44px.
-- **`<768px`, `pill`:** one 44px row of icon, short label and count. The alert pill counts the alerts that qualify for the banner. The event pill counts the *other* events, and its chevron opens their list. That list also holds the event's dismiss button. The full headline stays in each pill's accessible name.
+- **`>=768px`, `card`:** 280px cards, one above the other, left-aligned under the search bar with an 8px gap. The headline always keeps room for two lines, so both cards have the same height. Below 1024px their buttons are 44px.
+- **`<768px`, `pill`:** one 44px row of 36px pills: icon, short label and count. The alert pill counts the alerts that qualify for the banner. The full headline stays in each pill's accessible name.
+
+The alert banner is hidden while the Alerts lens is on, because the filter bar and the pins already show every alert. It no longer hides an alert that repeats the spotlight event: that event has no card on the canvas now.
+
+## Top-bar islands
+
+Home, search and the app controls all use `.hud-island` (`globals.css`): 44px tall with the border included, 12px radius, one border and shadow. The lens filter bars are 44px too. A 44px `IconButton` inside an island takes `.hud-island-button`, so its hover fill stays inside the border.
+
+Badges stop at `99+` (`formatBadgeCount` in `hud/alertBadge.ts`). The bell badge counts only alerts not yet seen in the open popover. Seen ids are kept in `localStorage` under `ab.seenAlerts`, and in memory when storage is blocked. The store does not know about them.
+
+## Layers menu
+
+The Layers menu holds the developing events and the map key, so neither sits on the canvas. The section shows the count of all active events, the open event (or the spotlight), and the others behind a toggle. The red dot on the Layers button means that developing events are active. The key follows the active lens and overlays, and is absent on the plain map.
 
 ## Z-index
 
@@ -69,26 +81,27 @@ The alert and event banners have two layouts (`BannerLayout` in `CriticalAlertBa
 | auto | MapLibre canvas | shell |
 | 20 | HUD root | shell |
 | 50 | Food toast (`MapShell`), sits above the whole HUD | shell |
-| auto (41 at `>=768px` while a top-bar popover is open with a panel or drawer, minimized panel included) | background layer | HUD |
-| 20 | map controls, legend, hint, dock | background layer |
-| 25 (29 when "others" popover open) | banner column, including national news | background layer |
-| 30 | top bar; map controls while LayersMenu is open | background layer |
+| auto (41 at `>=768px` while a filter popover is open with a panel or drawer, minimized panel included) | background layer | HUD |
+| 20 | map controls, hint, dock | background layer |
+| 25 | banner column, including national news | background layer |
+| 30 | top bar | background layer |
 | 30 | time bar or desktop event stepper, ranked lists | background layer |
 | `--z-popover` (30) | `Popover`, `IconButton` and toggle tooltips | nearest context |
 | 35 | companion launcher | background layer |
 | 35 | chat wrapper | HUD |
 | 39 | mobile full-sheet backdrop (`MapPanel`) | HUD |
 | 40 | `MapPanel`; news, alert and event drawers and their mobile backdrops | HUD |
+| `--z-overlay` (60) | bell and Layers popovers, portalled to `<body>` (`Popover` with `portal`) | page |
 | 50 (local) | search dropdown (inside top bar); national news list (inside its banner) | nested |
 
 `.paper-grain::before` uses `z-index: 60`; no Map component reading found it applied.
 
 ## CSS tokens (`app/globals.css`)
 
-- HUD: `--hud-bg`, `--hud-border`, `--hud-shadow`, `--hud-blur` (12px), `--hud-text`, `--hud-text-muted`
+- HUD: `--hud-solid` (opaque fill for popovers, lists and time bars), `--hud-bg`, `--hud-border`, `--hud-shadow`, `--hud-blur` (12px), `--hud-text`, `--hud-text-muted`
 - Lens and alert colour: `--map-brand`, `--lens-food|news|travel`, `--alert-critical|high|advisory`
 - Radius: `--radius-hud-container` 16px, `-control` 12px, `-chip` 9999px
-- Z scale: `--z-map` 0, `--z-hud` 20, `--z-popover` 30, `--z-panel` 40, `--z-toast` 50. Components mostly hard-code `z-*` classes; only `--z-popover` is referenced.
+- Z scale: `--z-map` 0, `--z-hud` 20, `--z-popover` 30, `--z-panel` 40, `--z-toast` 50, `--z-overlay` 60. Components mostly hard-code `z-*` classes; only `--z-popover` and `--z-overlay` are referenced.
 - Motion: `--motion-fast` 150ms, `--motion-base` 200ms (both 0ms under reduced motion), `--motion-ease`
 - Dark mode: `.dark` class on `<html>` and the shell; `.theme-transitioning` cross-fade (360ms)
 
@@ -113,7 +126,6 @@ JavaScript (`MapHudV2`, `window.innerWidth/innerHeight` through `useSyncExternal
 | width `<768` | `isMobile`: bottom sheet, overflow menu, full-screen chat, 12px gutter (else 16px) |
 | width `768–1023` | `isTablet`: the panel starts under the first top-bar row; filters and banners keep to the width beside it |
 | width `>=1024` | `isDesktopWide`: inline filters, 400px panel (else 360px) |
-| width `<1024`, or `<1280` with a drawer open, or under 1320px of free width with a time bar | legend stacks above the bottom stack |
 | height `<500` | `isShortViewport`: sheet capped at `half`, icon-only dock, chat may cover the time bar |
 
 The dock label layout is a container query, not a viewport one: icon over a 12px label below 560px of dock slot, icon beside a 14px label from 560px ([ADR 0002](adr/0002-labelled-dock-over-canvas-coverage.md)).
@@ -137,7 +149,7 @@ Tailwind classes use `sm:`, `md:`, `max-md:`, `lg:` and `xl:` (mostly `md` / `ma
 - There is one tab bar and no summary chips. Overview shows only its icon (44×44px, named by `aria-label` and `title`). Alerts, News, Food and Travel carry a count badge, capped at "999+". Food and Travel counts are fetched when the panel opens, so a badge appears once its count has loaded, and not at all if the request fails.
 - Choosing a tab at peek also opens the sheet to `half`.
 - Minimized at `>=768px`, the panel is a 38px bar with the measured width of the app controls above it. Its 32px buttons respond over 44×44px, so the bar must not clip its overflow.
-- The news, alert and event drawers share `drawerShell.ts` but stay outside `MapPanel`: no detents and no drag handle ([ADR 0004](adr/0004-drawers-share-shell-not-mappanel.md)). They take focus on open. They do not restore it on close, and they unmount without an exit animation.
+- The news, alert and event drawers share `drawerShell.ts` but stay outside `MapPanel`: no detents and no drag handle ([ADR 0004](adr/0004-drawers-share-shell-not-mappanel.md)). They take focus on open. On close it returns to the element that opened them, or to search when that element is gone. An event opened from the Layers menu returns it to the Layers button.
 - MapLibre padding follows the panel via `computeV2MapPadding` (`lib/mapPadding.ts`).
 
 ## Protected contracts
@@ -151,13 +163,14 @@ Props: `lang`, `selectedDistrictPcode: string | null`, `lens: "map" | "food" | "
 Mounted in `MapHudV2` only while `chatOpen`:
 
 - wrapper `data-hud-zone="chat"`, `z-[35]`
+- mobile: the district sheet (z 40) is `invisible` but still mounted while the chat is open, so `selectedDistrictPcode` and the sheet's state are kept; Escape closes the chat first
 - mobile: `fixed inset-0`, opaque background, `className="rounded-none !backdrop-blur-none"`
 - desktop: 380px wide, `right: calc(var(--panel-inset-right) + 16px)`, 8px above the bottom stack (above the dock only when height is under 500px)
 - the wrapper (`role="group"`, `tabIndex={-1}`) takes focus on open; closing returns it to the launcher, or to search when the launcher is hidden
 - passes `lang={language}`, `lens={lens === 'travel' ? 'map' : lens}`, `navigate={navigateFromChat}`
 - `navigateFromChat` calls `applyChatDeepLink` (`lib/chatNavigation.ts`), which updates the store without `router.push`; on mobile it then closes the chat
 
-`CompanionDock` (props `chatOpen`, `onToggleChat`, `isMobile`, `aboveSheet`, `hidden`) is the 44px launcher. It is not shown while chat is open. On mobile it is also hidden at half and full, while a drawer is open and while a ranked list is open.
+`CompanionDock` (props `chatOpen`, `onToggleChat`, `isMobile`, `aboveSheet`, `hidden`) is the 44px round launcher, level with the slider row of the mobile time bar. It is not shown while chat is open. On mobile it is also hidden at half and full, while a drawer is open and while a ranked list is open.
 
 ### `<DistrictFoodCommunity>` (`features/food/ui`, off-limits)
 

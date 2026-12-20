@@ -448,11 +448,11 @@ export function CompanionDock({
           }
           title={isBn ? `${oraName} — ${stateMeta.status_bn}` : `${oraName} — ${stateMeta.status_en}`}
           className={cn(
-            'pointer-events-auto relative inline-flex h-11 w-11 items-center justify-center overflow-visible border-0 bg-transparent p-0 shadow-none cursor-pointer',
+            'pointer-events-auto relative inline-flex h-11 w-11 items-center justify-center overflow-visible border border-[var(--hud-border)] bg-[var(--hud-solid)] p-0 shadow-[var(--hud-shadow)] cursor-pointer',
             'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#DF6B0E] dark:focus-visible:outline-[#F08218] rounded-full'
           )}
         >
-          <TigerCompanion state={effectiveState} theme={theme} size={38} />
+          <TigerCompanion state={effectiveState} theme={theme} size={34} />
         </button>
       )}
     </div>

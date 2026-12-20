@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { Bell, Clock, ExternalLink } from 'lucide-react';
 import type { DataSourceStatus } from '@/config/dataStatus';
 import {
@@ -25,6 +25,13 @@ import { useMapStore } from '@/store/useMapStore';
 import { IconButton, Popover } from '@/components/hud/primitives';
 import type { PriorityIssue, SeverityLevel } from '@/types';
 import { cn } from '@/lib/utils';
+import {
+  formatBadgeCount,
+  getSeenAlerts,
+  getServerSeenAlerts,
+  markAlertsSeen,
+  subscribeSeenAlerts,
+} from './alertBadge';
 
 export interface AlertBellProps {
   open: boolean;
@@ -53,16 +60,20 @@ function severityChipStyle(severity: SeverityLevel): React.CSSProperties {
   }
 }
 
-function highestDotColor(severity: SeverityLevel | null): string | null {
-  if (severity === 'Critical') return 'var(--alert-critical)';
-  if (severity === 'High') return 'var(--alert-high)';
-  return null;
-}
+/** Badge fill by the highest unseen severity. White or slate-950 text reads at 4.5:1 on each. */
+const BADGE_COLOR: Record<SeverityLevel, string> = {
+  Critical: 'bg-[#b91c1c] dark:bg-[var(--alert-critical)]',
+  High: 'bg-[var(--alert-high)]',
+  Advisory: 'bg-[var(--alert-advisory)]',
+};
 
 /**
  * Top-right Alerts bell button + popover (SPEC.md §2.4, §2.6).
  * Static indicator only (no pulsing). Lists active alerts by severity then recency,
- * always pairing glyph + word + colour.
+ * always pairing glyph + word + colour. The popover is portalled above every HUD layer.
+ *
+ * The badge counts alerts that have not yet been in the open popover (`alertBadge.ts`); the button's
+ * name and the list keep the full active count.
  */
 export default function AlertBell({
   open,
@@ -90,16 +101,28 @@ export default function AlertBell({
     [hasLiveNewsApi, alertsStoreStatus.unsupported, alertsList]
   );
 
+  const alerts: readonly { id: string }[] = hasLiveNewsApi ? sortedOfficialAlerts : sortedAlerts;
+  const seenIds = useSyncExternalStore(subscribeSeenAlerts, getSeenAlerts, getServerSeenAlerts);
+
+  // Everything listed while the popover is open counts as seen, late arrivals included
+  useEffect(() => {
+    if (open) markAlertsSeen(alerts.map((alert) => alert.id));
+  }, [open, alerts]);
+
   if (alertsStatus === 'hidden') return null;
 
   const count = hasLiveNewsApi ? sortedOfficialAlerts.length : sortedAlerts.length;
-  const highestSeverity: SeverityLevel | null = hasLiveNewsApi
+  const highestUnseen: SeverityLevel | null = hasLiveNewsApi
     ? (() => {
-        const sev = getHighestOfficialAlertSeverity(sortedOfficialAlerts);
+        const sev = getHighestOfficialAlertSeverity(
+          sortedOfficialAlerts.filter((alert) => !seenIds.has(alert.id))
+        );
         return sev ? alertSeverityToLevel(sev) : null;
       })()
-    : getHighestAlertSeverity(sortedAlerts);
-  const dotColor = highestDotColor(highestSeverity);
+    : getHighestAlertSeverity(sortedAlerts.filter((alert) => !seenIds.has(alert.id)));
+  const unseenCount = open ? 0 : alerts.filter((alert) => !seenIds.has(alert.id)).length;
+  const unseenText = formatNumber(unseenCount, language);
+  const bellLabel = t('alerts.bellLabel', language, { n: count });
 
   const handleSelectAlert = (issue: PriorityIssue) => {
     setOverlay('alerts', true);
@@ -124,37 +147,41 @@ export default function AlertBell({
       side="bottom"
       align="end"
       disableEscapeKey
+      portal
       aria-label={t('alerts.listHeader', language)}
-      className="w-[340px] max-w-[calc(100vw-24px)] p-0 overflow-hidden"
+      className="w-[340px] max-w-[calc(100vw-24px)] p-0"
       trigger={(triggerProps) => (
         <IconButton
           {...triggerProps}
           data-testid="alert-bell-toggle"
-          aria-label={t('alerts.bellLabel', language, { n: count })}
+          aria-label={
+            unseenCount > 0
+              ? `${bellLabel}, ${isBn ? `${unseenText}টি নতুন` : `${unseenText} new`}`
+              : bellLabel
+          }
+          tooltip={bellLabel}
           tooltipSide="bottom"
           active={open}
-          className="relative"
+          className="hud-island-button relative"
         >
-          <Bell size={18} aria-hidden="true" />
+          {/* With a badge, the bell steps down and left so the two never touch */}
+          <Bell
+            size={18}
+            aria-hidden="true"
+            className={cn(unseenCount > 0 && '-translate-x-1.5 translate-y-[3px]')}
+          />
 
-          {count > 0 && (
+          {unseenCount > 0 && (
             <span
               data-testid="alert-bell-badge"
               aria-hidden="true"
               className={cn(
-                'pointer-events-none absolute top-1 right-1 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5',
-                'text-[10px] font-bold leading-none tabular-nums shadow-sm',
-                'bg-[var(--hud-text)] text-[var(--bg-primary)]'
+                'pointer-events-none absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1',
+                'text-[10px] font-bold leading-none tabular-nums text-white dark:text-slate-950',
+                BADGE_COLOR[highestUnseen ?? 'Advisory']
               )}
             >
-              {dotColor && (
-                <span
-                  data-testid="alert-bell-dot"
-                  className="inline-block h-1.5 w-1.5 rounded-full shrink-0"
-                  style={{ backgroundColor: dotColor }}
-                />
-              )}
-              <span>{formatNumber(count, language)}</span>
+              {formatBadgeCount(unseenCount, language)}
             </span>
           )}
         </IconButton>

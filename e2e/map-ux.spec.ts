@@ -237,7 +237,7 @@ test.describe('Map UX baseline (slice 0)', () => {
     { width: 768, height: 1024 },
     { width: 1440, height: 900 },
   ]) {
-    test(`critical alert and developing event stack without overlap at ${vp.width}x${vp.height}`, async ({
+    test(`the critical alert shows alone, with events and key off the canvas, at ${vp.width}x${vp.height}`, async ({
       page,
     }) => {
       await page.setViewportSize(vp);
@@ -245,13 +245,13 @@ test.describe('Map UX baseline (slice 0)', () => {
       await waitForMapReady(page);
 
       await expect(page.getByTestId('critical-alert-banner')).toBeVisible();
-      await expect(page.getByTestId('developing-event-banner')).toBeVisible();
-      await expect(page.getByTestId('developing-event-others-toggle')).toBeVisible();
+      await expect(page.getByTestId('layers-developing-dot')).toBeVisible();
 
       const boxes = await getVisibleZoneBoxes(page);
-      expect(boxes.map((b) => b.zone)).toEqual(
-        expect.arrayContaining(['banners', 'alert-banner', 'developing-event-banner'])
-      );
+      const zones = boxes.map((b) => b.zone);
+      expect(zones).toEqual(expect.arrayContaining(['banners', 'alert-banner']));
+      expect(zones).not.toContain('developing-event-banner');
+      expect(zones).not.toContain('key');
       expect(findOverlaps(boxes)).toEqual([]);
     });
   }
@@ -331,13 +331,17 @@ function collectConsoleErrors(page: Page): string[] {
   return errors;
 }
 
-/** Dismisses the event banner. On phones its dismiss button sits in the list of other events. */
-async function dismissEventBanner(page: Page) {
-  if (page.viewportSize()!.width < 768) {
-    await page.getByTestId('developing-event-others-toggle').click();
-  }
-  await page.getByTestId('developing-event-banner-close').click();
-  await expect(page.getByTestId('developing-event-banner')).toHaveCount(0);
+/** Opens the Layers menu, which holds the developing events and the map key. */
+async function openLayers(page: Page) {
+  await page.getByTestId('layers-menu-toggle').click();
+  await expect(page.getByTestId('layers-menu-popover')).toBeVisible();
+}
+
+/** Opens the spotlight event from the Layers menu. */
+async function openSpotlightEvent(page: Page) {
+  await openLayers(page);
+  await page.getByTestId('developing-event-track').click();
+  await expect(page.getByTestId('layers-menu-popover')).toHaveCount(0);
 }
 
 async function expectTouchTarget(page: Page, testId: string) {
@@ -352,7 +356,7 @@ test.describe('Map UX top banner column (slice 1)', () => {
   });
 
   for (const vp of SLICE_1_VIEWPORTS) {
-    test(`alert, event and national news do not overlap at ${vp.width}x${vp.height}`, async ({
+    test(`alert and national news do not overlap at ${vp.width}x${vp.height}`, async ({
       page,
     }) => {
       const errors = collectConsoleErrors(page);
@@ -360,22 +364,20 @@ test.describe('Map UX top banner column (slice 1)', () => {
       await openNewsLens(page);
 
       await expect(page.getByTestId('critical-alert-banner')).toBeVisible();
-      await expect(page.getByTestId('developing-event-banner')).toBeVisible();
       await expect(page.getByTestId('national-news-toggle')).toBeVisible();
 
       const boxes = await getVisibleZoneBoxes(page);
       expect(boxes.map((b) => b.zone)).toEqual(
-        expect.arrayContaining(['alert-banner', 'developing-event-banner', 'national-news'])
+        expect.arrayContaining(['alert-banner', 'national-news'])
       );
       expect(findOverlaps(boxes)).toEqual([]);
 
       const top = (zone: string) => boxes.find((b) => b.zone === zone)!.top;
       if (vp.width < 768) {
-        expect(top('alert-banner')).toBe(top('developing-event-banner'));
+        expect(top('alert-banner')).toBe(top('national-news'));
       } else {
-        expect(top('alert-banner')).toBeLessThan(top('developing-event-banner'));
+        expect(top('alert-banner')).toBeLessThan(top('national-news'));
       }
-      expect(top('developing-event-banner')).toBeLessThan(top('national-news'));
 
       const columnBottom = await page
         .getByTestId('map-hud-v2')
@@ -384,19 +386,17 @@ test.describe('Map UX top banner column (slice 1)', () => {
       expect(Math.abs(columnBottom - nationalBottom)).toBeLessThanOrEqual(1);
 
       if (vp.width < 768) {
-        await expect(page.getByTestId('national-news-toggle')).toHaveText('২০ জাতীয় খবর');
+        await expect(page.getByTestId('national-news-toggle')).toHaveAccessibleName(
+          new RegExp(`^জাতীয়.*${NATIONAL_HEADLINE_BN}`)
+        );
+        await expect(page.getByTestId('national-news-toggle-count')).toHaveText('২০');
         for (const id of [
           'national-news-toggle',
           'critical-alert-view',
           'critical-alert-dismiss',
-          'developing-event-track',
-          'developing-event-others-toggle',
         ]) {
           await expectTouchTarget(page, id);
         }
-        await page.getByTestId('developing-event-others-toggle').click();
-        await expectTouchTarget(page, 'developing-event-banner-close');
-        await page.keyboard.press('Escape');
         // The pill has no room for the headline, so it is in the button's accessible name
         await expect(page.getByTestId('critical-alert-view')).toHaveAccessibleName(
           new RegExp(`^সতর্কতা.*${CRITICAL_ALERT.headline_bn}`)
@@ -432,7 +432,7 @@ test.describe('Map UX top banner column (slice 1)', () => {
       const errors = collectConsoleErrors(page);
       await page.setViewportSize(vp);
       await openNewsLens(page);
-      await page.getByTestId('developing-event-track').click();
+      await openSpotlightEvent(page);
       await expect(page.getByTestId('developing-event-stepper')).toBeVisible();
       await expectTouchTarget(page, 'event-day-all');
       await expectTouchTarget(page, 'exit-event-mode');
@@ -465,7 +465,6 @@ test.describe('Map UX top banner column (slice 1)', () => {
           );
           await openNewsLens(page);
           await expect(page.getByTestId('critical-alert-banner')).toBeVisible();
-          await expect(page.getByTestId('developing-event-banner')).toBeVisible();
           await page.screenshot({
             path: `${outDir}/${phase}_${lang}_${theme}_${vp.width}x${vp.height}.png`,
           });
@@ -809,8 +808,8 @@ async function openStack(
   await page.goto(`${STACK_STATES[state]}${district ? '&d=dhaka' : ''}`);
   await waitForMapReady(page);
   await expect(page.getByTestId('critical-alert-banner')).toBeVisible();
-  // The event banner is only for the plain map and the News lens.
-  if (state !== 'food') await expect(page.getByTestId('developing-event-banner')).toBeVisible();
+  // Developing events sit in the Layers menu; its button carries their dot
+  await expect(page.getByTestId('layers-developing-dot')).toBeAttached();
   if (district) await expect(page.getByTestId('district-panel-title')).toBeVisible();
 }
 
@@ -856,9 +855,9 @@ test.describe('Map UX bottom stack and companion (slice 3)', () => {
         await page.setViewportSize(vp);
         for (const [state, zones] of [
           ['plain', ['hint']],
-          ['food', ['key']],
+          ['food', []],
           ['news', ['time-bar']],
-          ['weather', ['time-bar', 'key']],
+          ['weather', ['time-bar']],
         ] as [StackState, string[]][]) {
           await test.step(state, async () => {
             await openStack(page, state, { lang });
@@ -932,25 +931,21 @@ test.describe('Map UX bottom stack and companion (slice 3)', () => {
     test(`event stepper joins the bottom stack at ${vp.width}x${vp.height}`, async ({ page }) => {
       await page.setViewportSize(vp);
       await openStack(page, 'news');
-      await page.getByTestId('developing-event-track').click();
+      await openSpotlightEvent(page);
       const boxes = await expectStackClear(page, ['event-stepper', 'companion', 'dock']);
       const box = (zone: string) => boxes.find((b) => b.zone === zone)!;
       expect(box('dock').top - box('event-stepper').bottom).toBeCloseTo(8, 0);
     });
   }
 
-  test('the legend follows the time bar when the bar grows', async ({ page }) => {
+  test('the map controls follow the time bar when the bar grows', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openStack(page, 'weather');
-    const before = await expectStackClear(page, ['time-bar', 'key']);
+    await expectStackClear(page, ['time-bar', 'map-controls']);
     await page.locator('[data-hud-zone="time-bar"]').evaluate((el) => {
-      el.style.paddingBottom = '60px';
+      el.style.paddingBottom = '260px';
     });
-    const bottom = (boxes: ZoneBox[]) => boxes.find((b) => b.zone === 'key')!.bottom;
-    await expect
-      .poll(async () => bottom(before) - bottom(await getVisibleZoneBoxes(page)))
-      .toBeGreaterThan(40);
-    await expectStackClear(page, ['time-bar', 'key']);
+    await expectStackClear(page, ['time-bar', 'map-controls']);
   });
 
   for (const vp of SLICE_1_VIEWPORTS) {
@@ -963,15 +958,13 @@ test.describe('Map UX bottom stack and companion (slice 3)', () => {
         await test.step(state, async () => {
           await openStack(page, state);
           await page.getByTestId('critical-alert-dismiss').click();
-          if (state !== 'food') await dismissEventBanner(page);
           await expectStackClear(page, ['map-controls', 'dock', 'companion']);
           await expect(page.getByTestId('map-controls').getByRole('button')).toHaveCount(5);
 
-          // An expanded legend pushes the controls up. The 360x640 screen has no room for both.
-          if (state === 'news' || vp.height < 800) return;
-          await page.getByTestId('map-legend-toggle').click();
-          await expect(page.getByTestId('map-key-content')).toBeVisible();
-          await expectStackClear(page, ['map-controls', 'key']);
+          // The key for the active lens is in the Layers menu, inside the screen at every size
+          await openLayers(page);
+          await expect(page.getByTestId(`map-key-${state}`)).toBeVisible();
+          await expectPopoverUncovered(page, 'layers-menu-popover');
         });
       }
     });
@@ -1152,8 +1145,9 @@ test.describe('Map UX time bar (slice 4)', () => {
               description: `${vp.width}x${vp.height} ${lang}: ${box.height}px`,
             });
             console.log(`time bar ${state} ${vp.width}x${vp.height} ${lang}: ${box.height}px`);
-            expect(box.height).toBeGreaterThanOrEqual(96);
-            expect(box.height).toBeLessThanOrEqual(112);
+            // Two 44px rows and the border, with no inner boxes
+            expect(box.height).toBeGreaterThanOrEqual(88);
+            expect(box.height).toBeLessThanOrEqual(92);
             expect(await timeBarSpill(page)).toBe(0);
             expect(await timeBarOverflow(page)).toBe(0);
             expect(await smallTimeBarTargets(page)).toEqual([]);
@@ -1203,31 +1197,17 @@ test.describe('Map UX time bar (slice 4)', () => {
     });
   }
 
-  test('a short screen puts the legend beside the map controls', async ({ page }) => {
-    // The one-row event pills leave room to stack both at 360x640.
-    await page.setViewportSize({ width: 360, height: 640 });
-    await openStack(page, 'weather');
-    const stacked = await expectStackClear(page, ['map-controls', 'key', 'time-bar', 'companion']);
-    const stackedBox = (zone: string) => stacked.find((b) => b.zone === zone)!;
-    expect(stackedBox('key').top - stackedBox('map-controls').bottom).toBeGreaterThanOrEqual(8);
-
+  test('a very short screen keeps the map controls clear and the Layers menu scrollable', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 360, height: 560 });
     await openStack(page, 'weather');
-    const boxes = await expectStackClear(page, ['map-controls', 'key', 'time-bar', 'companion']);
-    const box = (zone: string) => boxes.find((b) => b.zone === zone)!;
-    expect(box('key').left - box('map-controls').right).toBeGreaterThanOrEqual(8);
-    expect(box('key').right).toBeLessThanOrEqual(box('companion').left);
-
-    await page.getByTestId('map-legend-toggle').click();
-    await expect(page.getByTestId('map-key-content')).toBeVisible();
-    await expect
-      .poll(async () => {
-        const open = await getVisibleZoneBoxes(page);
-        const key = open.find((b) => b.zone === 'key')!;
-        const controls = open.find((b) => b.zone === 'map-controls')!;
-        return key.left >= controls.right && key.left >= 0 && key.right <= 360;
-      })
-      .toBe(true);
+    await expectStackClear(page, ['map-controls', 'time-bar', 'companion']);
+    await openLayers(page);
+    await page.getByTestId('developing-event-others-toggle').click();
+    await expectPopoverUncovered(page, 'layers-menu-popover');
+    await page.getByTestId('map-key-weather').scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('map-key-weather')).toBeInViewport();
   });
 
   test('desktop keeps one row, 8px above the dock', async ({ page }) => {
@@ -1936,7 +1916,7 @@ test.describe('Map UX filters and touch targets (slice 7)', () => {
   test('the event stepper day chips scroll in a ScrollRail', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await openStack(page, 'news');
-    await page.getByTestId('developing-event-track').click();
+    await openSpotlightEvent(page);
     await expect(
       page.getByTestId('developing-event-stepper').locator('[data-scroll-rail]')
     ).toBeVisible();
@@ -2004,8 +1984,8 @@ async function openNewsDrawer(page: Page, { lang = 'bn', theme = 'light' } = {})
  * How a banner's headline reads: text cut to one line with an ellipsis (`truncated`), text that
  * loses lines below a line clamp (`clamped`), the headline's width and its visible line count.
  */
-async function bannerHeadline(page: Page, testId: string) {
-  return page.getByTestId(testId).evaluate((banner) => {
+async function bannerHeadline(page: Page, zone: string) {
+  return page.locator(`[data-hud-zone="${zone}"]`).evaluate((banner) => {
     const nodes = Array.from(banner.querySelectorAll<HTMLElement>('p, span, button')).filter(
       (el) => el.clientWidth > 0
     );
@@ -2103,20 +2083,20 @@ test.describe('Map UX tablet layout (slice 8)', () => {
       }
       expect(box('alert-banner').top).toBeGreaterThanOrEqual(box('filters').bottom);
 
-      const alert = await bannerHeadline(page, 'critical-alert-banner');
+      const alert = await bannerHeadline(page, 'alert-banner');
       expect(alert.truncated, 'alert headline truncated').toEqual([]);
       expect(alert.clamped, 'alert headline clamped').toEqual([]);
       expect(errors).toEqual([]);
     });
   }
 
-  test('alert and event headlines stay readable beside the panel', async ({ page }) => {
+  test('alert and national headlines stay readable beside the panel', async ({ page }) => {
     const errors = collectConsoleErrors(page);
     await page.setViewportSize(TABLET);
     for (const lang of ['bn', 'en']) {
-      await openStack(page, 'plain', { lang, district: true });
-      const box = await tabletBoxes(page, ['panel', 'alert-banner', 'developing-event-banner']);
-      for (const testId of ['critical-alert-banner', 'developing-event-banner']) {
+      await openStack(page, 'news', { lang, district: true });
+      const box = await tabletBoxes(page, ['panel', 'alert-banner', 'national-news']);
+      for (const testId of ['alert-banner', 'national-news']) {
         const headline = await bannerHeadline(page, testId);
         console.log(`768 ${lang} ${testId}: ${JSON.stringify(headline)}`);
         // The phone layout (PRD decision 3): up to two lines, never cut to one line
@@ -2125,9 +2105,9 @@ test.describe('Map UX tablet layout (slice 8)', () => {
         if (headline.clamped.length > 0) expect(headline.lines, `${testId} lines`).toBe(2);
       }
       // The whole alert headline fits
-      expect((await bannerHeadline(page, 'critical-alert-banner')).clamped).toEqual([]);
-      expect(box('panel').left - box('developing-event-banner').right).toBeGreaterThanOrEqual(8);
-      for (const id of ['critical-alert-view', 'developing-event-track', 'developing-event-banner-close']) {
+      expect((await bannerHeadline(page, 'alert-banner')).clamped).toEqual([]);
+      expect(box('panel').left - box('national-news').right).toBeGreaterThanOrEqual(8);
+      for (const id of ['critical-alert-view', 'critical-alert-dismiss', 'national-news-toggle']) {
         await expectTouchTarget(page, id);
       }
     }
@@ -2145,7 +2125,7 @@ test.describe('Map UX tablet layout (slice 8)', () => {
       'search',
       'app',
       'alert-banner',
-      'developing-event-banner',
+      'national-news',
       'time-bar',
       'dock',
       'companion',
@@ -2153,7 +2133,7 @@ test.describe('Map UX tablet layout (slice 8)', () => {
     console.log(`768 news drawer top ${drawer.y}`);
     expect(drawer.y).toBeGreaterThanOrEqual(box('app').bottom);
     expect(drawer.y - box('app').bottom).toBeLessThanOrEqual(12);
-    for (const zone of ['alert-banner', 'developing-event-banner', 'time-bar', 'dock', 'companion']) {
+    for (const zone of ['alert-banner', 'national-news', 'time-bar', 'dock', 'companion']) {
       expect(drawer.x - box(zone).right, zone).toBeGreaterThanOrEqual(8);
     }
     expect(errors).toEqual([]);
@@ -2164,7 +2144,9 @@ test.describe('Map UX tablet layout (slice 8)', () => {
     await page.setViewportSize(TABLET);
     await openFilterState(page, 'alerts');
     const withoutDrawer = (await page.getByTestId('alerts-filter-bar').boundingBox())!;
-    await page.getByTestId('critical-alert-view').click();
+    // The Alerts lens has no alert banner, so the bell opens the drawer
+    await expect(page.getByTestId('critical-alert-banner')).toHaveCount(0);
+    await openFirstAlertFromBell(page);
     const drawer = page.getByTestId('alert-detail-drawer');
     await expect(drawer).toBeVisible();
     const drawerBox = (await drawer.boundingBox())!;
@@ -2173,7 +2155,7 @@ test.describe('Map UX tablet layout (slice 8)', () => {
     expect(drawerBox.y).toBeLessThan(bar.y + bar.height);
     expect(bar.y).toBeCloseTo(withoutDrawer.y, 0);
     expect(drawerBox.x - (bar.x + bar.width)).toBeGreaterThanOrEqual(8);
-    await expectStackClear(page, ['filters', 'alert-banner']);
+    await expectStackClear(page, ['filters']);
 
     await page.getByTestId('alerts-more-toggle').click();
     await expectPopoverUncovered(page, 'alerts-more-popover');
@@ -2305,7 +2287,7 @@ test.describe('Map UX tablet layout (slice 8)', () => {
         await waitForMapReady(page);
         await shot(TABLET, 'travel_panel');
         await openFilterState(page, 'alerts', { lang, theme });
-        await page.getByTestId('critical-alert-view').click();
+        await openFirstAlertFromBell(page);
         await expect(page.getByTestId('alert-detail-drawer')).toBeVisible();
         await shot(TABLET, 'alerts_drawer');
         await openNewsDrawer(page, { lang, theme });
@@ -2336,6 +2318,12 @@ const alertDrawer = (page: Page) => page.getByTestId('alert-detail-drawer');
 const eventDrawer = (page: Page) => page.getByTestId('developing-event-drawer');
 const drawerBackdrops = (page: Page) => page.locator('[data-testid="drawer-backdrop"]');
 
+/** Opens an alert's drawer from the bell, the only list of alerts while the Alerts lens is on. */
+async function openFirstAlertFromBell(page: Page) {
+  await page.getByTestId('alert-bell-toggle').click();
+  await page.getByTestId('alert-bell-popover').locator('[data-severity]').first().click();
+}
+
 /** Opens the alert drawer from the critical alert banner. */
 async function openAlertDrawer(page: Page, { lang = 'bn', theme = 'light' } = {}) {
   await openStack(page, 'plain', { lang, theme });
@@ -2346,7 +2334,7 @@ async function openAlertDrawer(page: Page, { lang = 'bn', theme = 'light' } = {}
 /** Opens the spotlight event's drawer (and its stepper) from the News lens. */
 async function openEventDrawer(page: Page, { lang = 'bn', theme = 'light' } = {}) {
   await openStack(page, 'news', { lang, theme });
-  await page.getByTestId('developing-event-track').click();
+  await openSpotlightEvent(page);
   await expect(eventDrawer(page)).toBeVisible();
   await expect(page.getByTestId('developing-event-stepper')).toBeVisible();
 }
@@ -3190,12 +3178,12 @@ test.describe('Map core and polish', () => {
     });
   }
 
-  // `returnsTo`: the news list button and the event banner's button unmount when their drawer
-  // opens, so focus falls back to the search input; the alert banner's button stays mounted.
+  // The news list closes and the alert banner leaves once the Alerts lens is on, so those openers are
+  // gone and focus falls back to the search input. An event goes back to the Layers button.
   const drawerCases = [
     { name: 'news', open: openNewsDrawer, drawer: newsDrawer, returnsTo: 'search-input' },
-    { name: 'alert', open: openAlertDrawer, drawer: alertDrawer, returnsTo: 'critical-alert-view' },
-    { name: 'event', open: openEventDrawer, drawer: eventDrawer, returnsTo: 'search-input' },
+    { name: 'alert', open: openAlertDrawer, drawer: alertDrawer, returnsTo: 'search-input' },
+    { name: 'event', open: openEventDrawer, drawer: eventDrawer, returnsTo: 'layers-menu-toggle' },
   ];
 
   for (const c of drawerCases) {
@@ -3207,6 +3195,14 @@ test.describe('Map core and polish', () => {
       await page.keyboard.press('Escape');
       await expect(c.drawer(page)).toHaveCount(0);
       await expect(page.getByTestId(c.returnsTo)).toBeFocused();
+      if (c.name === 'event') {
+        // Again, now that the drawer's code is loaded and it mounts in the same commit
+        await openSpotlightEvent(page);
+        await expect(c.drawer(page)).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(c.drawer(page)).toHaveCount(0);
+        await expect(page.getByTestId(c.returnsTo)).toBeFocused();
+      }
       expect(errors).toEqual([]);
     });
   }
@@ -3218,7 +3214,7 @@ test.describe('Map core and polish', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openAlertDrawer(page);
     await page.keyboard.press('Escape');
-    await page.getByTestId('critical-alert-view').click();
+    await openFirstAlertFromBell(page);
     await expect(alertDrawer(page)).toHaveCount(1);
     await expect(alertDrawer(page)).toBeVisible();
     await page.waitForTimeout(400);
@@ -3237,7 +3233,7 @@ test.describe('Map core and polish', () => {
     await expect(page.locator('[data-exit-ghost]')).toHaveCount(0, { timeout: 400 });
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.getByTestId('critical-alert-view').click();
+    await openFirstAlertFromBell(page);
     await expect(alertDrawer(page)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(alertDrawer(page)).toHaveCount(0);
@@ -3461,6 +3457,29 @@ async function mockManyEvents(page: Page) {
   );
 }
 
+/** The drawn surface of a banner: the parts of its look that the alert and national news share. */
+async function bannerLook(page: Page, zone: string) {
+  return page.locator(`[data-hud-zone="${zone}"]`).evaluate((banner) => {
+    const surface = Array.from(banner.querySelectorAll<HTMLElement>('div')).find(
+      (el) => getComputedStyle(el).borderTopWidth !== '0px'
+    )!;
+    const s = getComputedStyle(surface);
+    const label = banner.querySelector<HTMLElement>('[data-banner-headline], button > span:not([aria-hidden])')!;
+    const font = getComputedStyle(label);
+    const box = surface.getBoundingClientRect();
+    return {
+      width: box.width,
+      height: box.height,
+      radius: s.borderTopLeftRadius,
+      border: `${s.borderTopWidth} ${s.borderTopColor}`,
+      shadow: s.boxShadow,
+      background: s.backgroundColor,
+      padding: s.padding,
+      font: `${font.fontSize} ${font.fontWeight} ${font.lineHeight}`,
+    };
+  });
+}
+
 /** Contrast of a badge's text on its own opaque fill. */
 async function badgeContrast(badge: ReturnType<Page['locator']>): Promise<number> {
   return badge.evaluate((el) => {
@@ -3663,64 +3682,42 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
       [TABLET, false],
       [TABLET, true],
     ] as const) {
-      test(`alert and event cards stack vertically at ${vp.width}x${vp.height}${district ? ' beside the panel' : ''} (${lang})`, async ({
+      test(`alert and national news cards match and stack at ${vp.width}x${vp.height}${district ? ' beside the panel' : ''} (${lang})`, async ({
         page,
       }) => {
         const errors = collectConsoleErrors(page);
         await page.setViewportSize(vp);
-        await mockManyEvents(page);
-        await openStack(page, 'plain', { lang, district });
-        await expect(page.getByTestId('developing-event-others-toggle')).toHaveAccessibleName(
-          lang === 'bn' ? /\(১৯\)/ : /\(19\)/
-        );
-        const boxes = await expectStackClear(page, [
-          'alert-banner',
-          'developing-event-banner',
-          'map-controls',
-        ]);
+        await openStack(page, 'news', { lang, district });
+        const boxes = await expectStackClear(page, ['alert-banner', 'national-news', 'map-controls']);
         const box = (zone: string) => boxes.find((b) => b.zone === zone)!;
         const alert = box('alert-banner');
-        const event = box('developing-event-banner');
+        const national = box('national-news');
         const controls = box('map-controls');
         console.log(
-          `cards ${vp.width} ${lang} panel=${district}: ${JSON.stringify({ alert, event, controlsTop: controls.top })}`
+          `cards ${vp.width} ${lang} panel=${district}: ${JSON.stringify({ alert, national, controlsTop: controls.top })}`
         );
-        expect(event.top - alert.bottom).toBeCloseTo(8, 0);
-        expect(event.left).toBe(alert.left);
+        expect(national.top - alert.bottom).toBeCloseTo(8, 0);
+        expect(national.left).toBe(alert.left);
         expect(alert.left).toBe(box('search').left);
-        expect(controls.top).toBeGreaterThanOrEqual(event.bottom + 8);
+        expect(controls.top).toBeGreaterThanOrEqual(national.bottom + 8);
         await expect(page.getByTestId('map-controls').getByRole('button')).toHaveCount(5);
-        for (const card of [alert, event]) {
-          expect(card.right - card.left).toBeGreaterThanOrEqual(260);
-          expect(card.right - card.left).toBeLessThanOrEqual(280);
+        expect(await bannerLook(page, 'national-news')).toEqual(await bannerLook(page, 'alert-banner'));
+        expect(alert.right - alert.left).toBe(280);
+        for (const zone of ['alert-banner', 'national-news']) {
+          const headline = await bannerHeadline(page, zone);
+          expect(headline.truncated, zone).toEqual([]);
+          expect(headline.width, zone).toBeGreaterThanOrEqual(200);
+          expect(
+            await lowContrastText(page.locator(`[data-hud-zone="${zone}"] > div`)),
+            zone
+          ).toEqual([]);
         }
-        for (const testId of ['critical-alert-banner', 'developing-event-banner']) {
-          const headline = await bannerHeadline(page, testId);
-          expect(headline.truncated, testId).toEqual([]);
-          expect(headline.width, testId).toBeGreaterThanOrEqual(200);
-          expect(await lowContrastText(page.getByTestId(testId).locator('> div')), testId).toEqual([]);
-        }
-        expect((await bannerHeadline(page, 'critical-alert-banner')).clamped).toEqual([]);
+        expect((await bannerHeadline(page, 'alert-banner')).clamped).toEqual([]);
         if (vp.width < 1024) {
-          for (const id of [
-            'critical-alert-view',
-            'critical-alert-dismiss',
-            'developing-event-track',
-            'developing-event-others-toggle',
-            'developing-event-banner-close',
-          ]) {
+          for (const id of ['critical-alert-view', 'critical-alert-dismiss', 'national-news-toggle']) {
             await expectTouchTarget(page, id);
           }
         }
-
-        // The other-events list opens on screen, clear of the panel, with both cards and with one
-        const otherId = `developing-event-other-${MOCK_DEVELOPING_EVENTS_LIST.other_active_events[0].id}`;
-        await page.getByTestId('developing-event-others-toggle').click();
-        await expectPopoverUncovered(page, otherId);
-        await page.keyboard.press('Escape');
-        await page.getByTestId('critical-alert-dismiss').click();
-        await page.getByTestId('developing-event-others-toggle').click();
-        await expectPopoverUncovered(page, otherId);
         expect(errors).toEqual([]);
       });
     }
@@ -3728,36 +3725,38 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
 
   for (const vp of SLICE_1_VIEWPORTS.filter((v) => v.width < 768)) {
     for (const lang of ['bn', 'en']) {
-      test(`alert and event are one row of icon and label pills at ${vp.width}x${vp.height} (${lang})`, async ({
+      test(`alert and national news are one row of matching pills at ${vp.width}x${vp.height} (${lang})`, async ({
         page,
       }) => {
         test.setTimeout(90_000);
         const errors = collectConsoleErrors(page);
         await page.setViewportSize(vp);
         await mockDrawerDetails(page);
-        await mockManyEvents(page);
-        await openStack(page, 'plain', { lang });
+        await openStack(page, 'news', { lang });
 
         const boxes = await expectStackClear(page, [
           'search',
           'alert-banner',
-          'developing-event-banner',
+          'national-news',
           'map-controls',
         ]);
         const box = (zone: string) => boxes.find((b) => b.zone === zone)!;
         const alert = box('alert-banner');
-        const event = box('developing-event-banner');
+        const national = box('national-news');
         console.log(
-          `pills ${vp.width}x${vp.height} ${lang}: ${JSON.stringify([alert, event].map((b) => [b.left, b.top, b.right - b.left, b.bottom - b.top]))}`
+          `pills ${vp.width}x${vp.height} ${lang}: ${JSON.stringify([alert, national].map((b) => [b.left, b.top, b.right - b.left, b.bottom - b.top]))}`
         );
-        expect(event.top).toBe(alert.top);
-        expect(event.left - alert.right).toBeCloseTo(8, 0);
-        expect(event.right).toBeLessThanOrEqual(vp.width - 12);
+        expect(national.top).toBe(alert.top);
+        expect(national.left - alert.right).toBeCloseTo(8, 0);
+        expect(national.right).toBeLessThanOrEqual(vp.width - 12);
         expect(box('banners').bottom - box('banners').top).toBe(44);
+        const look = await bannerLook(page, 'alert-banner');
+        expect(look.height).toBe(36);
+        expect({ ...(await bannerLook(page, 'national-news')), width: 0 }).toEqual({ ...look, width: 0 });
 
         for (const [testId, label, count] of [
           ['critical-alert-view', lang === 'bn' ? 'সতর্কতা' : 'Alert', lang === 'bn' ? '১' : '1'],
-          ['developing-event-track', lang === 'bn' ? 'চলমান' : 'Developing', lang === 'bn' ? '১৯' : '19'],
+          ['national-news-toggle', lang === 'bn' ? 'জাতীয়' : 'National', lang === 'bn' ? '১' : '1'],
         ]) {
           const pill = page.getByTestId(testId);
           await expect(pill.locator('> span:not(.sr-only)').filter({ hasText: label })).toBeVisible();
@@ -3768,38 +3767,19 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
           expect(cut, `${testId} clipped`).toBe(0);
           expect(await badgeContrast(page.getByTestId(`${testId}-count`))).toBeGreaterThanOrEqual(4.5);
         }
-        for (const id of [
-          'critical-alert-view',
-          'critical-alert-dismiss',
-          'developing-event-track',
-          'developing-event-others-toggle',
-        ]) {
+        for (const id of ['critical-alert-view', 'critical-alert-dismiss', 'national-news-toggle']) {
           await expectTouchTarget(page, id);
         }
 
-        // The list of other events opens on screen with both pills and with one
-        const other = `developing-event-other-${MOCK_DEVELOPING_EVENTS_LIST.other_active_events[0].id}`;
-        await page.getByTestId('developing-event-others-toggle').click();
-        await expectPopoverUncovered(page, other);
-        await expectTouchTarget(page, 'developing-event-banner-close');
-        await page.keyboard.press('Escape');
-
-        // Each pill opens its drawer
+        // The pill opens the alert's drawer
         await page.getByTestId('critical-alert-view').click();
         await expect(alertDrawer(page)).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(alertDrawer(page)).toHaveCount(0);
-        await page.getByTestId('developing-event-track').click();
-        await expect(eventDrawer(page)).toBeVisible();
-        await page.keyboard.press('Escape');
 
         await openStack(page, 'plain', { lang });
         await page.getByTestId('critical-alert-dismiss').click();
         await expect(page.getByTestId('critical-alert-banner')).toHaveCount(0);
-        await page.getByTestId('developing-event-others-toggle').click();
-        await expectPopoverUncovered(page, other);
-        await page.getByTestId('developing-event-banner-close').click();
-        await expect(page.getByTestId('developing-event-banner')).toHaveCount(0);
         expect(errors).toEqual([]);
       });
     }
@@ -3807,10 +3787,9 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
 
   test('the pills keep at least 80% of the map clear at 390x844', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await mockManyEvents(page);
-    // English has the wider pills
+    // English has the wider pill
     await openStack(page, 'plain', { lang: 'en' });
-    await expectStackClear(page, ['alert-banner', 'developing-event-banner', 'map-controls', 'hint']);
+    await expectStackClear(page, ['alert-banner', 'map-controls', 'hint']);
     /** Share of the screen with no HUD surface on it. A pill counts as drawn: 36px, not its 44px target. */
     const clearCanvas = (skip: string[]) =>
       page.evaluate((skipped) => {
@@ -3818,7 +3797,7 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
           const zone = el.dataset.hudZone!;
           // The banner column is a transparent wrapper that lets clicks through
           if (zone === 'banners' || skipped.includes(zone)) return [];
-          const pill = zone === 'alert-banner' || zone === 'developing-event-banner';
+          const pill = zone === 'alert-banner';
           return [(pill ? el.querySelector('[aria-hidden="true"]')! : el).getBoundingClientRect()];
         });
         let covered = 0;
@@ -3829,7 +3808,7 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
         }
         return 1 - covered / (window.innerWidth * window.innerHeight);
       }, skip);
-    const pills = ['alert-banner', 'developing-event-banner'];
+    const pills = ['alert-banner'];
     const firstVisit = await clearCanvas([]);
     const withoutPills = await clearCanvas(pills);
     await page.getByTestId('first-run-hint-dismiss').click();
@@ -3840,8 +3819,8 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
     );
     expect(settled).toBeGreaterThanOrEqual(0.8);
     expect(withoutPills).toBeGreaterThanOrEqual(0.8);
-    // Both pills together cost at most 3.5% of the screen
-    expect(withoutPills - firstVisit).toBeLessThanOrEqual(0.035);
+    // The pill costs at most 2% of the screen
+    expect(withoutPills - firstVisit).toBeLessThanOrEqual(0.02);
   });
 
   for (const theme of ['light', 'dark']) {
@@ -3881,13 +3860,15 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
     }
   }
 
-  test('a click on the card edge or Enter opens the alert and the event', async ({ page }) => {
+  test('a click on the card edge opens the alert, and the Layers menu opens the event by keyboard', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openStack(page, 'plain');
     // The tag row, outside the headline button's own box
     await page.getByTestId('critical-alert-banner').click({ position: { x: 20, y: 14 } });
     await expect(alertDrawer(page)).toBeVisible();
     await page.keyboard.press('Escape');
+    await page.getByTestId('layers-menu-toggle').focus();
+    await page.keyboard.press('Enter');
     await page.getByTestId('developing-event-track').focus();
     await page.keyboard.press('Enter');
     await expect(eventDrawer(page)).toBeVisible();
@@ -3962,6 +3943,7 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
           await page.setViewportSize(vp);
           await openStack(page, 'plain', { lang, theme });
           await shot('cards');
+          await openLayers(page);
           await page.getByTestId('developing-event-others-toggle').click();
           await shot('others');
           await openStack(page, 'news', { lang, theme });
@@ -3970,7 +3952,7 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
             await openStack(page, 'plain', { lang, theme, district: true });
             await shot('cards-panel');
           } else {
-            await page.getByTestId('developing-event-track').click();
+            await openSpotlightEvent(page);
             await shot('event-stepper');
           }
           await openDistrict(page, { lang, theme });
@@ -3991,6 +3973,358 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
           }
           await page.getByTestId('alert-bell-toggle').click();
           await shot('minimized-chapainawabganj-bell');
+        }
+      }
+    }
+  });
+});
+
+/** `count` active alerts, for badges past 99. `from` shifts the ids, so a later list can hold new ones. */
+async function mockAlertCount(page: Page, count: number) {
+  await page.route(/\/api\/v1\/alerts(?:\?|$)/, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'application/json',
+      body: JSON.stringify({
+        timezone: 'Asia/Dhaka',
+        total_count: count,
+        items: Array.from({ length: count }, (_, i) => ({
+          ...CRITICAL_ALERT,
+          id: `a1e7c0de-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+          external_id: `bmd:cyclone-${i + 1}`,
+        })),
+      }),
+    })
+  );
+}
+
+test.describe('Map UX HUD refinement', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockDistrictApis(page);
+    await mockDrawerDetails(page);
+    await mockManyEvents(page);
+    await mockAlertCount(page, 120);
+  });
+
+  for (const vp of [{ width: 390, height: 844 }, TABLET, { width: 1440, height: 900 }]) {
+    test(`the top-bar islands share one 44px envelope at ${vp.width}x${vp.height}`, async ({ page }) => {
+      await page.setViewportSize(vp);
+      for (const theme of ['light', 'dark']) {
+        await openStack(page, 'plain', { lang: 'en', theme });
+        // 120 alerts: the badge is at its widest
+        await expect(page.getByTestId('alert-bell-badge')).toHaveText('99+');
+        await expect(page.locator('[data-dock-count]')).toHaveText('99+');
+        const islands = await Promise.all(
+          ['home-island', 'search-island', 'app-island'].map((id) =>
+            page.getByTestId(id).evaluate((el) => {
+              const r = el.getBoundingClientRect();
+              const s = getComputedStyle(el);
+              return {
+                top: r.top,
+                height: r.height,
+                look: [s.borderTopLeftRadius, s.borderTopWidth, s.borderTopColor, s.boxShadow, s.backgroundColor],
+              };
+            })
+          )
+        );
+        console.log(`islands ${vp.width} ${theme}: ${islands.map((i) => i.height).join(' / ')}`);
+        for (const island of islands) {
+          expect(Math.abs(island.height - 44)).toBeLessThanOrEqual(1);
+          expect(Math.abs(island.top - islands[0].top)).toBeLessThanOrEqual(1);
+          expect(island.look).toEqual(islands[0].look);
+        }
+        // The badge stays inside the envelope and off the bell; the dock count stays off its icon
+        const inside = await page.getByTestId('app-island').evaluate((island) => {
+          const box = island.getBoundingClientRect();
+          const badge = island.querySelector('[data-testid="alert-bell-badge"]')!.getBoundingClientRect();
+          return badge.top >= box.top && badge.bottom <= box.bottom && badge.left >= box.left && badge.right <= box.right;
+        });
+        expect(inside).toBe(true);
+        for (const [icon, count] of [
+          ['[data-testid="alert-bell-toggle"] svg', '[data-testid="alert-bell-badge"]'],
+          ['[data-testid="overlay-option-alerts"] svg', '[data-dock-count]'],
+        ]) {
+          const a = (await page.locator(icon).boundingBox())!;
+          const b = (await page.locator(count).boundingBox())!;
+          // A bell's box has empty corners, so a 4px corner overlap is still clear of its strokes
+          const overlapX = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+          const overlapY = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+          expect(Math.min(overlapX, overlapY), count).toBeLessThanOrEqual(4);
+        }
+        expect(await badgeContrast(page.getByTestId('alert-bell-badge'))).toBeGreaterThanOrEqual(4.5);
+        // The active lens's filter bar takes the same envelope
+        for (const query of ['lens=food', 'lens=travel', 'overlay=weather', 'overlay=alerts']) {
+          await page.goto(`/?alertsStatus=live&${query}`);
+          const bar = page.locator('[data-hud-zone="filters"] [data-scroll-rail]').locator('..');
+          await expect(bar).toBeVisible();
+          expect((await bar.boundingBox())!.height, query).toBe(44);
+        }
+      }
+    });
+  }
+
+  for (const vp of SLICE_1_VIEWPORTS.filter((v) => v.width < 768)) {
+    for (const lang of ['bn', 'en']) {
+      test(`the search placeholder fits at ${vp.width}x${vp.height} (${lang})`, async ({ page }) => {
+        await page.setViewportSize(vp);
+        for (const state of ['plain', 'food', 'news'] as const) {
+          await openStack(page, state, { lang });
+          const room = await page.getByTestId('search-input').evaluate((el) => {
+            const input = el as HTMLInputElement;
+            const s = getComputedStyle(input);
+            const ctx = document.createElement('canvas').getContext('2d')!;
+            ctx.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+            return input.clientWidth - ctx.measureText(input.placeholder).width;
+          });
+          expect(room, state).toBeGreaterThanOrEqual(0);
+        }
+      });
+    }
+  }
+
+  for (const vp of [{ width: 390, height: 844 }, TABLET, { width: 1440, height: 900 }]) {
+    test(`the bell popover is above every layer and clears the unread badge at ${vp.width}x${vp.height}`, async ({
+      page,
+    }) => {
+      const errors = collectConsoleErrors(page);
+      await page.setViewportSize(vp);
+      await openStack(page, 'plain', { lang: 'en' });
+      // The Alerts lens puts its filter bar right under the top bar
+      await page.getByTestId('overlay-option-alerts').click();
+      await expect(page.getByTestId('alerts-filter-bar')).toBeVisible();
+      await expect(page.getByTestId('alert-bell-badge')).toHaveText('99+');
+
+      await page.getByTestId('alert-bell-toggle').click();
+      await expectPopoverUncovered(page, 'alert-bell-popover');
+      const popover = page.getByTestId('alert-bell-popover');
+      const look = await popover.evaluate((content) => {
+        const dialog = content.closest<HTMLElement>('[role="dialog"]')!;
+        const box = dialog.getBoundingClientRect();
+        const covered: string[] = [];
+        for (let x = box.left + 14; x < box.right - 14; x += 20) {
+          for (let y = box.top + 14; y < box.bottom - 14; y += 16) {
+            if (!dialog.contains(document.elementFromPoint(x, y))) covered.push(`${x},${y}`);
+          }
+        }
+        return {
+          covered,
+          inHud: dialog.closest('[data-testid="map-hud-v2"]') !== null,
+          z: Number(getComputedStyle(dialog).zIndex),
+          blur: getComputedStyle(dialog.firstElementChild!).backdropFilter,
+        };
+      });
+      expect(look).toEqual({ covered: [], inHud: false, z: 60, blur: 'none' });
+
+      // Seen now, after closing, and after a reload
+      await expect(page.getByTestId('alert-bell-badge')).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(popover).toHaveCount(0);
+      await expect(page.getByTestId('alert-bell-toggle')).toBeFocused();
+      await expect(page.getByTestId('alert-bell-badge')).toHaveCount(0);
+      await page.reload();
+      await waitForMapReady(page);
+      await expect(page.getByTestId('alert-bell-toggle')).toHaveAttribute('aria-label', 'Alerts, 120 active');
+      await expect(page.getByTestId('alert-bell-badge')).toHaveCount(0);
+
+      // Only the new arrivals count
+      await mockAlertCount(page, 123);
+      await page.reload();
+      await waitForMapReady(page);
+      await expect(page.getByTestId('alert-bell-badge')).toHaveText('3');
+      await expect(page.getByTestId('alert-bell-toggle')).toHaveAttribute('aria-label', 'Alerts, 123 active, 3 new');
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('the bell badge clears when storage is blocked', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openStack(page, 'plain', { lang: 'en' });
+    await page.evaluate(() => {
+      Storage.prototype.setItem = () => {
+        throw new Error('blocked');
+      };
+    });
+    await page.getByTestId('alert-bell-toggle').click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('alert-bell-badge')).toHaveCount(0);
+  });
+
+  test('Tab past the end of the bell popover closes it and returns to the bell', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openStack(page, 'plain', { lang: 'en' });
+    await page.getByTestId('alert-bell-toggle').click();
+    await page.getByRole('link', { name: 'All Official Alerts' }).focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('alert-bell-popover')).toHaveCount(0);
+    await expect(page.getByTestId('alert-bell-toggle')).toBeFocused();
+  });
+
+  for (const vp of [...SLICE_1_VIEWPORTS]) {
+    test(`the Layers menu holds the events and the key at ${vp.width}x${vp.height}`, async ({ page }) => {
+      test.setTimeout(120_000);
+      const errors = collectConsoleErrors(page);
+      await page.setViewportSize(vp);
+      await openStack(page, 'plain', { lang: 'en' });
+      for (const id of ['developing-event-banner', 'map-legend', 'map-legend-toggle', 'developing-event-track']) {
+        await expect(page.getByTestId(id)).toHaveCount(0);
+      }
+      await openLayers(page);
+      await expectPopoverUncovered(page, 'layers-menu-popover');
+      await expect(page.getByTestId('layers-developing-count')).toHaveText('Developing (20)');
+      await expect(page.getByTestId('map-legend')).toHaveCount(0);
+      await page.keyboard.press('Escape');
+
+      for (const [url, key] of [
+        ['/?alertsStatus=live&lens=news', 'news'],
+        ['/?alertsStatus=live&lens=food', 'food'],
+        ['/?alertsStatus=live&overlay=weather', 'weather'],
+        ['/?alertsStatus=live&overlay=alerts', 'alerts'],
+      ]) {
+        await page.goto(url);
+        await waitForMapReady(page);
+        await openLayers(page);
+        const content = page.getByTestId('map-key-content');
+        await expect(content.locator('> [data-testid^="map-key-"]')).toHaveCount(1);
+        await page.getByTestId(`map-key-${key}`).scrollIntoViewIfNeeded();
+        await expect(page.getByTestId(`map-key-${key}`)).toBeInViewport();
+        await expectPopoverUncovered(page, 'layers-menu-popover');
+        const overflow = await page.getByTestId('layers-menu-popover').evaluate((el) => el.scrollWidth - el.clientWidth);
+        expect(overflow, key).toBe(0);
+      }
+
+      // Switching to another event from the list
+      await page.getByTestId('developing-event-others-toggle').click();
+      const other = MOCK_DEVELOPING_EVENTS_LIST.other_active_events[0].id;
+      await page.route(new RegExp(`/api/v1/news/events/${other}(?:\\?|$)`), (route) =>
+        route.fulfill({
+          status: 200,
+          headers: { 'access-control-allow-origin': '*' },
+          contentType: 'application/json',
+          body: JSON.stringify({ ...MOCK_DEVELOPING_EVENT_DETAIL, id: other }),
+        })
+      );
+      await page.getByTestId(`developing-event-other-${other}`).click();
+      await expect(page).toHaveURL(new RegExp(`event=${other}`));
+      if (vp.width >= 768) {
+        await openLayers(page);
+        await expect(page.getByTestId('developing-event-track')).toHaveAttribute('aria-current', 'true');
+        await expect(page.getByTestId('developing-event-track')).toContainText(
+          MOCK_DEVELOPING_EVENTS_LIST.other_active_events[0].title_en
+        );
+      }
+      expect(errors).toEqual([]);
+    });
+
+    test(`the Alerts lens drops the alert banner, other lenses keep it at ${vp.width}x${vp.height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(vp);
+      await openStack(page, 'plain');
+      const banner = page.getByTestId('critical-alert-banner');
+      await page.getByTestId('overlay-option-alerts').click();
+      await expect(page.getByTestId('alerts-filter-bar')).toBeVisible();
+      await expect(banner).toHaveCount(0);
+      await page.getByTestId('overlay-option-alerts').click();
+      await expect(banner).toBeVisible();
+      for (const id of ['lens-option-food', 'lens-option-news', 'lens-option-travel', 'overlay-option-weather']) {
+        await page.getByTestId(id).click();
+        await expect(banner, id).toBeVisible();
+      }
+    });
+  }
+
+  for (const vp of PHONE_VIEWPORTS) {
+    test(`chat covers the district sheet with its composer free at ${vp.width}x${vp.height}`, async ({
+      page,
+    }) => {
+      const errors = collectConsoleErrors(page);
+      await page.setViewportSize(vp);
+      await openDistrict(page, { lang: 'en', d: 'coxs_bazar' });
+      await expect(page.getByTestId('district-panel-title')).toHaveText("Cox's Bazar");
+      await expect(page.getByTestId('district-panel-title')).toHaveAttribute('translate', 'no');
+      await expect(page.getByTestId('district-panel-secondary-name')).toHaveText('কক্সবাজার');
+      const url = page.url();
+
+      await openChat(page);
+      await expect(page.getByTestId('district-panel-title')).toBeHidden();
+      await expect(chat(page).getByRole('heading', { name: 'Ora' })).toHaveAttribute('translate', 'no');
+      const box = await chatBox(page);
+      expect([box.x, box.y, box.width, box.height]).toEqual([0, 0, vp.width, vp.height]);
+      const composer = chat(page).locator('textarea');
+      const send = chat(page).getByRole('button', { name: 'Send' });
+      await composer.fill('Best beaches?');
+      for (const control of [composer, send]) {
+        await expect(control).toBeInViewport({ ratio: 1 });
+        const covered = await control.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return [
+            [r.left + 8, r.top + 8],
+            [r.right - 8, r.top + 8],
+            [r.left + 8, r.bottom - 8],
+            [r.right - 8, r.bottom - 8],
+            [r.left + r.width / 2, r.top + r.height / 2],
+          ].filter(([x, y]) => !el.contains(document.elementFromPoint(x, y))).length;
+        });
+        expect(covered).toBe(0);
+      }
+      console.log(`chat send ${vp.width}x${vp.height}: ${JSON.stringify(await boxOf(send))}`);
+      await expect(send).toBeEnabled();
+
+      // Escape closes the chat only: the same district is still selected behind it
+      await page.keyboard.press('Escape');
+      await expect(chat(page)).toHaveCount(0);
+      await expect(page.getByTestId('district-panel-title')).toBeVisible();
+      await expect(sheet(page)).toHaveAttribute('data-detent', 'peek');
+      expect(page.url()).toBe(url);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('captures the HUD refinement screenshot matrix', async ({ page }) => {
+    const outDir = process.env.MAP_QA_OUT_DIR;
+    test.skip(!outDir, 'Set MAP_QA_OUT_DIR to capture screenshots');
+    test.setTimeout(1_200_000);
+    const only = process.env.MAP_QA_ONLY?.split(',');
+    for (const vp of [
+      { width: 360, height: 800 },
+      { width: 390, height: 844 },
+      TABLET,
+      { width: 1440, height: 900 },
+    ]) {
+      for (const lang of ['bn', 'en']) {
+        for (const theme of ['light', 'dark']) {
+          const id = `${lang}_${theme}_${vp.width}x${vp.height}`;
+          if (only && !only.includes(id)) continue;
+          const shot = async (state: string) => {
+            await page.waitForTimeout(500);
+            await page.screenshot({ path: `${outDir}/${id}_${state}.png` });
+          };
+          await page.setViewportSize(vp);
+          await openStack(page, 'plain', { lang, theme });
+          await shot('01-navbar');
+          await page.getByTestId('layers-menu-toggle').click();
+          await shot('02-layers-plain');
+          await page.keyboard.press('Escape');
+          await page.getByTestId('overlay-option-alerts').click();
+          await page.getByTestId('alert-bell-toggle').click();
+          await shot('03-bell-alerts-lens');
+          await page.keyboard.press('Escape');
+          await page.getByTestId('layers-menu-toggle').click();
+          await shot('04-layers-alerts-key');
+          await openNewsLens(page);
+          await shot('05-news-time-bar');
+          await page.getByTestId('layers-menu-toggle').click();
+          await page.getByTestId('developing-event-others-toggle').click();
+          await shot('06-layers-news-key-events');
+          await openStack(page, 'weather', { lang, theme });
+          await shot('07-weather-time-bar');
+          await page.getByTestId('layers-menu-toggle').click();
+          await shot('08-layers-weather-key');
+          await openDistrict(page, { lang, theme, d: 'coxs_bazar' });
+          await shot('09-district');
+          await openChat(page);
+          await shot('10-district-chat');
         }
       }
     }

@@ -12,6 +12,7 @@ export {
   Popover,
   isPopoverDismissKey,
   isOutsideElement,
+  placePortalPanel,
   type PopoverProps,
 } from './Popover';
 export { Switch, shouldToggleSwitchKey, type SwitchProps } from './Switch';

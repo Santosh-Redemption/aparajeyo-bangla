@@ -4,7 +4,8 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import Link from 'next/link';
 import { Home, Search, X } from 'lucide-react';
 import type { TravelSearchItem } from '@/features/travel';
-import { useMapStore } from '@/store/useMapStore';
+import { useMapStore, type MapLens } from '@/store/useMapStore';
+import type { Language } from '@/types';
 import { useFitDistrictBounds } from '@/components/map/MapContext';
 import { getDataStatus } from '@/config/dataStatus';
 import { getSearchableNews } from '@/services/dataService';
@@ -26,7 +27,17 @@ export interface SearchComboboxV2Props {
   onDropdownOpenChange?: (open: boolean) => void;
   /** Lets useMapKeyboard close the results popup on Escape. */
   registerCloseSearch?: (fn: (() => void) | null) => void;
+  /** Phones: a short placeholder that fits the narrow field at 360px. */
+  compact?: boolean;
 }
+
+/** Whole at 360px. The full hint stays in the `search.placeholder.*` copy from 768px up. */
+const COMPACT_PLACEHOLDER: Record<MapLens, Record<Language, string>> = {
+  map: { en: 'Search districts…', bn: 'জেলা খুঁজুন…' },
+  food: { en: 'Search food…', bn: 'খাবার খুঁজুন…' },
+  news: { en: 'Search news…', bn: 'খবর খুঁজুন…' },
+  travel: { en: 'Search places…', bn: 'জায়গা খুঁজুন…' },
+};
 
 const GROUP_LABEL_KEY: Record<SearchGroupType, MapCopyKey> = {
   districts: 'search.group.districts',
@@ -45,6 +56,7 @@ const ANNOUNCE_DELAY_MS = 400;
 export default function SearchComboboxV2({
   onDropdownOpenChange,
   registerCloseSearch,
+  compact = false,
 }: SearchComboboxV2Props) {
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
@@ -292,13 +304,12 @@ export default function SearchComboboxV2({
     <div ref={containerRef} className="relative flex w-full min-w-0 items-center gap-2">
       <Link
         href="/home"
+        data-testid="home-island"
         title={t('hud.homeLink', language)}
         aria-label={t('hud.homeLink', language)}
         className={cn(
-          'flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl transition-colors duration-[var(--motion-base)]',
-          isDark
-            ? 'border border-slate-800 bg-slate-950/85 text-slate-200 shadow-2xl backdrop-blur-md hover:border-emerald-500/50 hover:bg-slate-800 hover:text-white'
-            : 'border border-slate-200 bg-white/92 text-slate-700 shadow-lg backdrop-blur-md hover:border-emerald-600/40 hover:bg-slate-100 hover:text-slate-950'
+          'hud-island flex w-11 shrink-0 cursor-pointer items-center justify-center transition-colors duration-[var(--motion-fast)]',
+          'hover:text-[var(--map-brand)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
         )}
       >
         <Home size={18} className="stroke-[2.2]" />
@@ -306,13 +317,8 @@ export default function SearchComboboxV2({
 
       <div className="relative min-w-0 flex-1 md:flex-none">
         <div
-          className={cn(
-            'flex h-11 w-full items-center gap-2 rounded-xl px-3.5 transition-shadow duration-[var(--motion-base)] md:w-[260px] xl:w-[300px]',
-            isDark
-              ? 'border border-slate-800 bg-slate-950/85 text-slate-100 shadow-2xl backdrop-blur-md'
-              : 'border border-slate-200 bg-white/92 text-slate-900 shadow-lg backdrop-blur-md',
-            'focus-within:ring-2 focus-within:ring-[var(--map-brand)]'
-          )}
+          data-testid="search-island"
+          className="hud-island flex w-full items-center gap-2 px-3 focus-within:outline-2 focus-within:-outline-offset-1 focus-within:outline-[var(--map-brand)] md:w-[260px] xl:w-[300px]"
         >
           <Search
             size={16}
@@ -332,7 +338,7 @@ export default function SearchComboboxV2({
             autoComplete="off"
             spellCheck={false}
             value={query}
-            placeholder={t(placeholderKey, language)}
+            placeholder={compact ? COMPACT_PLACEHOLDER[lens][language] : t(placeholderKey, language)}
             onFocus={() => setOpen(true)}
             onClick={() => setOpen(true)}
             onChange={(e) => {
@@ -344,7 +350,7 @@ export default function SearchComboboxV2({
             className={cn(
               'h-11 min-w-0 flex-1 bg-transparent text-sm outline-none',
               isDark
-                ? 'text-slate-100 placeholder:text-slate-500'
+                ? 'text-slate-100 placeholder:text-slate-400'
                 : 'text-slate-900 placeholder:text-slate-500'
             )}
           />
@@ -373,10 +379,10 @@ export default function SearchComboboxV2({
           <div
             data-testid="search-results-dropdown"
             className={cn(
-              'custom-scrollbar absolute left-0 right-0 top-full z-50 mt-2 max-h-[min(60dvh,26rem)] overflow-y-auto rounded-xl border shadow-2xl md:w-[340px]',
+              'custom-scrollbar absolute left-0 right-0 top-full z-50 mt-2 max-h-[min(60dvh,26rem)] overflow-y-auto rounded-[var(--radius-hud-control)] border shadow-[var(--hud-shadow)] md:w-[340px]',
               isDark
-                ? 'border-slate-800 bg-slate-950/95 text-slate-100 backdrop-blur-xl'
-                : 'border-slate-200 bg-white/98 text-slate-900 backdrop-blur-xl'
+                ? 'border-slate-800 bg-slate-950 text-slate-100'
+                : 'border-slate-200 bg-white text-slate-900'
             )}
           >
             {resultCount > 0 ? (

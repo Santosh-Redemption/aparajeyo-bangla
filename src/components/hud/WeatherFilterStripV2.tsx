@@ -68,13 +68,13 @@ export default function WeatherFilterStripV2() {
     >
       <div
         className={cn(
-          'flex min-h-[44px] w-full min-w-0 items-center justify-between gap-2 rounded-xl border px-2.5 py-0 shadow-sm',
+          'flex min-h-[44px] w-full min-w-0 items-center justify-between gap-2 rounded-[var(--radius-hud-control)] border border-[var(--hud-border)] px-2.5 py-0 shadow-[var(--hud-shadow)]',
           isDark
-            ? 'border-slate-800 bg-slate-950 text-slate-100'
-            : 'border-slate-300 bg-white text-slate-900'
+            ? 'bg-slate-950 text-slate-100'
+            : 'bg-white text-slate-900'
         )}
       >
-        <ScrollRail className="min-h-11 min-w-0 flex-1 gap-2 py-1">
+        <ScrollRail className="-my-px min-h-11 min-w-0 flex-1 gap-2 py-1">
           {/* Weather header + quick close */}
           <div
             className={cn(

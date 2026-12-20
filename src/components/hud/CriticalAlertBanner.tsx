@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, X } from 'lucide-react';
 import type { DataSourceStatus } from '@/config/dataStatus';
 import { getNewsService } from '@/services/newsClient';
 import { track } from '@/lib/analytics';
@@ -12,7 +12,6 @@ import {
   getEscalatedCriticalAlert,
   getEscalatedOfficialAlert,
   readDismissedAlertIds,
-  shouldSuppressCriticalAlertForSpotlight,
   sortOfficialAlerts,
 } from '@/lib/alerts';
 import { formatNumber, t } from '@/i18n/map';
@@ -21,7 +20,7 @@ import { HudSurface } from '@/components/hud/primitives';
 import type { PriorityIssue } from '@/types';
 import { cn } from '@/lib/utils';
 
-/** Both cards share one width, so the stacked column has a single right edge. */
+/** The alert and national news cards share one width, so the column has a single right edge. */
 export const BANNER_CARD_WIDTH = 'w-[280px] max-w-full';
 
 /** `card`: headline card for 768px and up. `pill`: icon and short label for phones. */
@@ -37,16 +36,16 @@ export interface BannerCardProps {
   viewLabel: string;
   viewTestId: string;
   onView: () => void;
-  /** Extra control before the dismiss button. */
-  action?: React.ReactNode;
-  dismissLabel: string;
-  dismissTestId: string;
-  onDismiss: () => void;
+  /** Set when the card's main button opens a list: adds `aria-expanded` and a turning chevron. */
+  expanded?: boolean;
+  /** Omit for a card that cannot be dismissed. */
+  dismiss?: { label: string; testId: string; onDismiss: () => void };
 }
 
 /**
- * Card shared by the alert and developing-event banners. The headline button's `::after` covers the
- * whole card, so a click anywhere opens it; the other buttons sit above that layer.
+ * Card shared by the alert and national news banners. The headline button's `::after` covers the
+ * whole card, so a click anywhere opens it; the dismiss button sits above that layer. The headline
+ * keeps room for two lines, so every card has the same height.
  */
 export function BannerCard({
   touch,
@@ -55,11 +54,10 @@ export function BannerCard({
   viewLabel,
   viewTestId,
   onView,
-  action,
-  dismissLabel,
-  dismissTestId,
-  onDismiss,
+  expanded,
+  dismiss,
 }: BannerCardProps) {
+  const Chevron = expanded === undefined ? ChevronRight : ChevronDown;
   return (
     <HudSurface
       className={cn(
@@ -69,16 +67,19 @@ export function BannerCard({
       style={{ borderRadius: 'var(--radius-hud-control)' }}
     >
       {/* The 44px buttons reach a little into the headline's empty top edge */}
-      <div className={cn('flex items-center justify-between gap-1', touch && '-mb-2.5')}>
+      <div
+        className={cn(
+          'flex items-center justify-between gap-1',
+          touch ? '-mb-2.5 min-h-11' : 'min-h-7'
+        )}
+      >
         {meta}
-        {/* Not positioned, so a popover in `action` hangs from the card and not from its button */}
-        <div className="flex shrink-0 items-center gap-0.5 [&>div]:static">
-          {action}
+        {dismiss && (
           <button
             type="button"
-            data-testid={dismissTestId}
-            onClick={onDismiss}
-            aria-label={dismissLabel}
+            data-testid={dismiss.testId}
+            onClick={dismiss.onDismiss}
+            aria-label={dismiss.label}
             className={cn(
               'relative z-10 inline-flex shrink-0 items-center justify-center rounded-[8px]',
               touch ? 'h-11 w-11' : 'h-7 w-7',
@@ -89,12 +90,13 @@ export function BannerCard({
           >
             <X size={14} aria-hidden="true" />
           </button>
-        </div>
+        )}
       </div>
       <button
         type="button"
         data-testid={viewTestId}
         aria-label={viewLabel}
+        aria-expanded={expanded}
         onClick={onView}
         className={cn(
           'group/view flex w-full min-w-0 cursor-pointer items-end gap-1 text-left focus-visible:outline-none',
@@ -102,7 +104,7 @@ export function BannerCard({
           'after:transition-colors after:duration-[var(--motion-fast)]',
           'hover:after:bg-slate-900/4 dark:hover:after:bg-white/6',
           'focus-visible:after:outline-2 focus-visible:after:outline-[var(--map-brand)]',
-          touch && 'min-h-11 pr-1'
+          touch ? 'min-h-11 pr-1' : 'min-h-[38px]'
         )}
       >
         <span
@@ -111,10 +113,14 @@ export function BannerCard({
         >
           {title}
         </span>
-        <ChevronRight
+        <Chevron
           size={14}
           aria-hidden="true"
-          className="mb-0.5 shrink-0 text-[var(--hud-text-muted)] transition-transform duration-[var(--motion-fast)] group-hover/view:translate-x-0.5 group-hover/view:text-[var(--hud-text)]"
+          className={cn(
+            'mb-0.5 shrink-0 text-[var(--hud-text-muted)] transition-transform duration-[var(--motion-fast)] group-hover/view:text-[var(--hud-text)]',
+            expanded === undefined && 'group-hover/view:translate-x-0.5',
+            expanded && 'rotate-180'
+          )}
         />
       </button>
     </HudSurface>
@@ -134,8 +140,10 @@ export interface BannerPillProps {
   description: string;
   viewTestId: string;
   onView: () => void;
-  /** Trailing 44px control: dismiss, or the list of other events. */
-  action: React.ReactNode;
+  /** Set when the pill opens a list: adds `aria-expanded` and a turning chevron. */
+  expanded?: boolean;
+  /** Trailing 44px control, such as dismiss. */
+  action?: React.ReactNode;
 }
 
 /** Phone form of a banner: a 36px pill whose controls respond over 44px. */
@@ -146,23 +154,28 @@ export function BannerPill({
   description,
   viewTestId,
   onView,
+  expanded,
   action,
 }: BannerPillProps) {
   return (
-    // The surface and the controls share one grid cell. Neither is positioned, so a popover in
-    // `action` hangs from the row of pills, which has room for it on a 360px screen.
+    // The surface and the controls share one grid cell
     <div className="grid">
       <HudSurface
         aria-hidden="true"
         className="[grid-area:1/1] my-1"
         style={{ borderRadius: 'var(--radius-hud-chip)' }}
       />
-      <div className="z-[1] flex items-center [grid-area:1/1] [&>div]:static">
+      <div className="z-[1] flex items-center [grid-area:1/1]">
         <button
           type="button"
           data-testid={viewTestId}
           onClick={onView}
-          className={cn(BANNER_PILL_BUTTON_CLASS, 'relative gap-1.5 pl-3 text-[var(--hud-text)]')}
+          aria-expanded={expanded}
+          className={cn(
+            BANNER_PILL_BUTTON_CLASS,
+            'relative gap-1.5 pl-3 text-[var(--hud-text)]',
+            !action && 'pr-3'
+          )}
         >
           {icon}
           <span className="text-[13px] leading-5 font-semibold whitespace-nowrap">{label}</span>
@@ -174,6 +187,16 @@ export function BannerPill({
             >
               {count}
             </span>
+          )}
+          {expanded !== undefined && (
+            <ChevronDown
+              size={14}
+              aria-hidden="true"
+              className={cn(
+                'shrink-0 text-[var(--hud-text-muted)] transition-transform duration-[var(--motion-fast)]',
+                expanded && 'rotate-180'
+              )}
+            />
           )}
           <span className="sr-only">: {description}</span>
         </button>
@@ -203,14 +226,12 @@ export default function CriticalAlertBanner({
   touch = false,
 }: CriticalAlertBannerProps) {
   const language = useMapStore((s) => s.language);
-  const lens = useMapStore((s) => s.lens);
+  const alertsOverlayOn = useMapStore((s) => s.overlays.alerts);
   const setOverlay = useMapStore((s) => s.setOverlay);
   const selectDistrict = useMapStore((s) => s.selectDistrict);
   const alertsList = useMapStore((s) => s.alertsList);
   const alertsStoreStatus = useMapStore((s) => s.alertsStatus);
   const openAlertDetail = useMapStore((s) => s.openAlertDetail);
-  const developingEvents = useMapStore((s) => s.developingEvents);
-  const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
   const enterDevelopingEvent = useMapStore((s) => s.enterDevelopingEvent);
 
   const hasLiveNewsApi = getNewsService() !== null && alertsStatus === 'live';
@@ -233,18 +254,12 @@ export default function CriticalAlertBanner({
   );
 
   const lastShownAlertIdRef = useRef<string | null>(null);
-  const suppressedByDevelopingSpotlight = shouldSuppressCriticalAlertForSpotlight({
-    lens,
-    spotlightEventId: developingEvents.spotlight?.id ?? null,
-    activeDevelopingEventId,
-    leadAlert: escalatedOfficial?.leadAlert ?? null,
-  });
   const leadId = hasLiveNewsApi
     ? escalatedOfficial?.leadAlert.id ?? null
     : escalatedLegacy?.leadAlert.id ?? null;
-  const isVisible = Boolean(
-    leadId && !dismissedIds.has(leadId) && !suppressedByDevelopingSpotlight
-  );
+  // The Alerts lens already lists every alert in its filter bar and pins. An alert that repeats the
+  // developing spotlight still shows: that event lives in the Layers menu, not on the canvas.
+  const isVisible = Boolean(leadId && !dismissedIds.has(leadId) && !alertsOverlayOn);
 
   useEffect(() => {
     if (!isVisible || !leadId) return;
@@ -253,7 +268,7 @@ export default function CriticalAlertBanner({
     track('alert_banner_shown', { severity: 'Critical' });
   }, [isVisible, leadId]);
 
-  if (!leadId || dismissedIds.has(leadId) || suppressedByDevelopingSpotlight) return null;
+  if (!leadId || !isVisible) return null;
 
   const isBn = language === 'bn';
   const title = escalatedOfficial
@@ -372,9 +387,11 @@ export default function CriticalAlertBanner({
           viewLabel={`${t('alerts.bannerView', language)}: ${title}`}
           viewTestId="critical-alert-view"
           onView={handleView}
-          dismissLabel={t('alerts.dismissBanner', language)}
-          dismissTestId="critical-alert-dismiss"
-          onDismiss={handleDismiss}
+          dismiss={{
+            label: t('alerts.dismissBanner', language),
+            testId: 'critical-alert-dismiss',
+            onDismiss: handleDismiss,
+          }}
         />
       )}
     </div>

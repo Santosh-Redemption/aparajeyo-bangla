@@ -11,7 +11,6 @@ import {
   slotIndexToBstHour,
 } from '@/lib/weatherUi';
 import { useMapStore } from '@/store/useMapStore';
-import { cn } from '@/lib/utils';
 import { BstTimeBar } from './BstTimeBar';
 
 /**
@@ -31,7 +30,6 @@ export function WeatherTimeBar() {
   const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
   const selectedAlertId = useMapStore((s) => s.selectedAlertId);
   const language = useMapStore((s) => s.language);
-  const theme = useMapStore((s) => s.theme);
   const setWeatherHour = useMapStore((s) => s.setWeatherHour);
 
   const [fallbackStart] = useState(() => formatBstTimestamp(Date.now()));
@@ -40,7 +38,6 @@ export function WeatherTimeBar() {
     return null;
   }
 
-  const isDark = theme === 'dark';
   const isBn = language === 'bn';
   const anyRightDrawerOpen =
     (panelOpen && !panelMinimized) ||
@@ -66,26 +63,17 @@ export function WeatherTimeBar() {
   return (
     <BstTimeBar
       testId="weather-time-bar"
-      variant="editorial"
       anyRightDrawerOpen={anyRightDrawerOpen}
-      isDark={isDark}
       leftSlot={
-        <div
-          className={cn(
-            'flex items-center gap-1.5 rounded-lg border px-2 py-1 text-sm font-semibold max-md:px-3',
-            isDark
-              ? 'border-slate-800 bg-slate-900 text-slate-200'
-              : 'border-slate-200 bg-slate-50 text-slate-800'
-          )}
-        >
-          <MetricIcon size={12} className="shrink-0 text-[var(--map-brand)]" aria-hidden="true" />
+        <div className="flex h-11 min-w-0 items-center gap-1.5 px-2.5 text-[13px] font-semibold md:h-9">
+          <MetricIcon size={14} className="shrink-0 text-[var(--map-brand)]" aria-hidden="true" />
           <span className="truncate">
             {t(
               weatherMetric === 'temp' ? 'weather.metric.temp' : 'weather.metric.rain',
               language
             )}
           </span>
-          <span aria-hidden="true" className="text-slate-400">
+          <span aria-hidden="true" className="text-[var(--hud-text-muted)]">
             ·
           </span>
           <span data-testid="weather-time-offset" className="shrink-0 tabular-nums">

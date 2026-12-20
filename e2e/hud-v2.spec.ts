@@ -217,12 +217,13 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
         // 2. Food lens active (filters + key + dock zones visible too)
         await page.getByTestId('lens-option-food').click();
         await expect(page.getByTestId('food-filter-bar')).toBeVisible();
-        await expect(page.getByTestId('map-legend')).toBeVisible();
+        // The key lives in the Layers menu, not on the canvas
+        await expect(page.getByTestId('map-legend')).toHaveCount(0);
 
         const foodBoxes = await getVisibleZoneBoxes(page);
         const foodNames = foodBoxes.map((b) => b.zone);
         expect(foodNames, `${vp.name}/${lang}/food missing filters`).toContain('filters');
-        expect(foodNames, `${vp.name}/${lang}/food missing key`).toContain('key');
+        expect(foodNames, `${vp.name}/${lang}/food key on the canvas`).not.toContain('key');
         expect(foodNames, `${vp.name}/${lang}/food missing dock`).toContain('dock');
         expect(
           findCollisions(foodBoxes),
@@ -541,9 +542,10 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await expect(page.getByTestId('food-video-filter')).toHaveAttribute('aria-pressed', 'true');
 
     // Contextual Map key shows Food section only (Alerts is off)
-    await page.getByTestId('map-legend-toggle').click();
+    await page.getByTestId('layers-menu-toggle').click();
     await expect(page.getByTestId('map-key-food')).toBeVisible();
     await expect(page.getByTestId('map-key-alerts')).toHaveCount(0);
+    await page.keyboard.press('Escape');
 
     // Theme switch preserves v2 food layers and SDF + video play icons
     await page.getByTestId('theme-toggle').click();

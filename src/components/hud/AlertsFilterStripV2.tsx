@@ -100,9 +100,12 @@ export default function AlertsFilterStripV2({
       data-testid="alerts-filter-bar"
       className="relative flex w-fit max-w-full min-w-0 flex-col gap-2"
     >
-      <HudSurface className="flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-0">
+      <HudSurface
+        className="flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-0"
+        style={{ borderRadius: 'var(--radius-hud-control)' }}
+      >
         {/* Alerts · {count} + quick close */}
-        <ScrollRail className="min-h-11 min-w-0 py-1">
+        <ScrollRail className="-my-px min-h-11 min-w-0 py-1">
         <div
           className="flex shrink-0 items-center gap-1.5 border-r pr-2 text-sm font-semibold"
           style={{

@@ -82,9 +82,12 @@ export default function FoodFilterStripV2({
 
   return (
     <div data-testid="food-filter-bar" className="relative flex w-full min-w-0 flex-col gap-2">
-      <HudSurface className="relative z-10 flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-0">
+      <HudSurface
+        className="relative z-10 flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-0"
+        style={{ borderRadius: 'var(--radius-hud-control)' }}
+      >
         {/* Shared ScrollRail: 24px fade only on sides with hidden chips */}
-        <ScrollRail className="min-w-0 gap-1.5 py-1.5">
+        <ScrollRail className="-my-px min-w-0 gap-1.5 py-1">
           {/* Food · {count} */}
           <div
             className="flex shrink-0 items-center gap-1.5 border-r pr-2.5 text-sm font-semibold"

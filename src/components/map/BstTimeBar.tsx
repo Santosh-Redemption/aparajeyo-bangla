@@ -1,15 +1,21 @@
 'use client';
 
 import React from 'react';
-import { Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
+
+/** Borderless 44px control for the slots (36px from 768px). */
+export const TIME_BAR_CONTROL_CLASS = cn(
+  'inline-flex h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-hud-control)] px-2.5 md:h-9',
+  'text-[13px] font-semibold whitespace-nowrap text-[var(--hud-text)] transition-colors duration-[var(--motion-fast)]',
+  'hover:bg-slate-900/6 dark:hover:bg-white/10',
+  'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)]'
+);
 
 export interface BstTimeBarProps {
   /** Whether any right-side panel/drawer is currently open (hides the bar on mobile). */
   anyRightDrawerOpen: boolean;
-  isDark: boolean;
-  /** Surface variant: `'editorial'` uses flat solid 1px borders (no blur); `'frosted'` preserves legacy News bar look. */
-  variant?: 'editorial' | 'frosted';
+  /** Colour of the slider, the pressed reset chip and a scrubbed readout. */
+  accent?: string;
   testId?: string;
   /** Optional expandable row above the main scrubber (e.g. News category chips). */
   topSlot?: React.ReactNode;
@@ -42,11 +48,13 @@ export interface BstTimeBarProps {
 /**
  * Shared 24-hour BST Time-Bar primitive used by both `NewsTimeBar` and `WeatherTimeBar`.
  * `MapHudV2` places it in the measured bottom stack, above the dock (docs/map-ux/adr/0001).
+ *
+ * One solid surface with no inner boxes. Phones get two 44px rows: metadata, then the scrubber. From
+ * 768px both sit on one row.
  */
 export function BstTimeBar({
   anyRightDrawerOpen,
-  isDark,
-  variant = 'editorial',
+  accent = 'var(--map-brand)',
   testId,
   topSlot,
   leftSlot,
@@ -67,7 +75,7 @@ export function BstTimeBar({
   rightSlot,
   errorText,
 }: BstTimeBarProps) {
-  const isEditorial = variant === 'editorial';
+  const fill = max > min ? ((value - min) / (max - min)) * 100 : 0;
 
   return (
     <div
@@ -79,53 +87,40 @@ export function BstTimeBar({
     >
       <div
         data-hud-zone="time-bar"
-        className={cn(
-          'pointer-events-auto flex w-full max-w-[660px] flex-col gap-2 border px-2 py-2 sm:px-3 max-md:gap-1 max-md:py-0.5',
-          isEditorial
-            ? cn(
-                'rounded-xl shadow-sm',
-                isDark
-                  ? 'border-slate-800 bg-slate-950 text-slate-100'
-                  : 'border-slate-300 bg-white text-slate-900'
-              )
-            : cn(
-                'rounded-2xl shadow-2xl backdrop-blur-md',
-                isDark
-                  ? 'border-slate-800 bg-slate-950/90 text-slate-100'
-                  : 'border-slate-200 bg-white/95 text-slate-900'
-              )
-        )}
+        className="pointer-events-auto flex w-full max-w-[660px] flex-col border border-[var(--hud-border)] bg-[var(--hud-solid)] px-1 text-[var(--hud-text)] shadow-[var(--hud-shadow)] md:px-1.5 md:py-1"
+        style={
+          {
+            borderRadius: 'var(--radius-hud-container)',
+            '--bar-accent': accent,
+          } as React.CSSProperties
+        }
       >
         {topSlot}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 max-md:gap-y-1">
+        <div className="flex flex-wrap items-center md:gap-1">
           {/* On phones: metadata and the right slot on row 1, the scrubber on row 2. */}
-          <div className="contents max-md:[&>*]:min-h-11 max-md:[&>*]:min-w-0 max-md:[&>*]:flex-1">
-            {leftSlot}
-          </div>
+          <div className="flex min-w-0 grow items-center md:grow-0">{leftSlot}</div>
 
-          <div className="flex min-w-0 flex-1 items-center gap-2 max-md:order-1 max-md:basis-full md:min-w-[200px]">
+          <div className="flex min-w-0 flex-1 items-center max-md:order-1 max-md:basis-full md:min-w-[200px]">
             <button
               type="button"
               data-testid={resetTestId}
               onClick={onToggleDefaultMode}
               aria-pressed={isDefaultMode}
-              className={cn(
-                'shrink-0 rounded-lg border px-2.5 py-1 text-sm font-semibold cursor-pointer transition-colors duration-150 max-md:h-11 max-md:min-w-11',
-                isDefaultMode
-                  ? isEditorial
-                    ? isDark
-                      ? 'border-slate-100 bg-slate-100 text-slate-950'
-                      : 'border-slate-900 bg-slate-900 text-white'
-                    : isDark
-                      ? 'border-sky-500/45 bg-sky-500/20 text-sky-300'
-                      : 'border-sky-300 bg-sky-50 text-sky-700'
-                  : isDark
-                    ? 'border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
-                    : 'border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200'
-              )}
+              className="group/reset inline-flex h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center px-1 focus-visible:outline-none md:h-9"
             >
-              {resetLabel}
+              {/* Drawn at 28px inside the 44px target */}
+              <span
+                className={cn(
+                  'inline-flex h-7 items-center rounded-full px-2.5 text-xs font-semibold whitespace-nowrap transition-colors duration-[var(--motion-fast)]',
+                  'group-focus-visible/reset:outline-2 group-focus-visible/reset:outline-offset-1 group-focus-visible/reset:outline-[var(--map-brand)]',
+                  isDefaultMode
+                    ? 'bg-[color-mix(in_srgb,var(--bar-accent)_13%,transparent)] text-[var(--bar-accent)]'
+                    : 'bg-slate-900/6 text-[var(--hud-text-muted)] group-hover/reset:text-[var(--hud-text)] dark:bg-white/10'
+                )}
+              >
+                {resetLabel}
+              </span>
             </button>
 
             <input
@@ -138,27 +133,23 @@ export function BstTimeBar({
               onChange={(e) => onChange(Number(e.target.value))}
               aria-label={sliderAriaLabel}
               aria-valuetext={readoutText}
-              className={cn(
-                'h-6 min-w-0 flex-1 cursor-pointer max-md:h-11',
-                isEditorial ? 'accent-[var(--map-brand)]' : 'accent-sky-500'
-              )}
+              className="hud-range mx-1.5 h-11 min-w-0 flex-1 md:h-9"
+              style={
+                {
+                  '--range-accent': 'var(--bar-accent)',
+                  '--range-fill': `${fill}%`,
+                } as React.CSSProperties
+              }
             />
 
             <span
               data-testid={readoutTestId}
               className={cn(
-                'inline-flex min-w-[68px] shrink-0 items-center justify-end gap-1 whitespace-nowrap text-sm font-semibold tabular-nums',
-                readoutHighlighted
-                  ? isEditorial
-                    ? 'text-[var(--map-brand)]'
-                    : 'text-sky-500 dark:text-sky-400'
-                  : isDark
-                    ? 'text-slate-300'
-                    : 'text-slate-600'
+                'min-w-12 shrink-0 px-1.5 text-right text-[13px] font-semibold whitespace-nowrap tabular-nums',
+                readoutHighlighted ? 'text-[var(--bar-accent)]' : 'text-[var(--hud-text-muted)]'
               )}
             >
-              <Clock size={12} className="max-md:hidden" aria-hidden="true" />
-              <span>{readoutText}</span>
+              {readoutText}
             </span>
           </div>
 
@@ -166,7 +157,7 @@ export function BstTimeBar({
         </div>
 
         {errorText && (
-          <p className="px-1 text-[11px] text-amber-600 dark:text-amber-300">{errorText}</p>
+          <p className="px-2 pb-1.5 text-[11px] text-amber-700 dark:text-amber-300">{errorText}</p>
         )}
       </div>
     </div>

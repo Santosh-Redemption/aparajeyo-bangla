@@ -59,20 +59,25 @@ test.describe('Contract v2.5 Developing Events & Event Story Mode', () => {
     await page.goto('/');
     await waitForMapReady(page);
 
-    // 1. DevelopingEventBanner visible on default map lens
-    const banner = page.getByTestId('developing-event-banner');
-    await expect(banner).toBeVisible();
-    await expect(banner).toContainText(SPOTLIGHT.title_en);
+    // 1. The spotlight event is in the Layers menu, with nothing on the canvas
+    await expect(page.getByTestId('developing-event-banner')).toHaveCount(0);
+    await expect(page.getByTestId('layers-developing-dot')).toBeVisible();
+    const section = page.getByTestId('layers-developing');
+    await page.getByTestId('layers-menu-toggle').click();
+    await expect(section).toContainText(SPOTLIGHT.title_en);
+    await page.keyboard.press('Escape');
 
-    // 2. Hidden on food lens, restored on plain map
+    // 2. It is there in the Food lens too
     await page.getByTestId('lens-option-food').click();
-    await expect(banner).toHaveCount(0);
+    await page.getByTestId('layers-menu-toggle').click();
+    await expect(section).toContainText(SPOTLIGHT.title_en);
+    await page.keyboard.press('Escape');
     await page.getByTestId('lens-option-food').click();
-    await expect(banner).toBeVisible();
 
-    // 3. Track Event enters Event Story Mode
+    // 3. Track Event enters Event Story Mode and closes the menu
+    await page.getByTestId('layers-menu-toggle').click();
     await page.getByTestId('developing-event-track').click();
-    await expect(banner).toHaveCount(0);
+    await expect(section).toHaveCount(0);
 
     const drawer = page.getByTestId('developing-event-drawer');
     const stepper = page.getByTestId('developing-event-stepper');
@@ -142,6 +147,7 @@ test.describe('Contract v2.5 Developing Events & Event Story Mode', () => {
     await expect(stepper).toHaveCount(0);
 
     // 8. Re-enter and switch to Food lens -> auto-exits Event Story Mode
+    await page.getByTestId('layers-menu-toggle').click();
     await page.getByTestId('developing-event-track').click();
     await expect(drawer).toBeVisible();
     await page.getByTestId('lens-option-food').click();
@@ -159,7 +165,7 @@ test.describe('Contract v2.5 Developing Events & Event Story Mode', () => {
     await expect(page).toHaveURL(new RegExp(`(?:lens|overlay)=news.*event=${SPOTLIGHT_ID}`));
   });
 
-  test('CriticalAlertBanner suppressed when matching event:<uuid> spotlight, and opens Event Story Mode from Food lens', async ({
+  test('CriticalAlertBanner shows an alert that matches the event:<uuid> spotlight, and opens Event Story Mode', async ({
     page,
   }) => {
     const corsHeaders = { 'access-control-allow-origin': '*' };
@@ -246,22 +252,16 @@ test.describe('Contract v2.5 Developing Events & Event Story Mode', () => {
     await page.goto('/?alertsStatus=live');
     await waitForMapReady(page);
 
-    // On map lens, DevelopingEventBanner shows and the matching event:<uuid> CriticalAlertBanner is suppressed
-    await expect(page.getByTestId('developing-event-banner')).toBeVisible();
-    await expect(
-      page.getByTestId('critical-alert-banner').filter({ hasText: SPOTLIGHT.title_en })
-    ).toHaveCount(0);
-
-    // On food lens, DevelopingEventBanner hides and CriticalAlertBanner shows (if live News API configured)
-    await page.getByTestId('lens-option-food').click();
-    await expect(page.getByTestId('developing-event-banner')).toHaveCount(0);
-    const matchingFoodBanner = page
+    // The event has no card on the canvas any more, so the matching alert must stay visible on the
+    // plain map and in the Food lens
+    const banner = page
       .getByTestId('critical-alert-banner')
       .filter({ hasText: SPOTLIGHT.title_en });
-    if ((await matchingFoodBanner.count()) > 0) {
-      await matchingFoodBanner.getByTestId('critical-alert-view').click();
-      await expect(page.getByTestId('developing-event-drawer')).toBeVisible();
-      await expect(page.getByTestId('alert-detail-drawer')).toHaveCount(0);
-    }
+    await expect(banner).toBeVisible();
+    await page.getByTestId('lens-option-food').click();
+    await expect(banner).toBeVisible();
+    await banner.getByTestId('critical-alert-view').click();
+    await expect(page.getByTestId('developing-event-drawer')).toBeVisible();
+    await expect(page.getByTestId('alert-detail-drawer')).toHaveCount(0);
   });
 });

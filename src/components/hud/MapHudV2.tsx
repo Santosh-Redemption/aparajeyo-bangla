@@ -16,14 +16,12 @@ import { applyChatDeepLink } from '@/lib/chatNavigation';
 import { hasPushedPanelHistoryEntry, requestCloseV2Panel } from '@/lib/mapHistory';
 import { track } from '@/lib/analytics';
 import { effectiveSheetDetent } from '@/lib/mapSheet';
-import { HudSurface, IconButton, Popover } from '@/components/hud/primitives';
+import { IconButton, Popover } from '@/components/hud/primitives';
 import AlertBell from '@/components/hud/AlertBell';
 import CriticalAlertBanner from '@/components/hud/CriticalAlertBanner';
-import DevelopingEventBanner from '@/components/hud/DevelopingEventBanner';
 import FirstRunHint from '@/components/hud/FirstRunHint';
 import LensDock from '@/components/hud/LensDock';
 import LayersMenu from '@/components/hud/LayersMenu';
-import MapKeyV2 from '@/components/hud/MapKeyV2';
 import MapPanel from '@/components/hud/MapPanel';
 import SearchComboboxV2 from '@/components/hud/SearchComboboxV2';
 import {
@@ -182,13 +180,10 @@ export interface MapHudV2Props {
 const MAP_CONTROLS_FULL_HEIGHT = 244;
 /** Height of the same column with the zoom buttons hidden. */
 const MAP_CONTROLS_COMPACT_HEIGHT = 156;
-const MAP_CONTROLS_WIDTH = 54;
 /** Phones at least this tall lift the dock above the attribution toggle's 44px hit area. */
 const DOCK_LIFT_MIN_HEIGHT = 700;
 /** Vertical gap between neighbouring layers of the bottom stack. */
 const BOTTOM_STACK_GAP = 8;
-/** Width left beside the panel that fits an expanded legend next to the centred time bar. */
-const LEGEND_BESIDE_TIME_BAR_MIN_WIDTH = 1320;
 /** Gap between the right panel column and the filter rows or banners beside it. */
 const BESIDE_PANEL_GAP = 12;
 /** Launcher height before the first measurement (its 44px hit area, PRD decision 10). */
@@ -242,7 +237,6 @@ export default function MapHudV2({
   const [foodMoreOpen, setFoodMoreOpen] = useState(false);
   const [travelMoreOpen, setTravelMoreOpen] = useState(false);
   const [alertsMoreOpen, setAlertsMoreOpen] = useState(false);
-  const [developingOthersOpen, setDevelopingOthersOpen] = useState(false);
   const [searchDropdownOpen, setSearchDropdownOpen] = useState(false);
   const [isSheetFullModal, setIsSheetFullModal] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
@@ -254,7 +248,6 @@ export default function MapHudV2({
   const [topColumnBottomPx, setTopColumnBottomPx] = useState(68);
   const [dockTopPx, setDockTopPx] = useState(75);
   const [timeBarHeightPx, setTimeBarHeightPx] = useState(0);
-  const [keyHeightPx, setKeyHeightPx] = useState(0);
 
   const closeSearchRef = useRef<(() => void) | null>(null);
   const chatRef = useRef<HTMLDivElement>(null);
@@ -268,7 +261,6 @@ export default function MapHudV2({
   const hudRootRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
   const timeBarRef = useRef<HTMLDivElement>(null);
-  const keyRef = useRef<HTMLDivElement>(null);
   const panelHostRef = useRef<HTMLDivElement>(null);
 
   const registerCloseSearch = useCallback((fn: (() => void) | null) => {
@@ -368,7 +360,6 @@ export default function MapHudV2({
       setFoodMoreOpen(false);
       setTravelMoreOpen(false);
       setAlertsMoreOpen(false);
-      setDevelopingOthersOpen(false);
     }
   };
 
@@ -380,7 +371,6 @@ export default function MapHudV2({
       setFoodMoreOpen(false);
       setTravelMoreOpen(false);
       setAlertsMoreOpen(false);
-      setDevelopingOthersOpen(false);
     }
   };
 
@@ -392,7 +382,6 @@ export default function MapHudV2({
       setFoodMoreOpen(false);
       setTravelMoreOpen(false);
       setAlertsMoreOpen(false);
-      setDevelopingOthersOpen(false);
     }
   };
 
@@ -404,7 +393,6 @@ export default function MapHudV2({
       setBellOpen(false);
       setTravelMoreOpen(false);
       setAlertsMoreOpen(false);
-      setDevelopingOthersOpen(false);
     }
   };
 
@@ -416,7 +404,6 @@ export default function MapHudV2({
       setBellOpen(false);
       setFoodMoreOpen(false);
       setAlertsMoreOpen(false);
-      setDevelopingOthersOpen(false);
     }
   };
 
@@ -428,19 +415,6 @@ export default function MapHudV2({
       setBellOpen(false);
       setFoodMoreOpen(false);
       setTravelMoreOpen(false);
-      setDevelopingOthersOpen(false);
-    }
-  };
-
-  const handleDevelopingOthersChange = (next: boolean) => {
-    setDevelopingOthersOpen(next);
-    if (next) {
-      setOverflowOpen(false);
-      setLayersOpen(false);
-      setBellOpen(false);
-      setFoodMoreOpen(false);
-      setTravelMoreOpen(false);
-      setAlertsMoreOpen(false);
     }
   };
 
@@ -451,7 +425,6 @@ export default function MapHudV2({
     setFoodMoreOpen(false);
     setTravelMoreOpen(false);
     setAlertsMoreOpen(false);
-    setDevelopingOthersOpen(false);
   };
 
   const isDark = theme === 'dark';
@@ -477,8 +450,7 @@ export default function MapHudV2({
   const hasFilters = lens === 'food' || lens === 'travel';
   const showAlertsFilters = overlays.alerts && alertsStatus !== 'hidden';
   const showWeatherFilters = Boolean(overlays.weather) && weatherStatus !== 'hidden';
-  const isLegendVisible =
-    overlays.alerts || showWeatherFilters || lens === 'food' || lens === 'travel';
+  const isPlainMap = lens === 'map' && !overlays.alerts && !showWeatherFilters;
   const gutterPx = isMobile ? 12 : 16;
   // 768–1023px (PRD decision 5): the right panel and drawers start under the first top-bar row, and
   // the filter rows and banners below that row keep to the width beside them.
@@ -490,13 +462,10 @@ export default function MapHudV2({
     ? { marginRight: `${panelColumnWidthPx + BESIDE_PANEL_GAP}px` }
     : undefined;
   const bannersBesidePanel = isTablet ? isAnyDrawerOpen : !isMobile && isPanelOpen;
-  // Beside the tablet panel the banner column is about as narrow as a phone, so it uses the phone
-  // layout: two-line headlines that are their own tap target, and 44px buttons.
-  const compactBanners = isMobile || isBesideTabletPanel;
   const isTopBarPopoverOverPanel =
     !isMobile &&
     isAnyDrawerOpen &&
-    (bellOpen || foodMoreOpen || travelMoreOpen || alertsMoreOpen);
+    (foodMoreOpen || travelMoreOpen || alertsMoreOpen);
 
   const handleClosePanel = useCallback(() => {
     requestCloseV2Panel();
@@ -600,8 +569,7 @@ export default function MapHudV2({
     bellOpen ||
     foodMoreOpen ||
     travelMoreOpen ||
-    alertsMoreOpen ||
-    developingOthersOpen;
+    alertsMoreOpen;
 
   // Single page-level Escape handler for v2: popover → search results → panel/drawer → chat (never changes lens)
   useMapKeyboard({
@@ -616,12 +584,12 @@ export default function MapHudV2({
       setFoodMoreOpen(false);
       setTravelMoreOpen(false);
       setAlertsMoreOpen(false);
-      setDevelopingOthersOpen(false);
     },
     onCloseSearch: () => {
       closeSearchRef.current?.();
     },
-    onClosePanel: handleCloseActiveDrawer,
+    // Mobile chat covers the district sheet, so Escape closes the chat and keeps the district
+    onClosePanel: isMobileChatOpen ? closeChat : handleCloseActiveDrawer,
   });
 
   const { panelOpen: effectiveDrawerOpen, detent: cameraDetent } = resolveV2PanelCamera({
@@ -681,7 +649,6 @@ export default function MapHudV2({
   const isDockFullWidth = isMobile && !isShortViewport;
   // Below 1024px the labelled dock reaches the map attribution's corner, so it sits above that strip.
   const isDockAboveAttribution = isMobile || (!isDesktopWide && !isShortViewport);
-  const showKey = isLegendVisible && !(isMobile && isAnyDrawerOpen);
   const showWeatherTimeBar = showWeatherFilters && lens === 'map';
   const isRankedListOpen =
     (lens === 'food' && isFoodListOpen) || (lens === 'travel' && isTravelListOpen);
@@ -695,14 +662,13 @@ export default function MapHudV2({
     isTablet && effectiveDrawerOpen && showBottomBar && !showBottomEventStepper;
 
   // Publish the bottom stack (ADR 0001): the top edge of the dock, or of the minimized sheet that
-  // replaces it on mobile, and the heights of the time bar or event stepper and the legend.
+  // replaces it on mobile, and the height of the time bar or event stepper.
   useEffect(() => {
     const root = hudRootRef.current;
     const base = isSheetMinimized
       ? panelHostRef.current?.querySelector<HTMLElement>('[data-hud-zone="panel"]')
       : dockRef.current;
     const bar = timeBarRef.current;
-    const key = keyRef.current;
     const launcher = root?.querySelector<HTMLElement>('[data-hud-zone="companion"]');
     if (!root || typeof ResizeObserver === 'undefined') return;
     const measure = () => {
@@ -716,16 +682,14 @@ export default function MapHudV2({
             : Math.ceil(root.getBoundingClientRect().bottom - base.getBoundingClientRect().top)
       );
       setTimeBarHeightPx(bar?.offsetHeight ?? 0);
-      setKeyHeightPx(key?.offsetHeight ?? 0);
     };
     measure();
     const ro = new ResizeObserver(measure);
     if (base) ro.observe(base);
     if (bar) ro.observe(bar);
-    if (key) ro.observe(key);
     if (launcher) ro.observe(launcher);
     return () => ro.disconnect();
-  }, [isMobile, isSheetMinimized, showDock, showBottomBar, showKey, isBarAboveLauncher]);
+  }, [isMobile, isSheetMinimized, showDock, showBottomBar, isBarAboveLauncher]);
 
   // Measured up from the dock: the launcher row the tablet bar clears, then the bar's own bottom
   const barLiftPx = isBarAboveLauncher ? launcherHeightPx + BOTTOM_STACK_GAP : 0;
@@ -755,31 +719,9 @@ export default function MapHudV2({
     '--hud-bottom-stack-top': `${bottomStackTopPx}px`,
   } as CSSProperties;
 
-  // On <1024px (or small desktop 1024–1279px when panel is open), stack Map key
-  // above the bottom stack so key, dock and time bar can never overlap.
-  const keyAboveDock =
-    !isDesktopWide ||
-    (isAnyDrawerOpen && viewport.width < 1280) ||
-    (showBottomBar &&
-      viewport.width - insets.panelInsetRightPx < LEGEND_BESIDE_TIME_BAR_MIN_WIDTH);
-
-  // Map controls stay centred unless the legend or bottom stack on their side needs the space.
-  // They then move up, and drop the zoom buttons only when they would run into the banner column.
-  const leftStackTopPx = keyAboveDock ? bottomStackTopPx : 0;
-  const floorWithKeyStacked =
-    viewport.height -
-    BOTTOM_STACK_GAP -
-    (showKey
-      ? leftStackTopPx + (keyAboveDock ? BOTTOM_STACK_GAP : 16) + keyHeightPx
-      : leftStackTopPx);
-  // Too short to stack even the compact controls over the legend: the legend goes beside them.
-  const keyBesideControls =
-    showKey &&
-    keyAboveDock &&
-    floorWithKeyStacked - MAP_CONTROLS_COMPACT_HEIGHT < topColumnBottomPx + 8;
-  const controlsFloorPx = keyBesideControls
-    ? viewport.height - BOTTOM_STACK_GAP - leftStackTopPx
-    : floorWithKeyStacked;
+  // Map controls stay centred unless the bottom stack needs the space. They then move up, and drop
+  // the zoom buttons only when they would run into the banner column.
+  const controlsFloorPx = viewport.height - BOTTOM_STACK_GAP - bottomStackTopPx;
   const controlsCentre = (height: number) =>
     Math.min(viewport.height / 2, controlsFloorPx - height / 2);
   const controlsOverlapColumn =
@@ -843,6 +785,7 @@ export default function MapHudV2({
               <SearchComboboxV2
                 onDropdownOpenChange={setSearchDropdownOpen}
                 registerCloseSearch={registerCloseSearch}
+                compact={isMobile}
               />
             </div>
 
@@ -877,14 +820,9 @@ export default function MapHudV2({
           <div
             ref={appRef}
             data-hud-zone="app"
-            className={cn(
-              'pointer-events-auto shrink-0 ml-auto',
-              // HUD surfaces are slightly see-through: over the panel, its title would show in the list
-              isTopBarPopoverOverPanel &&
-                '[&_[role=dialog]>div]:!bg-white dark:[&_[role=dialog]>div]:!bg-slate-950'
-            )}
+            className="pointer-events-auto shrink-0 ml-auto"
           >
-            <HudSurface className="flex items-center gap-1 p-1">
+            <div data-testid="app-island" className="hud-island flex items-center md:gap-1 md:pr-1">
               {bellSlot ?? (
                 <AlertBell
                   open={bellOpen}
@@ -932,6 +870,7 @@ export default function MapHudV2({
                       data-testid="app-overflow-toggle"
                       aria-label={t('hud.moreOptions', language)}
                       tooltipSide="bottom-end"
+                      className="hud-island-button"
                     >
                       <MoreHorizontal size={18} />
                     </IconButton>
@@ -988,7 +927,7 @@ export default function MapHudV2({
                   </div>
                 </Popover>
               )}
-            </HudSurface>
+            </div>
           </div>
         </div>
 
@@ -1044,14 +983,11 @@ export default function MapHudV2({
         )}
       </div>
 
-      {/* Top banner column (alert, developing event, national news / mobile event stepper) */}
+      {/* Top banner column (alert, national news / mobile event stepper) */}
       <div
         ref={topColumnRef}
         data-hud-zone="banners"
-        className={cn(
-          'pointer-events-none fixed flex flex-col items-start gap-2',
-          developingOthersOpen ? 'z-[29]' : 'z-[25]'
-        )}
+        className="pointer-events-none fixed z-[25] flex flex-col items-start gap-2"
         style={{
           top: `${topBarBottomPx}px`,
           left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
@@ -1060,8 +996,8 @@ export default function MapHudV2({
             : `max(${gutterPx}px, env(safe-area-inset-right, 0px))`,
         }}
       >
-        {/* Stacked cards from 768px, one row of pills below that. `relative` anchors the pills'
-            list of other events. `empty:hidden` drops the column gap. */}
+        {/* Stacked cards from 768px, one row of pills below that. `relative` anchors the national
+            pill's list. `empty:hidden` drops the column gap. */}
         <div
           className={cn('relative flex max-w-full gap-2 empty:hidden', !isMobile && 'flex-col')}
         >
@@ -1071,16 +1007,13 @@ export default function MapHudV2({
             layout={isMobile ? 'pill' : 'card'}
             touch={!isDesktopWide}
           />
-          <DevelopingEventBanner
-            othersOpen={developingOthersOpen}
-            onOthersOpenChange={handleDevelopingOthersChange}
-            layout={isMobile ? 'pill' : 'card'}
-            touch={!isDesktopWide}
-          />
+          {lens === 'news' && !isDevelopingEventOpen && (
+            <NationalNewsBanner
+              layout={isMobile ? 'pill' : 'card'}
+              touch={!isDesktopWide}
+            />
+          )}
         </div>
-        {lens === 'news' && !isDevelopingEventOpen && (
-          <NationalNewsBanner compact={compactBanners} />
-        )}
         {lens === 'news' && isDevelopingEventOpen && isMobile && (
           <DevelopingEventStepper inColumn />
         )}
@@ -1090,10 +1023,7 @@ export default function MapHudV2({
       {showMobileControls && (
         <div
           data-hud-zone="map-controls"
-          className={cn(
-            'pointer-events-auto fixed -translate-y-1/2',
-            layersOpen ? 'z-30' : 'z-20'
-          )}
+          className="pointer-events-auto fixed z-20 -translate-y-1/2"
           style={{
             left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
             top: `${controlsCentrePx}px`,
@@ -1118,27 +1048,8 @@ export default function MapHudV2({
         </div>
       )}
 
-      {/* Map key zone (bottom-left of visible canvas; hidden on mobile while sheet is open) */}
-      {showKey && (
-        <div
-          ref={keyRef}
-          data-hud-zone="key"
-          className="pointer-events-auto fixed z-20 transition-[left,bottom] duration-[var(--motion-base)] ease-out"
-          style={{
-            left: keyBesideControls
-              ? `calc(max(${gutterPx}px, env(safe-area-inset-left, 0px)) + ${MAP_CONTROLS_WIDTH + BOTTOM_STACK_GAP}px)`
-              : `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
-            bottom: keyAboveDock
-              ? `calc(var(--hud-bottom-stack-top) + ${BOTTOM_STACK_GAP}px)`
-              : 'calc(16px + env(safe-area-inset-bottom, 0px))',
-          }}
-        >
-          <MapKeyV2 />
-        </div>
-      )}
-
-      {/* First-run hint chip above the dock (only on plain map without overlays so it never crowds key/controls) */}
-      {!isAnyDrawerOpen && lens === 'map' && !isLegendVisible && (
+      {/* First-run hint chip above the dock (only on the plain map without overlays) */}
+      {!isAnyDrawerOpen && isPlainMap && (
         <div
           className={cn(
             'pointer-events-none fixed z-20 flex transition-[right] duration-[var(--motion-base)] ease-out',
@@ -1289,8 +1200,13 @@ export default function MapHudV2({
         <DevelopingEventDrawer onRequestClose={handleCloseActiveDrawer} />
       )}
 
-      {/* Responsive Panel / Mobile Sheet Container (Chunk 12) */}
-      <div ref={panelHostRef} className="contents">
+      {/* Responsive Panel / Mobile Sheet Container (Chunk 12). Full-screen mobile chat hides the sheet,
+          which sits above it in z-order. It stays mounted, so the district, its tab and its detent
+          are unchanged when the chat closes. */}
+      <div
+        ref={panelHostRef}
+        className={cn('contents', isMobileChatOpen && 'invisible')}
+      >
         <MapPanel
           open={isPanelOpen}
           selectionKey={selectionKey}

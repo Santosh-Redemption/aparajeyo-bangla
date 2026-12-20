@@ -98,6 +98,13 @@ function severityBadgeStyle(sev: SeverityLevel): React.CSSProperties {
 const CARD_SURFACE_CLASS =
   'rounded-xl border border-[var(--hud-border)] bg-slate-50/75 dark:bg-slate-900/55';
 
+/** True when two district names read the same, whatever their case, spacing or apostrophe style. */
+function isSameName(a: string, b: string): boolean {
+  const normalize = (name: string) =>
+    name.normalize('NFKC').replace(/[‘’ʼ`´]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
+  return normalize(a) === normalize(b);
+}
+
 /** Names longer than this step down a size in the minimized bar. */
 const LONG_NAME_LENGTH = 10;
 
@@ -420,15 +427,12 @@ export function DistrictPanelV2({
       : detail.district.nameEn || detail.district.nameBn
     : loadingDistrictName;
 
-  const secondaryName = detail
+  const otherName = detail
     ? language === 'bn'
-      ? detail.district.nameEn && detail.district.nameEn !== primaryName
-        ? detail.district.nameEn
-        : null
-      : detail.district.nameBn && detail.district.nameBn !== primaryName
-        ? detail.district.nameBn
-        : null
+      ? detail.district.nameEn
+      : detail.district.nameBn
     : null;
+  const secondaryName = otherName && !isSameName(otherName, primaryName) ? otherName : null;
 
   const divisionName = detail
     ? language === 'bn'
@@ -560,8 +564,9 @@ export function DistrictPanelV2({
               id={headingId}
               tabIndex={-1}
               data-testid="district-panel-title"
+              translate="no"
               className={cn(
-                'truncate text-xl font-bold leading-snug text-[var(--hud-text)] focus:outline-none',
+                'notranslate truncate text-xl font-bold leading-snug text-[var(--hud-text)] focus:outline-none',
                 panelMinimized
                   ? cn(
                       'min-w-0 md:leading-relaxed',
@@ -573,7 +578,12 @@ export function DistrictPanelV2({
               {primaryName}
             </h2>
             {!panelMinimized && secondaryName && (
-              <p className="min-w-0 truncate text-sm font-medium text-[var(--hud-text-muted)]">
+              // Not translated: a browser would turn the second name into a copy of the first
+              <p
+                data-testid="district-panel-secondary-name"
+                translate="no"
+                className="notranslate min-w-0 truncate text-sm font-medium text-[var(--hud-text-muted)]"
+              >
                 {secondaryName}
               </p>
             )}

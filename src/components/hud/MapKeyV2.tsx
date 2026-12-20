@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import React, { useMemo } from 'react';
 import { getDataStatus } from '@/config/dataStatus';
 import {
   ALERT_SEVERITIES,
   ALERT_SEVERITY_STYLE,
+  NEWS_CATEGORIES,
+  NEWS_CATEGORY_STYLE,
 } from '@/features/news';
 import {
   COMFORT_TIERS,
@@ -31,7 +32,6 @@ import {
 } from '@/components/map/layers/weather';
 import { SEVERITY_GLYPH } from '@/lib/alerts';
 import { useMapStore } from '@/store/useMapStore';
-import { HudSurface } from '@/components/hud/primitives';
 import { formatNumber, severityLabel, t, type MapCopyKey } from '@/i18n/map';
 import type { SeverityLevel } from '@/types';
 
@@ -43,13 +43,11 @@ export interface MapKeyV2Props {
 
 /**
  * Contextual Map key driven by active, non-hidden entries in `MAP_REGISTRY`
- * (SPEC.md §2.5, §2.6, Chunk 17):
- * - Hidden on plain map when no active overlays/lenses have key entries.
- * - Collapsed pill "Map key" by default.
- * - Expanded shows ONLY active entries + data credits.
+ * (SPEC.md §2.5, §2.6, Chunk 17), drawn as the last section of the Layers menu:
+ * - Absent on the plain map, when no active overlay or lens has key entries.
+ * - Shows ONLY active entries + data credits.
  */
 export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
-  const [collapsed, setCollapsed] = useState(true);
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
   const lens = useMapStore((s) => s.lens);
@@ -67,41 +65,27 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
 
   const isFoodOn = activeKeys.some((k) => k.kind === 'food');
   const isTravelOn = activeKeys.some((k) => k.kind === 'travel');
+  // The registry has no key entry for news: its dots carry the category colours listed here
+  const isNewsOn = lens === 'news' && getDataStatus('news') !== 'hidden';
   const isAlertsOn = activeKeys.some((k) => k.kind === 'alerts');
   const isWeatherOn = activeKeys.some((k) => k.kind === 'weather');
   const hasLiveNewsApi = getNewsService() !== null && alertsStatus === 'live';
   const isBn = language === 'bn';
-  const isDark = theme === 'dark';
 
-  if (activeKeys.length === 0) return null;
+  if (activeKeys.length === 0 && !isNewsOn) return null;
 
   const weatherScale =
     weatherMetric === 'temp' ? WEATHER_TEMP_SCALE[theme] : WEATHER_RAIN_SCALE[theme];
-  const useFlatWeatherSurface =
-    isWeatherOn && !isFoodOn && !isTravelOn && !isAlertsOn;
 
-  const bodyContent = (
-    <>
-      <button
-        type="button"
-        data-testid="map-legend-toggle"
-        onClick={() => setCollapsed((c) => !c)}
-        aria-expanded={!collapsed}
-        className="flex min-h-[44px] w-full items-center justify-between gap-3 px-3.5 py-2 text-sm font-semibold text-[var(--hud-text)] cursor-pointer hover:bg-slate-900/5 dark:hover:bg-white/8 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--map-brand)]"
-      >
-        <span>{t('hud.legend', language)}</span>
-        {collapsed ? (
-          <ChevronUp size={16} className="text-[var(--hud-text-muted)]" aria-hidden="true" />
-        ) : (
-          <ChevronDown size={16} className="text-[var(--hud-text-muted)]" aria-hidden="true" />
-        )}
-      </button>
+  return (
+    <section data-testid="map-legend" aria-labelledby="map-key-title" className="flex flex-col gap-2 px-1">
+      <h3 id="map-key-title" className="text-sm font-medium text-[var(--hud-text)]">
+        {t('hud.legend', language)}
+      </h3>
 
-      {!collapsed && (
         <div
           data-testid="map-key-content"
-          className="flex flex-col gap-3 border-t px-3.5 py-3 text-xs text-[var(--hud-text)]"
-          style={{ borderColor: 'var(--hud-border)' }}
+          className="flex flex-col gap-3 text-xs text-[var(--hud-text)]"
         >
           {/* Weather key (dynamic Rain vs Feels-Like scale + bilingual BMD / comfort labels) */}
           {isWeatherOn && (
@@ -221,6 +205,40 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
             </div>
           )}
 
+          {/* News key (only in the News lens): one colour per category */}
+          {isNewsOn && (
+            <div
+              data-testid="map-key-news"
+              className="flex flex-col gap-1.5"
+              style={
+                isAlertsOn || isWeatherOn
+                  ? { borderTop: '1px solid var(--hud-border)', paddingTop: '10px' }
+                  : undefined
+              }
+            >
+              <span className="font-semibold" style={{ color: 'var(--lens-news)' }}>
+                {t('lens.news', language)}
+              </span>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                {NEWS_CATEGORIES.map((category) => {
+                  const meta = NEWS_CATEGORY_STYLE[category];
+                  return (
+                    <div key={category} className="flex min-w-0 items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: meta.color }}
+                      />
+                      <span className="min-w-0 font-medium">
+                        {isBn ? meta.label_bn : meta.label_en}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Food key (only when Food lens is active) */}
           {isFoodOn && (
             <div
@@ -273,7 +291,7 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
               </div>
 
               {/* Group glyphs */}
-              <div className="grid grid-cols-1 gap-1 pt-1">
+              <div className="grid grid-cols-2 gap-x-3 gap-y-1 pt-1">
                 {FOOD_GROUPS.map((group) => (
                   <div key={group.id} className="flex items-center gap-2">
                     <span
@@ -293,7 +311,7 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
                         ))}
                       </svg>
                     </span>
-                    <span className="truncate font-medium">
+                    <span className="min-w-0 font-medium">
                       {t(group.labelKey, language)}
                     </span>
                   </div>
@@ -363,7 +381,7 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
               </div>
 
               {/* Category group glyphs */}
-              <div className="grid grid-cols-1 gap-1 pt-1">
+              <div className="grid grid-cols-2 gap-x-3 gap-y-1 pt-1">
                 {TRAVEL_GLYPH_ORDER.map((glyphId) => (
                   <div key={glyphId} className="flex items-center gap-2">
                     <span
@@ -383,7 +401,7 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
                         ))}
                       </svg>
                     </span>
-                    <span className="truncate font-medium">
+                    <span className="min-w-0 font-medium">
                       {t(`travel.key.glyph.${glyphId}` as MapCopyKey, language)}
                     </span>
                   </div>
@@ -420,31 +438,6 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
             </div>
           )}
         </div>
-      )}
-    </>
-  );
-
-  if (useFlatWeatherSurface) {
-    return (
-      <div
-        data-testid="map-legend"
-        className={`max-w-[276px] overflow-hidden rounded-xl border shadow-sm select-none ${
-          isDark
-            ? 'border-slate-800 bg-slate-950 text-slate-100'
-            : 'border-slate-300 bg-white text-slate-900'
-        }`}
-      >
-        {bodyContent}
-      </div>
-    );
-  }
-
-  return (
-    <HudSurface
-      data-testid="map-legend"
-      className="max-w-[268px] overflow-hidden select-none"
-    >
-      {bodyContent}
-    </HudSurface>
+    </section>
   );
 }

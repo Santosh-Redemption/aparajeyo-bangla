@@ -171,16 +171,8 @@ test.describe('Map UI v2 QA & Cutover Suite (Chunk 15 / SPEC §2.11)', () => {
       await page.evaluate(() => localStorage.clear());
       await page.reload();
       await waitForMapReady(page);
-      // The gate is for default chrome (SPEC §2.11): dismiss a transient event banner if one
-      // is showing, but keep the first-run hint.
-      const banner = page.locator('[data-hud-zone="developing-event-banner"]');
-      if (await banner.isVisible()) {
-        // On phones the dismiss button sits in the list of other events, when there are any
-        const others = page.getByTestId('developing-event-others-toggle');
-        if (vp.width < 768 && (await others.isVisible())) await others.click();
-        await page.getByTestId('developing-event-banner-close').click();
-        await expect(banner).toHaveCount(0);
-      }
+      // Default chrome (SPEC §2.11), first-run hint included. Events never sit on the canvas.
+      await expect(page.locator('[data-hud-zone="developing-event-banner"]')).toHaveCount(0);
       const boxes = await getVisibleZoneBoxes(page);
       const union = computeUnionArea(boxes, vp.width, vp.height);
       const coverage = 1 - union / (vp.width * vp.height);

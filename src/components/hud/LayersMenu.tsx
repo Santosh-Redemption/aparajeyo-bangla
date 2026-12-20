@@ -20,6 +20,8 @@ import {
 } from '@/components/hud/primitives';
 import { formatNumber, t } from '@/i18n/map';
 import { cn } from '@/lib/utils';
+import DevelopingEventsSection, { useActiveDevelopingEvents } from './DevelopingEventsSection';
+import MapKeyV2 from './MapKeyV2';
 
 export interface LayersMenuProps {
   open: boolean;
@@ -31,7 +33,8 @@ export interface LayersMenuProps {
 
 /**
  * Map Layers popover anchored at the top of `map-controls` (SPEC.md §2.3, §2.6).
- * Driven by visible overlay entries in `MAP_REGISTRY` (hidden entries omitted).
+ * Driven by visible overlay entries in `MAP_REGISTRY` (hidden entries omitted). It also holds the
+ * developing events and the contextual map key, so neither covers the map. Portalled above the HUD.
  */
 export default function LayersMenu({
   open,
@@ -102,6 +105,10 @@ export default function LayersMenu({
     [language]
   );
 
+  const hasDevelopingEvents = useActiveDevelopingEvents().length > 0;
+  const overlayOn = overlays.alerts || Boolean(overlays.weather);
+  const layersLabel = t('hud.layers', language);
+
   return (
     <Popover
       open={open}
@@ -109,33 +116,42 @@ export default function LayersMenu({
       side="right"
       align="start"
       disableEscapeKey
-      aria-label={t('hud.layers', language)}
-      className="w-[248px] max-w-[calc(100vw-88px)] p-3"
+      portal
+      aria-label={layersLabel}
+      className="w-[300px] max-w-[calc(100vw-88px)] p-3"
       trigger={(triggerProps) => (
         <IconButton
           {...triggerProps}
           data-testid="layers-menu-toggle"
-          aria-label={t('hud.layers', language)}
+          aria-label={
+            hasDevelopingEvents
+              ? `${layersLabel}, ${language === 'bn' ? 'চলমান ঘটনা আছে' : 'developing events active'}`
+              : layersLabel
+          }
+          tooltip={layersLabel}
           tooltipSide="right"
-          active={open || overlays.alerts || Boolean(overlays.weather)}
+          active={open || overlayOn}
           className="relative"
         >
           <Layers size={18} aria-hidden="true" />
-          {(overlays.alerts || Boolean(overlays.weather)) && (
+          {/* One dot: a developing event first, else the overlay that tints the button */}
+          {(hasDevelopingEvents || overlayOn) && (
             <span
               aria-hidden="true"
-              className="absolute top-2 right-2 h-2 w-2 rounded-full"
+              data-testid={hasDevelopingEvents ? 'layers-developing-dot' : undefined}
+              className="absolute top-2 right-2 h-2 w-2 rounded-full ring-2 ring-[var(--hud-solid)]"
               style={{
-                backgroundColor: overlays.alerts
-                  ? 'var(--alert-critical)'
-                  : 'var(--map-brand)',
+                backgroundColor:
+                  hasDevelopingEvents || overlays.alerts
+                    ? 'var(--alert-critical)'
+                    : 'var(--map-brand)',
               }}
             />
           )}
         </IconButton>
       )}
     >
-      <div data-testid="layers-menu-popover" className="flex flex-col gap-3">
+      <div data-testid="layers-menu-popover" className="flex flex-col gap-2">
         <div className="flex items-center justify-between px-1">
           <h2 className="text-sm font-semibold text-[var(--hud-text)]">
             {t('hud.layers', language)}
@@ -182,13 +198,6 @@ export default function LayersMenu({
               )}
             </div>
 
-            {(showWeatherOverlay || showLabelsOverlay) && (
-              <div
-                className="h-px"
-                style={{ backgroundColor: 'var(--hud-border)' }}
-                aria-hidden="true"
-              />
-            )}
           </>
         )}
 
@@ -214,19 +223,12 @@ export default function LayersMenu({
               }
             />
 
-            {showLabelsOverlay && (
-              <div
-                className="h-px"
-                style={{ backgroundColor: 'var(--hud-border)' }}
-                aria-hidden="true"
-              />
-            )}
           </>
         )}
 
         {/* Place names overlay (Auto / Off) */}
         {showLabelsOverlay && (
-          <div className="flex flex-col gap-1.5 px-1">
+          <div className="flex flex-col gap-1.5 px-1 pb-1">
             <div className="flex items-center gap-2 text-sm font-medium text-[var(--hud-text)]">
               <MapPin
                 size={16}
@@ -247,6 +249,27 @@ export default function LayersMenu({
             />
           </div>
         )}
+
+        {hasDevelopingEvents && (
+          <>
+            <div className="h-px shrink-0 bg-[var(--hud-border)]" aria-hidden="true" />
+            <DevelopingEventsSection
+              onOpenEvent={() => {
+                // The chosen row unmounts with the menu. Focusing the Layers button first makes it
+                // the opener that the event drawer returns focus to when it closes.
+                document
+                  .querySelector<HTMLElement>('[data-testid="layers-menu-toggle"]')
+                  ?.focus({ preventScroll: true });
+                onOpenChange(false);
+              }}
+            />
+          </>
+        )}
+
+        {/* Contextual: renders nothing, divider included, when no active layer needs a key */}
+        <div className="border-t border-[var(--hud-border)] pt-2.5 empty:hidden">
+          <MapKeyV2 />
+        </div>
       </div>
     </Popover>
   );
