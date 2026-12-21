@@ -113,6 +113,13 @@ const en = {
   expires: (date: string) => `Disappears on ${date}`,
   votes: (count: string) => (count === "1" ? "1 upvote" : `${count} upvotes`),
   replies: (count: string) => (count === "1" ? "1 reply" : `${count} replies`),
+  // v0.8 (spec §10): a place's menus, from the brand's own website.
+  menu: {
+    title: "Menu",
+    pricesMayVary: "Prices may vary by branch",
+    seenOn: (date: string) => `Seen on ${date}`,
+    servings: (count: string) => `Serves ${count}`,
+  },
 };
 
 export type Strings = typeof en;
@@ -216,6 +223,12 @@ const bn: Strings = {
   expires: (date) => `${date} তারিখে মুছে যাবে`,
   votes: (count) => `${count}টি আপভোট`,
   replies: (count) => `${count}টি উত্তর`,
+  menu: {
+    title: "মেনু",
+    pricesMayVary: "শাখাভেদে দাম আলাদা হতে পারে",
+    seenOn: (date) => `${date} তারিখে দেখা`,
+    servings: (count) => `${count} জনের জন্য`,
+  },
 };
 
 export const STRINGS: Readonly<Record<Language, Strings>> = { en, bn };
@@ -230,4 +243,10 @@ export const formatTime = (iso: string, language: Language) =>
     timeZone: "Asia/Dhaka", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true,
     // Bangla says the part of the day; it has no AM and PM.
     ...(language === "bn" ? { dayPeriod: "short" } : {}),
+  }).format(new Date(iso));
+
+/** A calendar date in Bangladesh, e.g. "16 Nov 2026". */
+export const formatDate = (iso: string, language: Language) =>
+  new Intl.DateTimeFormat(locale(language), {
+    timeZone: "Asia/Dhaka", day: "numeric", month: "short", year: "numeric",
   }).format(new Date(iso));

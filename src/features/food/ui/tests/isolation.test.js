@@ -20,6 +20,8 @@ describe("the browser bundle", () => {
   it("of ui/ holds no API code, and no Node or Bun module", async () => {
     const files = await bundled("ui/index.ts");
     assert.ok(files.some((path) => path.endsWith("ui/DistrictFoodCommunity.tsx")), files.join("\n"));
+    // v0.8: the menu component ships in the same bundle, under the same rules.
+    assert.ok(files.some((path) => path.endsWith("ui/PlaceMenu.tsx")), files.join("\n"));
     assert.deepEqual(files.filter(isFrom("api")), []);
     assert.deepEqual(files.filter((path) => /^(node|bun):/.test(path)), []);
   });
