@@ -80,7 +80,24 @@ async function seedPlans(sql: postgres.Sql): Promise<void> {
            n % 50, now() - n * interval '1 minute', now() - (n % 9000) * interval '1 minute'
     FROM generate_series(1, 20000) AS n;
 
-    ANALYZE geo_districts, geo_upazilas, places, place_photos, ugc.community_posts;
+    -- 50 menus of 1,000 dishes, linked to 5,000 places; 1 dish in 2,000 is a "zarda".
+    INSERT INTO menu_sources (id, feed, brand, scope, host, menu_url, prices_may_vary, status, last_ok_at)
+    SELECT 'plan' || n, 'plan' || n, 'Plan ' || n, 'brand', 'plan.example.test', 'https://plan.example.test/menu',
+           false, 'ok', now()
+    FROM generate_series(1, 50) AS n;
+    INSERT INTO menu_items (menu_source_id, item_key, dish_name_en, dish_name_norm, dish_name_roman, price_bdt,
+                            position, source_url, first_seen_at, observed_at)
+    SELECT 'plan' || (n % 50 + 1), encode(sha256(convert_to('plan' || n, 'UTF8')), 'hex')::varchar(40),
+           'Dish ' || n, CASE WHEN n % 2000 = 0 THEN 'zarda ' ELSE 'dish ' END || n,
+           CASE WHEN n % 2000 = 0 THEN 'zarda ' ELSE 'dish ' END || n, 100, n / 50,
+           'https://plan.example.test/menu', now(), now()
+    FROM generate_series(1, 50000) AS n;
+    INSERT INTO place_menu_links (place_id, menu_source_id, linked_by)
+    SELECT id, 'plan' || (row_number() OVER (ORDER BY id) % 50 + 1), 'website_hosts'
+    FROM places ORDER BY id LIMIT 5000;
+
+    ANALYZE geo_districts, geo_upazilas, places, place_photos, ugc.community_posts, menu_sources, menu_items,
+            place_menu_links;
   `);
 }
 
@@ -176,6 +193,20 @@ test("c7 a cuisine named by q is matched with the indexable && operator, never =
   const search = sent.map((s) => s.text).find((text) => text.includes("FROM places p"));
   expect(search).toMatch(/p\.cuisines && ARRAY\[\$\d+\]::text\[\]/);
   expect(search).not.toMatch(/= ANY \(p\.cuisines\)/);
+});
+
+// Dish search (v0.8, spec §9.3) picks each place's dishes in a LATERAL, which no trigram index can serve: it
+// is the uncorrelated pre-filter of the places that have a matching dish that must be able to use them.
+test("c9 a nationwide dish search can use the menu items' trigram indexes", async () => {
+  const used = await indexesUsedBy(
+    () => repo.findSearch(
+      { ...searchQuery(null), dish: "zarda" },
+      { wordSimilarity: 0.6, namedCuisine: null, servedSince: new Date(Date.now() - 86_400_000) },
+    ),
+    { indexable: true },
+  );
+
+  expect(used).toEqual(expect.arrayContaining(["menu_items_norm_trgm", "menu_items_roman_trgm"]));
 });
 
 // The district community (contract v0.7, C-08).

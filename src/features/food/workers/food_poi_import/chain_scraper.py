@@ -108,6 +108,7 @@ class PoliteClient:
         budget_s: float = ADAPTER_BUDGET_S,
         min_delay_s: float = MIN_DELAY_S,
         request_timeout_s: float | None = None,
+        on_request: Callable[[httpx.Request], None] | None = None,
     ) -> None:
         # No kept-alive connections: a server's keep-alive timeout (Apache's is 5 s) closes the
         # idle connection just as the politeness delay ends, and reusing it fails.
@@ -116,6 +117,8 @@ class PoliteClient:
             headers={"User-Agent": USER_AGENT},
             follow_redirects=True,
             limits=httpx.Limits(max_keepalive_connections=0),
+            # v0.8: runs before every request and redirect hop, so a caller can refuse one unsent.
+            event_hooks={"request": [on_request]} if on_request else {},
         )
         self._sleep = sleep
         self._clock = clock

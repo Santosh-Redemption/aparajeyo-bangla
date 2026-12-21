@@ -93,3 +93,17 @@ test("a merged id answers with the survivor's menu and merged_from", async () =>
   expect([hidden.status, (await hidden.json()).error.code]).toEqual([404, "FOOD_PLACE_NOT_FOUND"]);
   expect([bad.status, (await bad.json()).error.code]).toEqual([400, "INVALID_ID"]);
 });
+
+test("a retired source is served nowhere, however recently it was confirmed", async () => {
+  const placeId = await insertPlace(db.sql);
+  await insertMenu(db.sql, placeId, brandMenu("retiredbrand", [["Retired Roll", 150]]));
+  await db.sql`UPDATE menu_sources SET status = 'retired' WHERE id = 'retiredbrand'`;
+
+  const menu = await (await getMenu(placeId)).json();
+  const detail = await (await t.app.request(`/api/v1/pins/food/${placeId}`)).json();
+  const found = await (await t.app.request("/api/v1/food/search?dish=retired+roll")).json();
+
+  expect(menu.menus).toEqual([]);
+  expect(detail.has_menu).toBe(false);
+  expect(found.items).toEqual([]);
+});

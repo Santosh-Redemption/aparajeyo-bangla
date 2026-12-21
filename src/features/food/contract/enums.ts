@@ -54,7 +54,10 @@ export const MENU_SERVED_DAYS = 60;
 /** v0.8 (spec §9.3): the most matched dishes a search result carries. */
 export const MATCHED_DISHES_MAX = 3;
 
-/** v0.8: a menu source's state after its latest sync. Only "ok" sources confirmed in the last 60 days are served. */
+/**
+ * v0.8: a menu source's state after its latest sync. A source confirmed in the last 60 days is served whether
+ * its latest run was "ok" or "failed"; a "retired" one, removed from the allowlist, is never served.
+ */
 export const MENU_SOURCE_STATUSES = ["ok", "failed", "retired"] as const;
 
 /** v0.8: the allowlist rule that linked a place to a menu. Name similarity alone never links. */

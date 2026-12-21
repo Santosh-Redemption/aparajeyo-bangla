@@ -2,8 +2,10 @@
 person's review.
 
 Reads the websites of served food places, drops denied hosts and link shorteners, and politely
-fetches robots.txt and the home page of the most common hosts. It prints a Markdown report and
-never edits the allowlist: adding a source stays a reviewed change (ADR-F15).
+fetches robots.txt and the home page of the most common hosts. From the database alone it also lists
+the brand places no outlet covers, and places named like an allowlisted brand that no link rule
+matches. It prints a Markdown report and never edits the allowlist: adding a source stays a reviewed
+change (ADR-F15).
 """
 
 from __future__ import annotations
@@ -23,7 +25,15 @@ import httpx
 import psycopg
 from scrapling.parser import Selector
 
-from food_menu_sync.hosts import is_denied_host, normalise_host
+from food_menu_sync.allowlist import load_allowlist
+from food_menu_sync.hosts import (
+    HopRefused,
+    is_denied_host,
+    is_public_host,
+    normalise_host,
+    only_host,
+)
+from food_menu_sync.sync import UnlinkedPlace, unlinked_places
 from food_poi_import.chain_scraper import FixtureTransport, PoliteClient
 from food_shared.config import load_env_files, require
 from food_shared.db import get_pg_connection
@@ -51,6 +61,9 @@ class HostSignal:
     places: int
     status: Status
     signals: frozenset[str]
+    # The page's <html lang>, else the script most of its letters are in; None when it was not read.
+    language: str | None = None
+    taka_marks: int = 0
 
 
 def _hosts(conn: psycopg.Connection[Any]) -> Counter[str]:
@@ -61,13 +74,24 @@ def _hosts(conn: psycopg.Connection[Any]) -> Counter[str]:
         for row in cur.fetchall():
             values = row.values() if isinstance(row, dict) else row
             hosts = {normalise_host(str(v)) for v in values if v}
-            counts.update(h for h in hosts if h and not is_denied_host(h))
+            counts.update(h for h in hosts if h and is_public_host(h) and not is_denied_host(h))
     return counts
 
 
-def _signals(html: str) -> tuple[bool, frozenset[str]]:
+_BANGLA_LETTERS = re.compile(r"[\u0985-\u09b9]")
+_LATIN_LETTERS = re.compile(r"[A-Za-z]")
+
+
+def _language(page: Selector) -> str:
+    declared = str(page.css("html").xpath("@lang").get() or "").strip().lower()
+    if declared:
+        return declared.split("-")[0]
+    text = str(page.get_all_text())
+    return "bn" if len(_BANGLA_LETTERS.findall(text)) > len(_LATIN_LETTERS.findall(text)) else "en"
+
+
+def _signals(page: Selector, html: str) -> tuple[bool, frozenset[str]]:
     """Whether the page reads like a taken-over domain, and its menu signals."""
-    page = Selector(html)
     found: set[str] = set()
     for link in page.css("a"):
         target = f"{link.attrib.get('href', '')} {link.get_all_text(strip=True)}"
@@ -98,9 +122,13 @@ def _probe(
         sleep=sleep,
         budget_s=HOST_BUDGET_S,
         request_timeout_s=REQUEST_TIMEOUT_S,
+        on_request=only_host(host),
     )
     try:
         page = client.fetch(f"https://{host}/")
+    except HopRefused as exc:
+        log.info("%s: %s", host, exc)
+        return HostSignal(host, places, "off_host_redirect", frozenset())
     except Exception as exc:
         log.info("%s: %s", host, exc)
         return HostSignal(host, places, "dns_or_http_error", frozenset())
@@ -108,10 +136,12 @@ def _probe(
         client.close()
     if normalise_host(page.final_url) != host:
         return HostSignal(host, places, "off_host_redirect", frozenset())
-    takeover, signals = _signals(page.text)
+    document = Selector(page.text)
+    takeover, signals = _signals(document, page.text)
+    language = _language(document)
     if takeover:
-        return HostSignal(host, places, "suspect_takeover", frozenset())
-    return HostSignal(host, places, "ok", signals)
+        return HostSignal(host, places, "suspect_takeover", frozenset(), language)
+    return HostSignal(host, places, "ok", signals, language, page.text.count("৳"))
 
 
 def suggest_hosts(
@@ -126,17 +156,33 @@ def suggest_hosts(
     return [_probe(host, places, transport_factory, sleep) for host, places in ranked]
 
 
-def report(signals: Sequence[HostSignal]) -> str:
+def _unlinked(heading: str, places: Sequence[UnlinkedPlace]) -> list[str]:
+    lines = ["", f"## {heading}", ""]
+    if not places:
+        return [*lines, "None."]
+    lines += ["| feed | place | id |", "| --- | --- | --- |"]
+    # A place name is data: a "|" in it must not add a column.
+    return lines + [f"| {p.feed} | {p.name.replace('|', '/')} | {p.place_id} |" for p in places]
+
+
+def report(
+    signals: Sequence[HostSignal],
+    no_outlet: Sequence[UnlinkedPlace] = (),
+    named_like: Sequence[UnlinkedPlace] = (),
+) -> str:
     lines = [
         "# Menu source candidates (for review; nothing is added automatically)",
         "",
-        "| host | places | status | signals |",
-        "| --- | --- | --- | --- |",
+        "| host | places | status | signals | language | ৳ marks |",
+        "| --- | --- | --- | --- | --- | --- |",
     ]
     lines += [
-        f"| {s.host} | {s.places} | {s.status} | {', '.join(sorted(s.signals)) or '-'} |"
+        f"| {s.host} | {s.places} | {s.status} | {', '.join(sorted(s.signals)) or '-'} "
+        f"| {s.language or '-'} | {s.taka_marks} |"
         for s in signals
     ]
+    lines += _unlinked("Brand places that match no outlet", no_outlet)
+    lines += _unlinked("Places named like a brand that no rule links", named_like)
     return "\n".join(lines)
 
 
@@ -153,4 +199,5 @@ def main(argv: Sequence[str] | None = None) -> None:
     sleep: Callable[[float], None] = (lambda _s: None) if fixtures else time.sleep
     with get_pg_connection(database_url) as conn:
         found = suggest_hosts(conn, factory, top=args.top, sleep=sleep)
-    print(report(found))
+        no_outlet, named_like = unlinked_places(conn, load_allowlist())
+    print(report(found, no_outlet, named_like))

@@ -5,12 +5,20 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import ClassVar
 
 import httpx
 import pytest
+import yaml
 
 from food_menu_sync.allowlist import DEFAULT_ALLOWLIST
-from food_menu_sync.sync import MenuInput, locate_menus, sync_menus
+from food_menu_sync.sync import (
+    MenuInput,
+    MenuSyncAlert,
+    locate_menus,
+    run_scheduled_sync,
+    sync_menus,
+)
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "menus"
 RUN_AT = datetime(2026, 12, 21, 20, 0, tzinfo=UTC)
@@ -217,11 +225,14 @@ def test_invalid_items_are_dropped_and_counted(menu_db, tmp_path):
 class MovedAway(httpx.BaseTransport):
     """The menu page now redirects to another host (a moved or taken-over site)."""
 
+    requested: ClassVar[list[str]] = []  # every host a request was sent to
+
     def handle_request(self, request):
         if request.url.host == KACCHI and request.url.path == "/menu":
             return httpx.Response(
                 302, headers={"location": "https://slot.example/"}, request=request
             )
+        MovedAway.requested.append(request.url.host)
         return httpx.Response(200 if request.url.host == "slot.example" else 404, request=request)
 
 
@@ -252,6 +263,8 @@ def test_a_source_that_fails_keeps_its_last_good_menu(menu_db, tmp_path, case):
     ).fetchone()
     assert source == {"status": "failed", "has_error": True} | first_ok
     assert items_state(menu_db) == good
+    # The off-host hop is refused before it is sent, not fetched and then judged (review finding).
+    assert "slot.example" not in MovedAway.requested
 
 
 def test_one_failing_source_never_stops_the_others(menu_db, tmp_path):
@@ -773,3 +786,86 @@ def test_a_source_links_its_menu_page_not_its_data_url(menu_db, tmp_path):
 
     (source,) = menu_db.conn.execute("SELECT menu_url FROM menu_sources").fetchall()
     assert source == {"menu_url": "https://sultansdinebd.com/menu/"}
+
+
+def allowlist_without(tmp_path: Path, feed: str) -> Path:
+    """The real allowlist with one source removed, as a reviewed edit would leave it."""
+    document = yaml.safe_load(DEFAULT_ALLOWLIST.read_text(encoding="utf-8"))
+    document["sources"] = [s for s in document["sources"] if s["feed"] != feed]
+    path = tmp_path / "allowlist.yaml"
+    path.write_text(yaml.safe_dump(document, allow_unicode=True), encoding="utf-8")
+    return path
+
+
+def source_status(db, menu_id: str) -> str:
+    query = "SELECT status FROM menu_sources WHERE id = %s"
+    return db.conn.execute(query, (menu_id,)).fetchone()["status"]
+
+
+def test_a_source_removed_from_the_allowlist_is_retired_at_once(menu_db, tmp_path):
+    add_chain_branch(menu_db, "kacchi_bhai", "abc", name_en="Kacchi Bhai Mirpur")
+    run(menu_db, replay(tmp_path, "kacchi_bhai"))
+    before = epoch(menu_db)
+    removed = locate_menus(
+        {"FOOD_MENUS_FIXTURES": str(FIXTURES), "FOOD_MENUS": "herfy"},
+        allowlist=allowlist_without(tmp_path, "kacchi_bhai"),
+        feeds_dir=tmp_path / "feeds",
+    )
+
+    report = run(menu_db, removed)
+
+    assert source_status(menu_db, "kacchi_bhai") == "retired"
+    assert links(menu_db) == set()
+    assert (report.changed, epoch(menu_db)) == (True, before + 1)
+
+
+def test_a_run_limited_to_some_feeds_retires_nothing_still_approved(menu_db, tmp_path):
+    run(menu_db, replay(tmp_path, "kacchi_bhai"))
+
+    run(menu_db, replay(tmp_path, "herfy"))
+
+    assert source_status(menu_db, "kacchi_bhai") == "ok"
+
+
+def test_a_source_failing_three_runs_in_a_row_raises_an_alert(menu_db, tmp_path, caplog):
+    run(menu_db, replay(tmp_path, "kacchi_bhai"))
+    moved = variant(tmp_path, "gone", menu="<html><body></body></html>")
+    broken = replay(tmp_path, "kacchi_bhai", moved)
+
+    first, second = run(menu_db, broken, at(7)), run(menu_db, broken, at(14))
+    caplog.clear()
+    third = run(menu_db, broken, at(21))
+
+    assert (first.alerts, second.alerts) == ((), ())
+    assert third.alerts == ("menu source kacchi_bhai failed in its last 3 runs",)
+    assert [r.levelname for r in caplog.records if "menu_sync_alert" in r.getMessage()] == ["ERROR"]
+
+
+@pytest.mark.parametrize("env", [{}, {"FOOD_MENUS_LIVE": "0"}])
+def test_a_scheduled_run_without_menu_input_fails_loudly(env, caplog):
+    with pytest.raises(MenuSyncAlert, match="FOOD_MENUS_LIVE"):
+        run_scheduled_sync(env)
+
+    assert [r.levelname for r in caplog.records if "menu_sync_alert" in r.getMessage()] == ["ERROR"]
+
+
+def test_a_scheduled_run_fails_after_committing_when_a_source_keeps_failing(
+    menu_db, tmp_path, valkey_url
+):
+    moved = variant(tmp_path, "gone", menu="<html><body></body></html>")
+    env = {
+        "FOOD_MENUS_FIXTURES": str(moved),
+        "FOOD_MENUS": "kacchi_bhai",
+        "DATABASE_URL": menu_db.url,
+        "VALKEY_URL": valkey_url,
+    }
+    run_scheduled_sync(env)
+    run_scheduled_sync(env)
+
+    with pytest.raises(MenuSyncAlert, match="kacchi_bhai failed"):
+        run_scheduled_sync(env)
+
+    runs = menu_db.conn.execute(
+        "SELECT count(*) AS n FROM menu_sync_runs WHERE status = 'succeeded'"
+    ).fetchone()
+    assert runs == {"n": 3}

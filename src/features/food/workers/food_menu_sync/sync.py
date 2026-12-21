@@ -30,7 +30,7 @@ from food_menu_sync.allowlist import (
     OutletConfig,
     load_allowlist,
 )
-from food_menu_sync.hosts import normalise_host
+from food_menu_sync.hosts import normalise_host, only_host
 from food_menu_sync.model import MenuItem, MenuItemDraft, to_item
 from food_menu_sync.readers import READERS, ApprovedClient
 from food_poi_import.chain_scraper import FixtureTransport, PoliteClient
@@ -55,6 +55,12 @@ MIN_VALID_SHARE = 0.8
 MIN_SHARE_OF_LAST_GOOD = 0.5
 # Healthy runs in a row that must miss an item before it is no longer served (spec §6.4).
 MISSES_TO_HIDE = 2
+# Runs in a row that must fail a source before it raises an alert: three weekly runs.
+FAILED_RUNS_TO_ALERT = 3
+
+
+class MenuSyncAlert(RuntimeError):
+    """A scheduled run that a person must look at: it fails, so that FoodWorkerRunFailed fires."""
 
 
 @dataclass(frozen=True)
@@ -65,6 +71,9 @@ class MenuInput:
     # Makes each source's transport: None reads the live websites.
     transport: Callable[[], httpx.BaseTransport] | None = None
     sleep: Callable[[float], None] = time.sleep
+    # Every menu source id of the whole allowlist, whatever FOOD_MENUS limits the run to. A
+    # stored source outside it was removed from the allowlist and is retired. None retires nothing.
+    approved: frozenset[str] | None = None
 
 
 def locate_menus(
@@ -74,13 +83,16 @@ def locate_menus(
     `FOOD_MENUS_LIVE=1`, else nothing: the run changes nothing. `FOOD_MENUS` limits the run to some
     feeds (comma-separated)."""
     wanted = {f.strip() for f in env.get("FOOD_MENUS", "").split(",") if f.strip()}
-    sources = tuple(s for s in load_allowlist(allowlist) if not wanted or s.feed in wanted)
+    every = load_allowlist(allowlist)
+    sources = tuple(s for s in every if not wanted or s.feed in wanted)
+    approved = frozenset(menu_id for s in every for menu_id in _menu_ids(s).values())
     fixtures = env.get("FOOD_MENUS_FIXTURES")
     if fixtures:
         root = Path(fixtures)
-        return MenuInput(sources, feeds_dir, lambda: FixtureTransport(root), lambda _s: None)
+        transport = lambda: FixtureTransport(root)  # noqa: E731
+        return MenuInput(sources, feeds_dir, transport, lambda _s: None, approved)
     if env.get("FOOD_MENUS_LIVE") == "1":
-        return MenuInput(sources, feeds_dir)
+        return MenuInput(sources, feeds_dir, approved=approved)
     return None
 
 
@@ -98,6 +110,8 @@ class MenuReport:
     run_id: int
     feeds: dict[str, FeedOutcome]
     changed: bool
+    # Sources that keep failing, for a person to look at.
+    alerts: tuple[str, ...] = ()
 
 
 @dataclass
@@ -123,6 +137,7 @@ def _read(source: MenuSourceConfig, input_: MenuInput) -> _Read:
         sleep=input_.sleep,
         budget_s=SOURCE_BUDGET_S,
         request_timeout_s=REQUEST_TIMEOUT_S,
+        on_request=only_host(source.host),
     )
     result = _Read()
     try:
@@ -262,7 +277,7 @@ _HOST = r"""regexp_replace(regexp_replace(lower(substring(
 _BRAND_MATCHES = f"""
 SELECT * FROM (
   SELECT p.id::text AS place_id, p.district_id::text AS district_id,
-         p.upazila_id::text AS upazila_id,
+         p.upazila_id::text AS upazila_id, coalesce(p.name_en, p.name_bn) AS name,
          concat_ws(' ', p.name_en, p.name_bn, p.tags->>'addr:full', p.tags->>'addr:suburb',
                    p.tags->>'addr:street') AS area_text,
          CASE
@@ -295,9 +310,9 @@ def _in_area(outlet: OutletConfig, place: dict[str, Any]) -> bool:
     return any(key in words for key in outlet.area_keys)
 
 
-def _wanted_links(cur: psycopg.Cursor[Any], source: MenuSourceConfig) -> set[tuple[str, str, str]]:
-    """(place_id, menu_source_id, rule) for every place the source's link rules match (spec §7)."""
-    with cur.connection.cursor(row_factory=dict_row) as rows:
+def _brand_matches(conn: psycopg.Connection[Any], source: MenuSourceConfig) -> list[dict[str, Any]]:
+    """Every eligible place one of the source's brand rules matches, before outlet scope."""
+    with conn.cursor(row_factory=dict_row) as rows:
         rows.execute(
             _BRAND_MATCHES,
             {
@@ -306,7 +321,67 @@ def _wanted_links(cur: psycopg.Cursor[Any], source: MenuSourceConfig) -> set[tup
                 "hosts": [normalise_host(h) for h in source.link.website_hosts],
             },
         )
-        matches = rows.fetchall()
+        return rows.fetchall()
+
+
+# Places whose name holds something very like a brand's: for a person to review, never linked (§7).
+_NAMED_LIKE = f"""
+SELECT p.id::text AS place_id, coalesce(p.name_en, p.name_bn) AS name
+FROM places p
+WHERE {_ELIGIBLE}
+  AND (word_similarity(%(brand)s, p.name_norm) >= %(threshold)s
+       OR word_similarity(%(brand_bn)s::text, p.name_norm) >= %(threshold)s)
+ORDER BY 2, 1
+"""  # noqa: S608  (constant SQL fragments only)
+NAME_LIKENESS = 0.7
+
+
+@dataclass(frozen=True)
+class UnlinkedPlace:
+    feed: str
+    name: str
+    place_id: str
+
+
+def unlinked_places(
+    conn: psycopg.Connection[Any], sources: tuple[MenuSourceConfig, ...]
+) -> tuple[list[UnlinkedPlace], list[UnlinkedPlace]]:
+    """Spec §7 and §13, read-only: the brand's places that match none of its outlets, and places
+    named like a brand that none of its link rules matches."""
+    no_outlet: list[UnlinkedPlace] = []
+    named_like: list[UnlinkedPlace] = []
+    for source in sources:
+        matches = _brand_matches(conn, source)
+        if source.outlets:
+            no_outlet += sorted(
+                (
+                    UnlinkedPlace(source.feed, m["name"] or "", m["place_id"])
+                    for m in matches
+                    if not any(_in_area(o, m) for o in source.outlets)
+                ),
+                key=lambda place: (place.name, place.place_id),
+            )
+        matched = {m["place_id"] for m in matches}
+        with conn.cursor(row_factory=dict_row) as rows:
+            rows.execute(
+                _NAMED_LIKE,
+                {
+                    "brand": normalize_text(source.brand),
+                    "brand_bn": normalize_text(source.brand_bn) if source.brand_bn else None,
+                    "threshold": NAME_LIKENESS,
+                },
+            )
+            named_like += [
+                UnlinkedPlace(source.feed, r["name"] or "", r["place_id"])
+                for r in rows.fetchall()
+                if r["place_id"] not in matched
+            ]
+    return no_outlet, named_like
+
+
+def _wanted_links(cur: psycopg.Cursor[Any], source: MenuSourceConfig) -> set[tuple[str, str, str]]:
+    """(place_id, menu_source_id, rule) for every place the source's link rules match (spec §7)."""
+    matches = _brand_matches(cur.connection, source)
     wanted: set[tuple[str, str, str]] = set()
     for place in matches:
         if not source.outlets:
@@ -351,6 +426,41 @@ def _relink(cur: psycopg.Cursor[Any], sources: tuple[MenuSourceConfig, ...]) -> 
                 " DO UPDATE SET linked_by = excluded.linked_by",
                 (place_id, menu_id, rule),
             )
+
+
+def _retire(cur: psycopg.Cursor[Any], approved: frozenset[str]) -> None:
+    """Retires every stored source the allowlist no longer names and unlinks its places, so that it
+    stops being served now rather than at the 60-day cutoff. Its items stay: food_worker never
+    deletes one."""
+    ids = list(approved)
+    cur.execute(
+        "UPDATE menu_sources SET status = 'retired', updated_at = now()"
+        " WHERE status <> 'retired' AND NOT (id = ANY (%s))",
+        (ids,),
+    )
+    cur.execute("DELETE FROM place_menu_links WHERE NOT (menu_source_id = ANY (%s))", (ids,))
+
+
+def _repeated_failures(cur: psycopg.Cursor[Any], reads: dict[str, _Read]) -> tuple[str, ...]:
+    """An alert for each source whose last FAILED_RUNS_TO_ALERT runs, this one too, all failed."""
+    alerts = []
+    for feed, read in reads.items():
+        if read.error is None:
+            continue
+        cur.execute(
+            "SELECT notes->'feeds'->%(feed)s->>'status' AS status FROM menu_sync_runs"
+            " WHERE status = 'succeeded' AND notes->'feeds' ? %(feed)s"
+            " ORDER BY id DESC LIMIT %(n)s",
+            {"feed": feed, "n": FAILED_RUNS_TO_ALERT},
+        )
+        statuses = [_value(row, "status") for row in cur.fetchall()]
+        if statuses == ["failed"] * FAILED_RUNS_TO_ALERT:
+            alerts.append(f"menu source {feed} failed in its last {FAILED_RUNS_TO_ALERT} runs")
+    return tuple(alerts)
+
+
+def _alert(message: str) -> None:
+    log.error("menu_sync_alert: %s", message)
 
 
 # What readers of the API can see of menus, as one hash: a change means a new food:epoch. Dates that
@@ -465,6 +575,8 @@ def sync_menus(
         for config in source.sources:
             _write_source(cur, config, reads[config.feed], run_id, at)
         _relink(cur, source.sources)
+        if source.approved is not None:
+            _retire(cur, source.approved)
         after = _fingerprint(cur, at)
         changed = after != before
         notes = {
@@ -476,10 +588,13 @@ def sync_menus(
             " WHERE id = %s",
             (at, json.dumps(notes, ensure_ascii=False), run_id),
         )
+        alerts = _repeated_failures(cur, reads)
     _keep_snapshots(source, reads, run_id)
     if changed:
         bump_epoch(valkey, "menu_sync")
-    return MenuReport(run_id, outcomes, changed=changed)
+    for message in alerts:
+        _alert(message)
+    return MenuReport(run_id, outcomes, changed=changed, alerts=alerts)
 
 
 def run_configured_sync(env: Mapping[str, str]) -> dict[str, Any]:
@@ -494,8 +609,25 @@ def run_configured_sync(env: Mapping[str, str]) -> dict[str, Any]:
     return {
         "run_id": report.run_id,
         "changed": report.changed,
+        "alerts": list(report.alerts),
         "feeds": {feed: outcome.__dict__ for feed, outcome in report.feeds.items()},
     }
+
+
+def run_scheduled_sync(env: Mapping[str, str]) -> dict[str, Any]:
+    """The weekly run. Unlike the CLI it fails, after everything is committed, when it has no menu
+    input or a source keeps failing: a scheduled run that silently changes nothing would go
+    unnoticed."""
+    result = run_configured_sync(env)
+    if "skipped" in result:
+        message = (
+            "scheduled menu sync has no input: set FOOD_MENUS_LIVE=1 in the worker environment"
+        )
+        _alert(message)
+        raise MenuSyncAlert(message)
+    if result["alerts"]:
+        raise MenuSyncAlert("; ".join(result["alerts"]))
+    return result
 
 
 def main() -> None:

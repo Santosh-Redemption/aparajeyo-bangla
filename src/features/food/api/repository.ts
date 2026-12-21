@@ -215,12 +215,13 @@ export function createFoodRepository(sql: PgPool) {
 
   /**
    * v0.8 (spec §9.1): the menu items a place `p` serves, aliased l, s and i: linked, of a source confirmed
-   * since `servedSince` (the API clock minus 60 days, never SQL now()), and still on its page. The menu
+   * since `servedSince` (the API clock minus 60 days, never SQL now()) and not retired, and still on its
+   * page. The menu
    * route, has_menu and dish search all read this one fragment, so they cannot disagree.
    */
   const servedMenuItems = (servedSince: Date) => sql`
     place_menu_links l
-    JOIN menu_sources s ON s.id = l.menu_source_id AND s.last_ok_at >= ${servedSince}
+    JOIN menu_sources s ON s.id = l.menu_source_id AND s.last_ok_at >= ${servedSince} AND s.status <> 'retired'
     JOIN menu_items i ON i.menu_source_id = s.id AND i.is_active`;
 
   /** The tie-breakers every order ends in (contract §2.1): names, missing ones last, then id. */
@@ -359,6 +360,12 @@ export function createFoodRepository(sql: PgPool) {
             LIMIT ${MATCHED_DISHES_MAX}
           ) d
         ) md`;
+      // The LATERAL runs once per place, so no index on dish names can drive it. This uncorrelated list of the
+      // menus with a matching dish can: ARRAY() is planned on its own, so it is served by menu_items_norm_trgm
+      // and menu_items_roman_trgm. It may name too many places (stale or retired menus); the LATERAL decides.
+      const dishPlaces = dishes === null || dish === null ? sql`` : sql`
+        AND p.id IN (SELECT l.place_id FROM place_menu_links l WHERE l.menu_source_id = ANY (ARRAY(
+              SELECT DISTINCT i.menu_source_id FROM menu_items i WHERE i.is_active ${dishes.match} ${dishes.cap})))`;
       // With dish, the score is the best dish similarity, or the higher of it and the name's with q too.
       const score = dish === null
         ? nameScore
@@ -387,6 +394,7 @@ export function createFoodRepository(sql: PgPool) {
         ${dishJoin}
         WHERE p.overlay_type = 'food' AND p.is_active AND NOT p.is_hidden
           ${dishes === null ? sql`` : sql`AND md.matched_dishes IS NOT NULL`}
+          ${dishPlaces}
           ${query.district_id === null ? sql`` : sql`AND p.district_id = ${query.district_id}`}
           ${query.upazila_id === null ? sql`` : sql`AND p.upazila_id = ${query.upazila_id}`}
           ${query.category.length === 0 ? sql`` : sql`AND p.category = ANY (${query.category}::text[])`}

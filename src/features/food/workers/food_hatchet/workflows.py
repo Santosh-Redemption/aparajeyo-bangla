@@ -30,7 +30,7 @@ from food_hatchet.wiring import (
     watch_database_probes,
     youtube_services,
 )
-from food_menu_sync.sync import run_configured_sync as run_configured_menu_sync
+from food_menu_sync.sync import run_scheduled_sync as run_scheduled_menu_sync
 from food_photo_sync.sync import run_configured_sync
 from food_poi_import.run import run_configured_import, run_configured_review_queue
 from food_shared import telemetry
@@ -322,7 +322,7 @@ menu_sync = hatchet.workflow(
 @reported
 @concludes(MENU_SYNC)
 def sync_approved_menus(_: EmptyModel, ctx: Context) -> dict[str, Any]:
-    return run_configured_menu_sync(os.environ)
+    return run_scheduled_menu_sync(os.environ)
 
 
 @menu_sync.on_failure_task(name="report_failure")

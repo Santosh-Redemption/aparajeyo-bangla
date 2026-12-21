@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import httpx
 import pytest
 
 from food_menu_sync.allowlist import DEFAULT_ALLOWLIST
@@ -83,3 +84,98 @@ def test_suggest_never_writes_the_allowlist(db, monkeypatch, capsys):
     report = capsys.readouterr().out
     assert "| cafe-one.test | 1 | ok |" in report
     assert (DEFAULT_ALLOWLIST.stat().st_mtime_ns, DEFAULT_ALLOWLIST.read_bytes()) == before
+
+
+SOCIAL = "www.face" + "book.com"
+
+
+class ForwardsElsewhere(httpx.BaseTransport):
+    """A restaurant domain that forwards to another address, as many forward to a social page."""
+
+    def __init__(self, location: str) -> None:
+        self.location = location
+        self.requested: list[str] = []
+
+    def handle_request(self, request):
+        self.requested.append(request.url.host)
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404, request=request)
+        return httpx.Response(301, headers={"location": self.location}, request=request)
+
+
+@pytest.mark.parametrize(
+    "location",
+    [f"https://{SOCIAL}/somecafe", "https://169.254.169.254/latest/", "https://127.0.0.1/"],
+    ids=["denied", "link-local", "loopback"],
+)
+def test_a_redirect_to_a_denied_or_private_host_is_never_followed(db, location):
+    website(db, "https://somecafe.test/")
+    transport = ForwardsElsewhere(location)
+
+    (found,) = suggest_hosts(db.conn, lambda: transport, sleep=lambda _s: None)
+
+    assert (found.host, found.status) == ("somecafe.test", "off_host_redirect")
+    assert set(transport.requested) == {"somecafe.test"}
+
+
+def run_main(db, monkeypatch, capsys) -> str:
+    monkeypatch.setenv("DATABASE_URL", db.url)
+    monkeypatch.setattr("food_menu_sync.suggest.load_env_files", lambda: None)
+    main(["--fixtures", str(FIXTURES)])
+    return capsys.readouterr().out
+
+
+def section(report: str, heading: str) -> str:
+    return report.split(f"## {heading}\n", 1)[1].split("\n## ", 1)[0]
+
+
+def test_brand_places_matching_no_outlet_are_reported(db, monkeypatch, capsys):
+    # Kiva Han by its website, but in Dhaka with no Gulshan in its name and outside Sylhet.
+    missed = website(db, "https://kivahancafe.com/", name_en="Kiva Han Dhanmondi")
+
+    report = run_main(db, monkeypatch, capsys)
+
+    found = section(report, "Brand places that match no outlet")
+    assert f"| kiva_han | Kiva Han Dhanmondi | {missed} |" in found
+
+
+def test_places_named_like_a_brand_that_no_rule_matches_are_reported(db, monkeypatch, capsys):
+    lookalike = db.insert_place(name_en="Kacchi Bhai Banani", name_norm="kacchi bhai banani")
+    matched = website(
+        db, "https://kacchibhai.com/", name_en="Kacchi Bhai Uttara", name_norm="kacchi bhai uttara"
+    )
+    db.insert_place(name_en="Panshi Restaurant", name_norm="panshi restaurant")
+
+    report = run_main(db, monkeypatch, capsys)
+
+    found = section(report, "Places named like a brand that no rule links")
+    assert f"| kacchi_bhai | Kacchi Bhai Banani | {lookalike} |" in found
+    assert matched not in found
+    assert "Panshi" not in found
+
+
+def test_the_page_language_and_taka_marks_are_reported(db):
+    website(db, "https://burger-house.test/")
+
+    (found,) = suggest(db)
+
+    page = (FIXTURES / "burger-house.test" / "index").read_text(encoding="utf-8")
+    assert (found.language, found.taka_marks) == ("en", page.count("৳"))
+
+
+def test_private_and_internal_website_hosts_are_never_fetched(db):
+    # An OSM website tag is anyone's text: it must not point the command at our own network.
+    for url in (
+        "http://127.0.0.1/",
+        "http://10.0.0.5:8002/",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://[::1]/",
+        "http://localhost/",
+        "http://printer.local/",
+        "http://metadata.google-internal.internal/",
+        "http://food-api/",
+        "http://2130706433/",
+    ):
+        website(db, url)
+
+    assert suggest(db) == []
