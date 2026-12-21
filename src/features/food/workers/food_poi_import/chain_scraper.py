@@ -29,7 +29,7 @@ from dataclasses import asdict, dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Protocol
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 from urllib.robotparser import RobotFileParser
 
 import httpx
@@ -107,6 +107,7 @@ class PoliteClient:
         clock: Callable[[], float] = time.monotonic,
         budget_s: float = ADAPTER_BUDGET_S,
         min_delay_s: float = MIN_DELAY_S,
+        request_timeout_s: float | None = None,
     ) -> None:
         # No kept-alive connections: a server's keep-alive timeout (Apache's is 5 s) closes the
         # idle connection just as the politeness delay ends, and reusing it fails.
@@ -120,6 +121,10 @@ class PoliteClient:
         self._clock = clock
         self._deadline = clock() + budget_s
         self._min_delay = min_delay_s
+        # v0.8: one request never takes longer than this, so a hung page cannot spend the budget.
+        self._request_timeout = request_timeout_s
+        # A host's own delay: MIN_DELAY_S, or its robots.txt Crawl-delay when that is longer.
+        self._delay: dict[str, float] = {}
         self._last: dict[str, float] = {}
         self._robots: dict[str, RobotFileParser] = {}
 
@@ -132,13 +137,17 @@ class PoliteClient:
 
     def _request(self, url: str) -> httpx.Response:
         host = urlsplit(url).netloc
-        wait = max(0.0, self._last.get(host, float("-inf")) + self._min_delay - self._clock())
+        delay = self._delay.get(host, self._min_delay)
+        wait = max(0.0, self._last.get(host, float("-inf")) + delay - self._clock())
         if self._clock() + wait >= self._deadline:
             raise ChainTimeout(f"no time left for {url}")
         if wait:
             self._sleep(wait)
         try:
-            return self._http.get(url, timeout=max(1.0, self._deadline - self._clock()))
+            timeout = max(1.0, self._deadline - self._clock())
+            if self._request_timeout is not None:
+                timeout = min(timeout, self._request_timeout)
+            return self._http.get(url, timeout=timeout)
         finally:
             self._last[host] = self._clock()
             self.check_deadline()
@@ -158,14 +167,31 @@ class PoliteClient:
             else:
                 robots.parse(response.text.splitlines())
             self._robots[origin] = robots
+            crawl_delay = robots.crawl_delay(USER_AGENT)
+            if crawl_delay is not None:
+                self._delay[parts.netloc] = max(self._min_delay, float(crawl_delay))
         return robots.can_fetch(USER_AGENT, url)
 
     def get(self, url: str) -> str:
+        return self.fetch(url).text
+
+    def fetch(self, url: str) -> FetchedPage:
+        """The page, and where it ended after redirects (v0.8: a menu that moves off its approved
+        host fails its source)."""
         if not self._allowed(url):
             raise RobotsDisallowed(f"robots.txt disallows {url}")
         response = self._request(url)
         response.raise_for_status()
-        return response.text
+        return FetchedPage(url, str(response.url), response.text)
+
+
+@dataclass(frozen=True)
+class FetchedPage:
+    """A page as fetched: the URL asked for, the URL it ended at after redirects, and its text."""
+
+    url: str
+    final_url: str
+    text: str
 
 
 class ChainAdapter(Protocol):
@@ -271,13 +297,17 @@ def first_party_geo(node: Mapping[str, Any]) -> tuple[float, float] | None:
 
 class FixtureTransport(httpx.BaseTransport):
     """Serves recorded pages from `<root>/<host>/<path>`, for tests and offline runs: "/" is
-    `index`, "/a/b/" is `a__b`. A missing file is a 404."""
+    `index`, "/a/b/" is `a__b`, and a query is appended URL-encoded after `@`
+    (`a@page%3D2%26per_page%3D100`). A missing file is a 404."""
 
     def __init__(self, root: Path) -> None:
         self._root = root
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         name = request.url.path.strip("/").replace("/", "__") or "index"
+        query = request.url.query.decode("ascii")
+        if query:
+            name = f"{name}@{quote(query, safe='')}"
         path = self._root / request.url.host / name
         if not path.is_file():
             return httpx.Response(404, request=request)

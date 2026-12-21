@@ -124,3 +124,78 @@ def test_without_recorded_pages_or_an_opt_in_the_chains_are_skipped(tmp_path):
     assert replay.transport is not None
     assert isinstance(replay.transport(), FixtureTransport)
     assert len(replay.adapters) == 5
+
+
+# v0.8 (ADR-F15): what the menu sync needs of the same client.
+
+
+def test_crawl_delay_longer_than_the_minimum_is_honoured():
+    polite, site = client(
+        {"/robots.txt": (200, "User-agent: *\nCrawl-delay: 10\n"), "/a": (200, "A"),
+         "/b": (200, "B")}, budget_s=900.0)  # fmt: skip
+
+    polite.get("https://menu.test/a")
+    polite.get("https://menu.test/b")
+
+    times = [t for t, _, _ in site.seen]
+    assert [later - earlier for earlier, later in pairwise(times)] == [10.0, 10.0]
+
+
+class Redirecting(httpx.BaseTransport):
+    """`/menu` on menu.test moves to another host."""
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host == "menu.test" and request.url.path == "/menu":
+            return httpx.Response(
+                301, headers={"location": "https://other.test/x"}, request=request
+            )
+        return httpx.Response(200, text="moved here", request=request)
+
+
+def test_fetch_reports_the_final_url_after_redirects():
+    clock = Clock()
+    polite = PoliteClient(Redirecting(), sleep=clock.sleep, clock=clock, budget_s=900.0)
+
+    page = polite.fetch("https://menu.test/menu")
+
+    assert (page.url, page.final_url, page.text) == (
+        "https://menu.test/menu",
+        "https://other.test/x",
+        "moved here",
+    )
+
+
+def test_fixture_transport_serves_a_query_from_its_own_file(tmp_path):
+    site = tmp_path / "shop.test"
+    site.mkdir()
+    (site / "wp-json__wc__store__v1__products@page%3D2%26per_page%3D100").write_text("page 2")
+    (site / "wp-json__wc__store__v1__products").write_text("no query")
+    http = httpx.Client(transport=FixtureTransport(tmp_path))
+
+    paged = http.get("https://shop.test/wp-json/wc/store/v1/products?page=2&per_page=100")
+    bare = http.get("https://shop.test/wp-json/wc/store/v1/products")
+
+    assert (paged.text, bare.text) == ("page 2", "no query")
+
+
+class Timeouts(httpx.BaseTransport):
+    """Records the read timeout of every request."""
+
+    def __init__(self) -> None:
+        self.reads: list[float | None] = []
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        self.reads.append(request.extensions["timeout"]["read"])
+        return httpx.Response(200, text="", request=request)
+
+
+def test_one_request_never_waits_longer_than_the_request_cap():
+    clock = Clock()
+    seen = Timeouts()
+    polite = PoliteClient(
+        seen, sleep=clock.sleep, clock=clock, budget_s=900.0, request_timeout_s=30.0
+    )
+
+    polite.get("https://menu.test/a")
+
+    assert seen.reads == [30.0, 30.0]

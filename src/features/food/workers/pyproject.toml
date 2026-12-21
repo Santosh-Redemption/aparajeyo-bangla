@@ -1,7 +1,7 @@
 [project]
 name = "aparajeyo-food-workers"
 version = "0.1.0"
-description = "Food overlay Python workers (OSM, Overture, Wikimedia, YouTube, Valkey cache)"
+description = "Food overlay Python workers (OSM, Overture, Wikimedia, YouTube, menus, Valkey cache)"
 requires-python = ">=3.12"
 dependencies = [
   "boto3>=1.35.0",
@@ -15,6 +15,8 @@ dependencies = [
   "psycopg[binary]>=3.2.0",
   "pyarrow>=18.0.0",
   "pyyaml>=6.0.2",
+  # The HTML parser only, without the fetchers extra: no browser, no impersonation (ADR-F15).
+  "scrapling>=0.5.4",
   "sentry-sdk>=2.20",
   "shapely>=2.0.6",
   "valkey>=6.0.0",
@@ -93,4 +95,4 @@ build-backend = "hatchling.build"
 allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
-packages = ["food_cache_warm", "food_hatchet", "food_photo_sync", "food_poi_import", "food_video_match", "food_youtube_index", "food_shared"]
+packages = ["food_cache_warm", "food_hatchet", "food_menu_sync", "food_photo_sync", "food_poi_import", "food_video_match", "food_youtube_index", "food_shared"]

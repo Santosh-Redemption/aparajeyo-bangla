@@ -1,0 +1,78 @@
+# Approved menu sources (v0.8, ADR-F15, spec food_v0.8_menu_spec.md §5). food_menu_sync reads only these.
+#
+# Add an entry only after a person has reviewed the site: its robots.txt allows the menu pages, the menu is
+# in the HTML or a first-party JSON API over plain HTTP (no browser), prices are in BDT, and the domain is
+# still the restaurant's own (`food-menu-suggest` flags dead, redirected and taken-over hosts).
+# Never an aggregator, Google, TripAdvisor or a social network: the loader refuses them anyway.
+#
+#   - feed: <[a-z0-9_]+, unique>
+#     brand: <as the site writes it>
+#     brand_bn: <optional>
+#     host: <exact host; a redirect to any other host fails the source>
+#     reader: woocommerce_store | jsonld_menu | kacchi_bhai | herfy | kiva_han
+#     menu_urls: [<https:// URLs on host>]
+#     prices_may_vary: <true when the site says prices differ by branch>
+#     reviewed: {by: <who>, on: <YYYY-MM-DD>}
+#     link:                          # how places get this menu (spec §7); at least one rule
+#       chain_feed: <chain_scraper feed: place_source_records source_id '<feed>:%'>
+#       website_hosts: [<host of the place's website tag>]
+#       brand_wikidata: [<Q-ID of the place's brand:wikidata tag>]
+#     outlets:                       # optional: one menu per outlet instead of one for the brand
+#       - key: <[a-z0-9_]+>
+#         label: <the outlet heading on the menu page>
+#         upazila_ids: [<ADM3 P-code>] and/or district_ids: [<ADM2 P-code>]
+#         area_keys: [<a word the place's name or address must contain>]
+version: 1
+sources:
+  - feed: kacchi_bhai
+    brand: Kacchi Bhai
+    brand_bn: কাচ্চি ভাই
+    host: www.kacchibhai.com
+    reader: kacchi_bhai
+    menu_urls: [https://www.kacchibhai.com/menu]
+    # "*ব্রাঞ্চ অনুযায়ী মূল্য পরিবর্তিত হতে পারে" (prices may vary by branch), on the menu page.
+    prices_may_vary: true
+    reviewed: {by: food-owner, on: 2026-12-21}
+    link:
+      chain_feed: kacchi_bhai
+      website_hosts: [kacchibhai.com]
+
+  - feed: sultans_dine
+    brand: Sultan's Dine
+    host: sultansdinebd.com
+    reader: woocommerce_store
+    menu_urls: [https://sultansdinebd.com/wp-json/wc/store/v1/products]
+    prices_may_vary: false
+    reviewed: {by: food-owner, on: 2026-12-21}
+    link:
+      chain_feed: sultans_dine
+      website_hosts: [sultansdinebd.com]
+
+  - feed: herfy
+    brand: Herfy
+    host: herfybd.com
+    reader: herfy
+    menu_urls: [https://herfybd.com/menu.ashx]
+    prices_may_vary: false
+    reviewed: {by: food-owner, on: 2026-12-21}
+    link:
+      website_hosts: [herfybd.com]
+
+  - feed: kiva_han
+    brand: Kiva Han
+    host: www.kivahancafe.com
+    reader: kiva_han
+    menu_urls: [https://www.kivahancafe.com/menu/]
+    prices_may_vary: false
+    reviewed: {by: food-owner, on: 2026-12-21}
+    link:
+      website_hosts: [kivahancafe.com]
+    outlets:
+      - key: gulshan_1
+        label: Gulshan-1
+        # Dhaka North City Corporation: COD-AB v03 has no Gulshan unit, so the area words are required too.
+        upazila_ids: [BD30262500]
+        area_keys: [gulshan]
+      - key: sylhet
+        label: Sylhet
+        district_ids: [BD6091]
