@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -19,12 +20,20 @@ from typing import Any, Literal
 
 import httpx
 import psycopg
+from psycopg.rows import dict_row
 from valkey import Valkey
 
-from food_menu_sync.allowlist import DEFAULT_ALLOWLIST, MenuSourceConfig, load_allowlist
+from food_menu_sync.allowlist import (
+    DEFAULT_ALLOWLIST,
+    MenuSourceConfig,
+    OutletConfig,
+    load_allowlist,
+)
+from food_menu_sync.hosts import normalise_host
 from food_menu_sync.model import MenuItem, MenuItemDraft, to_item
 from food_menu_sync.readers import READERS, ApprovedClient
 from food_poi_import.chain_scraper import FixtureTransport, PoliteClient
+from food_shared.bangla_norm import normalize_text
 from food_shared.cache import bump_epoch
 from food_shared.clock import Clock
 from food_shared.config import DATA_DIR
@@ -32,7 +41,7 @@ from food_shared.config import DATA_DIR
 log = logging.getLogger(__name__)
 
 FEEDS_DIR = DATA_DIR / "feeds" / "menu_sync"
-# Sultan's Dine's variations take about 100 requests at 5 s each.
+# Generous: the largest source needs a few requests, but Crawl-delay may space them 10 s or more.
 SOURCE_BUDGET_S = 900.0
 REQUEST_TIMEOUT_S = 30.0
 # A menu not confirmed for this long is no longer served (the API applies the same cutoff).
@@ -238,22 +247,69 @@ _ELIGIBLE = """
   p.overlay_type = 'food' AND p.merged_into IS NULL AND p.is_active AND NOT p.is_hidden
 """
 
-_BY_CHAIN_FEED = f"""
-SELECT p.id::text AS place_id FROM places p
-WHERE {_ELIGIBLE}
-  AND EXISTS (SELECT 1 FROM place_source_records r
-              WHERE r.place_id = p.id AND r.source = 'chain_scraper'
-                AND left(r.source_id, length(%(feed)s) + 1) = %(feed)s || ':')
+# A place's website host, normalised like food_menu_sync.hosts.normalise_host: no scheme, path,
+# port or "www.", lowercase, no trailing dot.
+_HOST = r"""regexp_replace(regexp_replace(lower(substring(
+  regexp_replace(trim(p.tags->>'{tag}'), '^[a-z][a-z0-9+.-]*://', '', 'i') from '^[^/?#:]*')),
+  '^www\.', ''), '\.$', '')"""
+
+# Every eligible place one of the brand rules matches, with the strongest rule that does (spec §7).
+_BRAND_MATCHES = f"""
+SELECT * FROM (
+  SELECT p.id::text AS place_id, p.district_id::text AS district_id,
+         p.upazila_id::text AS upazila_id,
+         concat_ws(' ', p.name_en, p.name_bn, p.tags->>'addr:full', p.tags->>'addr:suburb',
+                   p.tags->>'addr:street') AS area_text,
+         CASE
+           WHEN %(chain_feed)s::text IS NOT NULL AND EXISTS (
+             SELECT 1 FROM place_source_records r
+             WHERE r.place_id = p.id AND r.source = 'chain_scraper'
+               AND left(r.source_id, length(%(chain_feed)s) + 1) = %(chain_feed)s || ':')
+             THEN 'chain_feed'
+           WHEN p.tags->>'brand:wikidata' = ANY (%(wikidata)s::text[]) THEN 'brand_wikidata'
+           WHEN {_HOST.format(tag="website")} = ANY (%(hosts)s::text[])
+             OR {_HOST.format(tag="contact:website")} = ANY (%(hosts)s::text[])
+             THEN 'website_hosts'
+         END AS rule
+  FROM places p
+  WHERE {_ELIGIBLE}
+) matched
+WHERE rule IS NOT NULL
 """  # noqa: S608  (constant SQL fragments only)
+
+
+def _in_area(outlet: OutletConfig, place: dict[str, Any]) -> bool:
+    """Spec §7, outlet scope: the place lies in one of the outlet's units and, when the outlet
+    lists area words, one of them is a whole word of its name or address."""
+    upazila, district = (place["upazila_id"] or "").strip(), (place["district_id"] or "").strip()
+    if upazila not in outlet.upazila_ids and district not in outlet.district_ids:
+        return False
+    if not outlet.area_keys:
+        return True
+    words = set(re.findall(r"[0-9a-z]+", normalize_text(str(place["area_text"] or ""))))
+    return any(key in words for key in outlet.area_keys)
 
 
 def _wanted_links(cur: psycopg.Cursor[Any], source: MenuSourceConfig) -> set[tuple[str, str, str]]:
     """(place_id, menu_source_id, rule) for every place the source's link rules match (spec §7)."""
+    with cur.connection.cursor(row_factory=dict_row) as rows:
+        rows.execute(
+            _BRAND_MATCHES,
+            {
+                "chain_feed": source.link.chain_feed,
+                "wikidata": list(source.link.brand_wikidata),
+                "hosts": [normalise_host(h) for h in source.link.website_hosts],
+            },
+        )
+        matches = rows.fetchall()
     wanted: set[tuple[str, str, str]] = set()
-    menu_id = source.feed
-    if source.link.chain_feed:
-        cur.execute(_BY_CHAIN_FEED, {"feed": source.link.chain_feed})
-        wanted |= {(_value(r, "place_id"), menu_id, "chain_feed") for r in cur.fetchall()}
+    for place in matches:
+        if not source.outlets:
+            wanted.add((place["place_id"], source.feed, place["rule"]))
+            continue
+        for outlet in source.outlets:
+            if _in_area(outlet, place):
+                wanted.add((place["place_id"], f"{source.feed}:{outlet.key}", place["rule"]))
     return wanted
 
 

@@ -1,0 +1,386 @@
+[
+ {
+  "id": 12074,
+  "name": "Test Payment",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://sultansdinebd.com/product/test-payment/",
+  "short_description": "",
+  "prices": {
+   "price": "1",
+   "regular_price": "1",
+   "sale_price": "1",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 9306,
+  "name": "Beef Chap",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://sultansdinebd.com/product/beef-chap/",
+  "short_description": "<p>Tender beef on the bone, marinated in Bengali spices and slow-cooked for rich, deep flavor. A classic favorite, perfect with polao or rice.</p>",
+  "prices": {
+   "price": "249",
+   "regular_price": "249",
+   "sale_price": "249",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 35,
+    "name": "Add-on",
+    "slug": "addon",
+    "link": "https://sultansdinebd.com/product-category/addon/"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 121,
+  "name": "Borhani",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://sultansdinebd.com/product/borhani/",
+  "short_description": "<p>A tangy, spicy yogurt-based drink infused with mint and traditional spices. Refreshing and perfect to balance rich Bengali meals.</p>",
+  "prices": {
+   "price": "80",
+   "regular_price": "80",
+   "sale_price": "80",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 31,
+    "name": "Dessert &amp; Beverage",
+    "slug": "dessert-beverage",
+    "link": "https://sultansdinebd.com/product-category/dessert-beverage/"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 133,
+  "name": "Chicken Roast",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://sultansdinebd.com/product/chicken-roast/",
+  "short_description": "<p>Classic Chicken Roast, cooked to perfection with aromatic spices, featuring juicy, well-seasoned chicken in a rich and flavorful gravy.</p>",
+  "prices": {
+   "price": "150",
+   "regular_price": "150",
+   "sale_price": "150",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 35,
+    "name": "Add-on",
+    "slug": "addon",
+    "link": "https://sultansdinebd.com/product-category/addon/"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 4738,
+  "name": "Kacchi (Bashmati) Half",
+  "parent": 0,
+  "type": "variable",
+  "permalink": "https://sultansdinebd.com/product/kacchi-bashmati-half/",
+  "short_description": "<p>kacchi-bashmati-half prepared with fragrant basmati rice, served with two tender and juicy pieces of mutton and one perfectly cooked potato.</p>",
+  "prices": {
+   "price": "330",
+   "regular_price": "330",
+   "sale_price": "330",
+   "price_range": {
+    "min_amount": "330",
+    "max_amount": "930"
+   },
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 36,
+    "name": "Kacchi",
+    "slug": "kacchi",
+    "link": "https://sultansdinebd.com/product-category/kacchi/"
+   }
+  ],
+  "attributes": [
+   {
+    "id": 0,
+    "name": "Item",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "Half",
+      "slug": "Half",
+      "default": true
+     },
+     {
+      "id": 0,
+      "name": "Borhani, Jorda/Firni",
+      "slug": "Borhani, Jorda/Firni",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Chicken Roast, Borhani, Jali Kabab",
+      "slug": "Chicken Roast, Borhani, Jali Kabab",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Kacchi Half 3 Person",
+      "slug": "Kacchi Half 3 Person",
+      "default": false
+     }
+    ]
+   }
+  ],
+  "variations": [
+   {
+    "id": 4739,
+    "attributes": [
+     {
+      "name": "Item",
+      "value": "Half"
+     }
+    ]
+   },
+   {
+    "id": 4740,
+    "attributes": [
+     {
+      "name": "Item",
+      "value": "Borhani, Jorda/Firni"
+     }
+    ]
+   },
+   {
+    "id": 4743,
+    "attributes": [
+     {
+      "name": "Item",
+      "value": "Chicken Roast, Borhani, Jali Kabab"
+     }
+    ]
+   },
+   {
+    "id": 4741,
+    "attributes": [
+     {
+      "name": "Item",
+      "value": "Kacchi Half 3 Person"
+     }
+    ]
+   }
+  ],
+  "variation": ""
+ },
+ {
+  "id": 9179,
+  "name": "Chicken Dum Biryani",
+  "parent": 0,
+  "type": "variable",
+  "permalink": "https://sultansdinebd.com/product/chicken-dum-biryani/",
+  "short_description": "<p>Flavorful Dum Biryani made with aromatic basmati rice, served with tender chicken and one perfectly cooked potato.</p>",
+  "prices": {
+   "price": "220",
+   "regular_price": "220",
+   "sale_price": "220",
+   "price_range": {
+    "min_amount": "220",
+    "max_amount": "1599"
+   },
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 83,
+    "name": "Chicken Dum Biryani",
+    "slug": "chicken-dum-biryani",
+    "link": "https://sultansdinebd.com/product-category/chicken-dum-biryani/"
+   }
+  ],
+  "attributes": [
+   {
+    "id": 1,
+    "name": "Person",
+    "taxonomy": "pa_person",
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 32,
+      "name": "1:1",
+      "slug": "1"
+     },
+     {
+      "id": 33,
+      "name": "1:3",
+      "slug": "3"
+     },
+     {
+      "id": 37,
+      "name": "1:5",
+      "slug": "5"
+     }
+    ]
+   },
+   {
+    "id": 0,
+    "name": "Item",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "No Add-ons",
+      "slug": "No Add-ons",
+      "default": true
+     },
+     {
+      "id": 0,
+      "name": "Jali Kabab, Borhani",
+      "slug": "Jali Kabab, Borhani",
+      "default": false
+     }
+    ]
+   }
+  ],
+  "variations": [
+   {
+    "id": 9181,
+    "attributes": [
+     {
+      "name": "Person",
+      "value": "1"
+     },
+     {
+      "name": "Item",
+      "value": "No Add-ons"
+     }
+    ]
+   },
+   {
+    "id": 9182,
+    "attributes": [
+     {
+      "name": "Person",
+      "value": "1"
+     },
+     {
+      "name": "Item",
+      "value": "Jali Kabab, Borhani"
+     }
+    ]
+   },
+   {
+    "id": 9184,
+    "attributes": [
+     {
+      "name": "Person",
+      "value": "3"
+     },
+     {
+      "name": "Item",
+      "value": "No Add-ons"
+     }
+    ]
+   },
+   {
+    "id": 9185,
+    "attributes": [
+     {
+      "name": "Person",
+      "value": "3"
+     },
+     {
+      "name": "Item",
+      "value": "Jali Kabab, Borhani"
+     }
+    ]
+   },
+   {
+    "id": 9187,
+    "attributes": [
+     {
+      "name": "Person",
+      "value": "5"
+     },
+     {
+      "name": "Item",
+      "value": "No Add-ons"
+     }
+    ]
+   },
+   {
+    "id": 9188,
+    "attributes": [
+     {
+      "name": "Person",
+      "value": "5"
+     },
+     {
+      "name": "Item",
+      "value": "Jali Kabab, Borhani"
+     }
+    ]
+   }
+  ],
+  "variation": ""
+ }
+]

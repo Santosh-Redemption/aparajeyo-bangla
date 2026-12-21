@@ -9,6 +9,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from food_menu_sync.allowlist import DEFAULT_ALLOWLIST
 from food_menu_sync.sync import MenuInput, locate_menus, sync_menus
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "menus"
@@ -254,8 +255,8 @@ def test_a_source_that_fails_keeps_its_last_good_menu(menu_db, tmp_path, case):
 
 
 def test_one_failing_source_never_stops_the_others(menu_db, tmp_path):
-    # No recorded Herfy pages: Herfy fails, Kacchi Bhai is read all the same.
-    report = run(menu_db, replay(tmp_path, "kacchi_bhai,herfy"))
+    # Only Kacchi Bhai's pages are recorded here: Herfy fails, Kacchi Bhai is read all the same.
+    report = run(menu_db, replay(tmp_path, "kacchi_bhai,herfy", variant(tmp_path, "kacchi_only")))
 
     assert report.feeds["herfy"].status == "failed"
     assert report.feeds["kacchi_bhai"].status == "ok"
@@ -359,3 +360,383 @@ def test_a_source_passing_60_days_bumps_the_epoch_once(menu_db, tmp_path):
 
     assert (still_served.changed, crossed.changed, later.changed) == (False, True, False)
     assert (after_crossing, epoch(menu_db)) == (start + 1, start + 1)
+
+
+SULTANS = "sultansdinebd.com"
+STORE_PAGE = "wp-json__wc__store__v1__products@per_page%3D100%26page%3D{}"
+
+
+def sultans_variant(tmp_path: Path, name: str, pages: dict[str, object]) -> Path:
+    """A copy of the recorded Sultan's Dine Store API pages, with some pages replaced."""
+    site = tmp_path / name / SULTANS
+    site.mkdir(parents=True)
+    for page in (FIXTURES / SULTANS).iterdir():
+        (site / page.name).write_bytes(page.read_bytes())
+    for page_name, data in pages.items():
+        (site / page_name).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return tmp_path / name
+
+
+def recorded_products() -> list[dict]:
+    return json.loads((FIXTURES / SULTANS / STORE_PAGE.format(1)).read_text(encoding="utf-8"))
+
+
+def sultans_items(db) -> list[dict]:
+    return db.conn.execute(
+        "SELECT category, dish_name_en, option, servings, price_bdt FROM menu_items"
+        " WHERE menu_source_id = 'sultans_dine' ORDER BY dish_name_en, price_bdt"
+    ).fetchall()
+
+
+def test_woocommerce_products_and_variations_become_items(menu_db, tmp_path):
+    report = run(menu_db, replay(tmp_path, "sultans_dine"))
+
+    outcome = report.feeds["sultans_dine"]
+    assert (outcome.status, outcome.dropped) == ("ok", 1)  # "Test Payment" at ৳1
+    items = sultans_items(menu_db)
+    assert {"category": "Add-on", "dish_name_en": "Beef Chap", "option": None, "servings": None,
+            "price_bdt": 249} in items  # fmt: skip
+    half = [
+        (i["option"], i["price_bdt"])
+        for i in items
+        if i["dish_name_en"] == "Kacchi (Bashmati) Half"
+    ]
+    assert half == [
+        ("Half", 330),
+        ("Borhani, Jorda/Firni", 459),
+        ("Chicken Roast, Borhani, Jali Kabab", 599),
+        ("Kacchi Half 3 Person", 930),
+    ]
+    assert {"category": "Chicken Dum Biryani", "dish_name_en": "Chicken Dum Biryani",
+            "option": "5 persons, Jali Kabab, Borhani", "servings": 5,
+            "price_bdt": 1599} in items  # fmt: skip
+    assert "Test Payment" not in {i["dish_name_en"] for i in items}
+    stored = menu_db.conn.execute("SELECT menu_items::text AS row FROM menu_items").fetchall()
+    assert not [r for r in stored if "Tender beef" in r["row"] or "<p>" in r["row"]]
+
+
+def test_a_store_in_another_currency_fails_the_source(menu_db, tmp_path):
+    products = recorded_products()
+    for product in products:
+        product["prices"]["currency_code"] = "IDR"
+    root = sultans_variant(tmp_path, "idr", {STORE_PAGE.format(1): products})
+
+    report = run(menu_db, replay(tmp_path, "sultans_dine", root))
+
+    assert report.feeds["sultans_dine"].status == "failed"
+    assert "IDR" in (report.feeds["sultans_dine"].error or "")
+    assert sultans_items(menu_db) == []
+
+
+def test_the_store_reader_pages_until_an_empty_page(menu_db, tmp_path):
+    products = recorded_products()
+    root = sultans_variant(
+        tmp_path,
+        "paged",
+        {
+            STORE_PAGE.format(1): products[:3],
+            STORE_PAGE.format(2): products[3:],
+            STORE_PAGE.format(3): [],
+        },
+    )
+    whole = run(menu_db, replay(tmp_path, "sultans_dine")).feeds["sultans_dine"].items
+
+    paged = run(menu_db, replay(tmp_path, "sultans_dine", root)).feeds["sultans_dine"].items
+
+    assert paged == whole > 0
+
+
+JSONLD_HOST = "www.biryani-ghar.test"
+
+
+def jsonld_offer(price: str, currency: str = "BDT", name: str | None = None) -> dict:
+    offer = {"@type": "Offer", "price": price, "priceCurrency": currency}
+    return offer | ({"name": name} if name else {})
+
+
+def jsonld_item(name: str, *offers: dict) -> dict:
+    return {
+        "@type": "MenuItem",
+        "name": name,
+        "description": "Slow-cooked with secret spices.",
+        "image": f"https://{JSONLD_HOST}/img/{len(name)}.jpg",
+        "offers": list(offers) if len(offers) > 1 else offers[0],
+    }
+
+
+def jsonld_source(tmp_path: Path, page: dict) -> MenuInput:
+    """An allowlist of one jsonld_menu source, and its recorded menu page."""
+    allowlist = tmp_path / "allowlist.yaml"
+    allowlist.write_text(
+        json.dumps({
+            "version": 1,
+            "sources": [{
+                "feed": "biryani_ghar",
+                "brand": "Biryani Ghar",
+                "host": JSONLD_HOST,
+                "reader": "jsonld_menu",
+                "menu_urls": [f"https://{JSONLD_HOST}/menu"],
+                "prices_may_vary": False,
+                "reviewed": {"by": "food-owner", "on": "2026-12-21"},
+                "link": {"website_hosts": ["biryani-ghar.test"]},
+            }],
+        }),
+        encoding="utf-8",
+    )  # fmt: skip
+    site = tmp_path / "pages" / JSONLD_HOST
+    site.mkdir(parents=True)
+    script = json.dumps(page, ensure_ascii=False)
+    (site / "menu").write_text(
+        f'<html><head><script type="application/ld+json">{script}</script></head>'
+        "<body><h1>Menu</h1></body></html>",
+        encoding="utf-8",
+    )
+    source = locate_menus(
+        {"FOOD_MENUS_FIXTURES": str(tmp_path / "pages")},
+        allowlist=allowlist,
+        feeds_dir=tmp_path / "feeds",
+    )
+    assert source is not None
+    return source
+
+
+def test_a_jsonld_menu_with_bdt_offers_becomes_items(menu_db, tmp_path):
+    page = {
+        "@context": "https://schema.org",
+        "@type": "Restaurant",
+        "name": "Biryani Ghar",
+        "hasMenu": {
+            "@type": "Menu",
+            "hasMenuSection": [
+                {
+                    "@type": "MenuSection",
+                    "name": "Biryani",
+                    "hasMenuItem": [
+                        jsonld_item("Mutton Biryani", jsonld_offer("350")),
+                        jsonld_item(
+                            "Chicken Biryani",
+                            jsonld_offer("250", name="Half"),
+                            jsonld_offer("450", name="Full"),
+                        ),
+                        jsonld_item("Imported Saffron Pulao", jsonld_offer("90000", "IDR")),
+                    ],
+                },
+                {
+                    "@type": "MenuSection",
+                    "name": "Drinks",
+                    "hasMenuItem": [
+                        jsonld_item("Borhani", jsonld_offer("80.00")),
+                        jsonld_item("Lassi", jsonld_offer("120")),
+                        jsonld_item("লাচ্ছি", jsonld_offer("১২০")),
+                    ],
+                },
+            ],
+        },
+    }
+
+    report = run(menu_db, jsonld_source(tmp_path, page))
+
+    assert (report.feeds["biryani_ghar"].status, report.feeds["biryani_ghar"].dropped) == ("ok", 1)
+    rows = menu_db.conn.execute(
+        "SELECT category, coalesce(dish_name_en, dish_name_bn) AS name, option, price_bdt"
+        " FROM menu_items ORDER BY category, name, price_bdt"
+    ).fetchall()
+    assert [tuple(r.values()) for r in rows] == [
+        ("Biryani", "Chicken Biryani", "Half", 250),
+        ("Biryani", "Chicken Biryani", "Full", 450),
+        ("Biryani", "Mutton Biryani", None, 350),
+        ("Drinks", "Borhani", None, 80),
+        ("Drinks", "Lassi", None, 120),
+        ("Drinks", "লাচ্ছি", None, 120),
+    ]
+    stored = menu_db.conn.execute("SELECT menu_items::text AS row FROM menu_items").fetchall()
+    assert not [r for r in stored if "secret spices" in r["row"] or "/img/" in r["row"]]
+
+
+def herfy_items(db, name: str) -> list[tuple]:
+    rows = db.conn.execute(
+        "SELECT category, option, price_bdt FROM menu_items"
+        " WHERE menu_source_id = 'herfy' AND dish_name_en = %s ORDER BY category, price_bdt",
+        (name,),
+    ).fetchall()
+    return [tuple(r.values()) for r in rows]
+
+
+def test_herfy_burger_combo_lines_become_two_options(menu_db, tmp_path):
+    report = run(menu_db, replay(tmp_path, "herfy"))
+
+    assert (report.feeds["herfy"].status, report.feeds["herfy"].dropped) == ("ok", 0)
+    assert herfy_items(menu_db, "Big Herfy") == [
+        ("Fan Favourite Burgers", "Beef Burger", 399),
+        ("Fan Favourite Burgers", "Combo", 598),
+    ]
+    assert herfy_items(menu_db, "Fried Chicken") == [
+        ("Chicken Items", "1 PC", 169),
+        ("Chicken Items", "2 PCS", 319),
+        ("Chicken Items", "4 PCS", 599),
+    ]
+
+
+def test_herfy_categories_come_from_its_menu_index(menu_db, tmp_path):
+    run(menu_db, replay(tmp_path, "herfy"))
+
+    categories = {
+        r["category"]
+        for r in menu_db.conn.execute("SELECT DISTINCT category FROM menu_items").fetchall()
+    }
+    assert categories == {
+        "Fan Favourite Burgers", "Signature Burgers", "Supreme Burgers", "Meat Lovers",
+        "Kiddie Meals", "Wraps", "Sides", "Salad", "Chicken Items", "Ice Cream", "Premium Shakes",
+        "Mocktails", "Drinks", "Meals", "Coffee",
+    }  # fmt: skip
+    # A subtitle that only repeats the section's name is not an option.
+    assert herfy_items(menu_db, "Value Meal") == [("Meals", None, 439)]
+    assert herfy_items(menu_db, "Chicken Nuggets") == [
+        ("Chicken Items", "6 PCS", 229),
+        ("Chicken Items", "12 PCS", 429),
+        ("Kiddie Meals", None, 459),
+    ]
+
+
+def kiva_items(db, menu_id: str) -> list[dict]:
+    return db.conn.execute(
+        "SELECT category, dish_name_en, option, price_bdt FROM menu_items"
+        " WHERE menu_source_id = %s",
+        (menu_id,),
+    ).fetchall()
+
+
+def test_kiva_han_has_one_menu_per_outlet(menu_db, tmp_path):
+    report = run(menu_db, replay(tmp_path, "kiva_han"))
+
+    assert report.feeds["kiva_han"].status == "ok"
+    sources = menu_db.conn.execute(
+        "SELECT id, scope, outlet_label FROM menu_sources ORDER BY id"
+    ).fetchall()
+    assert [tuple(s.values()) for s in sources] == [
+        ("kiva_han:gulshan_1", "outlet", "Gulshan-1"),
+        ("kiva_han:sylhet", "outlet", "Sylhet"),
+    ]
+    gulshan, sylhet = (
+        kiva_items(menu_db, "kiva_han:gulshan_1"),
+        kiva_items(menu_db, "kiva_han:sylhet"),
+    )
+    espresso = {
+        "category": "Coffee",
+        "dish_name_en": "Espresso",
+        "option": "Regular",
+        "price_bdt": 190,
+    }
+    assert espresso in gulshan
+    assert espresso in sylhet
+    assert ("French Fries", "R: 150g") in {(i["dish_name_en"], i["option"]) for i in gulshan}
+    assert 0 < len(sylhet) < len(gulshan)
+
+
+GULSHAN_UPAZILA, SYLHET, CHATTOGRAM = "BD30262500", "BD6091", "BD2015"
+
+
+def seed_kiva_geo(db) -> None:
+    square = "POLYGON((91 22, 92 22, 92 23, 91 23, 91 22))"
+    for code in (SYLHET, CHATTOGRAM):
+        db.conn.execute(
+            "INSERT INTO geo_districts (id, name_en, name_bn, geom)"
+            " VALUES (%s, %s, '', ST_GeomFromText(%s, 4326))",
+            (code, code, square),
+        )
+    db.conn.execute(
+        "INSERT INTO geo_upazilas (id, district_id, name_en, name_bn, geom)"
+        " VALUES (%s, 'BD3026', 'Dhaka North', '', ST_GeomFromText(%s, 4326))",
+        (GULSHAN_UPAZILA, square),
+    )
+
+
+def kiva_place(db, name: str, district: str, upazila: str | None = None, **tags: str) -> str:
+    return db.insert_place(
+        name_en=name,
+        name_norm=name.lower(),
+        district_id=district,
+        upazila_id=upazila,
+        tags=json.dumps({"website": "https://www.kivahancafe.com/"} | tags),
+    )
+
+
+def test_an_outlet_menu_links_only_places_in_its_area(menu_db, tmp_path):
+    seed_kiva_geo(menu_db)
+    gulshan = kiva_place(
+        menu_db, "Kiva Han", "BD3026", GULSHAN_UPAZILA, **{"addr:suburb": "Gulshan 1"}
+    )
+    kiva_place(menu_db, "Kiva Han Banani", "BD3026", GULSHAN_UPAZILA)
+    sylhet = kiva_place(menu_db, "Kiva Han", SYLHET)
+    kiva_place(menu_db, "Kiva Han", CHATTOGRAM)
+
+    run(menu_db, replay(tmp_path, "kiva_han"))
+
+    assert links(menu_db) == {
+        (gulshan, "kiva_han:gulshan_1", "website_hosts"),
+        (sylhet, "kiva_han:sylhet", "website_hosts"),
+    }
+
+
+def herfy_place(db, website: str = "http://www.herfybd.com/", **place) -> str:
+    return db.insert_place(
+        name_en="Herfy", name_norm="herfy", tags=json.dumps({"website": website}), **place
+    )
+
+
+def test_a_place_whose_website_host_matches_gets_the_menu(menu_db, tmp_path):
+    herfy = herfy_place(menu_db)
+    contact = menu_db.insert_place(
+        name_en="Herfy Gulshan",
+        tags=json.dumps({"contact:website": "https://HERFYBD.com./menu.ashx"}),
+    )
+    menu_db.insert_place(name_en="Herfy", name_norm="herfy")  # the name alone links nothing
+
+    run(menu_db, replay(tmp_path, "herfy"))
+
+    assert links(menu_db) == {
+        (herfy, "herfy", "website_hosts"),
+        (contact, "herfy", "website_hosts"),
+    }
+
+
+def test_brand_wikidata_links_a_place(menu_db, tmp_path):
+    rule = "      website_hosts: [herfybd.com]\n"
+    shipped = DEFAULT_ALLOWLIST.read_text(encoding="utf-8")
+    assert shipped.count(rule) == 1
+    allowlist = tmp_path / "allowlist.yaml"
+    allowlist.write_text(
+        shipped.replace(rule, rule + "      brand_wikidata: [Q5738371]\n"), encoding="utf-8"
+    )
+    branded = menu_db.insert_place(name_en="Herfy", tags=json.dumps({"brand:wikidata": "Q5738371"}))
+    menu_db.insert_place(name_en="Other", tags=json.dumps({"brand:wikidata": "Q1"}))
+    source = locate_menus(
+        {"FOOD_MENUS_FIXTURES": str(FIXTURES), "FOOD_MENUS": "herfy"},
+        allowlist=allowlist,
+        feeds_dir=tmp_path / "feeds",
+    )
+    assert source is not None
+
+    run(menu_db, source)
+
+    assert links(menu_db) == {(branded, "herfy", "brand_wikidata")}
+
+
+def test_merged_hidden_or_inactive_places_are_never_linked_and_stale_links_go(menu_db, tmp_path):
+    survivor = herfy_place(menu_db)
+    herfy_place(menu_db, merged_into=survivor, is_active=False)
+    herfy_place(menu_db, is_hidden=True)
+    herfy_place(menu_db, is_active=False)
+    moved = herfy_place(menu_db)
+    source = replay(tmp_path, "herfy")
+    run(menu_db, source)
+    first = links(menu_db)
+
+    menu_db.conn.execute(
+        "UPDATE places SET tags = %s WHERE id = %s",
+        (json.dumps({"website": "https://burger.example/"}), moved),
+    )
+    run(menu_db, source, at(28))
+
+    assert first == {(survivor, "herfy", "website_hosts"), (moved, "herfy", "website_hosts")}
+    assert links(menu_db) == {(survivor, "herfy", "website_hosts")}

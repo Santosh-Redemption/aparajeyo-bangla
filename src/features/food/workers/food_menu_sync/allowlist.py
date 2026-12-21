@@ -25,6 +25,8 @@ _FEED = re.compile(r"[a-z0-9_]+")
 _ADM2 = re.compile(r"BD\d{4}")
 _ADM3 = re.compile(r"BD\d{8}")
 _WIKIDATA = re.compile(r"Q\d+")
+# One word, as food_menu_sync.sync matches it against a place's normalised name and address.
+_AREA_KEY = re.compile(r"[a-z0-9]+")
 _SOURCE_KEYS = {
     "feed",
     "brand",
@@ -131,6 +133,8 @@ def _outlet(entry: Any, feed: str) -> OutletConfig:
     ):
         raise AllowlistError(f"{feed}:{key}: P-codes must be ADM3 (BD + 8 digits) or ADM2 (BD + 4)")
     areas = tuple(a.lower() for a in _strings(raw.get("area_keys"), "area_keys", feed))
+    if any(not _AREA_KEY.fullmatch(a) for a in areas):
+        raise AllowlistError(f"{feed}:{key}: area_keys are single words of a-z and 0-9")
     return OutletConfig(key, label, upazilas, districts, areas)
 
 

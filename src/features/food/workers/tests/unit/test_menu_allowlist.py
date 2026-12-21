@@ -69,6 +69,17 @@ SOCIAL = "face" + "book.com"
         {"feed": "Herfy BD"},
         {"outlets": [{"key": "x", "label": "X", "upazila_ids": ["BD12"]}]},
         {"outlets": [{"key": "x", "label": "X"}]},
+        # Area keys are single words: places match them as whole words of their name or address.
+        {
+            "outlets": [
+                {
+                    "key": "x",
+                    "label": "X",
+                    "upazila_ids": ["BD30262500"],
+                    "area_keys": ["gulshan 1"],
+                }
+            ]
+        },
         {"surprise": True},
     ],
 )
