@@ -188,6 +188,8 @@ export interface MapState {
   selectedDistrictCode: string | null;
   /** ADM2_PCODE of the selected district (e.g. `BD3093`); always in sync with `selectedDistrictCode`. */
   selectedDistrictPcode: string | null;
+  /** District of the last panel the user closed, so the next pick still counts as a switch. */
+  closedDistrictPcode: string | null;
   hoveredDistrictCode: string | null;
   theme: Theme;
   homeTheme: Theme;
@@ -461,6 +463,7 @@ export const useMapStore = create<MapState>((set, get) => ({
 
   selectedDistrictCode: null,
   selectedDistrictPcode: null,
+  closedDistrictPcode: null,
   hoveredDistrictCode: null,
   theme: readStoredTheme() ?? 'light',
   homeTheme: 'light',
@@ -788,12 +791,36 @@ export const useMapStore = create<MapState>((set, get) => ({
     track('district_opened', { source: source ?? 'map' });
     developingEventDetailSeq += 1;
     set((state) => {
-      const section = sectionForDistrict(state.lens, source, Boolean(state.overlays.weather));
+      const pcode = districtSlugToPcode(slug);
+      const districtChanged = pcode !== null && pcode !== state.selectedDistrictPcode;
+      const openOnDistrict = state.panel.open && state.selection?.kind === 'district';
+      // Picking another district on the map or in search keeps the tab the user is reading.
+      // Alert and news sources still open their own section.
+      const keepSection =
+        districtChanged && openOnDistrict && (source === 'map' || source === 'search');
+      const section = keepSection
+        ? state.panel.section
+        : sectionForDistrict(state.lens, source, Boolean(state.overlays.weather));
+      // The lens's district filter moves with the selection. Only a switch from an earlier district
+      // does this, so a chip the user cleared stays cleared, and the first pick (which may be the
+      // location lookup on page load) leaves a filter from the URL alone. URL hydration and
+      // Back/Forward never call this action.
+      const previous = state.selectedDistrictPcode ?? state.closedDistrictPcode;
+      const followsSwitch = (lens: 'food' | 'travel', filter: string | null) =>
+        previous !== null &&
+        previous !== pcode &&
+        districtChanged &&
+        state.lens === lens &&
+        (filter !== null || (openOnDistrict && state.panel.section === lens));
       return {
         selection: { kind: 'district', slug },
         panel: { ...state.panel, open: true, section, minimized: false, source },
         selectedDistrictCode: slug,
-        selectedDistrictPcode: districtSlugToPcode(slug),
+        selectedDistrictPcode: pcode,
+        ...(followsSwitch('food', state.foodDistrictPcode) ? { foodDistrictPcode: pcode } : {}),
+        ...(followsSwitch('travel', state.travelDistrictPcode)
+          ? { travelDistrictPcode: pcode }
+          : {}),
         selectedFoodPinId: null,
         foodFlyToCoordinates: null,
         selectedTravelPinId: null,
@@ -904,6 +931,7 @@ export const useMapStore = create<MapState>((set, get) => ({
 
   closePanel: () =>
     set((state) => ({
+      closedDistrictPcode: state.selectedDistrictPcode ?? state.closedDistrictPcode,
       selection: null,
       panel: { ...state.panel, open: false, detent: 'peek', minimized: false },
       selectedDistrictCode: null,

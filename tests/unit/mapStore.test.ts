@@ -12,6 +12,8 @@ import {
   type AlertUpsertedPayload,
   type NewsPinFeature,
 } from '../../src/features/news';
+import { applyParsedV2UrlToStore } from '../../src/lib/mapHistory';
+import { parseV2UrlState } from '../../src/lib/mapUrlState';
 
 function resetStore() {
   useMapStore.setState({
@@ -35,6 +37,9 @@ function resetStore() {
     foodSort: 'default',
     foodPins: [],
     isFoodListOpen: false,
+    foodDistrictPcode: null,
+    travelDistrictPcode: null,
+    closedDistrictPcode: null,
     selectedNewsPinId: null,
     hoveredNewsPinId: null,
     newsFlyToCoordinates: null,
@@ -503,5 +508,102 @@ describe('useMapStore v2.2 News & Official Alerts mutations and drawer mutual ex
     store.getState().toggleTravelSeason('winter');
     assert.deepEqual(store.getState().travelCategories, ['beach_coast']);
     assert.deepEqual(store.getState().travelSeasons, ['winter']);
+  });
+});
+
+describe('useMapStore district switch moves the lens district filter', () => {
+  beforeEach(() => {
+    resetStore();
+  });
+
+  const state = () => useMapStore.getState();
+
+  for (const lens of ['food', 'travel'] as const) {
+    const filter = () =>
+      lens === 'food' ? state().foodDistrictPcode : state().travelDistrictPcode;
+    const setFilter = (pcode: string | null) =>
+      lens === 'food'
+        ? state().setFoodDistrictPcode(pcode)
+        : state().setTravelDistrictPcode(pcode);
+    const openTangailOnTab = () => {
+      state().setLens(lens);
+      state().selectDistrict('tangail', 'map');
+      setFilter('BD3093');
+    };
+
+    it(`moves the ${lens} filter to the newly picked district and keeps the tab`, () => {
+      openTangailOnTab();
+      state().selectDistrict('sirajganj', 'search');
+
+      assert.equal(filter(), 'BD5088');
+      assert.equal(state().panel.section, lens);
+      assert.equal(state().panel.open, true);
+      assert.equal(state().panel.minimized, false);
+    });
+
+    it(`moves an active ${lens} filter after the panel was closed`, () => {
+      openTangailOnTab();
+      state().closePanel();
+      state().selectDistrict('sirajganj', 'map');
+
+      assert.equal(filter(), 'BD5088');
+    });
+
+    it(`leaves a cleared ${lens} filter cleared until the district changes`, () => {
+      openTangailOnTab();
+      setFilter(null);
+      state().selectDistrict('tangail', 'map');
+      assert.equal(filter(), null);
+
+      state().selectDistrict('sirajganj', 'map');
+      assert.equal(filter(), 'BD5088');
+    });
+
+    it(`keeps a ${lens} filter from the URL when the first district is picked`, () => {
+      // The location lookup on page load picks a district the same way a map click does
+      const param = lens === 'food' ? 'fd' : 'td';
+      applyParsedV2UrlToStore(parseV2UrlState(`?lens=${lens}&${param}=tangail`));
+      state().selectDistrict('sirajganj', 'map');
+
+      assert.equal(filter(), 'BD3093');
+    });
+
+    it(`never adds a ${lens} filter when the panel was closed with none`, () => {
+      state().setLens(lens);
+      state().selectDistrict('tangail', 'map');
+      state().closePanel();
+      state().selectDistrict('sirajganj', 'map');
+
+      assert.equal(filter(), null);
+    });
+  }
+
+  it('leaves both filters alone on the plain map', () => {
+    state().setFoodDistrictPcode('BD3093');
+    state().setTravelDistrictPcode('BD3093');
+    state().selectDistrict('sirajganj', 'map');
+
+    assert.equal(state().foodDistrictPcode, 'BD3093');
+    assert.equal(state().travelDistrictPcode, 'BD3093');
+  });
+
+  it('keeps the Alerts tab on a map switch but follows an alert or news source', () => {
+    state().selectDistrict('tangail', 'alert');
+    state().selectDistrict('sirajganj', 'map');
+    assert.equal(state().panel.section, 'alerts');
+
+    state().selectDistrict('tangail', 'news');
+    assert.equal(state().panel.section, 'news');
+  });
+
+  it('leaves URL state as parsed: hydration and Back/Forward are not a switch', () => {
+    state().setLens('food');
+    state().selectDistrict('tangail', 'map');
+    state().setFoodDistrictPcode('BD3093');
+
+    applyParsedV2UrlToStore(parseV2UrlState('?lens=food&d=sirajganj'));
+
+    assert.equal(state().selectedDistrictPcode, 'BD5088');
+    assert.equal(state().foodDistrictPcode, null);
   });
 });

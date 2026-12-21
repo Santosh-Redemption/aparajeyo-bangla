@@ -4778,3 +4778,177 @@ test.describe('Map UX news calendar and desktop Ora clearance', () => {
     });
   }
 });
+
+const SWITCH_DISTRICTS = {
+  BD3093: { coordinates: [89.92, 24.25], name: 'Tangail' },
+  BD5088: { coordinates: [89.7, 24.45], name: 'Sirajganj' },
+} as const;
+
+/** One pin per district, filtered by `district_id` as the real pins endpoint does. */
+async function mockSwitchPins(page: Page, overlay: 'food' | 'travel') {
+  await page.route(new RegExp(`/api/v1/pins\\?.*overlay=${overlay}`), (route) => {
+    const districtId = new URL(route.request().url()).searchParams.get('district_id');
+    const features = Object.entries(SWITCH_DISTRICTS)
+      .filter(([pcode]) => !districtId || pcode === districtId)
+      .map(([pcode, district]) => {
+        const id = `aaaaaaaa-0000-4000-8000-00000000${pcode.slice(2)}`;
+        return {
+          type: 'Feature',
+          id,
+          geometry: { type: 'Point', coordinates: district.coordinates },
+          properties: {
+            id,
+            pin_type: `${overlay}_poi`,
+            district_id: pcode,
+            upazila_id: null,
+            name_en: `${district.name} ${overlay} place`,
+            name_bn: null,
+            category: overlay === 'food' ? 'restaurant' : 'heritage_historical',
+            has_video: false,
+            thumbnail_url: null,
+            source: 'osm',
+            view_count: 0,
+            rating: null,
+          },
+        };
+      });
+    return route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'application/json',
+      body: JSON.stringify({
+        type: 'FeatureCollection',
+        metadata: {
+          overlay,
+          district_id: districtId,
+          total_count: features.length,
+          truncated: false,
+          dataset_version: '2026-12-12',
+          attribution_text: '© OpenStreetMap contributors',
+        },
+        features,
+      }),
+    });
+  });
+}
+
+/** District codes of the pins the map is drawing. */
+async function mapPinDistricts(page: Page, source: 'food-pois' | 'travel-pois') {
+  return page.evaluate((id) => {
+    const map = (window as unknown as {
+      __aparajeyo_map: {
+        getSource: (s: string) => {
+          serialize: () => { data: { features: Array<{ properties: { district_id: string } }> } };
+        };
+      };
+    }).__aparajeyo_map;
+    return map.getSource(id).serialize().data.features.map((f) => f.properties.district_id);
+  }, source);
+}
+
+async function searchDistrict(page: Page, name: string) {
+  await page.getByTestId('search-input').fill(name);
+  await page
+    .getByTestId('search-results-dropdown')
+    .getByRole('option', { name: new RegExp(name) })
+    // Loaded pins are searchable too; theirs are named "<district> <overlay> place"
+    .filter({ hasNotText: 'place' })
+    .first()
+    .click();
+  await expect(page.getByTestId('district-panel-title')).toHaveText(name);
+}
+
+async function clickMapAt(page: Page, lngLat: readonly [number, number]) {
+  await page.waitForFunction(
+    () => !(window as unknown as { __aparajeyo_map: { isMoving: () => boolean } }).__aparajeyo_map.isMoving()
+  );
+  const point = await page.evaluate((ll) => {
+    const map = (window as unknown as {
+      __aparajeyo_map: {
+        project: (c: readonly [number, number]) => { x: number; y: number };
+        getCanvas: () => HTMLCanvasElement;
+      };
+    }).__aparajeyo_map;
+    const rect = map.getCanvas().getBoundingClientRect();
+    const p = map.project(ll);
+    return { x: rect.left + p.x, y: rect.top + p.y };
+  }, lngLat);
+  await page.mouse.click(point.x, point.y);
+}
+
+test.describe('ui-polish-8: switching districts moves the lens filter and pins', () => {
+  test.beforeEach(async ({ page }) => {
+    // Registered first so the specific mocks win: search also calls Food and Travel.
+    await page.route(/127\.0\.0\.1:(8001|8002|8005)\//, (route) =>
+      route.fulfill({
+        status: 200,
+        headers: { 'access-control-allow-origin': '*' },
+        contentType: 'application/json',
+        body: '{"items":[],"features":[],"results":[]}',
+      })
+    );
+    await mockDistrictApis(page);
+    await mockSwitchPins(page, 'food');
+    await mockSwitchPins(page, 'travel');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openDistrict(page, { lang: 'en', d: 'tangail' });
+  });
+
+  for (const lens of ['food', 'travel'] as const) {
+    const param = lens === 'food' ? 'fd' : 'td';
+    for (const via of ['search', 'map'] as const) {
+      test(`the ${lens} filter and pins follow a district picked by ${via}`, async ({ page }) => {
+        const chip = page.getByTestId(`${lens}-district-chip`);
+        const tab = page.getByTestId(`district-tab-${lens}`);
+        const shot = async (name: string) => {
+          const outDir = process.env.MAP_QA_OUT_DIR;
+          if (!outDir || lens !== 'food' || via !== 'search') return;
+          await page.waitForTimeout(1500);
+          await page.screenshot({ path: `${outDir}/${name}` });
+        };
+
+        await tab.click();
+        await expect(chip).toContainText('Tangail');
+        await expect.poll(() => mapPinDistricts(page, `${lens}-pois`)).toEqual(['BD3093']);
+        await shot('01-tangail-food.png');
+
+        if (via === 'search') await searchDistrict(page, 'Sirajganj');
+        else await clickMapAt(page, SWITCH_DISTRICTS.BD5088.coordinates);
+
+        await expect(page.getByTestId('district-panel-title')).toHaveText('Sirajganj');
+        await expect(chip).toContainText('Sirajganj');
+        await expect.poll(() => mapPinDistricts(page, `${lens}-pois`)).toEqual(['BD5088']);
+        await expect(page).toHaveURL(new RegExp(`[?&]${param}=sirajganj(&|$)`));
+        await expect(tab).toHaveAttribute('aria-selected', 'true');
+        await expect(sheet(page)).not.toHaveAttribute('data-minimized', 'true');
+        await shot('02-sirajganj-food-after-switch.png');
+      });
+    }
+
+    test(`a cleared ${lens} district chip stays cleared`, async ({ page }) => {
+      const chip = page.getByTestId(`${lens}-district-chip`);
+      await page.getByTestId(`district-tab-${lens}`).click();
+      await searchDistrict(page, 'Sirajganj');
+      await expect(chip).toContainText('Sirajganj');
+
+      await page.getByTestId(`${lens}-district-clear`).click();
+      await expect(chip).toHaveCount(0);
+      // Picking the district already selected is not a switch
+      await searchDistrict(page, 'Sirajganj');
+      await page.waitForTimeout(1000);
+      await expect(chip).toHaveCount(0);
+      await expect(page).not.toHaveURL(new RegExp(`[?&]${param}=`));
+    });
+  }
+
+  for (const section of ['news', 'alerts'] as const) {
+    test(`the ${section} tab stays open across a district switch`, async ({ page }) => {
+      await page.getByTestId(`district-tab-${section}`).click();
+      await searchDistrict(page, 'Sirajganj');
+      await expect(page.getByTestId(`district-tab-${section}`)).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+    });
+  }
+});
