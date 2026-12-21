@@ -387,6 +387,7 @@ test.describe('Map UI v2 QA & Cutover Suite (Chunk 15 / SPEC §2.11)', () => {
           review_count: 2,
           view_count: 19,
           updated_at: '2026-12-01T12:00:00+06:00',
+          has_menu: false,
         }),
       })
     );

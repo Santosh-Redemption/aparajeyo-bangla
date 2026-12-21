@@ -893,6 +893,7 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
       review_count: 3,
       view_count: 42,
       updated_at: '2026-12-01T12:00:00+06:00',
+      has_menu: false,
     };
 
     const corsHeaders = { 'access-control-allow-origin': '*' };
@@ -1114,6 +1115,7 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
           review_count: 5,
           view_count: 88,
           updated_at: '2026-12-01T12:00:00+06:00',
+          has_menu: false,
         }),
       })
     );
