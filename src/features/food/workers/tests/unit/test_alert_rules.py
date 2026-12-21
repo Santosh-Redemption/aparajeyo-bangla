@@ -51,12 +51,12 @@ def test_every_metric_in_a_rule_is_recorded_by_the_code():
             assert f'"{recorded}"' in source, f"{rule['alert']}: {name}"
 
 
-def test_the_failure_alert_names_the_three_workflows():
+def test_the_failure_alert_names_the_four_workflows():
     (rule,) = [r for r in rules() if r["alert"] == "FoodWorkerRunFailed"]
 
     (names,) = re.findall(r'workflow=~"([^"]+)"', rule["expr"])
 
-    assert {"food_poi_import", "food_photo_sync", DAILY} == set(names.split("|"))
+    assert {"food_poi_import", "food_photo_sync", "food_menu_sync", DAILY} == set(names.split("|"))
 
 
 def test_the_thresholds_are_the_guides():

@@ -39,11 +39,11 @@ def eventually[T](probe: Callable[[], T | None], worker: subprocess.Popen, secon
 
 
 def registered(hatchet: Hatchet, namespace: str) -> dict[str, str] | None:
-    """The ids of the four workflows, once they and an active worker are known to the engine."""
+    """The ids of the five workflows, once they and an active worker are known to the engine."""
     rows = hatchet.workflows.list(limit=200).rows or []
     found = {row.name: row.metadata.id for row in rows if row.name.startswith(namespace)}
     active = [w for w in hatchet.workers.list().rows or [] if w.status == "ACTIVE"]
-    return found if len(found) == 4 and active else None
+    return found if len(found) == 5 and active else None
 
 
 def run_daily(hatchet: Hatchet, workflow: str, worker: subprocess.Popen):
@@ -255,3 +255,16 @@ def test_the_worker_reports_the_open_dead_letters_until_they_are_resolved(
     # Resolved by an operator, outside the worker.
     seeded_db.conn.execute("UPDATE youtube_dead_letters SET resolved_at = now()")
     eventually(lambda: open_letters(0), worker, seconds=30)
+
+
+def test_menu_sync_is_registered_with_its_cron(worker, namespace):
+    hatchet = Hatchet(config=ClientConfig(namespace=namespace))
+
+    workflows = eventually(lambda: registered(hatchet, namespace), worker)
+
+    menus = workflows[f"{namespace}food_menu_sync"]
+    crons = hatchet.cron.list(workflow_id=menus).rows or []
+    assert [c.cron for c in crons] == ["0 20 * * 0"]  # Sundays 20:00 UTC: 02:00 BST on Monday
+    declared = hatchet.workflows.get_version(menus).workflow_config
+    assert declared is not None
+    assert {task["ReadableId"] for task in declared["Tasks"]} >= {"sync_menus"}

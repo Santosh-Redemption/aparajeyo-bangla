@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import time
 from collections.abc import Callable, Mapping
@@ -33,10 +34,12 @@ from food_menu_sync.hosts import normalise_host
 from food_menu_sync.model import MenuItem, MenuItemDraft, to_item
 from food_menu_sync.readers import READERS, ApprovedClient
 from food_poi_import.chain_scraper import FixtureTransport, PoliteClient
+from food_shared import telemetry
 from food_shared.bangla_norm import normalize_text
 from food_shared.cache import bump_epoch
-from food_shared.clock import Clock
-from food_shared.config import DATA_DIR
+from food_shared.clock import Clock, SystemClock
+from food_shared.config import DATA_DIR, load_env_files, require
+from food_shared.db import get_pg_connection
 
 log = logging.getLogger(__name__)
 
@@ -475,3 +478,26 @@ def sync_menus(
     if changed:
         bump_epoch(valkey, "menu_sync")
     return MenuReport(run_id, outcomes, changed=changed)
+
+
+def run_configured_sync(env: Mapping[str, str]) -> dict[str, Any]:
+    """One menu run from the environment (spec §6.1 switches); without input it changes nothing."""
+    source = locate_menus(env)
+    if source is None:
+        log.info("no menu input: set FOOD_MENUS_LIVE=1 or FOOD_MENUS_FIXTURES")
+        return {"skipped": "no menu input"}
+    database_url, valkey_url = require(env, "DATABASE_URL", "VALKEY_URL")
+    with get_pg_connection(database_url) as conn, Valkey.from_url(valkey_url) as valkey:
+        report = sync_menus(conn, source, SystemClock(), valkey=valkey)
+    return {
+        "run_id": report.run_id,
+        "changed": report.changed,
+        "feeds": {feed: outcome.__dict__ for feed, outcome in report.feeds.items()},
+    }
+
+
+def main() -> None:
+    load_env_files()
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    telemetry.configure_from_env(os.environ)
+    print(json.dumps(run_configured_sync(os.environ), ensure_ascii=False))

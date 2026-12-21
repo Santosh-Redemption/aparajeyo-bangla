@@ -92,6 +92,39 @@ else
   fail "c6 expected exit 0 for a clean chain adapter, got exit $status"
 fi
 
+# ADR-F15: a menu source is never an aggregator, Google, TripAdvisor or a social network, outside
+# the one deny-list file. The menu allowlist is covered too.
+for planted in "URL = 'https://www.food%s.com.bd/x'" "URL = 'https://maps.%s.com/x'" \
+  "URL = 'https://www.trip%s.com/x'" "URL = 'https://www.face%s.com/x'"; do
+  word=$(case $planted in *food*) echo panda ;; *maps*) echo google ;; *trip*) echo advisor ;; *) echo book ;; esac)
+  fresh
+  mkdir -p "$work/food/workers/food_menu_sync/readers"
+  # shellcheck disable=SC2059  # the format is the planted line
+  printf "$planted\n" "$word" >"$work/food/workers/food_menu_sync/readers/site.py"
+  check
+  if [[ $status -eq 1 && "$out" == *"ADR-F15"* ]]; then
+    pass "c7 a menu reader may not contain: ${planted/\%s/$word}"
+  else
+    fail "c7 expected exit 1 naming ADR-F15 for '$planted', got exit $status"
+  fi
+done
+fresh
+mkdir -p "$work/food/workers/food_menu_sync" "$work/food/workers/food_shared"
+printf "_DENIED = 'food%s'\n" panda >"$work/food/workers/food_menu_sync/hosts.py"
+check
+if [[ $status -eq 0 ]]; then
+  pass "c7 the deny-list file may name the denied hosts"
+else
+  fail "c7 expected exit 0 for hosts.py, got exit $status"
+fi
+printf "host: www.trip%s.com\n" advisor >"$work/food/workers/food_shared/menu_allowlist.yaml"
+check
+if [[ $status -eq 1 && "$out" == *"ADR-F15"* ]]; then
+  pass "c7 the menu allowlist may not name a denied host"
+else
+  fail "c7 expected exit 1 for the allowlist, got exit $status"
+fi
+
 fresh
 out=$(RIPGREP=ripgrep-that-is-not-installed bash "$work/food/scripts/compliance-grep.sh" 2>&1)
 status=$?

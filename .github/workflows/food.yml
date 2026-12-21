@@ -169,7 +169,7 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run mypy --strict food_shared food_poi_import food_photo_sync food_youtube_index food_video_match food_cache_warm food_hatchet
+      - run: uv run mypy --strict food_shared food_poi_import food_photo_sync food_youtube_index food_video_match food_cache_warm food_hatchet food_menu_sync
       # `not golden`: the golden set is still synthetic, so push CI does not gate on it (see `golden`).
       - run: uv run pytest -m "(unit or integration) and not golden" --maxfail=1 -q
       # Slice 3.16: the daily DAG against a real Hatchet-lite.

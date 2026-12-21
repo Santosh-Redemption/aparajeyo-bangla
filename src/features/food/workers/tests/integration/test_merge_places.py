@@ -395,3 +395,51 @@ def test_a_merge_across_a_district_border_keeps_the_post_in_its_district(db, wor
         (post,),
     ).fetchone()
     assert row == {"district_id": "BD3026", "place": survivor, "edited_at": None}
+
+
+def add_menu_link(db, place: str, menu: str = "herfy") -> None:
+    if not db.conn.execute("SELECT 1 FROM menu_sources WHERE id = %s", (menu,)).fetchone():
+        db._insert(
+            "menu_sources",
+            {
+                "id": menu,
+                "feed": menu,
+                "brand": menu.title(),
+                "scope": "brand",
+                "host": "herfybd.com",
+                "menu_url": "https://herfybd.com/menu.ashx",
+                "prices_may_vary": False,
+                "status": "ok",
+            },
+        )
+    db._insert(
+        "place_menu_links",
+        {"place_id": place, "menu_source_id": menu, "linked_by": "website_hosts"},
+    )
+
+
+def menu_links(db) -> set[tuple[str, str]]:
+    rows = db.conn.execute(
+        "SELECT place_id::text AS place, menu_source_id FROM place_menu_links"
+    ).fetchall()
+    return {(r["place"], r["menu_source_id"]) for r in rows}
+
+
+def test_a_merge_moves_menu_links_to_the_survivor(db, worker):
+    loser, survivor = osm_and_overture(db)
+    add_menu_link(db, loser)
+
+    merge(worker, loser, survivor)
+
+    assert menu_links(db) == {(survivor, "herfy")}
+
+
+def test_a_merge_with_the_same_link_on_both_keeps_one(db, worker):
+    loser, survivor = osm_and_overture(db)
+    add_menu_link(db, loser)
+    add_menu_link(db, survivor)
+    add_menu_link(db, loser, "kiva_han")
+
+    merge(worker, loser, survivor)
+
+    assert menu_links(db) == {(survivor, "herfy"), (survivor, "kiva_han")}

@@ -131,6 +131,7 @@ def merge_places(
 
     _move_reviews(cur, loser_id, survivor_id, merge_id)
     _move_community_tags(cur, loser_id, survivor_id, merge_id)
+    _move_menu_links(cur, loser_id, survivor_id)
     _move_app_views(cur, loser_id, survivor_id, app_views)
     # A match the survivor already has stays on the inactive loser, where nothing shows it.
     cur.execute(
@@ -247,6 +248,23 @@ def _move_community_tags(
         SELECT %(merge)s, NULL::uuid, id, %(loser)s, %(survivor)s FROM replies
         """,
         {"loser": loser_id, "survivor": survivor_id, "merge": merge_id},
+    )
+
+
+def _move_menu_links(cur: psycopg.Cursor[Any], loser_id: str, survivor_id: str) -> None:
+    """Gives the survivor the loser's menu links (v0.8, spec §7): a link the survivor already has is
+    kept once. The next menu sync recomputes every link from its rules anyway."""
+    cur.execute(
+        """
+        WITH moved AS (
+          DELETE FROM place_menu_links WHERE place_id = %(loser)s
+          RETURNING menu_source_id, linked_by
+        )
+        INSERT INTO place_menu_links (place_id, menu_source_id, linked_by)
+        SELECT %(survivor)s, menu_source_id, linked_by FROM moved
+        ON CONFLICT (place_id, menu_source_id) DO NOTHING
+        """,
+        {"loser": loser_id, "survivor": survivor_id},
     )
 
 

@@ -740,3 +740,17 @@ def test_merged_hidden_or_inactive_places_are_never_linked_and_stale_links_go(me
 
     assert first == {(survivor, "herfy", "website_hosts"), (moved, "herfy", "website_hosts")}
     assert links(menu_db) == {(survivor, "herfy", "website_hosts")}
+
+
+def test_food_menu_sync_cli_is_a_no_op_without_input(menu_db, monkeypatch, capsys):
+    from food_menu_sync.sync import main
+
+    for name in ("FOOD_MENUS_FIXTURES", "FOOD_MENUS_LIVE", "FOOD_MENUS"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("DATABASE_URL", menu_db.url)
+    monkeypatch.setattr("food_menu_sync.sync.load_env_files", lambda: None)
+
+    main()
+
+    assert json.loads(capsys.readouterr().out) == {"skipped": "no menu input"}
+    assert menu_db.conn.execute("SELECT count(*) AS n FROM menu_sync_runs").fetchone() == {"n": 0}

@@ -28,4 +28,13 @@ forbid '(IMGPROXY_KEY|IMGPROXY_SALT|S3_SECRET_KEY|ADMIN_PASSWORD|RPC_SECRET):-' 
 if [[ -d workers/food_poi_import/chains ]]; then
   forbid 'goo\.gl|google\.[a-z.]+/maps|maps\.google|googleapis|place_id|[?&]cid=' workers/food_poi_import/chains 'Google map in a chain adapter, ADR-F07'
 fi
+# ADR-F15: menus come only from reviewed first-party sites. Outside the one deny-list file, the menu
+# worker and its allowlist never name an aggregator, Google, TripAdvisor or a social network.
+menu_denied='foodpanda|pathao|hungrynaki|foodibd|ubereats|deliveroo|google\.[a-z.]+|goo\.gl|\bg\.page|googleusercontent|googleapis|tripadvisor|facebook\.com|\bfb\.com|instagram\.com'
+if [[ -d workers/food_menu_sync ]]; then
+  forbid "$menu_denied" workers/food_menu_sync 'Menu source host, ADR-F15' '**/food_menu_sync/hosts.py'
+fi
+if [[ -f workers/food_shared/menu_allowlist.yaml ]]; then
+  forbid "$menu_denied" workers/food_shared/menu_allowlist.yaml 'Menu source host, ADR-F15'
+fi
 exit "$fail"
