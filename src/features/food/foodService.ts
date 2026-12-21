@@ -15,6 +15,7 @@ import {
   CommunityVoteResponseSchema,
   FoodPinDetailSchema,
   FoodPinsFeatureCollectionSchema,
+  FoodPlaceMenuResponseSchema,
   FoodReviewsResponseSchema,
   FoodSearchResponseSchema,
   SubmitFoodReviewResponseSchema,
@@ -34,6 +35,7 @@ import type {
   FoodPinDetail,
   FoodPinSort,
   FoodPinsFeatureCollection,
+  FoodPlaceMenuResponse,
   FoodReviewsResponse,
   FoodSearchQueryParams,
   FoodSearchResponse,
@@ -458,8 +460,10 @@ export function createFoodService({
      * Searches places by name and filters (`GET /api/v1/food/search`). Needs at least one filter. Show the
      * answer's attribution_text with the results.
      */
-    async searchFoodPlaces({ limit, ...query }: FoodSearchQueryParams): Promise<FoodSearchResponse> {
-      const res = await client.api.v1.food.search.$get({ query: { ...query, limit: limit?.toString() } });
+    async searchFoodPlaces({ limit, max_price_bdt, ...query }: FoodSearchQueryParams): Promise<FoodSearchResponse> {
+      const res = await client.api.v1.food.search.$get({
+        query: { ...query, limit: limit?.toString(), max_price_bdt: max_price_bdt?.toString() },
+      });
       if (!res.ok) throw await toApiError(res);
       return FoodSearchResponseSchema.parse(await res.json());
     },
@@ -470,6 +474,16 @@ export function createFoodService({
       const res = await client.api.v1.pins.food[":id"].$get({ param: { id: encodeURIComponent(id) } });
       if (!res.ok) throw await toApiError(res);
       return FoodPinDetailSchema.parse(await res.json());
+    },
+
+    /**
+     * v0.8: a place's menus from approved first-party sites (`GET /api/v1/pins/food/:id/menu`), outlet menus
+     * first; `menus: []` when it has none. Show each menu's attribution wherever a price is shown.
+     */
+    async getFoodPlaceMenu(id: string): Promise<FoodPlaceMenuResponse> {
+      const res = await client.api.v1.pins.food[":id"].menu.$get({ param: { id: encodeURIComponent(id) } });
+      if (!res.ok) throw await toApiError(res);
+      return FoodPlaceMenuResponseSchema.parse(await res.json());
     },
 
     /** A page of a place's approved guest reviews, newest first (`GET /api/v1/pins/food/:id/reviews`). */

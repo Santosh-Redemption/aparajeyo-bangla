@@ -90,6 +90,19 @@ def test_the_allowlist_refuses(tmp_path, change):
         load_allowlist(write(tmp_path, entry))
 
 
+def test_the_menu_page_defaults_to_the_first_menu_url(tmp_path):
+    (plain,) = load_allowlist(write(tmp_path, VALID))
+    (api,) = load_allowlist(write(tmp_path, VALID | {"menu_page": "https://herfybd.com/menu/"}))
+
+    assert plain.menu_page == "https://herfybd.com/menu.ashx"
+    assert api.menu_page == "https://herfybd.com/menu/"
+
+
+def test_the_allowlist_refuses_a_menu_page_on_another_host(tmp_path):
+    with pytest.raises(AllowlistError):
+        load_allowlist(write(tmp_path, VALID | {"menu_page": "https://other.example/menu"}))
+
+
 def test_the_allowlist_refuses_a_duplicate_feed(tmp_path):
     with pytest.raises(AllowlistError):
         load_allowlist(write(tmp_path, VALID, VALID))

@@ -212,3 +212,20 @@ test("c9 concurrent requests for one entry share one read and one producer", asy
   expect(new Set(results.map(({ entry }) => entry.body.toString()))).toEqual(new Set(['{"type":"FeatureCollection"}']));
   expect(await t.cache.cached("food:v2:test:single-flight", 60, schema, produce)).toMatchObject({ hit: true });
 });
+
+// v0.8 (spec §9.3): the raw dish text never names a key, and v0.5 keys keep their shape.
+test("c10 a dish search key is a hash: the hostile text never appears in a Valkey key", async () => {
+  await t.cache.bumpEpoch("test");
+  const hostile = `'%:"${"ক".repeat(56)}`;
+
+  const res = await t.app.request(`/api/v1/food/search?dish=${encodeURIComponent(hostile)}&max_price_bdt=400`);
+  await res.arrayBuffer();
+
+  expect(res.status).toBe(200);
+  const keys = await valkey.client.keys("food:v2:search:*");
+  expect(keys.length).toBeGreaterThan(0);
+  for (const key of keys) {
+    expect(key).toMatch(/^food:v2:search:[^:]+:\d+:[0-9a-f]{16}$/);
+    expect(key).not.toContain("ক");
+  }
+});

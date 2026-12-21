@@ -34,6 +34,7 @@ _SOURCE_KEYS = {
     "host",
     "reader",
     "menu_urls",
+    "menu_page",
     "prices_may_vary",
     "reviewed",
     "link",
@@ -77,6 +78,9 @@ class MenuSourceConfig:
     host: str
     reader: str
     menu_urls: tuple[str, ...]
+    # The page people read, linked in the menu's credit: menu_urls[0] unless the menu is read from
+    # data (a Store API) rather than from that page.
+    menu_page: str
     prices_may_vary: bool
     link: LinkRules
     outlets: tuple[OutletConfig, ...]
@@ -164,6 +168,10 @@ def _source(entry: Any) -> MenuSourceConfig:
         parts = urlsplit(url)
         if parts.scheme != "https" or (parts.hostname or "") != host.lower():
             raise AllowlistError(f"{feed}: menu_urls must be https:// URLs on {host}")
+    page = raw.get("menu_page", urls[0] if urls else "")
+    page_parts = urlsplit(page) if isinstance(page, str) else None
+    if page_parts is None or page_parts.scheme != "https" or page_parts.hostname != host.lower():
+        raise AllowlistError(f"{feed}: menu_page must be an https:// URL on {host}")
     if not isinstance(raw["prices_may_vary"], bool):
         raise AllowlistError(f"{feed}: prices_may_vary must be true or false")
     outlets = raw.get("outlets") or []
@@ -179,6 +187,7 @@ def _source(entry: Any) -> MenuSourceConfig:
         host=host.lower(),
         reader=raw["reader"],
         menu_urls=urls,
+        menu_page=page,
         prices_may_vary=raw["prices_may_vary"],
         link=_link(raw["link"], feed),
         outlets=tuple(_outlet(o, feed) for o in outlets),

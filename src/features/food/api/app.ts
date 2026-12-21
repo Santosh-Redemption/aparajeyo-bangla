@@ -3,8 +3,10 @@ import { cors } from "hono/cors";
 import { etag, RETAINED_304_HEADERS } from "hono/etag";
 import type { JSONParsed } from "hono/utils/types";
 import {
-  FoodPinDetailSchema, FoodPinsFeatureCollectionSchema, FoodReviewsResponseSchema, FoodSearchResponseSchema,
+  FoodPinDetailSchema, FoodPinsFeatureCollectionSchema, FoodPlaceMenuResponseSchema, FoodReviewsResponseSchema,
+  FoodSearchResponseSchema,
 } from "../contract/schemas";
+import { MENU_SERVED_DAYS } from "../contract/enums";
 import type { SubmitFoodReviewResponse } from "../types";
 import { licensesWith } from "./attribution";
 import { systemClock, type Clock } from "./clock";
@@ -19,7 +21,7 @@ import { healthHandler } from "./health";
 import { createImgproxySigner, type ImgproxySigner } from "./imgproxy";
 import { consoleLogger, type Logger } from "./logger";
 import {
-  toCollection, toFoodReview, toPinDetail, toReviewsResponse, toReviewStats, toSearchResponse,
+  toCollection, toFoodReview, toPinDetail, toPlaceMenu, toReviewsResponse, toReviewStats, toSearchResponse,
 } from "./mappers";
 import type { Metrics } from "./metrics";
 import { createReviewModerator, createVerdictCache, judgesFromConfig, type ReviewModerator } from "./moderation";
@@ -35,7 +37,7 @@ import {
   reviewJsonGuard, reviewsQueryValidator, searchQueryValidator,
 } from "./validation";
 import {
-  createValkeyCache, detailKey, filterHash, pinsKey, reviewsKey, searchKey, type StoredJson, type ValkeyCache,
+  createValkeyCache, detailKey, filterHash, menuKey, pinsKey, reviewsKey, searchKey, type StoredJson, type ValkeyCache,
 } from "./valkey";
 
 const CORS_304_HEADERS = ["access-control-allow-origin", "access-control-expose-headers"];
@@ -46,6 +48,15 @@ const DETAIL_TTL_SECONDS = 3600;
 const REVIEWS_TTL_SECONDS = 3600;
 // Like the pins: views reach a cached search when it expires; imports, edits and reviews bump food:epoch.
 const SEARCH_TTL_SECONDS = 3600;
+// Like the detail, so a detail's has_menu and the menu route agree within the hour after day 60.
+const MENU_TTL_SECONDS = 3600;
+const DAY_MS = 86_400_000;
+
+/**
+ * v0.8 (spec §9.1): menus confirmed since this instant are served. From the injected clock, never SQL
+ * now(), so tests and the cache see one cutoff.
+ */
+const menusServedSince = (clock: Clock) => new Date(clock.now() - MENU_SERVED_DAYS * DAY_MS);
 
 interface FoodAppDeps {
   config: Pick<Config, "districtIds" | "upazilaDistricts" | "corsAllowedOrigins" | "reviews" | "search" | "community">;
@@ -167,13 +178,37 @@ export function createFoodApp(deps: FoodAppDeps) {
         async () => {
           // A merged ID answers for its survivor (contract §11 M2); a hidden or inactive survivor is not found.
           const survivor = await deps.repo.findSurvivor(id);
-          const found = await deps.repo.findDetail(survivor ?? id);
+          const found = await deps.repo.findDetail(survivor ?? id, menusServedSince(deps.clock));
           if (found === null) return null;
           const detail = toPinDetail(found.place, found.photos, found.videos, deps.signer);
           return survivor === null ? detail : { ...detail, merged_from: id };
         },
       );
       deps.metrics.cacheResult("detail", hit);
+      if (entry === null) return c.json(errorBody("FOOD_PLACE_NOT_FOUND"), 404);
+      c.header("Cache-Control", "public, max-age=300");
+      c.header("Vary", "Origin");
+      c.header("X-Cache", hit ? "HIT" : "MISS");
+      return sendStored(c, entry);
+    })
+    // v0.8 (spec §9.1, ADR-F15): a place's menus, from approved first-party sites.
+    .get("/api/v1/pins/food/:id/menu", detailParamValidator, async (c) => {
+      const { id } = c.req.valid("param");
+      const epoch = await deps.cache.epoch();
+      const { entry, hit } = await deps.cache.cached(
+        menuKey(epoch, id),
+        MENU_TTL_SECONDS,
+        FoodPlaceMenuResponseSchema,
+        async () => {
+          // Like the detail: a merged ID answers for its survivor (contract §11 M2).
+          const survivor = await deps.repo.findSurvivor(id);
+          const placeId = survivor ?? id;
+          const rows = await deps.repo.findMenu(placeId, menusServedSince(deps.clock));
+          if (rows === null) return null;
+          return toPlaceMenu(placeId, rows, survivor === null ? undefined : id);
+        },
+      );
+      deps.metrics.cacheResult("menu", hit);
       if (entry === null) return c.json(errorBody("FOOD_PLACE_NOT_FOUND"), 404);
       c.header("Cache-Control", "public, max-age=300");
       c.header("Vary", "Origin");
@@ -283,6 +318,7 @@ export function createFoodApp(deps: FoodAppDeps) {
         const rows = await deps.repo.findSearch(query, {
           wordSimilarity: deps.config.search.wordSimilarity,
           namedCuisine: query.q === null ? null : cuisineNamedBy(query.q),
+          servedSince: menusServedSince(deps.clock),
         });
         return toSearchResponse(rows, { query, datasetVersion, signer: deps.signer });
       };

@@ -3,7 +3,8 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { FoodSearchResponseSchema } from "../../../contract/schemas";
 import { createTestApp, type TestApp } from "../support/app";
 import {
-  BOGURA, BOGURA_SADAR, DHAKA, DHANMONDI, insertImportRun, insertPlace, insertPlaceStats, insertReview,
+  BOGURA, BOGURA_SADAR, brandMenuOf, DHAKA, DHANMONDI, insertImportRun, insertMenu, insertPlace, insertPlaceStats,
+  insertReview,
 } from "../support/fixtures";
 import { connectFileDb, type FileDb } from "../support/pg";
 
@@ -215,4 +216,110 @@ test("s8 upazila_id, category and cuisine combine with AND; values inside one fi
   expect(body.query).toMatchObject({
     upazila_id: DHANMONDI, category: ["cafe", "restaurant"], cuisine: ["biryani_kacchi", "western"],
   });
+});
+
+// v0.8 (spec §9.3): dish and max_price_bdt, for the chatbot.
+
+const SEEN = new Date();
+
+async function placeWithMenu(brand: string, dishes: [string, number][], place = {}, roman = {}) {
+  const id = await insertPlace(db.sql, { district_id: DHAKA, name_en: `${brand} place`, ...place });
+  await insertMenu(db.sql, id, brandMenuOf(brand, dishes, SEEN), { roman });
+  return id;
+}
+
+const dishesOf = (item: { matched_dishes?: { name_en: string | null; name_bn: string | null; price_bdt: number }[] }) =>
+  (item.matched_dishes ?? []).map((d) => [d.name_en ?? d.name_bn, d.price_bdt]);
+
+test("d1 dish filters places and returns up to 3 matched dishes", async () => {
+  const burgers = await placeWithMenu("d1burgers", [
+    ["Fries", 159], ["Beef Burger", 459], ["Chicken Burger", 379], ["Veggie Burger", 259], ["Burger Combo", 598],
+  ]);
+  await placeWithMenu("d1rice", [["Plain Rice", 60], ["Fried Rice", 220]]);
+  await insertPlace(db.sql, { district_id: DHAKA, name_en: "Burger Barn" }); // a name match, but no menu
+
+  const body = await search(`dish=burger&district_id=${DHAKA}`);
+
+  expect(body.query).toEqual({
+    q: null, district_id: DHAKA, upazila_id: null, category: [], cuisine: [], sort: "default", limit: 10,
+    dish: "burger",
+  });
+  expect(body.items.map((item) => item.id)).toEqual([burgers]);
+  expect(dishesOf(body.items[0]!)).toEqual([["Veggie Burger", 259], ["Chicken Burger", 379], ["Beef Burger", 459]]);
+  expect(body.items[0]!.matched_dishes![0]).toMatchObject({
+    brand: "d1burgers", prices_may_vary: false, option: null, servings: null,
+  });
+  expect(body.items[0]!.matched_dishes![0]!.observed_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+06:00$/);
+  expect(body.items[0]!.score).toBeGreaterThan(0.5);
+});
+
+test("d2 a Banglish dish matches a Bangla-only item", async () => {
+  const kacchi = await placeWithMenu("d2kacchi", [["বাসমতি কাচ্চি", 330]], {}, { "বাসমতি কাচ্চি": "basmati kacchi" });
+
+  const latin = await search("dish=Kacchi");
+  const bangla = await search("dish=%E0%A6%95%E0%A6%BE%E0%A6%9A%E0%A7%8D%E0%A6%9A%E0%A6%BF"); // কাচ্চি
+
+  expect(latin.items.map((item) => [item.id, dishesOf(item)])).toEqual([[kacchi, [["বাসমতি কাচ্চি", 330]]]]);
+  expect(bangla.items.map((item) => item.id)).toEqual([kacchi]);
+});
+
+test("d3 max_price_bdt keeps places with a dish at or under the price", async () => {
+  const cheap = await placeWithMenu("d3cheap", [["Basmati Kacchi", 330], ["Kacchi Half", 270], ["Kacchi Platter", 980]]);
+  await placeWithMenu("d3dear", [["Royal Kacchi", 450], ["Lemonade", 90]]);
+
+  const both = await search("dish=kacchi&max_price_bdt=400");
+  const priceOnly = await search(`max_price_bdt=100&district_id=${DHAKA}`);
+
+  expect(both.query).toMatchObject({ dish: "kacchi", max_price_bdt: 400 });
+  expect(both.items.map((item) => [item.id, dishesOf(item)])).toEqual([
+    [cheap, [["Kacchi Half", 270], ["Basmati Kacchi", 330]]],
+  ]);
+  // Without dish, the cheapest served items under the price.
+  expect(priceOnly.items.map((item) => dishesOf(item))).toEqual([[["Lemonade", 90]]]);
+  expect(priceOnly.items[0]!.score).toBeNull();
+});
+
+test.each([
+  ...["9", "1e3", "50001", "0x10", "", " 400", "400.0"].map((price) => [`dish=kacchi&max_price_bdt=${price}`]),
+  [`dish=${"a".repeat(61)}`],
+  ["max_price_bdt=400&sort=relevance"], // relevance needs text to rank by
+])("d3b %s is INVALID_QUERY", async (query) => {
+  expect(await rejected(query)).toBe("INVALID_QUERY");
+});
+
+test("d3c dish alone is a filter, blank dish is absent, and dish allows relevance", async () => {
+  await placeWithMenu("d3ckacchi", [["Kacchi", 330]]);
+
+  expect((await search("dish=kacchi")).items).toHaveLength(1);
+  expect((await search("dish=kacchi&sort=relevance")).query.sort).toBe("relevance");
+  expect(await rejected("dish=%20%20")).toBe("INVALID_QUERY");
+});
+
+test("d4 hostile dish text is safe", async () => {
+  await placeWithMenu("d4menu", [["Kacchi", 330]]);
+  const hostile = `'%:"${"ক".repeat(56)}`;
+
+  const res = await t.app.request(`/api/v1/food/search?dish=${encodeURIComponent(hostile)}`);
+
+  expect(res.status).toBe(200);
+  expect(FoodSearchResponseSchema.parse(await res.json()).query.dish).toBe(hostile);
+});
+
+test("d5 a stale or inactive menu matches nothing", async () => {
+  const stale = await insertPlace(db.sql, { district_id: DHAKA });
+  await insertMenu(db.sql, stale, brandMenuOf("d5stale", [["Kacchi", 330]], new Date(Date.now() - 61 * 86_400_000)));
+  const inactive = await insertPlace(db.sql, { district_id: DHAKA });
+  await insertMenu(db.sql, inactive, brandMenuOf("d5inactive", [["Kacchi", 330]], SEEN), { inactive: ["Kacchi"] });
+
+  expect((await search("dish=kacchi")).items).toEqual([]);
+});
+
+test("d6 twenty places come back with their dishes from one request", async () => {
+  const ids = [];
+  for (let n = 0; n < 20; n++) ids.push(await placeWithMenu(`d6brand${n}`, [[`Kacchi ${n}`, 300 + n]]));
+
+  const body = await search("dish=kacchi&limit=20");
+
+  expect(body.items).toHaveLength(20);
+  expect(body.items.every((item) => item.matched_dishes?.length === 1)).toBe(true);
 });

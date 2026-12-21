@@ -27,7 +27,7 @@ export function createMetrics(readers: IMetricReader[] = []) {
       durations.record(seconds, { route });
       responses.add(1, { route, status: String(status) });
     },
-    cacheResult(route: "pins" | "detail" | "reviews" | "search", hit: boolean): void {
+    cacheResult(route: "pins" | "detail" | "reviews" | "search" | "menu", hit: boolean): void {
       cacheRequests.add(1, { route, result: hit ? "hit" : "miss" });
     },
     valkeyError(op: ValkeyOperation): void {

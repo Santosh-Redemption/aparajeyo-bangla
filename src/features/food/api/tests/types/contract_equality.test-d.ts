@@ -174,3 +174,16 @@ test("CommunityApiErrorResponse", () => {
   expectTypeOf<z.infer<typeof schemas.CommunityApiErrorResponseSchema>>()
     .toEqualTypeOf<contract.CommunityApiErrorResponse>();
 });
+
+// v0.8 (contract §13): place menus and dish search.
+test("menu schema types equal contract types", () => {
+  expectTypeOf<z.infer<typeof schemas.MenuAttributionSchema>>().toEqualTypeOf<contract.MenuAttribution>();
+  expectTypeOf<z.infer<typeof schemas.FoodMenuItemSchema>>().toEqualTypeOf<contract.FoodMenuItem>();
+  expectTypeOf<z.infer<typeof schemas.FoodMenuSectionSchema>>().toEqualTypeOf<contract.FoodMenuSection>();
+  expectTypeOf<z.infer<typeof schemas.FoodMenuSchema>>().toEqualTypeOf<contract.FoodMenu>();
+  expectTypeOf<z.infer<typeof schemas.FoodPlaceMenuResponseSchema>>().toEqualTypeOf<contract.FoodPlaceMenuResponse>();
+  expectTypeOf<z.infer<typeof schemas.FoodMatchedDishSchema>>().toEqualTypeOf<contract.FoodMatchedDish>();
+  expectTypeOf<(typeof enums.MENU_SCOPES)[number]>().toEqualTypeOf<contract.MenuScope>();
+  expectTypeOf<(typeof enums.MENU_SOURCE_STATUSES)[number]>().toEqualTypeOf<contract.MenuSourceStatus>();
+  expectTypeOf<(typeof enums.MENU_LINK_RULES)[number]>().toEqualTypeOf<contract.MenuLinkRule>();
+});

@@ -1,7 +1,9 @@
 /// <reference types="bun" />
 // Row builders that satisfy the head schema. Tests override only the column under test.
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type postgres from "postgres";
+import type { FoodMenu } from "../../../types";
 
 export const DHAKA = "BD3026";
 export const BOGURA = "BD5010";
@@ -165,4 +167,79 @@ export async function insertCommunityReply(
   };
   const [inserted] = await sql`INSERT INTO ugc.community_replies ${sql(row)} RETURNING id`;
   return inserted!.id as string;
+}
+
+const sha1 = (text: string) => createHash("sha1").update(text).digest("hex");
+
+/** Stores a menu as the worker would: its source, its items in page order, and a link to the place. */
+export async function insertMenu(
+  sql: postgres.Sql,
+  placeId: string,
+  menu: FoodMenu,
+  // roman: dish_name_roman per name, as the worker's transliteration would store it.
+  options: { lastOkAt?: Date; inactive?: string[]; roman?: Record<string, string> } = {},
+): Promise<void> {
+  const lastOkAt = options.lastOkAt ?? new Date(menu.observed_at);
+  await sql`INSERT INTO menu_sources ${sql({
+    id: menu.menu_source_id,
+    feed: menu.menu_source_id.split(":")[0]!,
+    brand: menu.brand,
+    brand_bn: menu.brand_bn,
+    outlet_label: menu.outlet_label,
+    scope: menu.scope,
+    host: new URL(menu.source_url).host,
+    menu_url: menu.source_url,
+    prices_may_vary: menu.prices_may_vary,
+    status: "ok",
+    last_ok_at: lastOkAt,
+  })} ON CONFLICT (id) DO NOTHING`;
+  let position = 0;
+  for (const section of menu.sections) {
+    for (const item of section.items) {
+      const name = item.name_bn ?? item.name_en ?? "";
+      await sql`INSERT INTO menu_items ${sql({
+        menu_source_id: menu.menu_source_id,
+        item_key: sha1(`${menu.menu_source_id}|${section.category}|${name}|${item.option}`),
+        category: item.category,
+        dish_name_en: item.name_en,
+        dish_name_bn: item.name_bn,
+        dish_name_norm: name.toLowerCase(),
+        dish_name_roman: options.roman?.[name] ?? null,
+        option: item.option,
+        servings: item.servings,
+        price_bdt: item.price_bdt,
+        position: position++,
+        source_url: menu.source_url,
+        first_seen_at: new Date(item.observed_at),
+        observed_at: new Date(item.observed_at),
+        is_active: !(options.inactive ?? []).includes(name),
+      })} ON CONFLICT DO NOTHING`;
+    }
+  }
+  await sql`INSERT INTO place_menu_links ${sql({
+    place_id: placeId, menu_source_id: menu.menu_source_id, linked_by: "website_hosts",
+  })}`;
+}
+
+/** A one-section brand menu `id` of plain dishes, confirmed at `seen`. */
+export function brandMenuOf(id: string, dishes: [string, number][], seen: Date): FoodMenu {
+  const at = seen.toISOString();
+  const url = `https://${id}.example.test/menu`;
+  return {
+    menu_source_id: id,
+    brand: id,
+    brand_bn: null,
+    scope: "brand",
+    outlet_label: null,
+    prices_may_vary: false,
+    source_url: url,
+    observed_at: at,
+    attribution: { text: `Menu: ${id} website`, url, license: "first-party-facts" },
+    sections: [{
+      category: "Mains",
+      items: dishes.map(([name, price]) => ({
+        category: "Mains", name_en: name, name_bn: null, option: null, servings: null, price_bdt: price, observed_at: at,
+      })),
+    }],
+  };
 }

@@ -134,7 +134,7 @@ test("c3 the featured scope uses the featured index", async () => {
 });
 
 test("c4 detail photos use the (place_id, sort_order) index", async () => {
-  const used = await indexesUsedBy(() => repo.findDetail(placeWithPhotos));
+  const used = await indexesUsedBy(() => repo.findDetail(placeWithPhotos, new Date()));
 
   expect(used).toContain("place_photos_place_idx");
 });
@@ -148,7 +148,7 @@ const searchQuery = (q: string | null, cuisine: FoodCuisine[] = []): FoodSearchE
 // that its predicates are the indexable forms: `<%` (not word_similarity(...) >= t) and `&&` (not = ANY).
 test("c5 a nationwide name search can use the trigram indexes through the <% operator", async () => {
   const used = await indexesUsedBy(
-    () => repo.findSearch(searchQuery("zindabazar"), { wordSimilarity: 0.3, namedCuisine: null }),
+    () => repo.findSearch(searchQuery("zindabazar"), { wordSimilarity: 0.3, namedCuisine: null, servedSince: new Date() }),
     { indexable: true },
   );
 
@@ -157,7 +157,7 @@ test("c5 a nationwide name search can use the trigram indexes through the <% ope
 
 test("c6 a nationwide cuisine filter can use the cuisines GIN index", async () => {
   const byFilter = await indexesUsedBy(
-    () => repo.findSearch(searchQuery(null, ["biryani_kacchi"]), { wordSimilarity: 0.3, namedCuisine: null }),
+    () => repo.findSearch(searchQuery(null, ["biryani_kacchi"]), { wordSimilarity: 0.3, namedCuisine: null, servedSince: new Date() }),
     { indexable: true },
   );
 
@@ -169,7 +169,9 @@ test("c6 a nationwide cuisine filter can use the cuisines GIN index", async () =
 // real table's size, not this fixture's; so the statement's form is what is checked here.
 test("c7 a cuisine named by q is matched with the indexable && operator, never = ANY", async () => {
   sent.length = 0;
-  await repo.findSearch(searchQuery("kacchi"), { wordSimilarity: 0.3, namedCuisine: "biryani_kacchi" });
+  await repo.findSearch(searchQuery("kacchi"), {
+    wordSimilarity: 0.3, namedCuisine: "biryani_kacchi", servedSince: new Date(),
+  });
 
   const search = sent.map((s) => s.text).find((text) => text.includes("FROM places p"));
   expect(search).toMatch(/p\.cuisines && ARRAY\[\$\d+\]::text\[\]/);

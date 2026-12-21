@@ -64,13 +64,17 @@ export function pinsKey(parts: {
  * normalized request, the echo, so the raw q never appears in a key.
  */
 export function searchKey(parts: { datasetVersion: string; epoch: number; query: FoodSearchEcho }): string {
-  const { q, district_id, upazila_id, category, cuisine, sort, limit } = parts.query;
-  const canonical = JSON.stringify([q, district_id, upazila_id, category, cuisine, sort, limit]);
+  const { q, district_id, upazila_id, category, cuisine, sort, limit, dish, max_price_bdt } = parts.query;
+  // v0.8: the dish filters join the array only when sent, so every v0.5 key stays byte-identical.
+  const dishes = dish === undefined && max_price_bdt === undefined ? [] : [dish ?? null, max_price_bdt ?? null];
+  const canonical = JSON.stringify([q, district_id, upazila_id, category, cuisine, sort, limit, ...dishes]);
   const hash = crypto.createHash("sha1").update(canonical).digest("hex").slice(0, 16);
   return `food:v2:search:${parts.datasetVersion}:${parts.epoch}:${hash}`;
 }
 
 export const detailKey = (epoch: number, id: string) => `food:v2:detail:${epoch}:${id}`;
+/** v0.8 (spec §9.1): a place's menus. */
+export const menuKey = (epoch: number, id: string) => `food:v2:menu:${epoch}:${id}`;
 export const reviewsKey = (epoch: number, id: string, page: { limit: number; offset: number }) =>
   `food:v2:reviews:${epoch}:${id}:${page.limit}:${page.offset}`;
 

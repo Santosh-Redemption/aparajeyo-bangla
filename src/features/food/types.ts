@@ -264,6 +264,11 @@ export interface FoodPinDetail {
   /** ISO 8601 timestamp in Asia/Dhaka (+06:00). */
   updated_at: string;
   /**
+   * v0.8 (Proposed, §13): true when GET /api/v1/pins/food/:id/menu would list at least one menu.
+   * Show a menu entry point only when it is true.
+   */
+  has_menu: boolean;
+  /**
    * v0.6 (Proposed, §11 M2): present only when the requested ID was merged into this place; it is
    * the requested ID. The Map may then replace the ID in its URL with `id`.
    */
@@ -347,12 +352,12 @@ export interface SubmitFoodReviewResponse {
 /* 2c. GET /api/v1/food/search (v0.5, Proposed)                               */
 /* -------------------------------------------------------------------------- */
 
-/** v0.5 (Proposed): "relevance" needs `q`. The other values keep their v0.4 meaning. */
+/** v0.5 (Proposed): "relevance" needs `q` (v0.8: or `dish`). The other values keep their v0.4 meaning. */
 export type FoodSearchSort = "relevance" | FoodPinSort;
 
 /**
  * v0.5 (Proposed): query parameters of GET /api/v1/food/search.
- * At least one of q, district_id, upazila_id, category or cuisine is required.
+ * At least one of q, district_id, upazila_id, category, cuisine, dish or max_price_bdt is required.
  */
 export interface FoodSearchQueryParams {
   /** 1-100 characters after trimming. Bangla script, English or Banglish. */
@@ -369,6 +374,16 @@ export interface FoodSearchQueryParams {
   sort?: FoodSearchSort;
   /** Plain decimal integer, 1-20. Default 10. */
   limit?: number;
+  /**
+   * v0.8 (Proposed, §13): a dish, 1-60 characters after trimming, in Bangla script, English or
+   * Banglish. A place matches when one of its served menu items does. Counts as a filter.
+   */
+  dish?: string;
+  /**
+   * v0.8 (Proposed, §13): plain decimal integer, 10-50000. A place matches when one of its served menu
+   * items (the matching one, with `dish`) costs at most this many taka. Counts as a filter.
+   */
+  max_price_bdt?: number;
 }
 
 /** v0.5 (Proposed): the normalized request after defaults are applied, echoed in the response. */
@@ -381,6 +396,10 @@ export interface FoodSearchEcho {
   cuisine: FoodCuisine[];
   sort: FoodSearchSort;
   limit: number;
+  /** v0.8 (Proposed, §13): the normalized dish; present only when it was sent. */
+  dish?: string;
+  /** v0.8 (Proposed, §13): present only when it was sent. */
+  max_price_bdt?: number;
 }
 
 /** v0.5 (Proposed): one result: every FoodPinProperties field, plus coordinates, cuisines and score. */
@@ -389,8 +408,31 @@ export interface FoodSearchItem extends FoodPinProperties {
   coordinates: LngLat;
   /** The place's cuisines, [] when none. The same value as FoodPinDetail.cuisines. */
   cuisines: FoodCuisine[];
-  /** 0-1 text-match score; null when q is absent. Compare only within one response. */
+  /**
+   * 0-1 text-match score; null when q and dish are absent. With dish, the best dish similarity, or the
+   * higher of the two when q is sent too. Compare only within one response.
+   */
   score: number | null;
+  /**
+   * v0.8 (Proposed, §13): up to 3 of the place's served menu items that match, most similar first,
+   * then cheapest. Present only when dish or max_price_bdt was sent.
+   */
+  matched_dishes?: FoodMatchedDish[];
+}
+
+/** v0.8 (Proposed, §13): a menu item that matched a dish search, with the menu it comes from. */
+export interface FoodMatchedDish {
+  name_en: string | null;
+  name_bn: string | null;
+  option: string | null;
+  servings: number | null;
+  price_bdt: number;
+  /** When the source's menu was last confirmed: ISO 8601 in Asia/Dhaka (+06:00). */
+  observed_at: string;
+  /** The brand whose menu lists it. Cite it with the price. */
+  brand: string;
+  /** True when the brand says prices differ by branch: say "from the brand's menu". */
+  prices_may_vary: boolean;
 }
 
 /** v0.5 (Proposed): response of GET /api/v1/food/search. */
@@ -648,6 +690,81 @@ export type CommunityReportReason = "spam" | "scam" | "abuse" | "private_info" |
 /** Body of POST …/report. The answer is 204. */
 export interface ReportCommunityItemInput {
   reason: CommunityReportReason;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 2f. GET /api/v1/pins/food/:id/menu (v0.8, Proposed)                        */
+/* -------------------------------------------------------------------------- */
+
+/** v0.8 (Proposed, §13): a brand's own menu, or one outlet's. */
+export type MenuScope = "brand" | "outlet";
+
+/** v0.8 (Proposed, §13): the state of a menu source after its latest run. Not sent by the API. */
+export type MenuSourceStatus = "ok" | "failed" | "retired";
+
+/** v0.8 (Proposed, §13): the rule that linked a menu to a place. Not sent by the API. */
+export type MenuLinkRule = "chain_feed" | "brand_wikidata" | "website_hosts";
+
+/**
+ * v0.8 (Proposed, §2.8, ADR-F15): the credit of a menu. Facts (names and prices) read from the brand's
+ * own website. Render the text with a link to `url` wherever a price is shown.
+ */
+export interface MenuAttribution {
+  /** "Menu: <Brand> website". */
+  text: string;
+  /** The brand's menu page. */
+  url: string;
+  license: "first-party-facts";
+}
+
+export interface FoodMenuItem {
+  category: string | null;
+  /** At least one of name_en and name_bn is set. */
+  name_en: string | null;
+  name_bn: string | null;
+  /** A portion or variant, e.g. "Regular", "3 persons", "Combo". */
+  option: string | null;
+  servings: number | null;
+  /** Whole taka, 10-50000. */
+  price_bdt: number;
+  /** When this item was last seen on the menu: ISO 8601 in Asia/Dhaka (+06:00). */
+  observed_at: string;
+}
+
+/** Items of one category, cheapest first. */
+export interface FoodMenuSection {
+  category: string | null;
+  items: FoodMenuItem[];
+}
+
+export interface FoodMenu {
+  /** e.g. "kacchi_bhai" or "kiva_han:gulshan_1". */
+  menu_source_id: string;
+  brand: string;
+  brand_bn: string | null;
+  scope: MenuScope;
+  /** The outlet's name for an outlet menu, else null. */
+  outlet_label: string | null;
+  /** True when the brand says prices differ by branch. */
+  prices_may_vary: boolean;
+  /** The menu page. */
+  source_url: string;
+  /** When the menu was last confirmed: ISO 8601 in Asia/Dhaka (+06:00). */
+  observed_at: string;
+  attribution: MenuAttribution;
+  /** In the order of the menu page. */
+  sections: FoodMenuSection[];
+}
+
+/**
+ * v0.8 (Proposed, §13): response of GET /api/v1/pins/food/:id/menu. A place without a menu answers 200
+ * with `menus: []`. Outlet menus come first. Only menus confirmed within the last 60 days are listed.
+ */
+export interface FoodPlaceMenuResponse {
+  place_id: string;
+  /** Present only when the requested ID was merged into place_id. */
+  merged_from?: string;
+  menus: FoodMenu[];
 }
 
 /* -------------------------------------------------------------------------- */

@@ -67,6 +67,9 @@ CREATE TABLE public.menu_items (
   -- Whole taka. The floor drops test products (a ৳1 "Test Payment").
   price_bdt        integer      NOT NULL
                                 CONSTRAINT menu_items_price_bdt_check CHECK (price_bdt BETWEEN 10 AND 50000),
+  -- The row's place on its menu page, from the latest healthy run: sections and items keep page order.
+  position         integer      NOT NULL
+                                CONSTRAINT menu_items_position_check CHECK (position >= 0),
   source_url       text         NOT NULL
                                 CONSTRAINT menu_items_source_url_check CHECK (source_url ~ '^https://'),
   first_seen_at    timestamptz  NOT NULL,

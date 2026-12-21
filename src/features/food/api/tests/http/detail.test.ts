@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { FoodPinDetailSchema } from "../../../contract/schemas";
 import { createTestApp, type TestApp } from "../support/app";
-import { DHAKA, DHANMONDI, insertMatch, insertPhoto, insertPlace, insertVideo } from "../support/fixtures";
+import {
+  brandMenuOf, DHAKA, DHANMONDI, insertMatch, insertMenu, insertPhoto, insertPlace, insertVideo,
+} from "../support/fixtures";
 import { connectFileDb, type FileDb } from "../support/pg";
 
 let db: FileDb;
@@ -85,4 +87,19 @@ test("c2 rejects a non-UUID ID", async () => {
 
   expect(res.status).toBe(400);
   expect(await res.json()).toMatchObject({ error: { code: "INVALID_ID" } });
+});
+
+test("has_menu is true only when the menu route would list a menu", async () => {
+  const DAY_MS = 86_400_000;
+  const withMenu = await insertPlace(db.sql);
+  await insertMenu(db.sql, withMenu, brandMenuOf("hasmenu", [["Rice", 100]], new Date()));
+  const stale = await insertPlace(db.sql);
+  await insertMenu(db.sql, stale, brandMenuOf("stalemenu", [["Rice", 100]], new Date(Date.now() - 61 * DAY_MS)));
+  const without = await insertPlace(db.sql);
+
+  const flags = await Promise.all(
+    [withMenu, stale, without].map(async (id) => (await (await getDetail(id)).json()).has_menu),
+  );
+
+  expect(flags).toEqual([true, false, false]);
 });

@@ -128,6 +128,8 @@ function placeOfPin({ geometry, properties: pin }: FoodPinFeature): FoodPinDetai
     rating: pin.rating,
     review_count: pin.rating === null ? null : REVIEWS_PER_RATED_PIN,
     updated_at: "2026-01-01T00:00:00+06:00",
+    // v0.8: the seed writes no menus.
+    has_menu: false,
   };
 }
 

@@ -86,5 +86,6 @@
   "rating": null,
   "review_count": null,
   "view_count": 15420,
-  "updated_at": "2026-11-26T14:00:00+06:00"
+  "updated_at": "2026-11-26T14:00:00+06:00",
+  "has_menu": false
 }

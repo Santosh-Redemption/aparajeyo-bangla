@@ -42,6 +42,7 @@ sources:
     host: sultansdinebd.com
     reader: woocommerce_store
     menu_urls: [https://sultansdinebd.com/wp-json/wc/store/v1/products]
+    menu_page: https://sultansdinebd.com/menu/   # the Store API is data; people read this page
     prices_may_vary: false
     reviewed: {by: food-owner, on: 2026-12-21}
     link:

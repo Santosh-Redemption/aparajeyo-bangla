@@ -1,14 +1,14 @@
 // Pure row-to-DTO mapping.
 import type {
-  CommunityPlaceCard, FoodPhoto, FoodPinDetail, FoodPinFeature, FoodPinsFeatureCollection, FoodReview, FoodReviewsResponse,
-  FoodSearchEcho, FoodSearchItem, FoodSearchResponse,
+  CommunityPlaceCard, FoodMenu, FoodMenuItem, FoodPhoto, FoodPinDetail, FoodPinFeature, FoodPinsFeatureCollection,
+  FoodPlaceMenuResponse, FoodReview, FoodReviewsResponse, FoodSearchEcho, FoodSearchItem, FoodSearchResponse,
 } from "../types";
 import { PLACE_SOURCES } from "../contract/enums";
 import { attributionText, chainOf, toAttribution } from "./attribution";
 import type { PlaceCardRow } from "./community_repository";
 import type { ImgproxySigner } from "./imgproxy";
 import {
-  pinLimit, type PhotoRow, type PinRow, type PinScope, type PlaceRow, type ReviewRow, type ReviewStatsRow,
+  type MenuRow, pinLimit, type PhotoRow, type PinRow, type PinScope, type PlaceRow, type ReviewRow, type ReviewStatsRow,
   type SearchRow, type VideoRow,
 } from "./repository";
 
@@ -143,6 +143,7 @@ export function toPinDetail(
     ...toReviewStats(row),
     view_count: row.view_count,
     updated_at: row.updated_at,
+    has_menu: row.has_menu,
   };
 }
 
@@ -212,9 +213,14 @@ export function toSearchResponse(
   context: { query: FoodSearchEcho; datasetVersion: string; signer: ImgproxySigner },
 ): FoodSearchResponse {
   const kept = rows.slice(0, context.query.limit);
+  const dishFilter = context.query.dish !== undefined || context.query.max_price_bdt !== undefined;
   const items = kept.map((row): FoodSearchItem => {
     const { geometry, properties } = toPinFeature(row, context.signer);
-    return { ...properties, coordinates: geometry.coordinates, cuisines: row.cuisines, score: row.score };
+    const item: FoodSearchItem = {
+      ...properties, coordinates: geometry.coordinates, cuisines: row.cuisines, score: row.score,
+    };
+    // v0.8: only when a dish filter was sent, so a v0.5 response is unchanged.
+    return dishFilter ? { ...item, matched_dishes: row.matched_dishes ?? [] } : item;
   });
   return {
     query: context.query,
@@ -224,4 +230,40 @@ export function toSearchResponse(
     attribution_text: attributionText(kept.flatMap((row) => row.credits)),
     items,
   };
+}
+
+/**
+ * v0.8 (spec §9.1): a place's menus from its served item rows (repository.findMenu order: outlet menus
+ * first, then page order). Sections keep page order; items in a section go cheapest first.
+ */
+export function toPlaceMenu(placeId: string, rows: MenuRow[], mergedFrom?: string): FoodPlaceMenuResponse {
+  const menus = new Map<string, FoodMenu>();
+  for (const row of rows) {
+    const { menu_source_id: id, brand, scope, prices_may_vary: mayVary, menu_url: url, menu_observed_at: seen } = row;
+    if (id === null || brand === null || scope === null || mayVary === null || url === null || seen === null) continue;
+    if (row.price_bdt === null || row.observed_at === null) continue;
+    let menu = menus.get(id);
+    if (menu === undefined) {
+      menu = {
+        menu_source_id: id, brand, brand_bn: row.brand_bn, scope, outlet_label: row.outlet_label,
+        prices_may_vary: mayVary, source_url: url, observed_at: seen,
+        attribution: { text: `Menu: ${brand} website`, url, license: "first-party-facts" },
+        sections: [],
+      };
+      menus.set(id, menu);
+    }
+    const item: FoodMenuItem = {
+      category: row.category, name_en: row.name_en, name_bn: row.name_bn, option: row.option, servings: row.servings,
+      price_bdt: row.price_bdt, observed_at: row.observed_at,
+    };
+    // Rows come in page order, so a section's place is that of its first item.
+    const section = menu.sections.find((s) => s.category === row.category);
+    if (section === undefined) menu.sections.push({ category: row.category, items: [item] });
+    else section.items.push(item);
+  }
+  for (const menu of menus.values()) {
+    // Stable: equal prices keep page order.
+    for (const section of menu.sections) section.items.sort((a, b) => a.price_bdt - b.price_bdt);
+  }
+  return { place_id: placeId, ...(mergedFrom === undefined ? {} : { merged_from: mergedFrom }), menus: [...menus.values()] };
 }

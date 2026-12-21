@@ -1,10 +1,12 @@
 // Seam S9: the public client, wired to the real application.
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { FoodPinDetailSchema, FoodPinsFeatureCollectionSchema, FoodSearchResponseSchema } from "../../../contract/schemas";
+import {
+  FoodPinDetailSchema, FoodPinsFeatureCollectionSchema, FoodPlaceMenuResponseSchema, FoodSearchResponseSchema,
+} from "../../../contract/schemas";
 import { createFoodService, FoodApiError } from "../../../foodService";
 import type { FoodCategory } from "../../../types";
 import { createTestApp, type TestApp } from "../support/app";
-import { DHAKA, insertImportRun, insertPlace, insertPlaceStats } from "../support/fixtures";
+import { brandMenuOf, DHAKA, insertImportRun, insertMenu, insertPlace, insertPlaceStats } from "../support/fixtures";
 import { connectFileDb, type FileDb } from "../support/pg";
 
 const BASE_URL = "http://food.example.test";
@@ -297,4 +299,36 @@ test("searchFoodPlaces returns the search the API serves, and reports a bad requ
   expect(found).toEqual(FoodSearchResponseSchema.parse(await res.json()));
   expect(found.items.map((item) => item.name_en)).toEqual(["Zinda Kebab"]);
   await expect(service.searchFoodPlaces({})).rejects.toMatchObject({ name: "FoodApiError", code: "INVALID_QUERY" });
+});
+
+// v0.8 (spec §9.5).
+test("getFoodPlaceMenu reuses its ETag and maps errors", async () => {
+  await insertMenu(db.sql, zinda, brandMenuOf("zindamenu", [["Shami Kebab", 120]], new Date()));
+  const { fetch, exchanges } = recordingFetch();
+  const service = createFoodService({ baseUrl: BASE_URL, fetch });
+
+  const first = await service.getFoodPlaceMenu(zinda);
+  const second = await service.getFoodPlaceMenu(zinda);
+
+  const res = await t.app.request(`/api/v1/pins/food/${zinda}/menu`);
+  expect(first).toEqual(FoodPlaceMenuResponseSchema.parse(await res.json()));
+  expect(second).toEqual(first);
+  expect(first.menus.map((m) => m.menu_source_id)).toEqual(["zindamenu"]);
+  expect(exchanges.map((e) => e.status)).toEqual([200, 304]);
+  await expect(service.getFoodPlaceMenu("00000000-0000-4000-8000-0000000000ee"))
+    .rejects.toMatchObject({ name: "FoodApiError", code: "FOOD_PLACE_NOT_FOUND" });
+});
+
+test("searchFoodPlaces sends dish and max_price_bdt", async () => {
+  await insertMenu(db.sql, anna, brandMenuOf("annamenu", [["Roshogolla", 30], ["Kebab Platter", 900]], new Date()));
+  const service = createFoodService({ baseUrl: BASE_URL, fetch: t.app.fetch });
+
+  const found = await service.searchFoodPlaces({ dish: "kebab", max_price_bdt: 1000, district_id: DHAKA });
+
+  expect(found.query).toMatchObject({ dish: "kebab", max_price_bdt: 1000 });
+  // Zinda Kebab's menu, from the test above, has a kebab too.
+  expect(found.items.map((item) => [item.name_en, item.matched_dishes?.map((d) => d.price_bdt)])).toEqual([
+    ["Anna Sweets", [900]],
+    ["Zinda Kebab", [120]],
+  ]);
 });

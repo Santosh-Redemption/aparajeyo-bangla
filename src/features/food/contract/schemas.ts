@@ -4,7 +4,8 @@ import {
   COMMUNITY_POST_BODY_MAX, COMMUNITY_POST_TYPES, COMMUNITY_REPLY_BODY_MAX, COMMUNITY_REPORT_REASONS, COMMUNITY_TITLE_MAX,
   COMMUNITY_TITLE_MIN,
   FOOD_CATEGORIES, FOOD_CUISINES, FOOD_ERROR_CODES, FOOD_PHOTO_SOURCES, FOOD_REVIEW_RATINGS, FOOD_SEARCH_SORTS,
-  PLACE_SOURCES, SEARCH_LIMIT_MAX, SEARCH_LIMIT_MIN, SEARCH_Q_MAX,
+  MATCHED_DISHES_MAX, MENU_PRICE_MAX, MENU_PRICE_MIN, MENU_SCOPES, PLACE_SOURCES, SEARCH_DISH_MAX, SEARCH_LIMIT_MAX,
+  SEARCH_LIMIT_MIN, SEARCH_Q_MAX,
 } from "./enums";
 
 const ADM2 = /^BD\d{4}$/;
@@ -22,6 +23,8 @@ export const LngLatSchema = z.tuple([z.number().gte(88).lte(93), z.number().gte(
 const ReviewAverageSchema = z.number().gte(1).lte(5).nullable();
 /** v0.4 (Proposed): on-platform views plus the place's share of its videos' YouTube views; 0 when none. */
 const ViewCountSchema = z.number().int().nonnegative();
+/** v0.8: a menu price in whole taka. */
+const MenuPriceSchema = z.number().int().min(MENU_PRICE_MIN).max(MENU_PRICE_MAX);
 
 export const FoodPinPropertiesSchema = z.object({
   id: z.uuidv4(),
@@ -133,6 +136,8 @@ export const FoodPinDetailSchema = z.object({
   review_count: z.number().int().nonnegative().nullable(),
   view_count: ViewCountSchema,
   updated_at: z.string().regex(BST_ISO),
+  // v0.8 (§13): whether GET /api/v1/pins/food/:id/menu would list a menu.
+  has_menu: z.boolean(),
   // v0.6 (§11 M2): the requested ID, when it was merged into this place.
   merged_from: z.uuidv4().optional(),
 })
@@ -195,10 +200,24 @@ export const SubmitFoodReviewResponseSchema = z.object({
 
 // Place search (contract v0.5, Proposed).
 
+// v0.8 (§13): a menu item that matched a dish search.
+export const FoodMatchedDishSchema = z.object({
+  name_en: z.string().min(1).nullable(),
+  name_bn: z.string().min(1).nullable(),
+  option: z.string().min(1).nullable(),
+  servings: z.number().int().min(1).nullable(),
+  price_bdt: MenuPriceSchema,
+  observed_at: z.string().regex(BST_ISO),
+  brand: z.string().min(1),
+  prices_may_vary: z.boolean(),
+}).refine(hasAName, NAME_RULE);
+
 export const FoodSearchItemSchema = FoodPinPropertiesSchema.safeExtend({
   coordinates: LngLatSchema,
   cuisines: z.array(z.enum(FOOD_CUISINES)),
   score: z.number().gte(0).lte(1).nullable(),
+  // v0.8 (§13): only when dish or max_price_bdt was sent.
+  matched_dishes: z.array(FoodMatchedDishSchema).max(MATCHED_DISHES_MAX).optional(),
 });
 
 export const FoodSearchEchoSchema = z.object({
@@ -209,6 +228,9 @@ export const FoodSearchEchoSchema = z.object({
   cuisine: z.array(z.enum(FOOD_CUISINES)),
   sort: z.enum(FOOD_SEARCH_SORTS),
   limit: z.number().int().min(SEARCH_LIMIT_MIN).max(SEARCH_LIMIT_MAX),
+  // v0.8 (§13): present only when sent, so a v0.5 echo is unchanged.
+  dish: z.string().min(1).max(SEARCH_DISH_MAX).optional(),
+  max_price_bdt: MenuPriceSchema.optional(),
 });
 
 export const FoodSearchResponseSchema = z.object({
@@ -221,6 +243,50 @@ export const FoodSearchResponseSchema = z.object({
 })
   .refine((r) => r.total_count === r.items.length, { message: "total_count must equal items.length" })
   .refine((r) => r.items.length <= r.query.limit, { message: "items must not exceed query.limit" });
+
+// Place menus (contract v0.8, §13, ADR-F15).
+
+export const MenuAttributionSchema = z.object({
+  text: z.string().min(1),
+  url: z.url(),
+  license: z.literal("first-party-facts"),
+});
+
+export const FoodMenuItemSchema = z.object({
+  category: z.string().min(1).nullable(),
+  name_en: z.string().min(1).nullable(),
+  name_bn: z.string().min(1).nullable(),
+  option: z.string().min(1).nullable(),
+  servings: z.number().int().min(1).nullable(),
+  price_bdt: MenuPriceSchema,
+  observed_at: z.string().regex(BST_ISO),
+}).refine(hasAName, NAME_RULE);
+
+export const FoodMenuSectionSchema = z.object({
+  category: z.string().min(1).nullable(),
+  items: z.array(FoodMenuItemSchema).min(1),
+});
+
+export const FoodMenuSchema = z.object({
+  menu_source_id: z.string().regex(/^[a-z0-9_]+(:[a-z0-9_]+)?$/),
+  brand: z.string().min(1),
+  brand_bn: z.string().min(1).nullable(),
+  scope: z.enum(MENU_SCOPES),
+  outlet_label: z.string().min(1).nullable(),
+  prices_may_vary: z.boolean(),
+  source_url: z.url(),
+  observed_at: z.string().regex(BST_ISO),
+  attribution: MenuAttributionSchema,
+  sections: z.array(FoodMenuSectionSchema).min(1),
+}).refine((m) => (m.scope === "outlet") === (m.outlet_label !== null), {
+  message: "outlet_label is set exactly for an outlet menu",
+});
+
+export const FoodPlaceMenuResponseSchema = z.object({
+  place_id: z.uuidv4(),
+  merged_from: z.uuidv4().optional(),
+  menus: z.array(FoodMenuSchema),
+});
 
 export const ApiErrorResponseSchema = z.object({
   error: z.object({

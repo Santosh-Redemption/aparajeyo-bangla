@@ -43,6 +43,7 @@ def add_item(db, source_id: str = "kacchi_bhai", **overrides) -> dict:
         "option": "1 person",
         "servings": 1,
         "price_bdt": 330,
+        "position": 0,
         "source_url": "https://www.kacchibhai.com/menu",
         "first_seen_at": SEEN,
         "observed_at": SEEN,
@@ -94,6 +95,7 @@ def test_menu_tables_accept_a_valid_menu(menu_db):
         {"source_url": "http://www.kacchibhai.com/menu"},
         {"item_key": "not-a-sha1"},
         {"observed_at": SEEN - timedelta(days=1)},
+        {"position": -1},
     ],
 )
 def test_menu_items_refuse_bad_rows(menu_db, bad):
@@ -187,8 +189,8 @@ def test_menu_grants_are_least_privilege(menu_db, as_role):
     )
     worker.execute(
         "INSERT INTO menu_items (menu_source_id, item_key, dish_name_en, dish_name_norm, price_bdt,"
-        " source_url, first_seen_at, observed_at) VALUES ('herfy', %s, 'Big Herfy', 'big herfy',"
-        " 399, 'https://herfybd.com/menu/beefburger.ashx', now(), now())",
+        " position, source_url, first_seen_at, observed_at) VALUES ('herfy', %s, 'Big Herfy',"
+        " 'big herfy', 399, 0, 'https://herfybd.com/menu/beefburger.ashx', now(), now())",
         (KEY,),
     )
     worker.execute("UPDATE menu_items SET price_bdt = 409")

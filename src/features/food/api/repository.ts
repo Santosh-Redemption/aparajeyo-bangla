@@ -3,11 +3,12 @@
 // no `job` column (the POI importer is its only writer).
 import type {
   FoodCategory, FoodCuisine, FoodPhotoSource, FoodPinSort, FoodReviewRating, FoodReviewStatus, FoodSearchEcho,
-  PlaceSource,
+  MenuScope, PlaceSource,
 } from "../types";
 import type { PgPool } from "./db";
 import type { ModerationAudit } from "./moderation";
 import type { TileRange } from "./tiles";
+import { MATCHED_DISHES_MAX } from "../contract/enums";
 
 export type PinScope =
   | { kind: "district"; id: string }
@@ -48,10 +49,47 @@ export interface ContributorRow {
   chain: string | null;
 }
 
-/** A search result row: a pin, plus its cuisines and text-match score (null without q). */
+/** v0.8: a served menu item that matched a dish search, with its menu's brand. */
+export interface MatchedDishRow {
+  name_en: string | null;
+  name_bn: string | null;
+  option: string | null;
+  servings: number | null;
+  price_bdt: number;
+  observed_at: string;
+  brand: string;
+  prices_may_vary: boolean;
+}
+
+/** A search result row: a pin, plus its cuisines and text-match score (null without q and dish). */
 export interface SearchRow extends PinRow {
   cuisines: FoodCuisine[];
   score: number | null;
+  /** v0.8: up to 3 dishes, selected only when dish or max_price_bdt was sent. */
+  matched_dishes?: MatchedDishRow[];
+}
+
+/**
+ * v0.8 (spec §9.1): one served menu item of a place, with its menu. A visible place without a menu
+ * is one row whose menu columns are all null.
+ */
+export interface MenuRow {
+  menu_source_id: string | null;
+  brand: string | null;
+  brand_bn: string | null;
+  scope: MenuScope | null;
+  outlet_label: string | null;
+  prices_may_vary: boolean | null;
+  menu_url: string | null;
+  menu_observed_at: string | null;
+  category: string | null;
+  name_en: string | null;
+  name_bn: string | null;
+  option: string | null;
+  servings: number | null;
+  price_bdt: number | null;
+  position: number | null;
+  observed_at: string | null;
 }
 
 const FEATURED_CAP = 2000;
@@ -85,6 +123,8 @@ export interface PlaceRow {
   youtube_video_ids: string[];
   updated_at: string;
   view_count: number;
+  /** v0.8: whether the place serves a menu (the menu route would list one). */
+  has_menu: boolean;
 }
 
 /** A row of ugc.place_reviews as the API sends it. The rating CHECK constraint enforces 1-5. */
@@ -172,6 +212,16 @@ export function createFoodRepository(sql: PgPool) {
     ) AS credits`;
   /** The ReviewStatsRow columns of `ps`; 0 and null without a row. */
   const reviewStatsColumns = () => sql`ps.rating::float8 AS review_avg, coalesce(ps.review_count, 0) AS review_count`;
+
+  /**
+   * v0.8 (spec §9.1): the menu items a place `p` serves, aliased l, s and i: linked, of a source confirmed
+   * since `servedSince` (the API clock minus 60 days, never SQL now()), and still on its page. The menu
+   * route, has_menu and dish search all read this one fragment, so they cannot disagree.
+   */
+  const servedMenuItems = (servedSince: Date) => sql`
+    place_menu_links l
+    JOIN menu_sources s ON s.id = l.menu_source_id AND s.last_ok_at >= ${servedSince}
+    JOIN menu_items i ON i.menu_source_id = s.id AND i.is_active`;
 
   /** The tie-breakers every order ends in (contract §2.1): names, missing ones last, then id. */
   const byName = () => sql`p.eff_name_en NULLS LAST, p.eff_name_bn NULLS LAST, p.id`;
@@ -261,9 +311,11 @@ export function createFoodRepository(sql: PgPool) {
      */
     async findSearch(
       query: FoodSearchEcho,
-      options: { wordSimilarity: number; namedCuisine: FoodCuisine | null },
+      options: { wordSimilarity: number; namedCuisine: FoodCuisine | null; servedSince: Date },
     ): Promise<SearchRow[]> {
       const { q } = query;
+      const dish = query.dish ?? null;
+      const maxPrice = query.max_price_bdt ?? null;
       // `<%` is the pg_trgm operator form of word_similarity >= the threshold: only it can use the
       // places_name_trgm and places_roman_trgm GIN indexes. The threshold is set for this transaction only.
       // `&&` (not = ANY) is what a GIN index on cuisines serves.
@@ -273,11 +325,44 @@ export function createFoodRepository(sql: PgPool) {
       const textMatch = q === null
         ? sql``
         : sql`AND (${q}::text <% p.name_norm OR ${q}::text <% p.name_roman OR ${cuisineHit})`;
-      const score = q === null
+      const nameScore = q === null
         ? sql`NULL::float8`
         : sql`CASE WHEN ${cuisineHit} THEN 1
                 ELSE greatest(word_similarity(${q}::text, p.name_norm), word_similarity(${q}::text, p.name_roman))
               END::float8`;
+      // v0.8 (spec §9.3): with dish or max_price_bdt, one LATERAL sub-select per place picks its best 3
+      // served dishes, in this statement (no query per place). Without them nothing here is emitted, so a
+      // v0.5 request runs the v0.5 statement.
+      const dishes = dish === null && maxPrice === null ? null : {
+        similarity: dish === null
+          ? sql`NULL::float8`
+          : sql`greatest(word_similarity(${dish}::text, i.dish_name_norm),
+                         coalesce(word_similarity(${dish}::text, i.dish_name_roman), 0))::float8`,
+        match: dish === null ? sql`` : sql`AND (${dish}::text <% i.dish_name_norm OR ${dish}::text <% i.dish_name_roman)`,
+        cap: maxPrice === null ? sql`` : sql`AND i.price_bdt <= ${maxPrice}`,
+      };
+      const dishJoin = dishes === null ? sql`` : sql`
+        CROSS JOIN LATERAL (
+          SELECT jsonb_agg(jsonb_build_object(
+                   'name_en', d.dish_name_en, 'name_bn', d.dish_name_bn, 'option', d.option, 'servings', d.servings,
+                   'price_bdt', d.price_bdt, 'observed_at', d.observed_at, 'brand', d.brand,
+                   'prices_may_vary', d.prices_may_vary)
+                 ORDER BY d.similarity DESC NULLS LAST, d.price_bdt, d.menu_source_id, d.item_key) AS matched_dishes,
+                 max(d.similarity) AS dish_score
+          FROM (
+            SELECT i.dish_name_en, i.dish_name_bn, i.option, i.servings, i.price_bdt, i.item_key,
+                   to_char(s.last_ok_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD"T"HH24:MI:SS"+06:00"') AS observed_at,
+                   s.brand, s.prices_may_vary, s.id AS menu_source_id, ${dishes.similarity} AS similarity
+            FROM ${servedMenuItems(options.servedSince)}
+            WHERE l.place_id = p.id ${dishes.match} ${dishes.cap}
+            ORDER BY similarity DESC NULLS LAST, i.price_bdt, s.id, i.item_key
+            LIMIT ${MATCHED_DISHES_MAX}
+          ) d
+        ) md`;
+      // With dish, the score is the best dish similarity, or the higher of it and the name's with q too.
+      const score = dish === null
+        ? nameScore
+        : q === null ? sql`md.dish_score` : sql`greatest(${nameScore}, md.dish_score)`;
       // `score` is the output column: relevance needs q, so it is never null here.
       // "default" is the scoped (name) order of GET /api/v1/pins.
       const order = query.sort === "relevance"
@@ -296,9 +381,12 @@ export function createFoodRepository(sql: PgPool) {
                ps.rating::float8 AS rating,
                ${creditsColumn()},
                ${score} AS score
+               ${dishes === null ? sql`` : sql`, md.matched_dishes`}
         FROM places p
         ${placeStatsJoin()}
+        ${dishJoin}
         WHERE p.overlay_type = 'food' AND p.is_active AND NOT p.is_hidden
+          ${dishes === null ? sql`` : sql`AND md.matched_dishes IS NOT NULL`}
           ${query.district_id === null ? sql`` : sql`AND p.district_id = ${query.district_id}`}
           ${query.upazila_id === null ? sql`` : sql`AND p.upazila_id = ${query.upazila_id}`}
           ${query.category.length === 0 ? sql`` : sql`AND p.category = ANY (${query.category}::text[])`}
@@ -322,6 +410,7 @@ export function createFoodRepository(sql: PgPool) {
 
     async findDetail(
       id: string,
+      servedSince: Date,
     ): Promise<{ place: PlaceRow & ReviewStatsRow; photos: PhotoRow[]; videos: VideoRow[] } | null> {
       const [place] = await sql<(PlaceRow & ReviewStatsRow)[]>`
         SELECT p.id, p.district_id, gd.name_en AS district_name_en, gd.name_bn AS district_name_bn,
@@ -338,7 +427,8 @@ export function createFoodRepository(sql: PgPool) {
                ), '[]'::jsonb) AS contributors,
                to_char(p.updated_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD"T"HH24:MI:SS"+06:00"') AS updated_at,
                ${reviewStatsColumns()},
-               ${viewCountColumn()}
+               ${viewCountColumn()},
+               EXISTS (SELECT 1 FROM ${servedMenuItems(servedSince)} WHERE l.place_id = p.id) AS has_menu
         FROM places p
         JOIN geo_districts gd ON gd.id = p.district_id
         LEFT JOIN geo_upazilas gu ON gu.id = p.upazila_id
@@ -364,6 +454,25 @@ export function createFoodRepository(sql: PgPool) {
               ORDER BY u.ord`,
       ]);
       return { place, photos, videos };
+    },
+
+    /**
+     * v0.8 (spec §9.1): the served menu items of a visible food place, outlet menus first, then by menu
+     * and page order; null when the place is not visible. A place without a menu is one all-null row.
+     */
+    async findMenu(id: string, servedSince: Date): Promise<MenuRow[] | null> {
+      const rows = await sql<MenuRow[]>`
+        SELECT s.id AS menu_source_id, s.brand, s.brand_bn, s.scope, s.outlet_label, s.prices_may_vary,
+               s.menu_url,
+               to_char(s.last_ok_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD"T"HH24:MI:SS"+06:00"') AS menu_observed_at,
+               i.category, i.dish_name_en AS name_en, i.dish_name_bn AS name_bn, i.option, i.servings,
+               i.price_bdt, i.position,
+               to_char(i.observed_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD"T"HH24:MI:SS"+06:00"') AS observed_at
+        FROM places p
+        LEFT JOIN (${servedMenuItems(servedSince)}) ON l.place_id = p.id
+        WHERE p.id = ${id} AND p.overlay_type = 'food' AND p.is_active AND NOT p.is_hidden
+        ORDER BY s.scope = 'outlet' DESC, s.id, i.position`;
+      return rows.length === 0 ? null : rows;
     },
 
     /**

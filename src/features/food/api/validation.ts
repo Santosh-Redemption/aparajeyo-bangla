@@ -4,7 +4,8 @@ import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import {
   FOOD_CATEGORIES, FOOD_CUISINES, FOOD_PIN_SORTS, FOOD_SEARCH_SORTS, PINS_LIMIT_MAX, PINS_LIMIT_MIN,
-  SEARCH_LIMIT_DEFAULT, SEARCH_LIMIT_MAX, SEARCH_LIMIT_MIN, SEARCH_Q_MAX,
+  MENU_PRICE_MAX, MENU_PRICE_MIN, SEARCH_DISH_MAX, SEARCH_LIMIT_DEFAULT, SEARCH_LIMIT_MAX, SEARCH_LIMIT_MIN,
+  SEARCH_Q_MAX,
 } from "../contract/enums";
 import { SubmitFoodReviewInputSchema } from "../contract/schemas";
 import type { FoodSearchEcho } from "../types";
@@ -80,9 +81,18 @@ export const makeSearchQuerySchema = (
         .optional(),
       sort: z.enum(FOOD_SEARCH_SORTS).optional(),
       limit: plainLimit(SEARCH_LIMIT_MIN, SEARCH_LIMIT_MAX).optional(),
+      // v0.8 (spec §9.3): a dish on a served menu, normalized like q; and a price cap in whole taka.
+      dish: z
+        .string()
+        .transform(normalizeQueryText)
+        .pipe(z.string().max(SEARCH_DISH_MAX))
+        .transform((v) => (v === "" ? undefined : v))
+        .optional(),
+      max_price_bdt: plainLimit(MENU_PRICE_MIN, MENU_PRICE_MAX).optional(),
     })
     // Browsing the whole country is the job of GET /api/v1/pins.
-    .refine((q) => [q.q, q.district_id, q.upazila_id, q.category, q.cuisine].some((v) => v !== undefined), {
+    .refine((q) => [q.q, q.district_id, q.upazila_id, q.category, q.cuisine, q.dish, q.max_price_bdt]
+      .some((v) => v !== undefined), {
       path: ["filter"],
       message: "at least one filter is required",
     })
@@ -91,9 +101,9 @@ export const makeSearchQuerySchema = (
       path: ["scope"],
       message: "upazila_id must lie in district_id",
     })
-    .refine((q) => !(q.sort === "relevance" && q.q === undefined), {
+    .refine((q) => !(q.sort === "relevance" && q.q === undefined && q.dish === undefined), {
       path: ["sort"],
-      message: "relevance needs q",
+      message: "relevance needs q or dish",
     })
     .transform((q): FoodSearchEcho => ({
       q: q.q ?? null,
@@ -103,6 +113,9 @@ export const makeSearchQuerySchema = (
       cuisine: q.cuisine ?? [],
       sort: q.sort ?? (q.q === undefined ? "default" : "relevance"),
       limit: q.limit ?? SEARCH_LIMIT_DEFAULT,
+      // Only when sent: a request without them is a v0.5 request, echo and cache key included.
+      ...(q.dish === undefined ? {} : { dish: q.dish }),
+      ...(q.max_price_bdt === undefined ? {} : { max_price_bdt: q.max_price_bdt }),
     }));
 
 export const searchQueryValidator = (schema: ReturnType<typeof makeSearchQuerySchema>) =>

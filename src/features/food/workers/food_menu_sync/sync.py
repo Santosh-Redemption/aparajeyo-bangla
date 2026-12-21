@@ -168,16 +168,17 @@ ON CONFLICT (id) DO UPDATE SET
 
 _UPSERT_ITEM = """
 INSERT INTO menu_items (menu_source_id, item_key, category, dish_name_en, dish_name_bn,
-                        dish_name_norm, dish_name_roman, option, servings, price_bdt, source_url,
-                        first_seen_at, observed_at)
+                        dish_name_norm, dish_name_roman, option, servings, price_bdt, position,
+                        source_url, first_seen_at, observed_at)
 VALUES (%(menu_source_id)s, %(item_key)s, %(category)s, %(dish_name_en)s, %(dish_name_bn)s,
         %(dish_name_norm)s, %(dish_name_roman)s, %(option)s, %(servings)s, %(price_bdt)s,
-        %(source_url)s, %(at)s, %(at)s)
+        %(position)s, %(source_url)s, %(at)s, %(at)s)
 ON CONFLICT (menu_source_id, item_key) DO UPDATE SET
   category = excluded.category, dish_name_en = excluded.dish_name_en,
   dish_name_bn = excluded.dish_name_bn, dish_name_norm = excluded.dish_name_norm,
   dish_name_roman = excluded.dish_name_roman, option = excluded.option,
-  servings = excluded.servings, price_bdt = excluded.price_bdt, source_url = excluded.source_url,
+  servings = excluded.servings, price_bdt = excluded.price_bdt, position = excluded.position,
+  source_url = excluded.source_url,
   observed_at = excluded.observed_at, missed_runs = 0, is_active = true
 """
 
@@ -209,7 +210,7 @@ def _write_source(
                 "outlet_label": labels.get(outlet) if outlet else None,
                 "scope": "outlet" if outlet else "brand",
                 "host": source.host,
-                "menu_url": source.menu_urls[0],
+                "menu_url": source.menu_page,
                 "prices_may_vary": source.prices_may_vary,
                 "status": "ok" if ok else "failed",
                 "last_ok_at": at if ok else None,
@@ -225,7 +226,7 @@ def _write_source(
             _MISSED,
             {"menu_source_id": menu_id, "seen": [i.item_key for i in seen], "hide": MISSES_TO_HIDE},
         )
-        for item in seen:
+        for position, item in enumerate(seen):
             cur.execute(
                 _UPSERT_ITEM,
                 {
@@ -239,6 +240,7 @@ def _write_source(
                     "option": item.option,
                     "servings": item.servings,
                     "price_bdt": item.price_bdt,
+                    "position": position,
                     "source_url": item.source_url,
                     "at": at,
                 },
@@ -360,7 +362,7 @@ SELECT md5(coalesce(string_agg(part, '|' ORDER BY part), '')) AS fingerprint FRO
   FROM menu_sources
   UNION ALL
   SELECT concat_ws(',', 'i', menu_source_id, item_key, category, dish_name_en, dish_name_bn,
-                   option, servings, price_bdt, is_active)
+                   option, servings, price_bdt, position, is_active)
   FROM menu_items
   UNION ALL
   SELECT concat_ws(',', 'l', place_id, menu_source_id) FROM place_menu_links

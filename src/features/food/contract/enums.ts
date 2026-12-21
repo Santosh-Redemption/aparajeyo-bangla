@@ -45,6 +45,15 @@ export const FOOD_ERROR_CODES = [
 /** v0.8 (ADR-F15): whether a menu is a brand's or one outlet's. */
 export const MENU_SCOPES = ["brand", "outlet"] as const;
 
+/** v0.8 (spec §9.3): the longest dish text, after normalization, and the price range of a menu item. */
+export const SEARCH_DISH_MAX = 60;
+export const MENU_PRICE_MIN = 10;
+export const MENU_PRICE_MAX = 50_000;
+/** v0.8 (spec §9.1): a menu not confirmed for this many days is no longer served. */
+export const MENU_SERVED_DAYS = 60;
+/** v0.8 (spec §9.3): the most matched dishes a search result carries. */
+export const MATCHED_DISHES_MAX = 3;
+
 /** v0.8: a menu source's state after its latest sync. Only "ok" sources confirmed in the last 60 days are served. */
 export const MENU_SOURCE_STATUSES = ["ok", "failed", "retired"] as const;
 

@@ -754,3 +754,22 @@ def test_food_menu_sync_cli_is_a_no_op_without_input(menu_db, monkeypatch, capsy
 
     assert json.loads(capsys.readouterr().out) == {"skipped": "no menu input"}
     assert menu_db.conn.execute("SELECT count(*) AS n FROM menu_sync_runs").fetchone() == {"n": 0}
+
+
+def test_items_keep_their_page_order(menu_db, tmp_path):
+    run(menu_db, replay(tmp_path, "kacchi_bhai"))
+
+    rows = menu_db.conn.execute(
+        "SELECT category, dish_name_bn, price_bdt, position FROM menu_items ORDER BY position"
+    ).fetchall()
+    assert [r["position"] for r in rows] == list(range(len(rows)))
+    assert (rows[0]["dish_name_bn"], rows[0]["price_bdt"]) == ("বাসমতি কাচ্চি", 330)
+    categories = list(dict.fromkeys(r["category"] for r in rows))
+    assert categories == ["কাচ্চি", "তেহেরি"]
+
+
+def test_a_source_links_its_menu_page_not_its_data_url(menu_db, tmp_path):
+    run(menu_db, replay(tmp_path, "sultans_dine"))
+
+    (source,) = menu_db.conn.execute("SELECT menu_url FROM menu_sources").fetchall()
+    assert source == {"menu_url": "https://sultansdinebd.com/menu/"}
