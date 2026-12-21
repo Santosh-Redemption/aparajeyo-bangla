@@ -4952,3 +4952,341 @@ test.describe('ui-polish-8: switching districts moves the lens filter and pins',
     });
   }
 });
+
+/* ----------------------------- Place menu (Food v0.8) ----------------------------- */
+
+const MENU_PLACE_A = '11111111-1111-4111-8111-1111111111a1';
+const MENU_PLACE_B = '22222222-2222-4222-8222-2222222222b2';
+const MENU_PLACE_C = '33333333-3333-4333-8333-3333333333c3';
+
+function menuPlaceDetail(id: string, nameEn: string, nameBn: string, hasMenu: boolean) {
+  return {
+    id,
+    pin_type: 'food_poi',
+    district_id: 'BD3026',
+    district_name_en: 'Dhaka',
+    district_name_bn: 'ঢাকা',
+    upazila_id: null,
+    upazila_name_en: 'Dhanmondi',
+    upazila_name_bn: 'ধানমন্ডি',
+    coordinates: [90.4125, 23.8103],
+    name_en: nameEn,
+    name_bn: nameBn,
+    category: 'restaurant',
+    cuisines: ['kebab_grill'],
+    description_en: null,
+    description_bn: null,
+    address_en: 'Satmasjid Road, Dhaka',
+    address_bn: null,
+    opening_hours: null,
+    phone: null,
+    website: null,
+    photos: [],
+    youtube_video_ids: [],
+    videos: [],
+    source: 'osm',
+    source_id: `node/${id.slice(-4)}`,
+    osm_attribution: {
+      text: '© OpenStreetMap contributors',
+      url: 'https://www.openstreetmap.org/copyright',
+      license: 'ODbL',
+    },
+    attributions: [
+      {
+        source: 'osm',
+        text: '© OpenStreetMap contributors',
+        url: 'https://www.openstreetmap.org/copyright',
+        license: 'ODbL-1.0',
+      },
+    ],
+    rating: null,
+    review_count: null,
+    view_count: 5,
+    updated_at: '2026-12-01T12:00:00+06:00',
+    has_menu: hasMenu,
+  };
+}
+
+function menuResponse(placeId: string, brand: string, dish: string, brandBn: string | null = null) {
+  return {
+    place_id: placeId,
+    menus: [
+      {
+        menu_source_id: `${brand.toLowerCase().replace(/\W+/g, '_')}:menu`,
+        brand,
+        brand_bn: brandBn,
+        scope: 'brand',
+        outlet_label: null,
+        prices_may_vary: true,
+        source_url: 'https://example.com/menu',
+        observed_at: '2026-12-15T10:00:00+06:00',
+        attribution: {
+          text: `Menu: ${brand} website`,
+          url: 'https://example.com/menu',
+          license: 'first-party-facts',
+        },
+        sections: [
+          {
+            category: 'Rice',
+            items: [
+              {
+                category: 'Rice',
+                name_en: dish,
+                name_bn: null,
+                option: 'Regular',
+                servings: null,
+                price_bdt: 1250,
+                observed_at: '2026-12-15T10:00:00+06:00',
+              },
+              {
+                category: 'Rice',
+                name_en: 'Extraordinarily-long-unbroken-dish-name-for-overflow-checking-purposes',
+                name_bn: null,
+                option: null,
+                servings: 3,
+                price_bdt: 3400,
+                observed_at: '2026-12-15T10:00:00+06:00',
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+}
+
+async function mockMenuPlaces(
+  page: Page,
+  opts: { menuDelayMs?: Partial<Record<string, number>> } = {}
+) {
+  const cors = { 'access-control-allow-origin': '*' };
+  const details = [
+    menuPlaceDetail(MENU_PLACE_A, 'Alpha Kacchi House', 'আলফা কাচ্চি', true),
+    menuPlaceDetail(MENU_PLACE_B, 'Bravo Biryani', 'ব্রাভো বিরিয়ানি', true),
+    menuPlaceDetail(MENU_PLACE_C, 'Charlie Cafe', 'চার্লি ক্যাফে', false),
+  ];
+  const menus: Record<string, ReturnType<typeof menuResponse>> = {
+    [MENU_PLACE_A]: menuResponse(MENU_PLACE_A, 'Alpha Kacchi', 'Alpha Special Kacchi', 'আলফা কাচ্চি'),
+    [MENU_PLACE_B]: menuResponse(MENU_PLACE_B, 'Bravo Biryani', 'Bravo Beef Tehari'),
+  };
+  const menuRequests: string[] = [];
+  await mockDistrictApis(page);
+  await page.route(/\/api\/v1\/pins\/food\/[^/]+\/view(?:\?|$)/, (route) =>
+    route.fulfill({ status: 204, headers: cors, body: '' })
+  );
+  await page.route(/\/api\/v1\/pins\/food\/[^/]+\/reviews(?:\?|$)/, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: cors,
+      contentType: 'application/json',
+      body: JSON.stringify({ place_id: 'x', rating: null, review_count: null, total_count: 0, reviews: [] }),
+    })
+  );
+  await page.route(/\/api\/v1\/pins\/food\/[^/]+\/menu(?:\?|$)/, async (route) => {
+    const id = /pins\/food\/([^/]+)\/menu/.exec(route.request().url())![1];
+    menuRequests.push(id);
+    const delay = opts.menuDelayMs?.[id] ?? 0;
+    if (delay > 0) await new Promise((r) => setTimeout(r, delay));
+    const body = menus[id] ?? { place_id: id, menus: [] };
+    await route.fulfill({
+      status: 200,
+      headers: cors,
+      contentType: 'application/json',
+      body: JSON.stringify(body),
+    });
+  });
+  for (const d of details) {
+    await page.route(new RegExp(`/api/v1/pins/food/${d.id}(?:\\?|$)`), (route) =>
+      route.fulfill({
+        status: 200,
+        headers: cors,
+        contentType: 'application/json',
+        body: JSON.stringify(d),
+      })
+    );
+  }
+  await page.route(/\/api\/v1\/pins\?overlay=food/, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: cors,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        type: 'FeatureCollection',
+        features: details.map((d) => ({
+          type: 'Feature',
+          id: d.id,
+          geometry: { type: 'Point', coordinates: [90.4125, 23.8103] },
+          properties: {
+            id: d.id,
+            pin_type: 'food_poi',
+            district_id: 'BD3026',
+            upazila_id: null,
+            name_en: d.name_en,
+            name_bn: d.name_bn,
+            category: 'restaurant',
+            has_video: false,
+            thumbnail_url: null,
+            source: 'osm',
+            view_count: 5,
+            rating: null,
+            review_count: null,
+          },
+        })),
+        metadata: {
+          overlay: 'food',
+          district_id: null,
+          total_count: details.length,
+          truncated: false,
+          dataset_version: '2026-12-01',
+          attribution_text: '© OpenStreetMap contributors',
+        },
+      }),
+    })
+  );
+  return { menuRequests };
+}
+
+async function openMenuPlace(
+  page: Page,
+  placeId: string,
+  vp: { width: number; height: number },
+  lang: 'en' | 'bn',
+  theme: 'light' | 'dark'
+) {
+  await page.setViewportSize(vp);
+  await page.goto('/');
+  await page.evaluate(
+    ([l, t]) => {
+      localStorage.clear();
+      localStorage.setItem('ab.lang', l);
+      localStorage.setItem('ab.theme', t);
+    },
+    [lang, theme]
+  );
+  await page.goto(`/?lens=food&place=${placeId}&ll=90.4125,23.8103&z=13`);
+  await waitForMapReady(page);
+  await expect(page.getByTestId('place-panel')).toBeVisible();
+}
+
+/** On a phone the sheet opens at "peek"; raise it so the menu can scroll into view. */
+async function expandSheetIfMobile(page: Page) {
+  const handle = page.getByTestId('sheet-detent-handle');
+  if ((await handle.count()) === 0) return;
+  await handle.click();
+}
+
+async function expectPlacePanelNoOverflow(page: Page) {
+  const overflow = await page.evaluate(() => {
+    const panel = document.querySelector('[data-testid="place-panel"]') as HTMLElement;
+    const scrollers = [panel, ...Array.from(panel.querySelectorAll<HTMLElement>('*'))].filter(
+      (el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible'
+    );
+    return {
+      doc: document.documentElement.scrollWidth - window.innerWidth,
+      panel: panel.scrollWidth - panel.clientWidth,
+      scrollers: scrollers.length,
+      // a descendant that sticks out past the panel's right edge
+      outside: Array.from(panel.querySelectorAll<HTMLElement>('*')).filter(
+        (el) => el.getBoundingClientRect().right > panel.getBoundingClientRect().right + 1
+      ).length,
+    };
+  });
+  expect(overflow).toEqual({ doc: expect.any(Number), panel: expect.any(Number), scrollers: 0, outside: 0 });
+  expect(overflow.doc).toBeLessThanOrEqual(0);
+  expect(overflow.panel).toBeLessThanOrEqual(0);
+}
+
+test.describe('Map UX place menu (Food v0.8)', () => {
+  test('has_menu true: dishes, portions, BDT prices, date and credit, no overflow at 360x800 (bn + en, light + dark)', async ({
+    page,
+  }) => {
+    const errors = collectConsoleErrors(page);
+    await mockMenuPlaces(page);
+    for (const [lang, theme] of [
+      ['bn', 'light'],
+      ['bn', 'dark'],
+      ['en', 'light'],
+    ] as const) {
+      await openMenuPlace(page, MENU_PLACE_A, { width: 360, height: 800 }, lang, theme);
+      await expandSheetIfMobile(page);
+      const menu = page.getByTestId('place-panel').locator('section[aria-label]').filter({
+        hasText: lang === 'bn' ? 'মেনু' : 'Menu',
+      });
+      await expect(menu).toBeVisible();
+      await menu.scrollIntoViewIfNeeded();
+      await expect(menu).toContainText('Alpha Special Kacchi');
+      await expect(menu).toContainText('Regular');
+      await expect(menu).toContainText(lang === 'bn' ? '৳১,২৫০' : '৳1,250');
+      await expect(menu).toContainText(lang === 'bn' ? 'তারিখে দেখা' : 'Seen on');
+      await expect(menu).toContainText(lang === 'bn' ? 'শাখাভেদে' : 'Prices may vary by branch');
+      const credit = menu.getByRole('link', { name: 'Menu: Alpha Kacchi website' });
+      await expect(credit).toHaveAttribute('href', 'https://example.com/menu');
+      await expectPlacePanelNoOverflow(page);
+      await saveShot(page, `place-menu-360x800-${lang}-${theme}`);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test('has_menu true on desktop 1440x900 renders the menu in the one panel scroller', async ({ page }) => {
+    await mockMenuPlaces(page);
+    await openMenuPlace(page, MENU_PLACE_A, { width: 1440, height: 900 }, 'en', 'light');
+    const menu = page.getByTestId('place-panel').locator('section[aria-label="Menu"]');
+    await expect(menu).toBeVisible();
+    await menu.scrollIntoViewIfNeeded();
+    await expectPlacePanelNoOverflow(page);
+    // No nested scroll trap and no backdrop blur inside the menu.
+    const check = await menu.evaluate((el) => {
+      const all = [el, ...Array.from(el.querySelectorAll<HTMLElement>('*'))];
+      return {
+        nestedScrollers: all.filter((n) => ['auto', 'scroll'].includes(getComputedStyle(n).overflowY)).length,
+        blur: all.filter((n) => {
+          const f = getComputedStyle(n).backdropFilter;
+          return f !== '' && f !== 'none';
+        }).length,
+      };
+    });
+    expect(check.nestedScrollers).toBe(0);
+    expect(check.blur).toBe(0);
+    await saveShot(page, 'place-menu-1440x900-en-light');
+  });
+
+  test('has_menu false: no menu section and no /menu request', async ({ page }) => {
+    const errors = collectConsoleErrors(page);
+    const { menuRequests } = await mockMenuPlaces(page);
+    await openMenuPlace(page, MENU_PLACE_C, { width: 360, height: 800 }, 'en', 'light');
+    await expandSheetIfMobile(page);
+    await expect(page.locator('#map-panel-heading')).toContainText('Charlie Cafe');
+    await page.waitForTimeout(800);
+    await expect(page.getByTestId('place-panel').locator('section[aria-label="Menu"]')).toHaveCount(0);
+    expect(menuRequests).toEqual([]);
+    await expectPlacePanelNoOverflow(page);
+    expect(errors).toEqual([]);
+  });
+
+  test('switching places never shows the previous place menu', async ({ page }) => {
+    // B answers slowly: A's menu must be gone, and not replaced by stale content, while B loads.
+    const { menuRequests } = await mockMenuPlaces(page, { menuDelayMs: { [MENU_PLACE_B]: 1200 } });
+    await openMenuPlace(page, MENU_PLACE_A, { width: 1440, height: 900 }, 'en', 'light');
+    const panel = page.getByTestId('place-panel');
+    await expect(panel).toContainText('Alpha Special Kacchi');
+
+    const input = page.getByTestId('search-input');
+    await input.click();
+    await input.fill('Bravo');
+    await page.getByTestId('search-option-food').first().click();
+    await expect(page.locator('#map-panel-heading')).toContainText('Bravo Biryani');
+    await expect(panel).not.toContainText('Alpha Special Kacchi');
+    await expect(panel).toContainText('Bravo Beef Tehari');
+    await expect(panel).not.toContainText('Alpha Special Kacchi');
+    expect(menuRequests).toEqual([MENU_PLACE_A, MENU_PLACE_B]);
+
+    // Now to a place without a menu: B's menu is gone and no third request is made.
+    await input.click();
+    await input.fill('Charlie');
+    await page.getByTestId('search-option-food').first().click();
+    await expect(page.locator('#map-panel-heading')).toContainText('Charlie Cafe');
+    await expect(panel).not.toContainText('Bravo Beef Tehari');
+    await expect(panel.locator('section[aria-label="Menu"]')).toHaveCount(0);
+    expect(menuRequests).toEqual([MENU_PLACE_A, MENU_PLACE_B]);
+  });
+});
