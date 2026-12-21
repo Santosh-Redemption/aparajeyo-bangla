@@ -68,5 +68,19 @@
     "THREAD_CLOSED",
     "EDIT_WINDOW_CLOSED",
     "COMMUNITY_UNAVAILABLE"
+  ],
+  "menu_scopes": [
+    "brand",
+    "outlet"
+  ],
+  "menu_source_statuses": [
+    "ok",
+    "failed",
+    "retired"
+  ],
+  "menu_link_rules": [
+    "chain_feed",
+    "brand_wikidata",
+    "website_hosts"
   ]
 }

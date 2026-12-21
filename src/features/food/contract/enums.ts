@@ -42,6 +42,15 @@ export const FOOD_ERROR_CODES = [
   "INVALID_UPAZILA", "INVALID_CUISINE",
 ] as const;
 
+/** v0.8 (ADR-F15): whether a menu is a brand's or one outlet's. */
+export const MENU_SCOPES = ["brand", "outlet"] as const;
+
+/** v0.8: a menu source's state after its latest sync. Only "ok" sources confirmed in the last 60 days are served. */
+export const MENU_SOURCE_STATUSES = ["ok", "failed", "retired"] as const;
+
+/** v0.8: the allowlist rule that linked a place to a menu. Name similarity alone never links. */
+export const MENU_LINK_RULES = ["chain_feed", "brand_wikidata", "website_hosts"] as const;
+
 /** The launch mode of the district community (contract v0.7, Proposed). Set by FOOD_COMMUNITY_MODE. */
 export const COMMUNITY_MODES = ["off", "read_only", "on"] as const;
 
