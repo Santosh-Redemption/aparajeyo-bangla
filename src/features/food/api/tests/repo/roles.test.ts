@@ -4,7 +4,7 @@ import postgres from "postgres";
 import { createCommunityRepository } from "../../community_repository";
 import { USE_COMPOSE } from "../support/compose";
 import { createTestDb, type TestDb } from "../support/db";
-import { insertCommunityPost, insertCommunityReply, insertDishPrice, insertPhoto, insertPlace, seedGeo } from "../support/fixtures";
+import { dhakaDay, insertCommunityPost, insertCommunityReply, insertDishPrice, insertPhoto, insertPlace, seedGeo } from "../support/fixtures";
 import { runScript } from "../support/scripts";
 
 setDefaultTimeout(180_000);
@@ -331,7 +331,7 @@ test("food_api can add a dish price, confirm it, report it, supersede its own ol
   const author = `roles-${crypto.randomUUID()}`;
   const row = (dishKey: string) => ({
     client_id: crypto.randomUUID(), place_id: placeId, category: "biryani_polao", dish_name_en: "Tehari", dish_key: dishKey,
-    dish_name_norm: "tehari", option: "Half", servings: null, price_bdt: 160, observed_on: "2026-12-20", author_token_hash: author,
+    dish_name_norm: "tehari", option: "Half", servings: null, price_bdt: 160, observed_on: dhakaDay(Date.now()), author_token_hash: author,
     moderation_status: "approved", moderation_source: "rules", moderation_category: null, moderation_confidence: null,
     moderation_reason: null, moderation_judge: null, moderation_degraded: null,
   });
@@ -360,7 +360,7 @@ test("food_api cannot change a dish price, its counters or its verdict, set a co
   const insertWith = (column: string, value: string | number | boolean) => (sql: postgres.Sql) => sql`
     INSERT INTO ugc.community_dish_prices (client_id, place_id, category, dish_name_en, dish_key, dish_name_norm, price_bdt,
       observed_on, author_token_hash, moderation_status, ${sql(column)})
-    VALUES (gen_random_uuid(), ${placeId}, 'other', 'Tea', ${`tea-${column}|`}, 'tea', 20, '2026-12-20', 'roles-author', 'approved', ${value})`;
+    VALUES (gen_random_uuid(), ${placeId}, 'other', 'Tea', ${`tea-${column}|`}, 'tea', 20, ${dhakaDay(Date.now())}, 'roles-author', 'approved', ${value})`;
 
   for (const forbidden of [
     insertWith("report_immune", true),
