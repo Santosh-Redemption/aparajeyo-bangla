@@ -10,6 +10,16 @@ export interface AnalyticsEventMap {
   sheet_detent_changed: { to: PanelDetent };
   alert_banner_shown: { severity: 'Critical' };
   alert_banner_clicked: { severity: 'Critical' };
+  onboarding_goal_picked: { goal: 'food' | 'weather' | 'news' | 'explore' };
+  onboarding_step_completed: { step: 'district' | 'lens' | 'weather_or_time' | 'ora' };
+  onboarding_completed: { steps: number };
+  onboarding_skipped: { atStep: number };
+  district_stamped: { total: number };
+  quest_completed: {
+    kind: 'explore_division' | 'weather_check' | 'spot_discovery' | 'live_pulse';
+  };
+  passport_opened: { stampedCount: number };
+  passport_shared: { stampedCount: number };
 }
 
 export type AnalyticsEventName = keyof AnalyticsEventMap;
@@ -29,6 +39,14 @@ const ALLOWED_KEYS: Readonly<Record<AnalyticsEventName, readonly string[]>> = {
   sheet_detent_changed: ['to'],
   alert_banner_shown: ['severity'],
   alert_banner_clicked: ['severity'],
+  onboarding_goal_picked: ['goal'],
+  onboarding_step_completed: ['step'],
+  onboarding_completed: ['steps'],
+  onboarding_skipped: ['atStep'],
+  district_stamped: ['total'],
+  quest_completed: ['kind'],
+  passport_opened: ['stampedCount'],
+  passport_shared: ['stampedCount'],
 };
 
 const listeners = new Set<AnalyticsListener>();

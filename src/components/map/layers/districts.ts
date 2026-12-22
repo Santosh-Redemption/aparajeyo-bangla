@@ -267,6 +267,11 @@ export function computeFeatureBounds(feature: GeoJSON.Feature): LngLatBounds {
 /** Pure MapLibre layer specs for district hit-testing, outlines, and selection ring. */
 export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecification[] {
   const isDark = ctx.theme === 'dark';
+  const exploredSlugs = ctx.exploredDistrictSlugs ?? [];
+  const showExplored =
+    Boolean(ctx.showExploredLayer) &&
+    !ctx.overlays.weather &&
+    exploredSlugs.length > 0;
 
   return [
     // 0. Invisible District Hit Layer (always visible, below all visual & pin layers)
@@ -280,6 +285,21 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
       paint: {
         'fill-color': '#000000',
         'fill-opacity': 0,
+      },
+    } as LayerSpecification,
+
+    // 0.5 Opt-in GPU-accelerated "Explored Districts" illumination layer (Fog-of-World style)
+    {
+      id: 'districts-explored-fill',
+      type: 'fill',
+      source: 'bangladesh-districts',
+      layout: {
+        visibility: showExplored ? 'visible' : 'none',
+      },
+      filter: ['in', ['get', 'district_code'], ['literal', exploredSlugs]],
+      paint: {
+        'fill-color': isDark ? '#10b981' : '#005a43',
+        'fill-opacity': isDark ? 0.18 : 0.14,
       },
     } as LayerSpecification,
 

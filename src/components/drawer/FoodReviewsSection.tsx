@@ -10,6 +10,7 @@ import {
 } from '@/features/food';
 import { getFoodService } from '@/services/foodClient';
 import { getReviewerToken } from '@/lib/reviewerToken';
+import { useProgressionStore } from '@/store/useProgressionStore';
 import { formatDecimal, formatNumber, latinCaps, t } from '@/i18n/map';
 import { cn } from '@/lib/utils';
 
@@ -240,6 +241,7 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
       const result = await getFoodService().submitFoodPinReview(placeId, input);
       // The aggregates count approved reviews only, so they are right for a pending review too
       onAggregatesChange(result.rating, result.review_count);
+      useProgressionStore.getState().recordFoodReviewSubmitted();
       // A server without moderation sends no status: its reviews are public at once
       const lang = isBangla ? 'bn' : 'en';
       if (result.status === 'pending') {

@@ -491,6 +491,147 @@ export const MAP_COPY = {
   'travel.place.bestSeasons': { en: 'Best time to visit', bn: 'ভ্রমণের সেরা সময়' },
   'travel.place.entryFee': { en: 'Entry / ticket', bn: 'প্রবেশ / টিকিট' },
   'travel.place.videosHeading': { en: 'Travel vlogs ({n})', bn: 'ভ্রমণ ভিডিও ({n})' },
+
+  // Onboarding, Ora Guide, 64-District Passport & Daily Quests
+  'onboarding.greeting': {
+    en: "Hi, I'm Ora! What would you like to explore first?",
+    bn: 'স্বাগতম! আমি অরা। আজ মানচিত্রে কী দেখতে চান?',
+  },
+  'onboarding.subtitle': {
+    en: 'Pick one to jump straight in — no sign-up needed.',
+    bn: 'যেকোনো একটি বেছে নিন — কোনো লগইন লাগবে না।',
+  },
+  'onboarding.goal.food': { en: 'Food & hangouts', bn: 'খাবার ও আড্ডা' },
+  'onboarding.goal.foodSub': { en: '840+ local spots & vlogs', bn: '৮৪০+ খাবারের জায়গা ও ভিডিও' },
+  'onboarding.goal.weather': { en: 'Live weather', bn: 'আবহাওয়া পূর্বাভাস' },
+  'onboarding.goal.weatherSub': { en: '24h rain & feels-like map', bn: '২৪ ঘণ্টার বৃষ্টি ও তাপমাত্রা' },
+  'onboarding.goal.news': { en: 'Live news', bn: 'আজকের খবর' },
+  'onboarding.goal.newsSub': { en: 'District headlines & timeline', bn: 'জেলাভিত্তিক খবর ও সময়রেখা' },
+  'onboarding.goal.explore': { en: 'Explore 64 districts', bn: '৬৪ জেলা ঘুরে দেখুন' },
+  'onboarding.goal.exploreSub': { en: '4-step interactive tour', bn: '৪ ধাপের সহজ গাইড' },
+  'onboarding.skip': { en: 'Skip for now', bn: 'এখন না' },
+  'onboarding.starterHeading': {
+    en: 'Starter guide · {done}/{total}',
+    bn: 'শুরুর গাইড · {done}/{total}',
+  },
+  'onboarding.step.district': {
+    en: 'Tap any district on the map to stamp it',
+    bn: 'যেকোনো জেলায় ট্যাপ করে স্ট্যাম্প নিন',
+  },
+  'onboarding.step.lens': {
+    en: 'Switch a lens below (Food, News, or Travel)',
+    bn: 'নিচের যেকোনো লেন্স বদলে দেখুন (খাবার, খবর বা ভ্রমণ)',
+  },
+  'onboarding.step.weather_or_time': {
+    en: 'Toggle Weather or drag the 24h time bar',
+    bn: 'আবহাওয়া চালু করুন বা ২৪ ঘণ্টার স্লাইডার ঘোরান',
+  },
+  'onboarding.step.ora': {
+    en: 'Tap Ora in the corner to ask anything',
+    bn: 'কোনায় থাকা অরা-তে ট্যাপ করে কিছু জিজ্ঞাসা করুন',
+  },
+  'onboarding.openPassport': { en: 'Open Passport', bn: 'পাসপোর্ট দেখুন' },
+  'onboarding.replayTour': { en: 'Replay 4-step guide', bn: '৪ ধাপের গাইড আবার দেখুন' },
+
+  // Passport Pill & Modal
+  'passport.pillLabel': {
+    en: 'Bangladesh Passport, {n} of {total} districts explored',
+    bn: 'বাংলাদেশ পাসপোর্ট, {total}টির মধ্যে {n}টি জেলা দেখা হয়েছে',
+  },
+  'passport.title': { en: '64-District Passport', bn: '৬৪ জেলার পাসপোর্ট' },
+  'passport.close': { en: 'Close passport', bn: 'পাসপোর্ট বন্ধ করুন' },
+  'passport.tab.passport': { en: 'Passport', bn: 'পাসপোর্ট' },
+  'passport.tab.quests': { en: 'Daily Quests', bn: 'আজকের মিশন' },
+  'passport.tab.card': { en: 'My Card', bn: 'আমার কার্ড' },
+  'passport.progressLine': {
+    en: '{n} of {total} districts stamped',
+    bn: '{total}টির মধ্যে {n}টি জেলা স্ট্যাম্পড',
+  },
+  'passport.tapToFly': {
+    en: 'Tap any district below to fly there on the map.',
+    bn: 'নিচের যেকোনো জেলায় ট্যাপ করলে মানচিত্র সরাসরি সেখানে চলে যাবে।',
+  },
+  'passport.divisionComplete': { en: 'Stamped', bn: 'সম্পন্ন' },
+  'passport.homeBadge': { en: 'Home', bn: 'নিজ জেলা' },
+  'passport.soundOn': { en: 'Sound effects on', bn: 'সাউন্ড চালু' },
+  'passport.soundOff': { en: 'Sound effects off', bn: 'সাউন্ড বন্ধ' },
+  'passport.streakDays': { en: '{n}-day streak', bn: '{n} দিনের ধারাবাহিকতা' },
+  'passport.streakStart': { en: 'Start your streak today', bn: 'আজ থেকেই ধারাবাহিকতা শুরু করুন' },
+  'passport.freezesLeft': {
+    en: '{n} streak freezes left this week',
+    bn: 'এই সপ্তাহে {n}টি স্ট্রিক ফ্রিজ বাকি',
+  },
+  'passport.nextRank': {
+    en: '{n} more districts to reach {rank}',
+    bn: '{rank} হতে আরও {n}টি জেলা বাকি',
+  },
+  'passport.maxRank': {
+    en: 'All 64 districts explored — Ambassador achieved!',
+    bn: 'সব ৬৪টি জেলা দেখা সম্পন্ন — অপরাজেয় দূত অর্জিত!',
+  },
+
+  // Daily Quests & Live Pulse
+  'quests.heading': { en: "Today's 3 Missions", bn: 'আজকের ৩টি মিশন' },
+  'quests.exploreOutside': {
+    en: 'Explore 1 district outside your home division',
+    bn: 'নিজের বিভাগের বাইরে ১টি জেলা ঘুরে দেখুন',
+  },
+  'quests.weatherCheck': {
+    en: 'Check the 24h weather forecast on the map',
+    bn: 'মানচিত্রে ২৪ ঘণ্টার আবহাওয়া পূর্বাভাস দেখুন',
+  },
+  'quests.spotDiscovery': {
+    en: 'View 2 food or travel spots (or leave 1 review)',
+    bn: '২টি খাবার বা ভ্রমণস্থান দেখুন (অথবা ১টি রিভিউ দিন)',
+  },
+  'quests.done': { en: 'Done', bn: 'সম্পন্ন' },
+  'quests.foodScoutCount': {
+    en: 'Food Scout · {n} reviews contributed',
+    bn: 'খাদ্য অনুসন্ধানী · {n}টি রিভিউ দিয়েছেন',
+  },
+  'pulse.heading': { en: 'Daily Live Pulse', bn: 'আজকের লাইভ কুইজ' },
+  'pulse.rainQuestion': {
+    en: 'Which of these districts has the highest rain chance right now?',
+    bn: 'এই মুহূর্তে নিচের কোন জেলায় বৃষ্টির সম্ভাবনা সবচেয়ে বেশি?',
+  },
+  'pulse.tempQuestion': {
+    en: 'Which of these districts feels warmest right now?',
+    bn: 'এই মুহূর্তে নিচের কোন জেলায় সবচেয়ে বেশি গরম অনুভূত হচ্ছে?',
+  },
+  'pulse.geoQuestion': {
+    en: 'Which division is {district} located in?',
+    bn: '{district} জেলাটি কোন বিভাগে অবস্থিত?',
+  },
+  'pulse.correct': {
+    en: 'Spot on! Flying there on the map…',
+    bn: 'একদম সঠিক! মানচিত্রে জেলাটি দেখানো হচ্ছে…',
+  },
+  'pulse.wrong': {
+    en: 'Close! The answer is {answer}.',
+    bn: 'কাছাকাছি ছিলেন! সঠিক উত্তর: {answer}।',
+  },
+  'pulse.completedToday': {
+    en: 'Completed today — come back tomorrow for a fresh pulse!',
+    bn: 'আজকের কুইজ সম্পন্ন — আগামীকাল নতুন প্রশ্ন আসবে!',
+  },
+
+  // Share Card & Zero-Login Transfer Code
+  'share.heading': { en: 'Share Your Bangladesh Map', bn: 'আপনার বাংলাদেশের মানচিত্র শেয়ার করুন' },
+  'share.downloadPng': { en: 'Download PNG Card', bn: 'কার্ড ডাউনলোড করুন' },
+  'share.copiedCard': { en: 'Card saved!', bn: 'কার্ড সেভ হয়েছে!' },
+  'transfer.heading': { en: 'Move Progress (No Login Needed)', bn: 'অন্য ডিভাইসে নিন (লগইন ছাড়াই)' },
+  'transfer.copyCode': { en: 'Copy Backup Code', bn: 'ব্যাকআপ কোড কপি করুন' },
+  'transfer.codeCopied': { en: 'Backup code copied', bn: 'ব্যাকআপ কোড কপি হয়েছে' },
+  'transfer.restorePlaceholder': { en: 'Paste AB-PASS-1:... code', bn: 'AB-PASS-1:... কোড পেস্ট করুন' },
+  'transfer.restoreBtn': { en: 'Restore', bn: 'ফিরিয়ে আনুন' },
+  'transfer.restoreSuccess': { en: 'Progress merged cleanly!', bn: 'আপনার তথ্য সফলভাবে যুক্ত হয়েছে!' },
+  'transfer.restoreError': {
+    en: 'That code looks invalid. Double-check and try again.',
+    bn: 'কোডটি সঠিক নয়। আবার যাচাই করে চেষ্টা করুন।',
+  },
+
+  // Explored Districts Map Layer
+  'overlay.explored': { en: 'Explored districts', bn: 'ঘোরা জেলাসমূহ' },
 } as const satisfies Record<string, BilingualCopy>;
 
 export type MapCopyKey = keyof typeof MAP_COPY;

@@ -80,6 +80,15 @@ const ORBIT_RIBBONS = [
   },
 ] as const;
 
+const CELEBRATE_RAYS = [
+  'M 32 5 L 32 -4',
+  'M 52 14 L 59 7',
+  'M 57 34 L 65 36',
+  'M 12 14 L 5 7',
+  'M 7 34 L -1 36',
+  'M 45 7 L 49 0',
+] as const;
+
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
     return false;
@@ -154,7 +163,11 @@ export function TigerCompanion({
 
     if (
       prefersReducedMotion() ||
-      (state !== 'idle' && state !== 'notify' && state !== 'processing')
+      (state !== 'idle' &&
+        state !== 'notify' &&
+        state !== 'processing' &&
+        state !== 'guide' &&
+        state !== 'celebrate')
     ) {
       resetGaze();
       return;
@@ -212,6 +225,7 @@ export function TigerCompanion({
       const notifyDot = '#ora-notify-dot';
       const writingNibTip = '#ora-brush-tip';
       const ribbonPaths = '.ora-ribbon-path';
+      const celebrateRays = '.ora-celebrate-ray';
 
       // Kill previous state timelines cleanly inside scope
       gsap.killTweensOf([
@@ -227,6 +241,7 @@ export function TigerCompanion({
         notifyDot,
         writingNibTip,
         ribbonPaths,
+        celebrateRays,
       ]);
 
       // Reset shared baseline attributes
@@ -242,7 +257,12 @@ export function TigerCompanion({
         },
       });
 
-      const showFace = state === 'idle' || state === 'notify' || state === 'processing';
+      const showFace =
+        state === 'idle' ||
+        state === 'notify' ||
+        state === 'processing' ||
+        state === 'guide' ||
+        state === 'celebrate';
 
       // Fade/scale face details cleanly
       gsap.to(face, {
@@ -289,6 +309,14 @@ export function TigerCompanion({
           drawSVG: '0% 0%',
           opacity: 0,
           duration: reduced ? 0.01 : 0.24,
+          ease: 'power2.out',
+        });
+      }
+      if (state !== 'celebrate') {
+        gsap.to(celebrateRays, {
+          drawSVG: '0% 0%',
+          opacity: 0,
+          duration: reduced ? 0.01 : 0.18,
           ease: 'power2.out',
         });
       }
@@ -484,6 +512,92 @@ export function TigerCompanion({
           duration: dur,
           ease: 'power3.inOut',
         });
+        return;
+      }
+
+      if (state === 'guide') {
+        gsap.to(body, {
+          morphSVG: SHAPES.tiger,
+          fill: targetBodyColor,
+          duration: dur,
+          ease: 'back.out(1.6)',
+        });
+        gsap.to([leftEye, rightEye], {
+          scaleX: 1.08,
+          scaleY: 1.08,
+          duration: 0.24,
+          ease: 'power2.out',
+        });
+        if (!reduced) {
+          gsap.to(stage, {
+            y: -3.2,
+            rotation: -4,
+            duration: 1.1,
+            repeat: -1,
+            yoyo: true,
+            ease: 'sine.inOut',
+          });
+        }
+        return;
+      }
+
+      if (state === 'celebrate') {
+        gsap.to(body, {
+          morphSVG: SHAPES.tiger,
+          fill: targetBodyColor,
+          duration: dur,
+          ease: 'back.out(1.8)',
+        });
+        gsap.to([leftEye, rightEye], {
+          scaleX: 1.16,
+          scaleY: 0.78,
+          duration: 0.22,
+          ease: 'back.out(1.8)',
+        });
+        if (!reduced) {
+          gsap
+            .timeline()
+            .to(stage, {
+              y: -7,
+              scaleX: 0.94,
+              scaleY: 1.08,
+              rotation: -5,
+              duration: 0.22,
+              ease: 'power2.out',
+            })
+            .to(stage, {
+              y: 0,
+              scaleX: 1.06,
+              scaleY: 0.94,
+              rotation: 4,
+              duration: 0.24,
+              ease: 'bounce.out',
+            })
+            .to(stage, {
+              scaleX: 1,
+              scaleY: 1,
+              rotation: 0,
+              duration: 0.25,
+              ease: 'power2.out',
+            });
+
+          gsap.set(celebrateRays, { opacity: 1, drawSVG: '0% 0%' });
+          gsap
+            .timeline()
+            .to(celebrateRays, {
+              drawSVG: '10% 90%',
+              duration: 0.26,
+              stagger: 0.03,
+              ease: 'power2.out',
+            })
+            .to(celebrateRays, {
+              drawSVG: '100% 100%',
+              opacity: 0,
+              duration: 0.36,
+              stagger: 0.03,
+              ease: 'power2.in',
+            });
+        }
         return;
       }
 
@@ -684,6 +798,21 @@ export function TigerCompanion({
               strokeWidth="2.8"
               strokeLinecap="round"
               className="ora-ribbon-path"
+              opacity={0}
+            />
+          ))}
+        </g>
+
+        {/* Celebration Golden DrawSVG Rays */}
+        <g id="ora-celebrate-rays">
+          {CELEBRATE_RAYS.map((d, idx) => (
+            <path
+              key={idx}
+              d={d}
+              stroke="#F59E0B"
+              strokeWidth="2.6"
+              strokeLinecap="round"
+              className="ora-celebrate-ray"
               opacity={0}
             />
           ))}

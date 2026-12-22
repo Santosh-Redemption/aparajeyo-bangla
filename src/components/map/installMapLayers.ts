@@ -45,6 +45,7 @@ export const FOOD_LAYER_IDS = [
 
 export const CUSTOM_MAP_LAYER_IDS = [
   'districts-hit',
+  'districts-explored-fill',
   ...WEATHER_LAYER_IDS,
   'districts-outline',
   'bangladesh-country-border',
@@ -139,6 +140,32 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
   const showLabels = ctx.overlays.labels === 'auto';
   const showFood = ctx.lens === 'food';
   const showTravel = ctx.lens === 'travel';
+  const exploredSlugs = ctx.exploredDistrictSlugs ?? [];
+  const showExplored =
+    Boolean(ctx.showExploredLayer) && !showWeather && exploredSlugs.length > 0;
+
+  if (map.getLayer('districts-explored-fill')) {
+    map.setLayoutProperty(
+      'districts-explored-fill',
+      'visibility',
+      showExplored ? 'visible' : 'none'
+    );
+    map.setFilter('districts-explored-fill', [
+      'in',
+      ['get', 'district_code'],
+      ['literal', exploredSlugs],
+    ]);
+    map.setPaintProperty(
+      'districts-explored-fill',
+      'fill-color',
+      ctx.theme === 'dark' ? '#10b981' : '#005a43'
+    );
+    map.setPaintProperty(
+      'districts-explored-fill',
+      'fill-opacity',
+      ctx.theme === 'dark' ? 0.18 : 0.14
+    );
+  }
 
   if (map.getLayer('weather-districts-fill')) {
     map.setLayoutProperty(

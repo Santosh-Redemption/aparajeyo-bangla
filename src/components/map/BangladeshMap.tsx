@@ -23,6 +23,7 @@ import { getNewsService } from '@/services/newsClient';
 import { getDataStatus } from '@/config/dataStatus';
 import { parseV2UrlState } from '@/lib/mapUrlState';
 import { useMapStore } from '@/store/useMapStore';
+import { useProgressionStore } from '@/store/useProgressionStore';
 import type { DistrictSummary, Theme } from '@/types';
 import { useSetMapInstance } from './MapContext';
 import {
@@ -38,7 +39,7 @@ import {
   type MapDataSnapshot,
   type MapLayerContext,
 } from './layers';
-import { buildTransformedStyle, installMapLayers } from './installMapLayers';
+import { buildTransformedStyle, installMapLayers, syncMapLayerState } from './installMapLayers';
 import { useDistrictInteractions } from './hooks/useDistrictInteractions';
 import { useFoodPinsSync } from './hooks/useFoodPinsSync';
 import { useTravelPinsSync } from './hooks/useTravelPinsSync';
@@ -107,6 +108,12 @@ export default function BangladeshMap() {
   const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
   const activeDevelopingEventDetail = useMapStore((s) => s.activeDevelopingEventDetail);
   const selectedEventStepId = useMapStore((s) => s.selectedEventStepId);
+  const showExploredLayer = useProgressionStore((s) => s.showExploredLayer);
+  const visitedDistricts = useProgressionStore((s) => s.visitedDistricts);
+  const exploredDistrictSlugs = useMemo(
+    () => Object.keys(visitedDistricts),
+    [visitedDistricts]
+  );
   const newsTimeWindow = useMemo(
     () => getNewsTimeWindow(newsDate, newsScrubberMinute),
     [newsDate, newsScrubberMinute]
@@ -125,6 +132,8 @@ export default function BangladeshMap() {
   const activeDevelopingEventIdRef = useRef(activeDevelopingEventId);
   const activeDevelopingEventDetailRef = useRef(activeDevelopingEventDetail);
   const selectedEventStepRef = useRef(selectedEventStepId);
+  const showExploredLayerRef = useRef(showExploredLayer);
+  const exploredDistrictSlugsRef = useRef(exploredDistrictSlugs);
 
   useLayoutEffect(() => {
     currentThemeRef.current = theme;
@@ -139,6 +148,8 @@ export default function BangladeshMap() {
     activeDevelopingEventIdRef.current = activeDevelopingEventId;
     activeDevelopingEventDetailRef.current = activeDevelopingEventDetail;
     selectedEventStepRef.current = selectedEventStepId;
+    showExploredLayerRef.current = showExploredLayer;
+    exploredDistrictSlugsRef.current = exploredDistrictSlugs;
   }, [
     theme,
     language,
@@ -152,6 +163,8 @@ export default function BangladeshMap() {
     activeDevelopingEventId,
     activeDevelopingEventDetail,
     selectedEventStepId,
+    showExploredLayer,
+    exploredDistrictSlugs,
   ]);
 
   const getLayerContext = useCallback(
@@ -183,6 +196,8 @@ export default function BangladeshMap() {
           : [],
       hoveredEventStepId: hoveredEventStepIdRef.current,
       selectedEventStepId: selectedEventStepRef.current,
+      showExploredLayer: showExploredLayerRef.current,
+      exploredDistrictSlugs: exploredDistrictSlugsRef.current,
     }),
     []
   );
@@ -272,6 +287,14 @@ export default function BangladeshMap() {
     districtsReady,
     weatherSnapshotsRef,
   });
+
+  // Sync opt-in GPU "Explored Districts" illumination layer immediately on stamp/toggle
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !districtsReady) return;
+    if (!map.getStyle()) return;
+    syncMapLayerState(map, getLayerContext());
+  }, [districtsReady, showExploredLayer, exploredDistrictSlugs, getLayerContext]);
 
   // Initialise MapLibre canvas once
   useEffect(() => {

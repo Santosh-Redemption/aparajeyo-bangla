@@ -1,9 +1,12 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { Sparkles } from 'lucide-react';
 import { getDataStatus } from '@/config/dataStatus';
 import { getEscalatedOfficialAlert } from '@/lib/alerts';
 import { useMapStore } from '@/store/useMapStore';
+import { useProgressionStore } from '@/store/useProgressionStore';
 import { cn } from '@/lib/utils';
 import { TigerCompanion } from './TigerCompanion';
 import {
@@ -36,11 +39,13 @@ export interface CompanionStateInputs {
   chatWriting: boolean;
   inputWriting: boolean;
   notifyPulse: boolean;
+  celebratePulse?: boolean;
+  guideActive?: boolean;
 }
 
 /**
- * Pure priority resolver for Ora's 7 animation states:
- * debugOverride -> minimized -> critical -> loading -> processing -> writing -> notify -> idle.
+ * Pure priority resolver for Ora's 9 animation states:
+ * debugOverride -> minimized -> critical -> loading -> processing -> writing -> celebrate -> notify -> guide -> idle.
  */
 export function resolveCompanionState(input: CompanionStateInputs): CompanionState {
   if (input.debugOverride !== null) return input.debugOverride;
@@ -51,7 +56,9 @@ export function resolveCompanionState(input: CompanionStateInputs): CompanionSta
   }
   if (input.chatStreaming || input.hudProcessing) return 'processing';
   if (input.chatWriting || input.inputWriting) return 'writing';
+  if (input.celebratePulse) return 'celebrate';
   if (input.notifyPulse) return 'notify';
+  if (input.guideActive) return 'guide';
   return 'idle';
 }
 
@@ -167,7 +174,28 @@ export function CompanionDock({
   const [chatWriting, setChatWriting] = useState(false);
   const [hudProcessing, setHudProcessing] = useState(false);
   const [notifyPulse, setNotifyPulse] = useState(false);
+  const [celebratePulse, setCelebratePulse] = useState(false);
   const [chatDom, setChatDom] = useState<ChatDomSnapshot>(EMPTY_CHAT_DOM);
+
+  const oraCelebrateNonce = useProgressionStore((s) => s.oraCelebrateNonce);
+  const onboardingStatus = useProgressionStore((s) => s.onboardingStatus);
+  const arrivedViaDeepLink = useProgressionStore((s) => s.arrivedViaDeepLink);
+  const celebrationNotice = useProgressionStore((s) => s.celebrationNotice);
+  const dismissCelebration = useProgressionStore((s) => s.dismissCelebration);
+  const setPassportOpen = useProgressionStore((s) => s.setPassportOpen);
+  const prefersReduced = useReducedMotion() ?? false;
+
+  const prevCelebrateNonceRef = useRef(oraCelebrateNonce);
+  useEffect(() => {
+    if (oraCelebrateNonce === prevCelebrateNonceRef.current) return;
+    prevCelebrateNonceRef.current = oraCelebrateNonce;
+    const startId = window.setTimeout(() => setCelebratePulse(true), 0);
+    const endId = window.setTimeout(() => setCelebratePulse(false), 1200);
+    return () => {
+      window.clearTimeout(startId);
+      window.clearTimeout(endId);
+    };
+  }, [oraCelebrateNonce]);
 
   // Dev-only state preview (`?debugCompanion=1`)
   const [debugMode, setDebugMode] = useState(false);
@@ -348,6 +376,11 @@ export function CompanionDock({
     return getEscalatedOfficialAlert(alertsList, liveAlertsStatus) !== null;
   }, [alertsOverlayOn, liveAlertsStatus, alertsUnsupported, alertsList]);
 
+  const guideActive =
+    !hasCriticalAlert &&
+    !arrivedViaDeepLink &&
+    (onboardingStatus === 'new' || onboardingStatus === 'in_progress');
+
   const effectiveState = resolveCompanionState({
     debugOverride: debugMode ? debugOverride : null,
     minimized: false,
@@ -361,6 +394,8 @@ export function CompanionDock({
     chatWriting,
     inputWriting,
     notifyPulse,
+    celebratePulse: !hasCriticalAlert && celebratePulse,
+    guideActive,
   });
 
   const isBn = language === 'bn';
@@ -455,24 +490,72 @@ export function CompanionDock({
       )}
 
       {!chatOpen && (
-        <button
-          type="button"
-          data-testid="chat-launcher"
-          onClick={onToggleChat}
-          aria-label={
-            isBn ? `${oraName} — অপরাজেয় সহকারী খুলুন` : `Ask ${oraName} — Aparajeyo Assistant`
-          }
-          title={isBn ? `${oraName} — ${stateMeta.status_bn}` : `${oraName} — ${stateMeta.status_en}`}
-          className={cn(
-            'pointer-events-auto relative inline-flex h-11 w-11 items-center justify-center overflow-visible rounded-full border-0 bg-transparent p-0 shadow-none cursor-pointer',
-            'transition-transform duration-150 hover:scale-[1.06] active:scale-95 motion-reduce:transition-none',
-            'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#DF6B0E] dark:focus-visible:outline-[#F08218]'
-          )}
-        >
-          <span className="inline-flex" style={{ filter: mascotOutline(theme === 'dark') }}>
-            <TigerCompanion state={effectiveState} theme={theme} size={38} />
-          </span>
-        </button>
+        <>
+          {/* Transient 60fps GPU-composited celebration speech pill anchored above Ora */}
+          <AnimatePresence>
+            {celebrationNotice && !hasCriticalAlert && (
+              <motion.button
+                key={celebrationNotice.id}
+                type="button"
+                data-testid="ora-celebration-pill"
+                onClick={() => {
+                  dismissCelebration();
+                  setPassportOpen(true, 'passport');
+                }}
+                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.94 }}
+                animate={prefersReduced ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.96 }}
+                transition={
+                  prefersReduced
+                    ? { duration: 0.12 }
+                    : { type: 'spring', stiffness: 420, damping: 28, mass: 0.85 }
+                }
+                className={cn(
+                  'pointer-events-auto flex max-w-[248px] items-start gap-2 rounded-xl border px-3 py-2 text-left shadow-md cursor-pointer',
+                  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
+                  isDark
+                    ? 'border-emerald-500/40 bg-slate-950/95 text-slate-100'
+                    : 'border-emerald-700/25 bg-white text-slate-900'
+                )}
+              >
+                <Sparkles
+                  size={15}
+                  className="mt-0.5 shrink-0 text-amber-500"
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-xs font-semibold leading-snug">
+                    {isBn ? celebrationNotice.titleBn : celebrationNotice.titleEn}
+                  </span>
+                  {(celebrationNotice.subtitleBn || celebrationNotice.subtitleEn) && (
+                    <span className="block truncate text-[11px] leading-snug text-[var(--hud-text-muted)]">
+                      {isBn ? celebrationNotice.subtitleBn : celebrationNotice.subtitleEn}
+                    </span>
+                  )}
+                </span>
+              </motion.button>
+            )}
+          </AnimatePresence>
+
+          <button
+            type="button"
+            data-testid="chat-launcher"
+            onClick={onToggleChat}
+            aria-label={
+              isBn ? `${oraName} — অপরাজেয় সহকারী খুলুন` : `Ask ${oraName} — Aparajeyo Assistant`
+            }
+            title={isBn ? `${oraName} — ${stateMeta.status_bn}` : `${oraName} — ${stateMeta.status_en}`}
+            className={cn(
+              'pointer-events-auto relative inline-flex h-11 w-11 items-center justify-center overflow-visible rounded-full border-0 bg-transparent p-0 shadow-none cursor-pointer',
+              'transition-transform duration-150 hover:scale-[1.06] active:scale-95 motion-reduce:transition-none',
+              'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#DF6B0E] dark:focus-visible:outline-[#F08218]'
+            )}
+          >
+            <span className="inline-flex" style={{ filter: mascotOutline(theme === 'dark') }}>
+              <TigerCompanion state={effectiveState} theme={theme} size={38} />
+            </span>
+          </button>
+        </>
       )}
     </div>
   );

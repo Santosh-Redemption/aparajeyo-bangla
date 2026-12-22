@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CloudRain, Layers, MapPin } from 'lucide-react';
+import { AlertTriangle, CloudRain, Compass, Layers, MapPin } from 'lucide-react';
 import { getDataStatus, type DataSourceStatus } from '@/config/dataStatus';
 import {
   MAP_REGISTRY,
@@ -9,6 +9,7 @@ import {
   type MapRegistryEntry,
 } from '@/features/map/registry';
 import { useMapStore } from '@/store/useMapStore';
+import { TOTAL_DISTRICTS, useProgressionStore } from '@/store/useProgressionStore';
 import { getNationalPriorityIssues } from '@/services/dataService';
 import { getNewsService } from '@/services/newsClient';
 import {
@@ -48,6 +49,11 @@ export default function LayersMenu({
   const language = useMapStore((s) => s.language);
   const alertsList = useMapStore((s) => s.alertsList);
   const alertsStoreStatus = useMapStore((s) => s.alertsStatus);
+  const showExploredLayer = useProgressionStore((s) => s.showExploredLayer);
+  const setShowExploredLayer = useProgressionStore((s) => s.setShowExploredLayer);
+  const exploredCount = useProgressionStore(
+    (s) => Object.keys(s.visitedDistricts).length
+  );
 
   const hasLiveNewsApi = getNewsService() !== null;
   const alertsStatus = providedAlertsStatus ?? getDataStatus('alerts');
@@ -225,6 +231,34 @@ export default function LayersMenu({
 
           </>
         )}
+
+        {/* Explored districts illumination toggle (opt-in GPU vector layer) */}
+        <Switch
+          data-testid="layers-explored-switch"
+          checked={showExploredLayer}
+          onCheckedChange={setShowExploredLayer}
+          className="w-full px-1 hover:bg-slate-900/5 dark:hover:bg-white/8"
+          label={
+            <>
+              <Compass
+                size={16}
+                className="shrink-0 text-[var(--map-brand)]"
+                aria-hidden="true"
+              />
+              <span className="truncate font-medium text-[var(--hud-text)]">
+                {t('overlay.explored', language)}
+              </span>
+              <span
+                className={cn(
+                  'inline-flex items-center justify-center rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums',
+                  'bg-slate-900/8 text-[var(--hud-text-muted)] dark:bg-white/10'
+                )}
+              >
+                {formatNumber(exploredCount, language)}/{formatNumber(TOTAL_DISTRICTS, language)}
+              </span>
+            </>
+          }
+        />
 
         {/* Place names overlay (Auto / Off) */}
         {showLabelsOverlay && (

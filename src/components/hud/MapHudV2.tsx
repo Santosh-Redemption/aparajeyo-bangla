@@ -19,11 +19,18 @@ import { effectiveSheetDetent } from '@/lib/mapSheet';
 import { IconButton, Popover } from '@/components/hud/primitives';
 import AlertBell from '@/components/hud/AlertBell';
 import CriticalAlertBanner from '@/components/hud/CriticalAlertBanner';
-import FirstRunHint from '@/components/hud/FirstRunHint';
 import LensDock from '@/components/hud/LensDock';
 import LayersMenu from '@/components/hud/LayersMenu';
 import MapPanel from '@/components/hud/MapPanel';
 import SearchComboboxV2 from '@/components/hud/SearchComboboxV2';
+import {
+  OnboardingIntentCard,
+  PassportPillButton,
+  StarterMissionBar,
+} from '@/components/onboarding';
+import { useProgressionTracker } from '@/hooks/useProgressionTracker';
+import { getEscalatedOfficialAlert } from '@/lib/alerts';
+import { useProgressionStore } from '@/store/useProgressionStore';
 import {
   computeV2MapPadding,
   computeV2PanelInsets,
@@ -121,6 +128,11 @@ const DevelopingEventStepper = dynamic(
 
 const DevelopingEventDrawer = dynamic(
   () => import('@/components/drawer/DevelopingEventDrawer').then((m) => m.DevelopingEventDrawer),
+  { ssr: false }
+);
+
+const ExplorerPassportModal = dynamic(
+  () => import('@/components/onboarding/ExplorerPassportModal').then((m) => m.ExplorerPassportModal),
   { ssr: false }
 );
 
@@ -222,6 +234,8 @@ export default function MapHudV2({
   const selectedTravelPinId = useMapStore((s) => s.selectedTravelPinId);
   const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
   const selectedAlertId = useMapStore((s) => s.selectedAlertId);
+  const alertsList = useMapStore((s) => s.alertsList);
+  const alertsUnsupported = useMapStore((s) => s.alertsStatus.unsupported);
   const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
   const closeNewsPin = useMapStore((s) => s.closeNewsPin);
   const closeAlertDetail = useMapStore((s) => s.closeAlertDetail);
@@ -247,6 +261,14 @@ export default function MapHudV2({
   const [searchDropdownOpen, setSearchDropdownOpen] = useState(false);
   const [isSheetFullModal, setIsSheetFullModal] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const passportOpen = useProgressionStore((s) => s.passportOpen);
+  const [hasMountedPassport, setHasMountedPassport] = useState(false);
+  useEffect(() => {
+    if (passportOpen && !hasMountedPassport) {
+      queueMicrotask(() => setHasMountedPassport(true));
+    }
+  }, [passportOpen, hasMountedPassport]);
+  useProgressionTracker(chatOpen);
   const [topBarBottomPx, setTopBarBottomPx] = useState(68);
   const [firstRowBottomPx, setFirstRowBottomPx] = useState(68);
   const [appWidthPx, setAppWidthPx] = useState(200);
@@ -836,6 +858,7 @@ export default function MapHudV2({
             className="pointer-events-auto shrink-0 ml-auto"
           >
             <div data-testid="app-island" className="hud-island flex items-center md:gap-1 md:pr-1">
+              <PassportPillButton compact={isMobile} />
               {bellSlot ?? (
                 <AlertBell
                   open={bellOpen}
@@ -1062,8 +1085,8 @@ export default function MapHudV2({
         </div>
       )}
 
-      {/* First-run hint chip above the dock (only on the plain map without overlays) */}
-      {!isAnyDrawerOpen && isPlainMap && (
+      {/* Guided Onboarding (Step 0 Intent Card or 4-step Starter Mission Bar; suppressed during urgent alerts or open drawers) */}
+      {!isAnyDrawerOpen && !chatOpen && !overlays.alerts && (
         <div
           className={cn(
             'pointer-events-none fixed z-20 flex transition-[right] duration-[var(--motion-base)] ease-out',
@@ -1086,7 +1109,23 @@ export default function MapHudV2({
           }
         >
           <div data-hud-zone="hint" className="pointer-events-auto max-w-full">
-            <FirstRunHint />
+            {isPlainMap && (
+              <OnboardingIntentCard
+                suppressed={
+                  !alertsUnsupported &&
+                  alertsStatus === 'live' &&
+                  getEscalatedOfficialAlert(alertsList, alertsStatus) !== null
+                }
+              />
+            )}
+            <StarterMissionBar
+              onOpenChat={() => setChatOpen(true)}
+              suppressed={
+                !alertsUnsupported &&
+                alertsStatus === 'live' &&
+                getEscalatedOfficialAlert(alertsList, alertsStatus) !== null
+              }
+            />
           </div>
         </div>
       )}
@@ -1216,6 +1255,9 @@ export default function MapHudV2({
           />
         </div>
       )}
+
+      {/* Lazy-loaded 64-District Explorer Passport, Daily Quests & Shareable Card */}
+      {(hasMountedPassport || passportOpen) && <ExplorerPassportModal />}
 
       {/* News Rich Pin Drawer, Developing Event Story Drawer & Official Alert Drawer */}
       {isNewsOpen && <NewsPinDrawer onRequestClose={handleCloseActiveDrawer} />}

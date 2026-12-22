@@ -5,7 +5,9 @@ export type CompanionState =
   | 'notify'
   | 'critical'
   | 'processing'
-  | 'minimized';
+  | 'minimized'
+  | 'guide'
+  | 'celebrate';
 
 export const COMPANION_STATES: readonly CompanionState[] = [
   'idle',
@@ -15,6 +17,8 @@ export const COMPANION_STATES: readonly CompanionState[] = [
   'critical',
   'processing',
   'minimized',
+  'guide',
+  'celebrate',
 ] as const;
 
 export const COMPANION_NAME = {
@@ -71,5 +75,17 @@ export const COMPANION_STATE_META: Readonly<Record<CompanionState, CompanionStat
     label_bn: 'অরাকে ফিরিয়ে আনুন',
     status_en: 'Minimized',
     status_bn: 'ছোট করা',
+  },
+  guide: {
+    label_en: 'Explore with Ora',
+    label_bn: 'অরার সাথে ঘুরে দেখুন',
+    status_en: 'Guiding',
+    status_bn: 'গাইড করছে',
+  },
+  celebrate: {
+    label_en: 'Milestone unlocked!',
+    label_bn: 'নতুন অর্জন!',
+    status_en: 'Celebrating',
+    status_bn: 'অভিনন্দন',
   },
 };

@@ -95,6 +95,8 @@ export interface MapLayerContext {
   developingEventAffectedSlugs?: string[];
   hoveredEventStepId?: string | null;
   selectedEventStepId?: string | null;
+  showExploredLayer?: boolean;
+  exploredDistrictSlugs?: string[];
 }
 
 export interface MapDataSnapshot {
