@@ -190,7 +190,8 @@ export function createDishPriceRoutes(deps: DishPriceDeps) {
       const authorHash = c.get("authorHash");
       const { id } = c.req.valid("param");
       const { name, ...input } = c.req.valid("json");
-      if (hasContactDetails(name) || hasContactDetails(input.option ?? "")) {
+      // Together, so that a phone number cannot be split between the two.
+      if (hasContactDetails(`${name} ${input.option ?? ""}`)) {
         return c.json(dishPriceErrorBody("DISH_TEXT_NOT_ALLOWED"), 400);
       }
 

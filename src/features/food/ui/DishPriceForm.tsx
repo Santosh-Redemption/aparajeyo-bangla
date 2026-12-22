@@ -38,7 +38,7 @@ function checkDishDraft(draft: DishDraft) {
   const price = wholeNumber(draft.price, DISH_PRICE_MIN, DISH_PRICE_MAX);
   const servings = wholeNumber(draft.servings, 1, DISH_SERVINGS_MAX);
   const problems = {
-    text: hasContactDetails(draft.name) || hasContactDetails(option),
+    text: hasContactDetails(`${draft.name} ${option}`),
     price: draft.price.trim() !== "" && price === null,
     servings: draft.servings.trim() !== "" && servings === null,
     date: draft.observedOn < dhakaDay(DISH_PRICE_OBSERVED_DAYS) || draft.observedOn > dhakaDay(),

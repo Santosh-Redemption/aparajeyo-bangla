@@ -63,6 +63,9 @@ export interface NewDishPriceReport {
   reason: DishPriceReportReason;
 }
 
+/** Thrown inside `create` to roll its transaction back. */
+const PLACE_GONE = Symbol("place gone");
+
 /** The most prices of one author at one place that "mine" lists. */
 const OWN_PRICES_MAX = 50;
 
@@ -140,12 +143,18 @@ export function createDishPriceRepository(sql: PgPool) {
             ${price.authorHash}, ${price.status}, ${m.source}, ${m.category}, ${m.confidence}, ${m.reason}, ${m.judge},
             ${m.degraded})
           RETURNING id`;
+        // The INSERT waits for a merge_places() that holds the place, and then lands on the merged one.
+        const isStillThere = await tx`SELECT 1 FROM places p WHERE p.id = ${price.placeId} AND ${isVisiblePlace()}`;
+        if (isStillThere.length === 0) throw PLACE_GONE;
         if (older !== undefined) {
           await tx`UPDATE ugc.community_dish_prices SET superseded_by = ${created!.id} WHERE id = ${older.id}`;
         }
         const [row] = await tx<OwnDishPriceRow[]>`
           SELECT ${ownColumns(since)} FROM ugc.community_dish_prices d WHERE d.id = ${created!.id}`;
         return { row: row!, isVisibleChange: price.status === "approved" || older?.moderation_status === "approved" };
+      }).catch((error: unknown) => {
+        if (error === PLACE_GONE) return null;
+        throw error;
       });
     },
 

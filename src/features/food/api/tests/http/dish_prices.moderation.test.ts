@@ -47,6 +47,15 @@ test("c1 a link or a phone number in the name or the option is DISH_TEXT_NOT_ALL
   for (let i = 0; i < 5; i++) await saved(await api.create(placeId, draft(), sender));
 });
 
+test("c1 a phone number split between the name and the option is DISH_TEXT_NOT_ALLOWED", async () => {
+  const sender = { token: newToken(), ip: newIp() };
+
+  const res = await api.create(placeId, draft({ dish_name: "Kacchi 01712", option: "345678" }), sender);
+
+  expect(await problem(res)).toEqual([400, "DISH_TEXT_NOT_ALLOWED"]);
+  expect(await rowsOf(db.sql, sender.token)).toEqual([]);
+});
+
 test("c2 names and options with numbers are accepted", async () => {
   for (const [dish_name, option] of [
     ["Chicken 65", "Burger 2pc"], ["7 Up", "Coke 250ml"], ["1.5L", "Pepsi 500 ml"], ["Set Menu 2", "১/২ প্লেট"],

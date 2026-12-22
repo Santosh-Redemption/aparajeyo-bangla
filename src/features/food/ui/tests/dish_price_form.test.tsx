@@ -117,6 +117,17 @@ describe("the add-price form", () => {
     });
   }
 
+  it("does not send a phone number split between the name and the portion, and says why", async () => {
+    const { container } = await open();
+    await press(container, CTA);
+    await fillIn(container, { name: "Kacchi 01712" });
+
+    await fill(container, /^Portion/, "345678");
+
+    assert.equal(sendButton(container).disabled, true);
+    has(container, "No phone numbers or links in a dish name or portion.");
+  });
+
   it("takes dish names with numbers", async () => {
     const { container } = await open();
     await press(container, CTA);
