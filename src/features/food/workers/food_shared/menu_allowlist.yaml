@@ -9,7 +9,7 @@
 #     brand: <as the site writes it>
 #     brand_bn: <optional>
 #     host: <exact host; a redirect to any other host fails the source>
-#     reader: woocommerce_store | jsonld_menu | kacchi_bhai | herfy | kiva_han
+#     reader: woocommerce_store | jsonld_menu | kacchi_bhai | herfy | kiva_han | food_garden
 #     menu_urls: [<https:// URLs on host>]
 #     prices_may_vary: <true when the site says prices differ by branch>
 #     reviewed: {by: <who>, on: <YYYY-MM-DD>}
@@ -57,7 +57,8 @@ sources:
     prices_may_vary: false
     reviewed: {by: food-owner, on: 2026-12-21}
     link:
-      website_hosts: [herfybd.com]
+      # herfy.com: the website tag of one Dhaka branch (a link rule only; it is never fetched).
+      website_hosts: [herfybd.com, herfy.com]
 
   - feed: kiva_han
     brand: Kiva Han
@@ -77,3 +78,36 @@ sources:
       - key: sylhet
         label: Sylhet
         district_ids: [BD6091]
+
+  # Wave 1 (2026-12-22). Reviewed by the Wave 1 run; a person should confirm each entry.
+  - feed: dosa_express
+    brand: Dosa Express
+    host: dosaexpressbd.com
+    reader: woocommerce_store
+    menu_urls: [https://dosaexpressbd.com/wp-json/wc/store/v1/products]
+    menu_page: https://dosaexpressbd.com/
+    prices_may_vary: false
+    reviewed: {by: wave1-run, on: 2026-12-22}
+    link:
+      website_hosts: [dosaexpressbd.com]
+
+  - feed: khazana_mithai
+    brand: Khazana Mithai
+    host: khazanamithai.com
+    reader: woocommerce_store
+    menu_urls: [https://khazanamithai.com/wp-json/wc/store/v1/products]
+    menu_page: https://khazanamithai.com/
+    prices_may_vary: false
+    reviewed: {by: wave1-run, on: 2026-12-22}
+    link:
+      website_hosts: [khazanamithai.com]
+
+  - feed: food_garden
+    brand: Food Garden
+    host: www.foodgardencafe.com
+    reader: food_garden
+    menu_urls: [https://www.foodgardencafe.com/]
+    prices_may_vary: false
+    reviewed: {by: wave1-run, on: 2026-12-22}
+    link:
+      website_hosts: [foodgardencafe.com]

@@ -11,9 +11,11 @@ change (ADR-F15).
 from __future__ import annotations
 
 import argparse
+import io
 import logging
 import os
 import re
+import sys
 import time
 from collections import Counter
 from collections.abc import Callable, Sequence
@@ -144,6 +146,21 @@ def _probe(
     return HostSignal(host, places, "ok", signals, language, page.text.count("৳"))
 
 
+def ranked_hosts(conn: psycopg.Connection[Any], top: int = 30) -> list[tuple[str, int]]:
+    """The `top` website hosts by place count (ties by name): the database half of the command."""
+    return sorted(_hosts(conn).items(), key=lambda item: (-item[1], item[0]))[:top]
+
+
+def probe_hosts(
+    ranked: Sequence[tuple[str, int]],
+    transport_factory: Callable[[], httpx.BaseTransport] | None,
+    *,
+    sleep: Callable[[float], None] = time.sleep,
+) -> list[HostSignal]:
+    """What each host's home page shows. Slow, and needs no database."""
+    return [_probe(host, places, transport_factory, sleep) for host, places in ranked]
+
+
 def suggest_hosts(
     conn: psycopg.Connection[Any],
     transport_factory: Callable[[], httpx.BaseTransport] | None,
@@ -152,8 +169,7 @@ def suggest_hosts(
     sleep: Callable[[float], None] = time.sleep,
 ) -> list[HostSignal]:
     """The `top` hosts by place count (ties by name), each with what its home page shows."""
-    ranked = sorted(_hosts(conn).items(), key=lambda item: (-item[1], item[0]))[:top]
-    return [_probe(host, places, transport_factory, sleep) for host, places in ranked]
+    return probe_hosts(ranked_hosts(conn, top), transport_factory, sleep=sleep)
 
 
 def _unlinked(heading: str, places: Sequence[UnlinkedPlace]) -> list[str]:
@@ -191,13 +207,19 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--top", type=int, default=30, help="how many hosts to fetch (default 30)")
     parser.add_argument("--fixtures", type=Path, help="read recorded pages from this folder")
     args = parser.parse_args(argv)
+    # The report holds "৳", which a Windows console (cp1252) cannot print.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     load_env_files()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     (database_url,) = require(os.environ, "DATABASE_URL")
     fixtures: Path | None = args.fixtures
     factory = (lambda: FixtureTransport(fixtures)) if fixtures else None
     sleep: Callable[[float], None] = (lambda _s: None) if fixtures else time.sleep
+    # Both database reads finish, and the connection closes, before the slow crawl starts: a pooler
+    # drops a connection that sits idle while the websites are fetched five seconds apart.
     with get_pg_connection(database_url) as conn:
-        found = suggest_hosts(conn, factory, top=args.top, sleep=sleep)
+        ranked = ranked_hosts(conn, args.top)
         no_outlet, named_like = unlinked_places(conn, load_allowlist())
+    found = probe_hosts(ranked, factory, sleep=sleep)
     print(report(found, no_outlet, named_like))

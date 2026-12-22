@@ -714,7 +714,7 @@ def test_a_place_whose_website_host_matches_gets_the_menu(menu_db, tmp_path):
 
 
 def test_brand_wikidata_links_a_place(menu_db, tmp_path):
-    rule = "      website_hosts: [herfybd.com]\n"
+    rule = "      website_hosts: [herfybd.com, herfy.com]\n"
     shipped = DEFAULT_ALLOWLIST.read_text(encoding="utf-8")
     assert shipped.count(rule) == 1
     allowlist = tmp_path / "allowlist.yaml"
@@ -869,3 +869,88 @@ def test_a_scheduled_run_fails_after_committing_when_a_source_keeps_failing(
         "SELECT count(*) AS n FROM menu_sync_runs WHERE status = 'succeeded'"
     ).fetchone()
     assert runs == {"n": 3}
+
+
+# --- Wave 1 (2026-12-22): sources added to the allowlist ---
+
+
+def source_items(db, menu_id: str) -> list[tuple]:
+    rows = db.conn.execute(
+        "SELECT category, coalesce(dish_name_en, dish_name_bn) AS name, option, price_bdt"
+        " FROM menu_items WHERE menu_source_id = %s ORDER BY name, price_bdt",
+        (menu_id,),
+    ).fetchall()
+    return [tuple(r.values()) for r in rows]
+
+
+def test_dosa_express_store_api_gives_options_in_whole_taka(menu_db, tmp_path):
+    report = run(menu_db, replay(tmp_path, "dosa_express"))
+
+    outcome = report.feeds["dosa_express"]
+    assert outcome.status == "ok"
+    # Each ice cream has a "Choose Weight" placeholder variation priced 0: dropped, counted.
+    assert outcome.dropped == 9
+    biryani = [r for r in source_items(menu_db, "dosa_express") if "Chettinad Chicken" in r[1]]
+    assert [(r[2], r[3]) for r in biryani] == [("Small Handi", 525), ("Large Handi", 745)]
+
+
+def test_khazana_mithai_store_api_gives_sweets(menu_db, tmp_path):
+    report = run(menu_db, replay(tmp_path, "khazana_mithai"))
+
+    assert (report.feeds["khazana_mithai"].status, report.feeds["khazana_mithai"].items) == (
+        "ok",
+        78,
+    )
+    assert ("Fresh Sweets", "Sugar Free Rosogolla", None, 900) in source_items(
+        menu_db, "khazana_mithai"
+    )
+
+
+def test_food_garden_bangla_menu_with_portions(menu_db, tmp_path):
+    report = run(menu_db, replay(tmp_path, "food_garden"))
+
+    assert (report.feeds["food_garden"].status, report.feeds["food_garden"].dropped) == ("ok", 0)
+    rows = source_items(menu_db, "food_garden")
+    assert (None, "বাটার নান", "1 পিস", 60) in rows
+    assert [(r[2], r[3]) for r in rows if r[1] == "কাঁকড়া মাসালা"] == [
+        ("1 পিস ছোট", 250),
+        ("1 পিস বড়", 350),
+    ]
+    stored = menu_db.conn.execute(
+        "SELECT dish_name_bn IS NOT NULL AND dish_name_en IS NULL AS bangla_only"
+        " FROM menu_items WHERE menu_source_id = 'food_garden' LIMIT 1"
+    ).fetchone()
+    assert stored == {"bangla_only": True}
+
+
+def test_wave_one_brands_link_only_their_own_website_hosts(menu_db, tmp_path):
+    dosa = menu_db.insert_place(
+        name_en="Dosa Express", tags=json.dumps({"website": "https://dosaexpressbd.com/"})
+    )
+    khazana = menu_db.insert_place(
+        name_en="Khazana Mithai", tags=json.dumps({"website": "http://www.khazanamithai.com"})
+    )
+    garden = menu_db.insert_place(
+        name_en="Food Garden", tags=json.dumps({"website": "http://foodgardencafe.com/"})
+    )
+    menu_db.insert_place(name_en="Dosa Express", name_norm="dosa express")  # a name links nothing
+    menu_db.insert_place(
+        name_en="Dosa Express Fan Page",
+        tags=json.dumps({"website": "https://dosaexpressbd.com.example.test/"}),
+    )
+
+    run(menu_db, replay(tmp_path, "dosa_express,khazana_mithai,food_garden"))
+
+    assert links(menu_db) == {
+        (dosa, "dosa_express", "website_hosts"),
+        (khazana, "khazana_mithai", "website_hosts"),
+        (garden, "food_garden", "website_hosts"),
+    }
+
+
+def test_a_herfy_branch_tagged_with_the_brand_domain_gets_the_menu(menu_db, tmp_path):
+    branch = herfy_place(menu_db, website="http://www.herfy.com/")
+
+    run(menu_db, replay(tmp_path, "herfy"))
+
+    assert links(menu_db) == {(branch, "herfy", "website_hosts")}

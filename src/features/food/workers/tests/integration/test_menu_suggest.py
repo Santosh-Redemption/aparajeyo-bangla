@@ -3,12 +3,15 @@ reviewing."""
 
 from __future__ import annotations
 
+import io
 import json
 from pathlib import Path
 
 import httpx
+import psycopg
 import pytest
 
+import food_menu_sync.suggest as suggest_module
 from food_menu_sync.allowlist import DEFAULT_ALLOWLIST
 from food_menu_sync.suggest import main, suggest_hosts
 from food_poi_import.chain_scraper import FixtureTransport
@@ -179,3 +182,47 @@ def test_private_and_internal_website_hosts_are_never_fetched(db):
         website(db, url)
 
     assert suggest(db) == []
+
+
+def test_the_report_prints_on_a_console_that_cannot_write_the_taka_sign(db, monkeypatch):
+    # A Windows console defaults to cp1252, which has no "৳": the report must still print.
+    website(db, "https://cafe-one.test/")
+    monkeypatch.setenv("DATABASE_URL", db.url)
+    monkeypatch.setattr("food_menu_sync.suggest.load_env_files", lambda: None)
+    raw = io.BytesIO()
+    console = io.TextIOWrapper(raw, encoding="cp1252", errors="strict", write_through=True)
+    monkeypatch.setattr("sys.stdout", console)
+
+    main(["--fixtures", str(FIXTURES)])
+
+    assert "৳ marks" in raw.getvalue().decode("utf-8")
+
+
+def test_the_database_is_closed_before_the_first_website_is_fetched(db, monkeypatch, capsys):
+    # A pooler drops an idle connection: the slow crawl must not hold one open.
+    website(db, "https://cafe-one.test/")
+    monkeypatch.setenv("DATABASE_URL", db.url)
+    monkeypatch.setattr("food_menu_sync.suggest.load_env_files", lambda: None)
+    opened: list[psycopg.Connection] = []
+    real_connect = suggest_module.get_pg_connection
+
+    def tracked_connect(*args, **kwargs):
+        opened.append(real_connect(*args, **kwargs))
+        return opened[-1]
+
+    open_while_fetching: list[bool] = []
+
+    class Watching(FixtureTransport):
+        def handle_request(self, request):
+            open_while_fetching.append(any(not c.closed for c in opened))
+            return super().handle_request(request)
+
+    monkeypatch.setattr(suggest_module, "get_pg_connection", tracked_connect)
+    monkeypatch.setattr(suggest_module, "FixtureTransport", Watching)
+
+    main(["--fixtures", str(FIXTURES)])
+
+    assert opened, "main never opened the database"
+    assert open_while_fetching, "no website was fetched"
+    assert open_while_fetching == [False] * len(open_while_fetching)
+    assert "| cafe-one.test | 1 | ok |" in capsys.readouterr().out

@@ -32,7 +32,15 @@ def write(tmp_path: Path, *sources: dict) -> Path:
 def test_the_shipped_allowlist_loads():
     sources = load_allowlist(DEFAULT_ALLOWLIST)
 
-    assert sorted(s.feed for s in sources) == ["herfy", "kacchi_bhai", "kiva_han", "sultans_dine"]
+    assert sorted(s.feed for s in sources) == [
+        "dosa_express",
+        "food_garden",
+        "herfy",
+        "kacchi_bhai",
+        "khazana_mithai",
+        "kiva_han",
+        "sultans_dine",
+    ]
     by_feed = {s.feed: s for s in sources}
     assert by_feed["kacchi_bhai"].link.chain_feed == "kacchi_bhai"
     assert by_feed["sultans_dine"].link.chain_feed == "sultans_dine"
