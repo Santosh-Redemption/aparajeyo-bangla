@@ -41,7 +41,7 @@ export default defineConfig({
           include: [
             "tests/{boot,observability}.test.ts",
             "tests/{http,cache,harness}/**/*.test.ts",
-            "tests/client/{food_service,food_service_reviews,food_service_community,resilience}.test.ts",
+            "tests/client/{food_service,food_service_reviews,food_service_community,food_service_dish_prices,resilience}.test.ts",
             "tests/contract/{enum_parity,parity_matrix,mock_roundtrip}.test.ts",
             // Starts its own Garage and imgproxy (scripts/test-media-stack.sh).
             "tests/media/imgproxy_verify.test.ts",

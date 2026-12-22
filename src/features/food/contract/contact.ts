@@ -11,7 +11,8 @@ export function normalizeText(text: string): string {
   return text.normalize("NFKC").replace(INVISIBLE, "");
 }
 
-const asciiDigits = (text: string) => text.replace(/[০-৯]/gu, (d) => String(d.charCodeAt(0) - 0x09e6));
+/** Bangla digits as Latin ones. */
+export const asciiDigits = (text: string) => text.replace(/[০-৯]/gu, (d) => String(d.charCodeAt(0) - 0x09e6));
 
 /** Digits with the separators people put inside phone numbers. */
 const DIGIT_RUN = /\+?\d(?:[\s\-.()]*\d)+/g;

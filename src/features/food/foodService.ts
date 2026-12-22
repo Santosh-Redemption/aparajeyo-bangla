@@ -13,11 +13,15 @@ import {
   CommunityRepliesResponseSchema,
   CommunityReplyResponseSchema,
   CommunityVoteResponseSchema,
+  ConfirmDishPriceResponseSchema,
+  DishPriceApiErrorResponseSchema,
+  DishPriceResponseSchema,
   FoodPinDetailSchema,
   FoodPinsFeatureCollectionSchema,
   FoodPlaceMenuResponseSchema,
   FoodReviewsResponseSchema,
   FoodSearchResponseSchema,
+  OwnDishPricesResponseSchema,
   SubmitFoodReviewResponseSchema,
 } from "./contract/schemas";
 import type {
@@ -29,8 +33,12 @@ import type {
   CommunityRepliesResponse,
   CommunityReplyResponse,
   CommunityVoteResponse,
+  ConfirmDishPriceResponse,
   CreateCommunityPostInput,
   CreateCommunityReplyInput,
+  CreateDishPriceInput,
+  DishPriceErrorCode,
+  DishPriceResponse,
   FoodCategory,
   FoodPinDetail,
   FoodPinSort,
@@ -39,7 +47,9 @@ import type {
   FoodReviewsResponse,
   FoodSearchQueryParams,
   FoodSearchResponse,
+  OwnDishPricesResponse,
   ReportCommunityItemInput,
+  ReportDishPriceInput,
   SubmitFoodReviewInput,
   SubmitFoodReviewResponse,
   UpdateCommunityPostInput,
@@ -106,6 +116,28 @@ export class FoodCommunityApiError extends Error {
   }
 }
 
+/** v0.9: every code a dish-price method can fail with. */
+export type DishPriceClientErrorCode =
+  | DishPriceErrorCode
+  | Extract<CommunityErrorCode, "AUTHOR_TOKEN_REQUIRED" | "AUTHOR_BANNED" | "NOT_ITEM_AUTHOR" | "OWN_ITEM_NOT_ALLOWED">
+  | FoodClientErrorCode;
+
+/** v0.9: a failure of a dish-price method. */
+export class FoodDishPriceApiError extends Error {
+  readonly status: number;
+  readonly code: DishPriceClientErrorCode;
+  /** For RATE_LIMITED: the seconds to wait before trying again (the Retry-After header). */
+  readonly retryAfterSeconds?: number;
+
+  constructor(status: number, code: DishPriceClientErrorCode, message: string, retryAfterSeconds?: number) {
+    super(message);
+    this.name = "FoodDishPriceApiError";
+    this.status = status;
+    this.code = code;
+    if (retryAfterSeconds !== undefined) this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
 /** A page of a thread's replies. `cursor` is the previous page's next_cursor; `limit` is 1-50, default 20. */
 export interface CommunityRepliesPage {
   cursor?: string;
@@ -117,6 +149,11 @@ export interface FoodReviewsPage {
   limit?: number;
   /** Default 0. */
   offset?: number;
+}
+
+/** v0.9: what getFoodPlaceMenu reads besides the official menus. */
+export interface FoodPlaceMenuOptions {
+  includeCommunity?: boolean;
 }
 
 /** The saved review and the place's new aggregates; `created` is false when it replaced the guest's earlier review. */
@@ -151,6 +188,17 @@ async function toCommunityError(res: Pick<Response, "status" | "json" | "headers
   const { code, message } = envelope.data.error;
   const retryAfter = Number(res.headers.get("Retry-After") ?? Number.NaN);
   return new FoodCommunityApiError(res.status, code, message, Number.isFinite(retryAfter) ? retryAfter : undefined);
+}
+
+/** As toApiError, with the codes of the dish prices. */
+async function toDishPriceError(res: Pick<Response, "status" | "json" | "headers">): Promise<FoodDishPriceApiError> {
+  const envelope = DishPriceApiErrorResponseSchema.safeParse(await res.json().catch(() => undefined));
+  if (!envelope.success) {
+    return new FoodDishPriceApiError(res.status, "INTERNAL_ERROR", `Food API request failed with HTTP ${res.status}.`);
+  }
+  const { code, message } = envelope.data.error;
+  const retryAfter = Number(res.headers.get("Retry-After") ?? Number.NaN);
+  return new FoodDishPriceApiError(res.status, code, message, Number.isFinite(retryAfter) ? retryAfter : undefined);
 }
 
 /** Picks the best available bilingual display name following the contract fallback rule. */
@@ -188,6 +236,12 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 /** 200-400 ms, jittered so that clients do not all return at once. */
 const retryDelayMs = () => 200 + Math.random() * 200;
+
+/** v0.9: a GET that may hold community prices, so its answer must never come from this cache after a failure. */
+const isCommunityRead = (url: string) => {
+  const query = new URL(url).searchParams;
+  return query.get("include") === "community" || query.has("include_community");
+};
 
 const unavailable = (err: unknown) => {
   const reason = err instanceof Error ? err.message : String(err);
@@ -313,14 +367,16 @@ export function createFoodService({
 }: FoodServiceDeps) {
   const resilientSend = withResilience(send, timeoutMs);
   const cachedSend = withEtagCache(resilientSend, cacheCapacity, (stale) => onStale?.(stale));
-  // Without stale-if-error: a community that was switched off must not live on in this cache (ADR-F14).
+  // Without stale-if-error: a community that was switched off must not live on in this cache (ADR-F14). The same
+  // for community dish prices (v0.9).
   const communitySend = withEtagCache(resilientSend, cacheCapacity);
   const client = hc<FoodApiApp>(baseUrl, {
     // This cache does the revalidation, so the browser's HTTP cache stays out of it. A POST shares its
     // URL with the reviews list, so it bypasses the cache: its answer must never stand in for the list.
     fetch: (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, { ...init, cache: "no-store" });
-      return request.method === "GET" ? cachedSend(request) : resilientSend(request);
+      if (request.method !== "GET") return resilientSend(request);
+      return isCommunityRead(request.url) ? communitySend(request) : cachedSend(request);
     },
   });
 
@@ -426,8 +482,66 @@ export function createFoodService({
     };
   }
 
+  /**
+   * v0.9 (contract §2.9): guest dish prices, as one author, `authorToken`: the guest's per-device review token.
+   * Failures are FoodDishPriceApiError. A write is sent once and never retried: "try again" is another call with
+   * the same client_id.
+   */
+  function dishPrices(authorToken?: string) {
+    const { v1 } = hc<FoodApiApp>(baseUrl, {
+      headers: authorToken === undefined ? {} : { "X-Author-Token": authorToken },
+      fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+        try {
+          const request = new Request(input, { ...init, cache: "no-store" });
+          // The only GET here is `mine`, which must not outlive a failure either.
+          return await (request.method === "GET" ? communitySend(request) : resilientSend(request));
+        } catch (err) {
+          const { status, code, message } = err instanceof FoodApiError ? err : unavailable(err);
+          throw new FoodDishPriceApiError(status, code, message);
+        }
+      },
+    }).api;
+    const own = v1.food["dish-prices"];
+
+    return {
+      /** The author's own prices at a place, whatever their state. With mode "off" it is empty. */
+      async mine(placeId: string): Promise<OwnDishPricesResponse> {
+        const res = await own.mine.$get({ query: { place_id: placeId } });
+        if (!res.ok) throw await toDishPriceError(res);
+        return OwnDishPricesResponseSchema.parse(await res.json());
+      },
+
+      /** Reports a price, or returns the one that this client_id already made. Its `state` may be "pending". */
+      async create(placeId: string, input: CreateDishPriceInput): Promise<DishPriceResponse> {
+        const res = await v1.pins.food[":id"]["dish-prices"].$post({ param: { id: encodeURIComponent(placeId) }, json: input });
+        if (!res.ok) throw await toDishPriceError(res);
+        return DishPriceResponseSchema.parse(await res.json());
+      },
+
+      /** Erases an own price for good, in every launch mode. */
+      async remove(id: string): Promise<void> {
+        const res = await own[":id"].$delete({ param: { id: encodeURIComponent(id) } });
+        if (!res.ok) throw await toDishPriceError(res);
+      },
+
+      /** "Still accurate", for someone else's price. `counted` says whether it refreshed the price. */
+      async confirm(id: string): Promise<ConfirmDishPriceResponse> {
+        const res = await own[":id"].confirmation.$put({ param: { id: encodeURIComponent(id) } });
+        if (!res.ok) throw await toDishPriceError(res);
+        return ConfirmDishPriceResponseSchema.parse(await res.json());
+      },
+
+      /** Reports someone else's price. A repeat replaces the earlier reason. */
+      async report(id: string, input: ReportDishPriceInput): Promise<void> {
+        const res = await own[":id"].reports.$post({ param: { id: encodeURIComponent(id) }, json: input });
+        if (!res.ok) throw await toDishPriceError(res);
+      },
+    };
+  }
+
   return {
     community,
+    dishPrices,
 
     /** Live GeoJSON food pins (`GET /api/v1/pins?overlay=food`). */
     async getFoodPins(filter: FoodPinsFilter = {}): Promise<FoodPinsFeatureCollection> {
@@ -479,9 +593,14 @@ export function createFoodService({
     /**
      * v0.8: a place's menus from approved first-party sites (`GET /api/v1/pins/food/:id/menu`), outlet menus
      * first; `menus: []` when it has none. Show each menu's attribution wherever a price is shown.
+     * v0.9: `includeCommunity` adds `community`, the prices that guests reported. That read is never answered
+     * from an old body after a failure.
      */
-    async getFoodPlaceMenu(id: string): Promise<FoodPlaceMenuResponse> {
-      const res = await client.api.v1.pins.food[":id"].menu.$get({ param: { id: encodeURIComponent(id) } });
+    async getFoodPlaceMenu(id: string, { includeCommunity = false }: FoodPlaceMenuOptions = {}): Promise<FoodPlaceMenuResponse> {
+      const res = await client.api.v1.pins.food[":id"].menu.$get({
+        param: { id: encodeURIComponent(id) },
+        query: includeCommunity ? { include: "community" } : {},
+      });
       if (!res.ok) throw await toApiError(res);
       return FoodPlaceMenuResponseSchema.parse(await res.json());
     },

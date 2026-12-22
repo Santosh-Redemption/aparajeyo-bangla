@@ -1,9 +1,12 @@
 "use client";
 // v0.8 (spec §10, ADR-F15): a place's menus, read from the brand's own website. The Map mounts it in the place
-// card (FRONTEND_HANDOFF §11). It shows nothing while loading, on failure, or when the place has no menu.
-import { useEffect, useState } from "react";
+// card (FRONTEND_HANDOFF §11 and §12). It shows nothing while loading or on failure.
+// v0.9 (spec §10, ADR-F16): a place without an official menu shows the prices that guests reported, and takes new
+// ones. One tier per place: an official menu is rendered as before.
+import { useEffect, useMemo, useState } from "react";
 import type { FoodService } from "../foodService";
-import type { FoodMenu, FoodMenuItem, FoodPlaceMenuResponse } from "../types";
+import type { FoodMenu, FoodMenuItem, FoodPlaceMenuResponse, OwnDishPrice } from "../types";
+import { CommunityDishes } from "./CommunityDishes";
 import { formatCount, formatDate, type Language, STRINGS } from "./i18n";
 import { CARD, MUTED } from "./styles";
 
@@ -12,32 +15,61 @@ export interface PlaceMenuProps {
   /** In `language`. */
   language: Language;
   service: FoodService;
+  /** v0.9: the guest's food.reviewer_token. Without it, community prices are read-only. */
+  authorToken?: string;
 }
 
-export function PlaceMenu({ placeId, language, service }: PlaceMenuProps) {
-  // Kept with the place it is for, so another place's menu never shows while this one loads.
-  const [loaded, setLoaded] = useState<{ placeId: string; response: FoodPlaceMenuResponse | null } | null>(null);
+export function PlaceMenu(props: PlaceMenuProps) {
+  // Another place, or another reader, starts from nothing: no menu, list or message of the one before shows.
+  return <MenuOfPlace key={`${props.placeId} ${props.authorToken ?? ""}`} {...props} />;
+}
+
+function MenuOfPlace({ placeId, language, service, authorToken }: PlaceMenuProps) {
+  const [found, setFound] = useState<FoodPlaceMenuResponse | null>(null);
+  const [own, setOwn] = useState<OwnDishPrice[]>([]);
+  /** Counts the reader's own writes: each one reads both again. */
+  const [revision, setRevision] = useState(0);
+  const prices = useMemo(() => service.dishPrices(authorToken), [service, authorToken]);
 
   useEffect(() => {
     let isCurrent = true;
-    service.getFoodPlaceMenu(placeId).then(
-      (response) => isCurrent && setLoaded({ placeId, response }),
+    service.getFoodPlaceMenu(placeId, { includeCommunity: true }).then(
+      (response) => {
+        if (!isCurrent) return;
+        setFound(response);
+        // With the mode off there is nothing to ask for, so a card costs one request, as it did before.
+        if (authorToken === undefined || response.community === undefined || response.community.mode === "off") return;
+        prices.mine(placeId).then(
+          (mine) => isCurrent && setOwn(mine.items),
+          // The list is extra: without it the prices still show.
+          () => {},
+        );
+      },
       // A menu is extra: a failed read leaves the card as it was.
-      () => isCurrent && setLoaded({ placeId, response: null }),
+      () => isCurrent && setFound(null),
     );
     return () => {
       isCurrent = false;
     };
-  }, [placeId, service]);
+  }, [placeId, service, authorToken, prices, revision]);
 
-  const found = loaded?.placeId === placeId ? loaded.response : null;
-  if (found === null || found.menus.length === 0) return null;
+  if (found === null) return null;
   const t = STRINGS[language].menu;
   return (
-    <section aria-label={t.title} className="space-y-3">
-      <h3 className="text-sm font-semibold text-[var(--hud-text)]">{t.title}</h3>
-      {found.menus.map((menu) => <Menu key={menu.menu_source_id} menu={menu} language={language} />)}
-    </section>
+    <>
+      {found.menus.length > 0 && (
+        <section aria-label={t.title} className="space-y-3">
+          <h3 className="text-sm font-semibold text-[var(--hud-text)]">{t.title}</h3>
+          {found.menus.map((menu) => <Menu key={menu.menu_source_id} menu={menu} language={language} />)}
+        </section>
+      )}
+      {found.community !== undefined && found.community.mode !== "off" && (
+        <CommunityDishes
+          placeId={found.place_id} community={found.community} own={own} language={language} prices={prices}
+          hasToken={authorToken !== undefined} onChanged={() => setRevision((n) => n + 1)}
+        />
+      )}
+    </>
   );
 }
 

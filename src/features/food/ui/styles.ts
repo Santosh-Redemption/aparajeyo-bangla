@@ -43,3 +43,7 @@ export const TOOLBAR_CONTROL =
 export const POPOVER =
   "absolute left-0 top-full z-20 mt-1.5 w-[min(18rem,calc(100vw-2rem))] space-y-3 rounded-xl border border-[var(--hud-border)] "
   + "bg-white p-3 shadow-lg dark:bg-slate-900";
+
+// v0.9, community dish prices: opaque, and small text that keeps 4.5:1 in both themes and wraps in Bangla.
+export const PANEL = "rounded-xl border border-[var(--hud-border)] bg-white p-3 dark:bg-slate-900";
+export const SMALL = "break-words text-xs leading-relaxed text-slate-600 dark:text-slate-300";

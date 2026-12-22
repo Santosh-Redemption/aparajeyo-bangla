@@ -37,14 +37,14 @@ test("outside production an unset base URL means the local API", () => {
 });
 
 // What the Map team imports from "@/features/food" for the v0.4 sort chips, and the beacon.
-test("the public surface carries the sort list, the limit bounds, the view beacon, the community, the place search and menus", async () => {
+test("the public surface carries the sort list, the limit bounds, the view beacon, the community, the place search, menus and dish prices", async () => {
   const food = await import("../../../index");
 
   expect(food.FOOD_PIN_SORTS).toEqual(["default", "most_popular", "most_viewed", "top_rated"]);
   expect([food.PINS_LIMIT_MIN, food.PINS_LIMIT_MAX]).toEqual([1, 5000]);
   const service = food.createFoodService({ baseUrl: "http://food.example.test" });
   expect(Object.keys(service).sort()).toEqual([
-    "community", "getFoodPinDetail", "getFoodPinReviews", "getFoodPins", "getFoodPlaceMenu", "recordFoodPinView",
+    "community", "dishPrices", "getFoodPinDetail", "getFoodPinReviews", "getFoodPins", "getFoodPlaceMenu", "recordFoodPinView",
     "searchFoodPlaces", "submitFoodPinReview",
   ]);
 });

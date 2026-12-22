@@ -1,6 +1,6 @@
 // What the community keeps in the browser (spec §6). Every access is in a `try`: storage can be blocked or full.
 import { z } from "zod";
-import { COMMUNITY_NAME_MAX, COMMUNITY_POST_SORTS, COMMUNITY_POST_TYPES } from "../contract/enums";
+import { COMMUNITY_NAME_MAX, COMMUNITY_POST_SORTS, COMMUNITY_POST_TYPES, DISH_CATEGORIES } from "../contract/enums";
 
 
 /** Whether this browser keeps things between visits. Without that nobody could prove their own posts later. */
@@ -119,6 +119,25 @@ export const readDraft = (districtId: string, postId?: string): Draft | null => 
 
 export const writeDraft = (draft: Draft | null, districtId: string, postId?: string): void =>
   writeSession(draftKey(districtId, postId), draft);
+
+const DishDraftSchema = z.object({
+  clientId: z.uuid(),
+  category: z.union([z.enum(DISH_CATEGORIES), z.literal("")]),
+  name: z.string(),
+  option: z.string(),
+  servings: z.string(),
+  price: z.string(),
+  observedOn: z.string(),
+  /** Whether it was sent and may be stored: a change then needs another clientId. */
+  isTried: z.boolean(),
+});
+
+/** A community dish price that is being written (v0.9). */
+export type DishDraft = z.output<typeof DishDraftSchema>;
+
+const dishDraftKey = (placeId: string) => `food.menu.draft.${placeId}`;
+export const readDishDraft = (placeId: string): DishDraft | null => readSession(dishDraftKey(placeId), DishDraftSchema);
+export const writeDishDraft = (placeId: string, draft: DishDraft | null): void => writeSession(dishDraftKey(placeId), draft);
 
 const ViewSchema = z.discriminatedUnion("name", [
   z.object({ name: z.literal("feed") }),

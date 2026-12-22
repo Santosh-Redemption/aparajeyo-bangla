@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { createFoodService } from "../../foodService";
 import type { CommunityPost, CommunityPostsResponse, CommunityReply } from "../../types";
-import { DistrictFoodCommunity, type DistrictFoodCommunityProps } from "../index";
+import { DistrictFoodCommunity, type DistrictFoodCommunityProps, PlaceMenu, type PlaceMenuProps } from "../index";
 
 export const DISTRICT = "BD3026";
 export const TOKEN = "token-0123456789abcdef";
@@ -176,6 +176,24 @@ export async function openThread(root: Element) {
   const card = root.querySelector("li button") as HTMLButtonElement | null;
   await act(async () => card!.click());
   await settle();
+}
+
+/** <PlaceMenu> for `placeId`, unmounted by cleanUp. */
+export async function mountMenu(api: ReturnType<typeof fakeApi>, props: Pick<PlaceMenuProps, "placeId"> & Partial<PlaceMenuProps>) {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => root.render(<PlaceMenu language="en" service={api.service} {...props} />));
+  await settle();
+  let isMounted = true;
+  const unmount = async () => {
+    if (!isMounted) return;
+    isMounted = false;
+    await act(async () => root.unmount());
+    container.remove();
+  };
+  unmounts.push(unmount);
+  return { container, unmount };
 }
 
 type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
