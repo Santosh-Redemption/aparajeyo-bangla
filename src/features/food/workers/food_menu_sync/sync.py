@@ -278,8 +278,9 @@ _BRAND_MATCHES = f"""
 SELECT * FROM (
   SELECT p.id::text AS place_id, p.district_id::text AS district_id,
          p.upazila_id::text AS upazila_id, coalesce(p.name_en, p.name_bn) AS name,
-         concat_ws(' ', p.name_en, p.name_bn, p.tags->>'addr:full', p.tags->>'addr:suburb',
-                   p.tags->>'addr:street') AS area_text,
+         concat_ws(' ', p.name_en, p.name_bn,
+                   (SELECT string_agg(a.value, ' ' ORDER BY a.key)
+                    FROM jsonb_each_text(p.tags) a WHERE left(a.key, 5) = 'addr:')) AS area_text,
          CASE
            WHEN %(chain_feed)s::text IS NOT NULL AND EXISTS (
              SELECT 1 FROM place_source_records r
@@ -300,7 +301,8 @@ WHERE rule IS NOT NULL
 
 def _in_area(outlet: OutletConfig, place: dict[str, Any]) -> bool:
     """Spec §7, outlet scope: the place lies in one of the outlet's units and, when the outlet
-    lists area words, one of them is a whole word of its name or address."""
+    lists area words, one of them is a whole word of its name or any addr:* tag. Punctuation
+    splits words, so "Gulshan-1" holds the area word "gulshan"."""
     upazila, district = (place["upazila_id"] or "").strip(), (place["district_id"] or "").strip()
     if upazila not in outlet.upazila_ids and district not in outlet.district_ids:
         return False

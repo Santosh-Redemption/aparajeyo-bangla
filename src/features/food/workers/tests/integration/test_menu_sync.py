@@ -691,6 +691,28 @@ def test_an_outlet_menu_links_only_places_in_its_area(menu_db, tmp_path):
     }
 
 
+def test_an_outlet_area_word_in_the_osm_house_number_links_the_place(menu_db, tmp_path):
+    # Production 3769c421-...: the OSM survivor of a merge, its area only in addr:housenumber.
+    seed_kiva_geo(menu_db)
+    gulshan = kiva_place(
+        menu_db, "Kiva Han", "BD3026", GULSHAN_UPAZILA,
+        **{
+            "amenity": "cafe",
+            "website": "https://kivahancafe.com/",
+            "addr:city": "Dhaka",
+            "addr:street": "Road - 23",
+            "addr:postcode": "1212",
+            "addr:housenumber": "House - 1/A (1st Floor), Gulshan-1",
+        },
+    )  # fmt: skip
+    kiva_place(menu_db, "KIVA HAN Baily Road", "BD3026", GULSHAN_UPAZILA)
+    kiva_place(menu_db, "KIVA HAN Expresso at British Council", "BD3026", GULSHAN_UPAZILA)
+
+    run(menu_db, replay(tmp_path, "kiva_han"))
+
+    assert links(menu_db) == {(gulshan, "kiva_han:gulshan_1", "website_hosts")}
+
+
 def herfy_place(db, website: str = "http://www.herfybd.com/", **place) -> str:
     return db.insert_place(
         name_en="Herfy", name_norm="herfy", tags=json.dumps({"website": website}), **place
