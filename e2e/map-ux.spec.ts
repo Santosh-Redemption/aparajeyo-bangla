@@ -5057,7 +5057,7 @@ function menuResponse(placeId: string, brand: string, dish: string, brandBn: str
 
 async function mockMenuPlaces(
   page: Page,
-  opts: { menuDelayMs?: Partial<Record<string, number>> } = {}
+  opts: { menuDelayMs?: Partial<Record<string, number>>; communityMode?: 'off' | 'on' } = {}
 ) {
   const cors = { 'access-control-allow-origin': '*' };
   const details = [
@@ -5070,6 +5070,11 @@ async function mockMenuPlaces(
     [MENU_PLACE_B]: menuResponse(MENU_PLACE_B, 'Bravo Biryani', 'Bravo Beef Tehari'),
   };
   const menuRequests: string[] = [];
+  const communityMode = opts.communityMode ?? 'off';
+  const dishPriceRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/dish-prices')) dishPriceRequests.push(request.url());
+  });
   await mockDistrictApis(page);
   await page.route(/\/api\/v1\/pins\/food\/[^/]+\/view(?:\?|$)/, (route) =>
     route.fulfill({ status: 204, headers: cors, body: '' })
@@ -5087,7 +5092,28 @@ async function mockMenuPlaces(
     menuRequests.push(id);
     const delay = opts.menuDelayMs?.[id] ?? 0;
     if (delay > 0) await new Promise((r) => setTimeout(r, delay));
-    const body = menus[id] ?? { place_id: id, menus: [] };
+    const official = menus[id] ?? { place_id: id, menus: [] };
+    // Like the API: the community part is there only with ?include=community (Food v0.9).
+    const wantsCommunity =
+      new URL(route.request().url()).searchParams.get('include') === 'community';
+    const closedReason =
+      communityMode === 'off' ? 'mode' : official.menus.length > 0 ? 'official_menu' : null;
+    const body = wantsCommunity
+      ? {
+          ...official,
+          community: {
+            mode: communityMode,
+            accepts_submissions: closedReason === null,
+            closed_reason: closedReason,
+            sections: [],
+            attribution: {
+              text: 'Community-reported prices',
+              text_bn: 'ব্যবহারকারীর দেওয়া দাম',
+              license: 'community-ugc',
+            },
+          },
+        }
+      : official;
     await route.fulfill({
       status: 200,
       headers: cors,
@@ -5143,7 +5169,15 @@ async function mockMenuPlaces(
       }),
     })
   );
-  return { menuRequests };
+  await page.route(/\/api\/v1\/food\/dish-prices\/mine(?:\?|$)/, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: cors,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: [] }),
+    })
+  );
+  return { menuRequests, dishPriceRequests };
 }
 
 async function openMenuPlace(
@@ -5250,16 +5284,36 @@ test.describe('Map UX place menu (Food v0.8)', () => {
     await saveShot(page, 'place-menu-1440x900-en-light');
   });
 
-  test('has_menu false: no menu section and no /menu request', async ({ page }) => {
+  test('has_menu false, community mode off: one menu read and nothing rendered', async ({
+    page,
+  }) => {
     const errors = collectConsoleErrors(page);
-    const { menuRequests } = await mockMenuPlaces(page);
+    const { menuRequests, dishPriceRequests } = await mockMenuPlaces(page);
+    const answered = page.waitForResponse(/\/menu\?include=community/);
     await openMenuPlace(page, MENU_PLACE_C, { width: 360, height: 800 }, 'en', 'light');
     await expandSheetIfMobile(page);
     await expect(page.locator('#map-panel-heading')).toContainText('Charlie Cafe');
+    await answered;
     await page.waitForTimeout(800);
-    await expect(page.getByTestId('place-panel').locator('section[aria-label="Menu"]')).toHaveCount(0);
-    expect(menuRequests).toEqual([]);
+    const panel = page.getByTestId('place-panel');
+    await expect(panel.locator('section[aria-label="Menu"]')).toHaveCount(0);
+    await expect(panel.locator('section[aria-label="Community prices"]')).toHaveCount(0);
+    await expect(panel).not.toContainText('dish price');
+    expect(menuRequests).toEqual([MENU_PLACE_C]);
+    expect(dishPriceRequests).toEqual([]);
     await expectPlacePanelNoOverflow(page);
+    expect(errors).toEqual([]);
+  });
+
+  test('has_menu false, community mode on: the guest can add a dish price', async ({ page }) => {
+    const errors = collectConsoleErrors(page);
+    await mockMenuPlaces(page, { communityMode: 'on' });
+    await openMenuPlace(page, MENU_PLACE_C, { width: 1440, height: 900 }, 'en', 'light');
+    const prices = page.getByTestId('place-panel').locator('section[aria-label="Community prices"]');
+    // Only a mount that passes the reviewer token offers this; without it the section is read-only.
+    await expect(
+      prices.getByRole('button', { name: 'Know a price here? Add a dish price' })
+    ).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -5280,13 +5334,13 @@ test.describe('Map UX place menu (Food v0.8)', () => {
     await expect(panel).not.toContainText('Alpha Special Kacchi');
     expect(menuRequests).toEqual([MENU_PLACE_A, MENU_PLACE_B]);
 
-    // Now to a place without a menu: B's menu is gone and no third request is made.
+    // Now to a place without a menu: B's menu is gone, and C's own read shows nothing.
     await input.click();
     await input.fill('Charlie');
     await page.getByTestId('search-option-food').first().click();
     await expect(page.locator('#map-panel-heading')).toContainText('Charlie Cafe');
     await expect(panel).not.toContainText('Bravo Beef Tehari');
     await expect(panel.locator('section[aria-label="Menu"]')).toHaveCount(0);
-    expect(menuRequests).toEqual([MENU_PLACE_A, MENU_PLACE_B]);
+    await expect.poll(() => menuRequests).toEqual([MENU_PLACE_A, MENU_PLACE_B, MENU_PLACE_C]);
   });
 });

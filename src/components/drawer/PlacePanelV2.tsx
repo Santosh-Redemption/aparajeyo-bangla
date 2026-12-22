@@ -29,6 +29,7 @@ import {
   type FoodVideo,
 } from '@/features/food';
 import { PlaceMenu } from '@/features/food/ui';
+import { getReviewerToken } from '@/lib/reviewerToken';
 import { getFoodService, isFoodApiError, subscribeFoodStale } from '@/services/foodClient';
 import { FOOD_GROUP_BY_ID, categoryToFoodGroup } from '@/lib/foodGroups';
 import { FOOD_GROUP_SVG_PATHS } from '@/components/map/icons';
@@ -868,14 +869,13 @@ export function PlacePanelV2({
                 </div>
               )}
 
-              {/* Place menu (v0.8): loads its own data; absent unless the API says has_menu */}
-              {detail.has_menu && (
-                <PlaceMenu
-                  placeId={detail.id}
-                  language={language}
-                  service={getFoodService()}
-                />
-              )}
+              {/* Place menu and community prices (v0.9): loads its own data; absent when it has nothing to show */}
+              <PlaceMenu
+                placeId={detail.id}
+                language={language}
+                service={getFoodService()}
+                authorToken={getReviewerToken()}
+              />
 
               {/* Guest Ratings & Reviews (v0.3) */}
               <FoodReviewsSection
