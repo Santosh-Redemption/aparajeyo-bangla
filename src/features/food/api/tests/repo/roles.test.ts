@@ -347,7 +347,7 @@ test("food_api can add a dish price, confirm it, report it, supersede its own ol
       ON CONFLICT (dish_price_id, reporter_token_hash)
       DO UPDATE SET reason = EXCLUDED.reason, reporter_ip_hash = EXCLUDED.reporter_ip_hash, created_at = now()`;
     await sql`UPDATE ugc.community_dish_prices SET dish_name_en = NULL, dish_name_bn = NULL, dish_key = NULL, dish_name_norm = NULL,
-      dish_name_roman = NULL, option = NULL, deleted_at = now() WHERE id = ${newer!.id}`;
+      dish_name_roman = NULL, option = NULL, moderation_reason = NULL, deleted_at = now() WHERE id = ${newer!.id}`;
     const [read] = await sql`SELECT price_bdt, confirmation_count, moderation_status FROM ugc.community_dish_prices WHERE id = ${older!.id}`;
     expect(read).toMatchObject({ price_bdt: 160, confirmation_count: 0 });
     await sql`SELECT counted FROM ugc.community_dish_confirmations`;

@@ -166,12 +166,12 @@ test("c2 a report holds one known reason and nothing else", async () => {
   }
 });
 
-const erasedRow = { dish_name_en: null, dish_name_bn: null, dish_key: null, dish_name_norm: null, dish_name_roman: null, option: null };
+const erasedRow = { dish_name_en: null, dish_name_bn: null, dish_key: null, dish_name_norm: null, dish_name_roman: null, option: null, moderation_reason: null };
 
 test("c3 self-delete erases the text, and can be repeated", async () => {
   const token = newToken();
   const { id } = await saved(await api.create(placeId, draft({ dish_name: "মোরগ পোলাও", option: "Half" }), { token }));
-  await db.sql`UPDATE ugc.community_dish_prices SET dish_name_roman = 'morog polao' WHERE id = ${id}`;
+  await db.sql`UPDATE ugc.community_dish_prices SET dish_name_roman = 'morog polao', moderation_reason = 'quotes morog polao' WHERE id = ${id}`;
   const [foodEpoch, before] = await epochs();
 
   const res = await api.remove(id, { token });
@@ -192,7 +192,7 @@ test("c3 self-delete works in every mode, when banned, and on a price that other
     const token = newToken();
     await ban(token);
     const app = api.appWith({ communityMenusMode });
-    const unseen = (await unseenPrices({ author_token_hash: hashOf(token) }))
+    const unseen = (await unseenPrices({ author_token_hash: hashOf(token), moderation_reason: "quotes the dish" }))
       .filter(([why]) => ["pending", "rejected", "superseded", "deleted", "purged"].includes(why));
     const live = await insertDishPrice(db.sql, placeId, { author_token_hash: hashOf(token), dish_key: "live|" });
     const [foodEpoch, before] = await epochs();

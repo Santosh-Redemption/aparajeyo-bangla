@@ -3,7 +3,10 @@
 // functions that run in Supabase Studio as the database owner.
 import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import { createCommunityRepository } from "../../community_repository";
+import { createPgPool } from "../../db";
+import { createDishPriceRepository } from "../../dish_price_repository";
 import { createTestDb, type TestDb } from "../support/db";
+import { asFoodApi } from "../support/dish_prices";
 import { brandMenuOf, insertDishPrice, insertMenu, insertPlace, seedGeo } from "../support/fixtures";
 
 setDefaultTimeout(180_000);
@@ -122,6 +125,16 @@ test("c3 reject erases what the author wrote and keeps the row", async () => {
     moderation_status: "rejected", dish_name_en: null, dish_name_bn: null, dish_key: null, dish_name_norm: null,
     dish_name_roman: null, option: null, moderation_reason: null, moderated_by: "Karim", price_bdt: 160,
   });
+  expect([...(await queue())]).toEqual([]);
+});
+
+test("c3 a pending price its author deleted keeps no reason, which could quote the text", async () => {
+  const price = await pending({ moderation_reason: "the name Tehari looks like advertising", author_token_hash: "self" });
+  const asApi = createPgPool(asFoodApi(db.url));
+
+  await createDishPriceRepository(asApi).remove(price, "self").finally(() => asApi.end());
+
+  expect(await priceRow(price)).toMatchObject({ dish_name_en: null, moderation_reason: null, deleted_at: expect.any(Date) });
   expect([...(await queue())]).toEqual([]);
 });
 

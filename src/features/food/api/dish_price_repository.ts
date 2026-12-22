@@ -204,7 +204,7 @@ export function createDishPriceRepository(sql: PgPool) {
         ), erased AS (
           UPDATE ugc.community_dish_prices d
           SET dish_name_en = NULL, dish_name_bn = NULL, dish_key = NULL, dish_name_norm = NULL, dish_name_roman = NULL,
-              option = NULL, deleted_at = coalesce(d.deleted_at, now())
+              option = NULL, moderation_reason = NULL, deleted_at = coalesce(d.deleted_at, now())
           FROM target t WHERE d.id = t.id AND t.is_own
         )
         SELECT is_own, was_visible FROM target`;

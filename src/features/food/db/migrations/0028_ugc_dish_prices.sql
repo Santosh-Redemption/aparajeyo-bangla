@@ -346,8 +346,8 @@ BEGIN
                   moderation_confidence, moderation_reason, moderation_judge, moderation_degraded)
       ON ugc.community_dish_prices TO food_api;
     -- Self-delete erases the text; a new report supersedes the author's own older one. No edits, no DELETE.
-    GRANT UPDATE (dish_name_en, dish_name_bn, dish_key, dish_name_norm, dish_name_roman, option, deleted_at,
-                  superseded_at, superseded_by)
+    GRANT UPDATE (dish_name_en, dish_name_bn, dish_key, dish_name_norm, dish_name_roman, option, moderation_reason,
+                  deleted_at, superseded_at, superseded_by)
       ON ugc.community_dish_prices TO food_api;
     GRANT INSERT (dish_price_id, confirmer_token_hash, confirmer_ip_hash) ON ugc.community_dish_confirmations TO food_api;
     GRANT INSERT (dish_price_id, reporter_token_hash, reporter_ip_hash, reason),
