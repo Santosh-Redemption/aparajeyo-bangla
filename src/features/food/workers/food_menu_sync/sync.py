@@ -551,9 +551,29 @@ def _outcome(read: _Read) -> FeedOutcome:
     )
 
 
+@dataclass(frozen=True)
+class MenuReads:
+    """Every source's read, made before any database connection is open."""
+
+    reads: dict[str, _Read]
+
+
+def read_menus(source: MenuInput) -> MenuReads:
+    """Reads every source's website. No connection is open meanwhile: a pooler closes one left
+    idle while pages are fetched seconds apart."""
+    return MenuReads({s.feed: _read(s, source) for s in source.sources})
+
+
 def sync_menus(
-    conn: psycopg.Connection[Any], source: MenuInput, clock: Clock, *, valkey: Valkey
+    conn: psycopg.Connection[Any],
+    source: MenuInput,
+    clock: Clock,
+    *,
+    valkey: Valkey,
+    fetched: MenuReads | None = None,
 ) -> MenuReport:
+    """Writes one run. `fetched` is the websites read beforehand by `read_menus`; without it the
+    sites are read here, between the run's two transactions."""
     at = clock.now()
     with conn.transaction(), conn.cursor() as cur:
         cur.execute(
@@ -564,7 +584,7 @@ def sync_menus(
     if row is None:
         raise RuntimeError("menu_sync_runs returned no id")
     run_id = int(row[0] if isinstance(row, tuple) else row["id"])
-    reads = {s.feed: _read(s, source) for s in source.sources}
+    reads = (fetched or read_menus(source)).reads
     with conn.transaction(), conn.cursor() as cur:
         for config in source.sources:
             _gate(cur, config, reads[config.feed])
@@ -604,8 +624,11 @@ def run_configured_sync(env: Mapping[str, str]) -> dict[str, Any]:
         log.info("no menu input: set FOOD_MENUS_LIVE=1 or FOOD_MENUS_FIXTURES")
         return {"skipped": "no menu input"}
     database_url, valkey_url = require(env, "DATABASE_URL", "VALKEY_URL")
+    # Every website is read before the connection opens: a pooler closes a connection left idle
+    # through the crawl, and the write then fails with "server closed the connection".
+    fetched = read_menus(source)
     with get_pg_connection(database_url) as conn, Valkey.from_url(valkey_url) as valkey:
-        report = sync_menus(conn, source, SystemClock(), valkey=valkey)
+        report = sync_menus(conn, source, SystemClock(), valkey=valkey, fetched=fetched)
     return {
         "run_id": report.run_id,
         "changed": report.changed,

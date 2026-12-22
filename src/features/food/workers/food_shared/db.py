@@ -28,7 +28,15 @@ def get_pg_connection(
     database_url: str, *, autocommit: bool = False
 ) -> psycopg.Connection[DictRow]:
     """A connection that returns rows as dicts. In autocommit, each caller opens its own
-    transactions."""
+    transactions. TCP keepalives let a connection that waits on slow work stay open, and show a
+    dropped one sooner."""
     return psycopg.Connection[DictRow].connect(
-        database_url, row_factory=dict_row, autocommit=autocommit
+        database_url,
+        row_factory=dict_row,
+        autocommit=autocommit,
+        # libpq TCP keepalives: probe after 30 s idle, every 10 s, give up after 5 missed probes.
+        keepalives=1,
+        keepalives_idle=30,
+        keepalives_interval=10,
+        keepalives_count=5,
     )
