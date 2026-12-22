@@ -443,3 +443,154 @@ def test_a_merge_with_the_same_link_on_both_keeps_one(db, worker):
     merge(worker, loser, survivor)
 
     assert menu_links(db) == {(survivor, "herfy"), (survivor, "kiva_han")}
+
+
+def add_dish_price(
+    db,
+    place: str,
+    author: str,
+    dish_key: str = "kacchi|full",
+    *,
+    price: int = 300,
+    age: str = "0 days",
+    **columns,
+) -> str:
+    """A published community dish price (v0.9, ADR-F16), created `age` ago."""
+    name = dish_key.split("|")[0]
+    (row,) = db.conn.execute(
+        "INSERT INTO ugc.community_dish_prices (client_id, place_id, category, dish_name_en,"
+        " dish_key, dish_name_norm, option, price_bdt, observed_on, author_token_hash,"
+        " moderation_status, created_at)"
+        " VALUES (gen_random_uuid(), %s, 'biryani_polao', %s, %s, %s, 'Full', %s,"
+        " (now() - %s::interval)::date, %s, 'approved', now() - %s::interval)"
+        " RETURNING id::text AS id",
+        (place, name.title(), dish_key, name, price, age, author, age),
+    ).fetchall()
+    return row["id"]
+
+
+def dish_prices(db) -> dict[str, tuple[str, str | None]]:
+    """price id -> (place id, id of the price that superseded it, or None)."""
+    rows = db.conn.execute(
+        "SELECT id::text AS id, place_id::text AS place, superseded_by::text AS by"
+        " FROM ugc.community_dish_prices"
+    ).fetchall()
+    return {r["id"]: (r["place"], r["by"]) for r in rows}
+
+
+def dish_price_moves(db) -> dict[str, tuple[str, str, bool]]:
+    """price id -> (from place, to place, superseded)."""
+    rows = db.conn.execute(
+        "SELECT dish_price_id::text AS id, from_place_id::text AS f, to_place_id::text AS t,"
+        " superseded FROM ugc.community_dish_price_moves"
+    ).fetchall()
+    return {r["id"]: (r["f"], r["t"], r["superseded"]) for r in rows}
+
+
+def test_merge_moves_community_dish_prices(db, worker):
+    loser, survivor = osm_and_overture(db)
+    other = db.insert_place(geom="SRID=4326;POINT(90.41 23.81)")
+    first = add_dish_price(db, loser, "guest-a", "kacchi|full")
+    second = add_dish_price(db, loser, "guest-b", "tehari|half")
+    stays = add_dish_price(db, other, "guest-a", "kacchi|full")
+
+    merge(worker, loser, survivor)
+
+    assert dish_prices(db) == {
+        first: (survivor, None),
+        second: (survivor, None),
+        stays: (other, None),
+    }
+    assert dish_price_moves(db) == {
+        first: (loser, survivor, False),
+        second: (loser, survivor, False),
+    }
+    (merge_row,) = db.conn.execute(
+        "SELECT id FROM ugc.place_merges WHERE loser_place_id = %s", (loser,)
+    ).fetchall()
+    assert {
+        m["merge_id"]
+        for m in db.conn.execute("SELECT merge_id FROM ugc.community_dish_price_moves").fetchall()
+    } == {merge_row["id"]}
+
+
+def test_merge_supersedes_one_authors_duplicate_dish(db, worker):
+    loser, survivor = osm_and_overture(db)
+    # guest-a reported the same dish on both places: the loser's report is the older one.
+    older = add_dish_price(db, loser, "guest-a", "kacchi|full", price=280, age="9 days")
+    newer = add_dish_price(db, survivor, "guest-a", "kacchi|full", price=300, age="2 days")
+    # guest-b's report of that dish, and guest-a's report of another dish, collide with nothing.
+    other_author = add_dish_price(db, loser, "guest-b", "kacchi|full")
+    other_dish = add_dish_price(db, loser, "guest-a", "tehari|half")
+
+    merge(worker, loser, survivor)
+
+    assert dish_prices(db) == {
+        older: (survivor, newer),
+        newer: (survivor, None),
+        other_author: (survivor, None),
+        other_dish: (survivor, None),
+    }
+    assert dish_price_moves(db) == {
+        older: (loser, survivor, True),
+        other_author: (loser, survivor, False),
+        other_dish: (loser, survivor, False),
+    }
+    (stamped,) = db.conn.execute(
+        "SELECT superseded_at IS NOT NULL AS stamped FROM ugc.community_dish_prices WHERE id = %s",
+        (older,),
+    ).fetchall()
+    assert stamped["stamped"]
+
+
+def test_merge_supersedes_the_survivors_report_when_the_loser_has_the_newer_one(db, worker):
+    loser, survivor = osm_and_overture(db)
+    newer = add_dish_price(db, loser, "guest-a", "kacchi|full", age="1 day")
+    older = add_dish_price(db, survivor, "guest-a", "kacchi|full", age="6 days")
+
+    merge(worker, loser, survivor)
+
+    assert dish_prices(db) == {newer: (survivor, None), older: (survivor, newer)}
+    assert dish_price_moves(db) == {newer: (loser, survivor, False)}
+
+
+def test_merge_into_place_with_official_menu(db, worker):
+    loser, survivor = osm_and_overture(db)
+    add_menu_link(db, survivor)
+    (source,) = db.conn.execute("SELECT id FROM menu_sources").fetchall()
+    db.conn.execute("UPDATE menu_sources SET last_ok_at = now() WHERE id = %s", (source["id"],))
+    db._insert(
+        "menu_items",
+        {
+            "menu_source_id": source["id"],
+            "item_key": "a" * 40,
+            "dish_name_en": "Burger",
+            "dish_name_norm": "burger",
+            "price_bdt": 250,
+            "position": 0,
+            "source_url": "https://herfybd.com/menu.ashx",
+            "first_seen_at": "2026-12-01T00:00:00Z",
+            "observed_at": "2026-12-01T00:00:00Z",
+        },
+    )
+    price = add_dish_price(db, loser, "guest-a")
+
+    merge(worker, loser, survivor)
+
+    # Rule P1 (spec §9.1): the prices moved and are stored; the official menu closes them.
+    assert dish_prices(db) == {price: (survivor, None)}
+    visible = db.conn.execute(
+        """
+        SELECT d.id::text AS id FROM ugc.community_dish_prices d
+        WHERE d.place_id = %s AND d.moderation_status = 'approved' AND d.deleted_at IS NULL
+          AND d.purged_at IS NULL AND d.superseded_at IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM place_menu_links l
+            JOIN menu_sources s ON s.id = l.menu_source_id
+              AND s.last_ok_at >= now() - interval '60 days' AND s.status <> 'retired'
+            JOIN menu_items i ON i.menu_source_id = s.id AND i.is_active
+            WHERE l.place_id = d.place_id)
+        """,
+        (survivor,),
+    ).fetchall()
+    assert visible == []

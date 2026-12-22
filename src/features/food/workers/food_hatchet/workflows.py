@@ -30,6 +30,7 @@ from food_hatchet.wiring import (
     watch_database_probes,
     youtube_services,
 )
+from food_menu_sync.community_keys import run_configured_backfill
 from food_menu_sync.sync import run_scheduled_sync as run_scheduled_menu_sync
 from food_photo_sync.sync import run_configured_sync
 from food_poi_import.run import run_configured_import, run_configured_review_queue
@@ -52,6 +53,7 @@ POI_IMPORT = "food_poi_import"
 REVIEW_QUEUE = "food_review_queue"
 PHOTO_SYNC = "food_photo_sync"
 MENU_SYNC = "food_menu_sync"
+DISH_KEYS = "food_dish_keys_backfill"
 RETRIES = 3
 
 
@@ -330,6 +332,30 @@ def menu_sync_failed(_: EmptyModel, ctx: Context) -> None:
     telemetry.worker_run(MENU_SYNC, "failed")
 
 
+# --- food_dish_keys_backfill (v0.9, ADR-F16, D2) ----------------------------------------------
+# Its own workflow, so that a failed menu feed or v0.8's three-failed-runs alert never blocks it.
+
+dish_keys = hatchet.workflow(
+    name=DISH_KEYS,
+    on_crons=["0 21 * * *"],  # daily: 03:00 BST
+    concurrency=_at_most(DISH_KEYS, 1),
+)
+
+
+@dish_keys.task(
+    name="backfill_dish_keys", schedule_timeout=QUEUED, execution_timeout=timedelta(minutes=10)
+)
+@reported
+@concludes(DISH_KEYS)
+def backfill_dish_keys(_: EmptyModel, ctx: Context) -> dict[str, int]:
+    return run_configured_backfill(os.environ)
+
+
+@dish_keys.on_failure_task(name="report_failure")
+def dish_keys_failed(_: EmptyModel, ctx: Context) -> None:
+    telemetry.worker_run(DISH_KEYS, "failed")
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     (database_url,) = require(os.environ, "DATABASE_URL")
@@ -338,7 +364,7 @@ def main() -> None:
     watch_database_probes(database_url)
     hatchet.worker(
         "food-worker",
-        workflows=[youtube_daily, index_workflow, poi_import, photo_sync, menu_sync],
+        workflows=[youtube_daily, index_workflow, poi_import, photo_sync, menu_sync, dish_keys],
     ).start()
 
 

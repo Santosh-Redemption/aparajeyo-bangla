@@ -1,0 +1,110 @@
+{
+  "place_id": "f00d1001-0000-4000-8000-000000000001",
+  "menus": [
+    {
+      "menu_source_id": "example_kacchi:old_dhaka",
+      "brand": "Example Kacchi House",
+      "brand_bn": "উদাহরণ কাচ্চি ঘর",
+      "scope": "outlet",
+      "outlet_label": "Old Dhaka",
+      "prices_may_vary": false,
+      "source_url": "https://example.aparajeyo.com/food/demo-kacchi/menu",
+      "observed_at": "2026-11-16T02:00:00+06:00",
+      "attribution": {
+        "text": "Menu: Example Kacchi House website",
+        "url": "https://example.aparajeyo.com/food/demo-kacchi/menu",
+        "license": "first-party-facts"
+      },
+      "sections": [
+        {
+          "category": "কাচ্চি",
+          "items": [
+            {
+              "category": "কাচ্চি",
+              "name_en": null,
+              "name_bn": "বাসমতি কাচ্চি",
+              "option": "1 person",
+              "servings": 1,
+              "price_bdt": 330,
+              "observed_at": "2026-11-16T02:00:00+06:00"
+            },
+            {
+              "category": "কাচ্চি",
+              "name_en": null,
+              "name_bn": "বাসমতি কাচ্চি",
+              "option": "3 persons",
+              "servings": 3,
+              "price_bdt": 980,
+              "observed_at": "2026-11-16T02:00:00+06:00"
+            }
+          ]
+        },
+        {
+          "category": "Drinks",
+          "items": [
+            {
+              "category": "Drinks",
+              "name_en": "Borhani",
+              "name_bn": null,
+              "option": null,
+              "servings": null,
+              "price_bdt": 80,
+              "observed_at": "2026-11-16T02:00:00+06:00"
+            },
+            {
+              "category": "Drinks",
+              "name_en": "Lassi",
+              "name_bn": null,
+              "option": "Large",
+              "servings": null,
+              "price_bdt": 150,
+              "observed_at": "2026-11-16T02:00:00+06:00"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "menu_source_id": "example_kacchi",
+      "brand": "Example Kacchi House",
+      "brand_bn": "উদাহরণ কাচ্চি ঘর",
+      "scope": "brand",
+      "outlet_label": null,
+      "prices_may_vary": true,
+      "source_url": "https://example.aparajeyo.com/food/demo-kacchi/menu",
+      "observed_at": "2026-11-16T02:00:00+06:00",
+      "attribution": {
+        "text": "Menu: Example Kacchi House website",
+        "url": "https://example.aparajeyo.com/food/demo-kacchi/menu",
+        "license": "first-party-facts"
+      },
+      "sections": [
+        {
+          "category": "কাচ্চি",
+          "items": [
+            {
+              "category": "কাচ্চি",
+              "name_en": null,
+              "name_bn": "বাসমতি কাচ্চি",
+              "option": "1 person",
+              "servings": 1,
+              "price_bdt": 320,
+              "observed_at": "2026-11-16T02:00:00+06:00"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "community": {
+    "mode": "on",
+    "accepts_submissions": false,
+    "closed_reason": "official_menu",
+    "sections": [],
+    "attribution": {
+      "text": "Community-reported prices",
+      "text_bn": "ব্যবহারকারীর দেওয়া দাম",
+      "license": "community-ugc"
+    }
+  }
+}

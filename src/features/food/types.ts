@@ -384,6 +384,11 @@ export interface FoodSearchQueryParams {
    * items (the matching one, with `dish`) costs at most this many taka. Counts as a filter.
    */
   max_price_bdt?: number;
+  /**
+   * v0.9 (Proposed, §2.9): only "true". Also returns community-reported prices, in `community_dishes`, for
+   * places without an official menu. Any other value answers 400 INVALID_QUERY. Absent means v0.8.
+   */
+  include_community?: "true";
 }
 
 /** v0.5 (Proposed): the normalized request after defaults are applied, echoed in the response. */
@@ -400,6 +405,8 @@ export interface FoodSearchEcho {
   dish?: string;
   /** v0.8 (Proposed, §13): present only when it was sent. */
   max_price_bdt?: number;
+  /** v0.9 (Proposed, §2.9): present only when it was sent. */
+  include_community?: true;
 }
 
 /** v0.5 (Proposed): one result: every FoodPinProperties field, plus coordinates, cuisines and score. */
@@ -418,6 +425,12 @@ export interface FoodSearchItem extends FoodPinProperties {
    * then cheapest. Present only when dish or max_price_bdt was sent.
    */
   matched_dishes?: FoodMatchedDish[];
+  /**
+   * v0.9 (Proposed, §2.9): up to 3 community-reported prices that match, most similar first, then
+   * cheapest. Present only with include_community=true and dish or max_price_bdt, unless the server's
+   * community mode is "off". A place has official or community dishes, never both.
+   */
+  community_dishes?: FoodCommunityMatchedDish[];
 }
 
 /** v0.8 (Proposed, §13): a menu item that matched a dish search, with the menu it comes from. */
@@ -765,7 +778,164 @@ export interface FoodPlaceMenuResponse {
   /** Present only when the requested ID was merged into place_id. */
   merged_from?: string;
   menus: FoodMenu[];
+  /** v0.9 (Proposed, §2.9): present only with ?include=community. */
+  community?: FoodCommunityMenu;
 }
+
+/* -------------------------------------------------------------------------- */
+/* 2g. Community dish prices (v0.9, Proposed, ADR-F16)                        */
+/* -------------------------------------------------------------------------- */
+
+/** v0.9 (Proposed): which tier a price comes from. "official": the brand's own website (ADR-F15). "community": a guest. */
+export type MenuTier = "official" | "community";
+
+/** v0.9 (Proposed): FOOD_COMMUNITY_MENUS_MODE. */
+export type CommunityMenusMode = "off" | "read_only" | "on";
+
+/** v0.9 (Proposed): closed list of dish categories. Labels are the UI's (i18n), never stored text. */
+export type DishCategory =
+  | "biryani_polao" | "rice_bhorta" | "curry_dal" | "fish_seafood" | "kebab_grill" | "paratha_naan"
+  | "street_snacks" | "burger_fast_food" | "pizza_pasta" | "chinese_thai" | "indian" | "set_platter"
+  | "sweets_mithai" | "bakery_dessert" | "tea_coffee" | "juice_drinks" | "other";
+
+export type DishPriceReportReason = "wrong_price" | "not_sold_here" | "spam" | "abuse" | "other";
+
+/** v0.9 (Proposed): an author's view of their own price (GET .../mine). */
+export type DishPriceState =
+  | "published" | "pending" | "removed" | "superseded" | "stale" | "hidden_by_official";
+
+/** v0.9 (Proposed): the credit of community prices. Render it wherever one is shown. */
+export interface CommunityMenuAttribution {
+  /** "Community-reported prices". */
+  text: string;
+  /** "ব্যবহারকারীর দেওয়া দাম". */
+  text_bn: string;
+  license: "community-ugc";
+}
+
+/** v0.9 (Proposed): one current community price. Always render with "Community-reported · <observed_on>". */
+export interface FoodCommunityDish {
+  id: string;
+  tier: "community";
+  category: DishCategory;
+  /** Exactly one of name_en and name_bn is set. */
+  name_en: string | null;
+  name_bn: string | null;
+  option: string | null;
+  servings: number | null;
+  /** Whole taka, 10-25000. */
+  price_bdt: number;
+  /** The day a guest saw this price, YYYY-MM-DD in Asia/Dhaka. */
+  observed_on: string;
+  /** The latest counted "Still accurate", ISO 8601 in Asia/Dhaka (+06:00), or null. */
+  last_confirmed_at: string | null;
+  /** Other guests who confirmed it. */
+  confirmations: number;
+  /** A differing earlier community price for the same dish, or null. */
+  earlier_price_bdt: number | null;
+  earlier_observed_on: string | null;
+}
+
+export interface FoodCommunityMenuSection {
+  category: DishCategory;
+  /** Cheapest first. */
+  items: FoodCommunityDish[];
+}
+
+export interface FoodCommunityMenu {
+  mode: CommunityMenusMode;
+  /** True only when mode is "on" and the place serves no official menu. */
+  accepts_submissions: boolean;
+  closed_reason: "official_menu" | "mode" | null;
+  /** In DishCategory order. Empty when closed by an official menu or when mode is "off". */
+  sections: FoodCommunityMenuSection[];
+  attribution: CommunityMenuAttribution;
+}
+
+/** v0.9 (Proposed): a community price that matched a dish or budget search. Never credit it to a brand or website. */
+export interface FoodCommunityMatchedDish {
+  tier: "community";
+  name_en: string | null;
+  name_bn: string | null;
+  option: string | null;
+  servings: number | null;
+  price_bdt: number;
+  observed_on: string;
+  confirmations: number;
+}
+
+/** v0.9 (Proposed): POST /api/v1/pins/food/:id/dish-prices. Strict: unknown keys are refused. */
+export interface CreateDishPriceInput {
+  /** UUID v4, made once per draft. A repeated submission returns the first row. */
+  client_id: string;
+  category: DishCategory;
+  /** 2-60 characters after trimming. */
+  dish_name: string;
+  /** 1-30 characters. */
+  option?: string | null;
+  /** 1-20. */
+  servings?: number | null;
+  /** Integer taka, 10-25000. */
+  price_bdt: number;
+  /** YYYY-MM-DD: today in Asia/Dhaka back to today minus 30 days. Default today. */
+  observed_on?: string;
+}
+
+export interface OwnDishPrice {
+  id: string;
+  place_id: string;
+  category: DishCategory;
+  /** null once removed. */
+  name_en: string | null;
+  name_bn: string | null;
+  option: string | null;
+  servings: number | null;
+  price_bdt: number;
+  observed_on: string;
+  state: DishPriceState;
+  /** ISO 8601 in Asia/Dhaka (+06:00). */
+  created_at: string;
+}
+
+export interface DishPriceResponse {
+  dish_price: OwnDishPrice;
+}
+
+/** GET /api/v1/food/dish-prices/mine?place_id=<uuid>. With mode "off": `{ mode: "off", items: [] }`. */
+export interface OwnDishPricesResponse {
+  mode: CommunityMenusMode;
+  items: OwnDishPrice[];
+}
+
+export interface ConfirmDishPriceResponse {
+  confirmed: true;
+  /** False for a repeat by the same token, an unknown network, or a network that counted in the last 7 days. */
+  counted: boolean;
+}
+
+export interface ReportDishPriceInput {
+  reason: DishPriceReportReason;
+}
+
+/**
+ * v0.9 (Proposed): codes only the dish-price routes send. A separate closed union, so existing switches
+ * still compile. The routes also send AUTHOR_TOKEN_REQUIRED, AUTHOR_BANNED, NOT_ITEM_AUTHOR and
+ * OWN_ITEM_NOT_ALLOWED (CommunityErrorCode), and INVALID_ID, INVALID_QUERY, FOOD_PLACE_NOT_FOUND,
+ * RATE_LIMITED and INTERNAL_ERROR.
+ */
+export type DishPriceErrorCode =
+  /** 400: body not JSON, unknown key, value missing or out of range. */
+  | "INVALID_DISH_PRICE_INPUT"
+  /** 400: a link or phone number in the name or option. */
+  | "DISH_TEXT_NOT_ALLOWED"
+  /** 400: moderation refused the text; the reason is never sent. */
+  | "DISH_PRICE_REJECTED"
+  /** 409: the place serves an official menu (rule P1). */
+  | "OFFICIAL_MENU_PRESENT"
+  /** 404: no such price, or not visible to this caller. */
+  | "DISH_PRICE_NOT_FOUND"
+  /** 503: mode off, or read_only for this write. */
+  | "COMMUNITY_MENUS_UNAVAILABLE";
 
 /* -------------------------------------------------------------------------- */
 /* 3. Standard Error Envelope                                                 */

@@ -2,7 +2,8 @@ import { z } from "zod";
 import {
   COMMUNITY_ERROR_CODES, COMMUNITY_ITEM_STATES, COMMUNITY_MODES, COMMUNITY_NAME_MAX, COMMUNITY_NAME_MIN,
   COMMUNITY_POST_BODY_MAX, COMMUNITY_POST_TYPES, COMMUNITY_REPLY_BODY_MAX, COMMUNITY_REPORT_REASONS, COMMUNITY_TITLE_MAX,
-  COMMUNITY_TITLE_MIN,
+  COMMUNITY_TITLE_MIN, COMMUNITY_DISHES_MAX, COMMUNITY_MENUS_MODES, DISH_CATEGORIES, DISH_NAME_MAX, DISH_NAME_MIN,
+  DISH_OPTION_MAX, DISH_PRICE_MAX, DISH_PRICE_MIN, DISH_PRICE_REPORT_REASONS, DISH_PRICE_STATES, DISH_SERVINGS_MAX,
   FOOD_CATEGORIES, FOOD_CUISINES, FOOD_ERROR_CODES, FOOD_PHOTO_SOURCES, FOOD_REVIEW_RATINGS, FOOD_SEARCH_SORTS,
   MATCHED_DISHES_MAX, MENU_PRICE_MAX, MENU_PRICE_MIN, MENU_SCOPES, PLACE_SOURCES, SEARCH_DISH_MAX, SEARCH_LIMIT_MAX,
   SEARCH_LIMIT_MIN, SEARCH_Q_MAX,
@@ -212,12 +213,86 @@ export const FoodMatchedDishSchema = z.object({
   prices_may_vary: z.boolean(),
 }).refine(hasAName, NAME_RULE);
 
+// Community dish prices (contract v0.9, §2.9, ADR-F16).
+
+const CommunityDishPriceSchema = z.number().int().min(DISH_PRICE_MIN).max(DISH_PRICE_MAX);
+/** A calendar day in Asia/Dhaka. */
+const DhakaDaySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const DishNameSchema = z.string().min(DISH_NAME_MIN).max(DISH_NAME_MAX);
+const DishOptionSchema = z.string().min(1).max(DISH_OPTION_MAX);
+const DishServingsSchema = z.number().int().min(1).max(DISH_SERVINGS_MAX);
+
+/** Exactly one name is set while a dish holds text. */
+const hasOneName = (v: { name_en: string | null; name_bn: string | null }) => (v.name_en === null) !== (v.name_bn === null);
+const ONE_NAME_RULE = { message: "exactly one of name_en / name_bn must be non-null" };
+
+export const CommunityMenuAttributionSchema = z.object({
+  text: z.string().min(1),
+  text_bn: z.string().min(1),
+  license: z.literal("community-ugc"),
+});
+
+export const FoodCommunityDishSchema = z.object({
+  id: z.uuidv4(),
+  tier: z.literal("community"),
+  category: z.enum(DISH_CATEGORIES),
+  name_en: DishNameSchema.nullable(),
+  name_bn: DishNameSchema.nullable(),
+  option: DishOptionSchema.nullable(),
+  servings: DishServingsSchema.nullable(),
+  price_bdt: CommunityDishPriceSchema,
+  observed_on: DhakaDaySchema,
+  last_confirmed_at: z.string().regex(BST_ISO).nullable(),
+  confirmations: z.number().int().nonnegative(),
+  earlier_price_bdt: CommunityDishPriceSchema.nullable(),
+  earlier_observed_on: DhakaDaySchema.nullable(),
+}).refine(hasOneName, ONE_NAME_RULE)
+  .refine((d) => (d.earlier_price_bdt === null) === (d.earlier_observed_on === null), {
+    message: "earlier_price_bdt and earlier_observed_on are set together",
+  })
+  .refine((d) => d.earlier_price_bdt === null || d.earlier_price_bdt !== d.price_bdt, {
+    message: "an earlier price is returned only when it differs",
+  });
+
+export const FoodCommunityMenuSectionSchema = z.object({
+  category: z.enum(DISH_CATEGORIES),
+  items: z.array(FoodCommunityDishSchema).min(1),
+});
+
+export const FoodCommunityMenuSchema = z.object({
+  mode: z.enum(COMMUNITY_MENUS_MODES),
+  accepts_submissions: z.boolean(),
+  closed_reason: z.enum(["official_menu", "mode"]).nullable(),
+  sections: z.array(FoodCommunityMenuSectionSchema),
+  attribution: CommunityMenuAttributionSchema,
+})
+  .refine((m) => m.accepts_submissions === (m.mode === "on" && m.closed_reason === null), {
+    message: "accepts_submissions is true only when mode is on and nothing closes the place",
+  })
+  .refine((m) => m.mode !== "off" || m.closed_reason === "mode", { message: "mode off closes the place with reason mode" })
+  .refine((m) => (m.closed_reason !== "official_menu" && m.mode !== "off") || m.sections.length === 0, {
+    message: "a place closed by an official menu, or by mode off, has no sections",
+  });
+
+export const FoodCommunityMatchedDishSchema = z.object({
+  tier: z.literal("community"),
+  name_en: DishNameSchema.nullable(),
+  name_bn: DishNameSchema.nullable(),
+  option: DishOptionSchema.nullable(),
+  servings: DishServingsSchema.nullable(),
+  price_bdt: CommunityDishPriceSchema,
+  observed_on: DhakaDaySchema,
+  confirmations: z.number().int().nonnegative(),
+}).refine(hasOneName, ONE_NAME_RULE);
+
 export const FoodSearchItemSchema = FoodPinPropertiesSchema.safeExtend({
   coordinates: LngLatSchema,
   cuisines: z.array(z.enum(FOOD_CUISINES)),
   score: z.number().gte(0).lte(1).nullable(),
   // v0.8 (§13): only when dish or max_price_bdt was sent.
   matched_dishes: z.array(FoodMatchedDishSchema).max(MATCHED_DISHES_MAX).optional(),
+  // v0.9 (§7.2): only with include_community=true and dish or max_price_bdt, mode not off. Never inside matched_dishes.
+  community_dishes: z.array(FoodCommunityMatchedDishSchema).max(COMMUNITY_DISHES_MAX).optional(),
 });
 
 export const FoodSearchEchoSchema = z.object({
@@ -231,6 +306,8 @@ export const FoodSearchEchoSchema = z.object({
   // v0.8 (§13): present only when sent, so a v0.5 echo is unchanged.
   dish: z.string().min(1).max(SEARCH_DISH_MAX).optional(),
   max_price_bdt: MenuPriceSchema.optional(),
+  // v0.9 (§7.2): present only when sent, and only as true.
+  include_community: z.literal(true).optional(),
 });
 
 export const FoodSearchResponseSchema = z.object({
@@ -286,7 +363,24 @@ export const FoodPlaceMenuResponseSchema = z.object({
   place_id: z.uuidv4(),
   merged_from: z.uuidv4().optional(),
   menus: z.array(FoodMenuSchema),
+  // v0.9 (§7.1): only with ?include=community.
+  community: FoodCommunityMenuSchema.optional(),
 });
+
+/** What a v0.9 `?include=community` mock must be: the community part is there, and a place it closes has a menu. */
+export const FoodPlaceMenuCommunityResponseSchema = FoodPlaceMenuResponseSchema
+  .refine((r) => r.community !== undefined, { message: "community is required" })
+  .refine((r) => r.community?.closed_reason !== "official_menu" || r.menus.length > 0, {
+    message: "a place closed by an official menu has one",
+  });
+
+/** What a v0.9 `include_community=true` search mock must be: echoed, and every item has a community or an official match. */
+export const FoodSearchCommunityResponseSchema = FoodSearchResponseSchema
+  .refine((r) => r.query.include_community === true, { message: "query.include_community must be true" })
+  .refine((r) => r.items.every((i) => i.matched_dishes !== undefined && i.community_dishes !== undefined
+    && (i.matched_dishes.length > 0 || i.community_dishes.length > 0)), {
+    message: "every item carries both lists and at least one is not empty",
+  });
 
 export const ApiErrorResponseSchema = z.object({
   error: z.object({
@@ -470,3 +564,39 @@ export const CommunityApiErrorResponseSchema = z.object({
     details: z.record(z.string(), z.unknown()).optional(),
   }),
 });
+
+// Community dish price routes (contract v0.9, §2.9).
+
+export const CreateDishPriceInputSchema = z.strictObject({
+  client_id: z.uuidv4(),
+  category: z.enum(DISH_CATEGORIES),
+  dish_name: z.string().trim().min(DISH_NAME_MIN).max(DISH_NAME_MAX),
+  option: z.string().trim().min(1).max(DISH_OPTION_MAX).nullish(),
+  servings: DishServingsSchema.nullish(),
+  price_bdt: CommunityDishPriceSchema,
+  observed_on: DhakaDaySchema.optional(),
+});
+
+export const OwnDishPriceSchema = z.object({
+  id: z.uuidv4(),
+  place_id: z.uuidv4(),
+  category: z.enum(DISH_CATEGORIES),
+  name_en: DishNameSchema.nullable(),
+  name_bn: DishNameSchema.nullable(),
+  option: DishOptionSchema.nullable(),
+  servings: DishServingsSchema.nullable(),
+  price_bdt: CommunityDishPriceSchema,
+  observed_on: DhakaDaySchema,
+  state: z.enum(DISH_PRICE_STATES),
+  created_at: CommunityTimeSchema,
+}).refine((p) => (p.state === "removed"
+  ? p.name_en === null && p.name_bn === null && p.option === null
+  : hasOneName(p)), { message: "a removed price has no text, and any other price has one name" });
+
+export const DishPriceResponseSchema = z.object({ dish_price: OwnDishPriceSchema });
+export const OwnDishPricesResponseSchema = z.object({
+  mode: z.enum(COMMUNITY_MENUS_MODES),
+  items: z.array(OwnDishPriceSchema).max(50),
+}).refine((r) => r.mode !== "off" || r.items.length === 0, { message: "mode off lists nothing" });
+export const ConfirmDishPriceResponseSchema = z.object({ confirmed: z.literal(true), counted: z.boolean() });
+export const ReportDishPriceInputSchema = z.strictObject({ reason: z.enum(DISH_PRICE_REPORT_REASONS) });

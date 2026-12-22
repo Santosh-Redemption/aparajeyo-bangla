@@ -92,3 +92,40 @@ export const COMMUNITY_ERROR_CODES = [
   "AUTHOR_BANNED", "NOT_ITEM_AUTHOR", "OWN_ITEM_NOT_ALLOWED", "COMMUNITY_ITEM_NOT_FOUND",
   "THREAD_CLOSED", "EDIT_WINDOW_CLOSED", "COMMUNITY_UNAVAILABLE",
 ] as const;
+
+// v0.9 (ADR-F16): community dish prices.
+
+/** v0.9: which tier a price comes from. "official" is the brand's own website (ADR-F15), "community" a guest. */
+export const MENU_TIERS = ["official", "community"] as const;
+
+/** v0.9: FOOD_COMMUNITY_MENUS_MODE. Equal to COMMUNITY_MODES, and a union of its own so that either can change. */
+export const COMMUNITY_MENUS_MODES = ["off", "read_only", "on"] as const;
+
+/** v0.9 (spec §4, D8): the closed list of dish categories. Labels belong to the UI, never to stored text. */
+export const DISH_CATEGORIES = [
+  "biryani_polao", "rice_bhorta", "curry_dal", "fish_seafood", "kebab_grill", "paratha_naan",
+  "street_snacks", "burger_fast_food", "pizza_pasta", "chinese_thai", "indian", "set_platter",
+  "sweets_mithai", "bakery_dessert", "tea_coffee", "juice_drinks", "other",
+] as const;
+
+/** v0.9: why someone reports a community price. */
+export const DISH_PRICE_REPORT_REASONS = ["wrong_price", "not_sold_here", "spam", "abuse", "other"] as const;
+
+/** v0.9: an author's view of their own price (GET .../mine). */
+export const DISH_PRICE_STATES = ["published", "pending", "removed", "superseded", "stale", "hidden_by_official"] as const;
+
+/** v0.9: codes only the dish-price routes send; FOOD_ERROR_CODES and COMMUNITY_ERROR_CODES stay as they were. */
+export const DISH_PRICE_ERROR_CODES = [
+  "INVALID_DISH_PRICE_INPUT", "DISH_TEXT_NOT_ALLOWED", "DISH_PRICE_REJECTED", "OFFICIAL_MENU_PRESENT",
+  "DISH_PRICE_NOT_FOUND", "COMMUNITY_MENUS_UNAVAILABLE",
+] as const;
+
+/** v0.9 (spec §4, §5.1): the bounds of a community price, in whole taka, and of its text, in characters. */
+export const DISH_PRICE_MIN = 10;
+export const DISH_PRICE_MAX = 25_000;
+export const DISH_NAME_MIN = 2;
+export const DISH_NAME_MAX = 60;
+export const DISH_OPTION_MAX = 30;
+export const DISH_SERVINGS_MAX = 20;
+/** v0.9 (spec §7.2): the most community dishes a search result carries. */
+export const COMMUNITY_DISHES_MAX = 3;

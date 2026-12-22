@@ -65,7 +65,7 @@ groups:
         expr: >
           sum by (workflow) (increase(
             food_worker_runs_total{status="failed",
-              workflow=~"food_poi_import|food_photo_sync|food_menu_sync|food_youtube_daily"}[15m])) > 0
+              workflow=~"food_poi_import|food_photo_sync|food_menu_sync|food_dish_keys_backfill|food_youtube_daily"}[15m])) > 0
         labels: { severity: page, signal: food_worker_runs_total }
         annotations:
           summary: "{{ $labels.workflow }} failed"

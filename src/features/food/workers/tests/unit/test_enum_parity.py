@@ -56,3 +56,28 @@ def test_c3_classify_overture_row_returns_only_enum_members():
 
     assert_only_members(results)
     assert results[-1] == ("other", ["other"])
+
+
+def test_v09_community_dish_unions_are_those_of_the_spec():
+    """Spec §4, §7.3 (ADR-F16): Python reads the same five closed unions as TypeScript and SQL."""
+    assert ENUMS["menu_tiers"] == ["official", "community"]
+    assert ENUMS["community_menus_modes"] == ["off", "read_only", "on"]
+    assert ENUMS["dish_price_report_reasons"] == [
+        "wrong_price",
+        "not_sold_here",
+        "spam",
+        "abuse",
+        "other",
+    ]
+    assert ENUMS["dish_price_states"] == [
+        "published",
+        "pending",
+        "removed",
+        "superseded",
+        "stale",
+        "hidden_by_official",
+    ]
+    assert len(ENUMS["dish_categories"]) == 17
+    assert len(set(ENUMS["dish_categories"])) == 17
+    assert ENUMS["dish_categories"][0] == "biryani_polao"
+    assert ENUMS["dish_categories"][-1] == "other"

@@ -4,7 +4,7 @@ import postgres from "postgres";
 import { createCommunityRepository } from "../../community_repository";
 import { USE_COMPOSE } from "../support/compose";
 import { createTestDb, type TestDb } from "../support/db";
-import { insertCommunityPost, insertCommunityReply, insertPhoto, insertPlace, seedGeo } from "../support/fixtures";
+import { insertCommunityPost, insertCommunityReply, insertDishPrice, insertPhoto, insertPlace, seedGeo } from "../support/fixtures";
 import { runScript } from "../support/scripts";
 
 setDefaultTimeout(180_000);
@@ -238,19 +238,27 @@ test("no function in ugc can be executed by PUBLIC, nor a moderator's tool by an
   expect([...open]).toEqual([]);
 
   const id = await insertCommunityPost(db.sql, { moderation_status: "pending" });
+  // v0.9 (0028): the dish-price tools are named for dish prices, not for the community.
+  const dishPrice = await insertDishPrice(db.sql, placeId, { moderation_status: "pending" });
   for (const role of ["food_api", "food_worker", "directus_food"] as const) {
     const executable = await db.sql`
       SELECT p.proname FROM pg_proc p
-      WHERE p.pronamespace = 'ugc'::regnamespace AND p.proname ~ 'community' AND has_function_privilege(${role}, p.oid, 'EXECUTE')`;
+      WHERE p.pronamespace = 'ugc'::regnamespace AND p.proname ~ 'community|dish_price' AND has_function_privilege(${role}, p.oid, 'EXECUTE')`;
     expect([role, ...executable]).toEqual([role]);
-    const [view] = await db.sql`SELECT has_table_privilege(${role}, 'ugc.community_queue', 'SELECT') AS readable`;
-    expect(view!.readable).toBe(false);
+    for (const queue of ["ugc.community_queue", "ugc.community_menu_queue"]) {
+      const [view] = await db.sql`SELECT has_table_privilege(${role}, ${queue}, 'SELECT') AS readable`;
+      expect(view!.readable).toBe(false);
+    }
 
     for (const forbidden of [
       (sql: postgres.Sql) => sql`SELECT * FROM ugc.community_queue`,
       (sql: postgres.Sql) => sql`SELECT ugc.moderate_community('post', ${id}, 'approve', 'x')`,
       (sql: postgres.Sql) => sql`SELECT ugc.ban_community_author('post', ${id}, 'x', 1, 'x')`,
       (sql: postgres.Sql) => sql`SELECT * FROM ugc.purge_community()`,
+      (sql: postgres.Sql) => sql`SELECT * FROM ugc.community_menu_queue`,
+      (sql: postgres.Sql) => sql`SELECT ugc.moderate_dish_price(${dishPrice}, 'approve', 'x')`,
+      (sql: postgres.Sql) => sql`SELECT ugc.ban_dish_price_author(${dishPrice}, 'x', 1, 'x')`,
+      (sql: postgres.Sql) => sql`SELECT * FROM ugc.purge_community_menus()`,
     ]) {
       await expect(asRole(role, forbidden)).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
     }
@@ -315,6 +323,115 @@ test("food_worker may refresh YouTube shares and move UGC in a merge, and nothin
     (sql: postgres.Sql) => sql`SELECT ugc.refresh_review_stats(ARRAY[]::uuid[])`,
   ]) {
     await expect(asRole("food_worker", forbidden)).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+  }
+});
+
+// v0.9 (0028, spec §4.2, §13.3): what the dish-price routes need, and no more.
+test("food_api can add a dish price, confirm it, report it, supersede its own older one and erase its text", async () => {
+  const author = `roles-${crypto.randomUUID()}`;
+  const row = (dishKey: string) => ({
+    client_id: crypto.randomUUID(), place_id: placeId, category: "biryani_polao", dish_name_en: "Tehari", dish_key: dishKey,
+    dish_name_norm: "tehari", option: "Half", servings: null, price_bdt: 160, observed_on: "2026-12-20", author_token_hash: author,
+    moderation_status: "approved", moderation_source: "rules", moderation_category: null, moderation_confidence: null,
+    moderation_reason: null, moderation_judge: null, moderation_degraded: null,
+  });
+  await asRole("food_api", async (sql) => {
+    const [older] = await sql`INSERT INTO ugc.community_dish_prices ${sql(row("tehari|half"))} RETURNING id`;
+    const [newer] = await sql`INSERT INTO ugc.community_dish_prices ${sql({ ...row("tehari|half"), author_token_hash: `${author}-2` })} RETURNING id`;
+    await sql`UPDATE ugc.community_dish_prices SET superseded_at = now() WHERE id = ${older!.id}`;
+    await sql`UPDATE ugc.community_dish_prices SET superseded_by = ${newer!.id} WHERE id = ${older!.id}`;
+    await sql`INSERT INTO ugc.community_dish_confirmations (dish_price_id, confirmer_token_hash, confirmer_ip_hash)
+      VALUES (${newer!.id}, 'roles-confirmer', 'roles-net') ON CONFLICT DO NOTHING`;
+    await sql`INSERT INTO ugc.community_dish_reports (dish_price_id, reporter_token_hash, reporter_ip_hash, reason)
+      VALUES (${newer!.id}, 'roles-reporter', 'roles-net', 'spam')
+      ON CONFLICT (dish_price_id, reporter_token_hash)
+      DO UPDATE SET reason = EXCLUDED.reason, reporter_ip_hash = EXCLUDED.reporter_ip_hash, created_at = now()`;
+    await sql`UPDATE ugc.community_dish_prices SET dish_name_en = NULL, dish_name_bn = NULL, dish_key = NULL, dish_name_norm = NULL,
+      dish_name_roman = NULL, option = NULL, deleted_at = now() WHERE id = ${newer!.id}`;
+    const [read] = await sql`SELECT price_bdt, confirmation_count, moderation_status FROM ugc.community_dish_prices WHERE id = ${older!.id}`;
+    expect(read).toMatchObject({ price_bdt: 160, confirmation_count: 0 });
+    await sql`SELECT counted FROM ugc.community_dish_confirmations`;
+    await sql`SELECT reason FROM ugc.community_dish_reports`;
+  });
+});
+
+test("food_api cannot change a dish price, its counters or its verdict, set a count itself, backdate, or delete", async () => {
+  const price = await insertDishPrice(db.sql, placeId);
+  const insertWith = (column: string, value: string | number | boolean) => (sql: postgres.Sql) => sql`
+    INSERT INTO ugc.community_dish_prices (client_id, place_id, category, dish_name_en, dish_key, dish_name_norm, price_bdt,
+      observed_on, author_token_hash, moderation_status, ${sql(column)})
+    VALUES (gen_random_uuid(), ${placeId}, 'other', 'Tea', ${`tea-${column}|`}, 'tea', 20, '2026-12-20', 'roles-author', 'approved', ${value})`;
+
+  for (const forbidden of [
+    insertWith("report_immune", true),
+    insertWith("confirmation_count", 99),
+    insertWith("last_confirmed_at", "2026-12-20T00:00:00Z"),
+    insertWith("created_at", "2026-12-20T00:00:00Z"),
+    insertWith("moderated_by", "someone"),
+    insertWith("user_id", "someone"),
+    insertWith("superseded_at", "2026-12-20T00:00:00Z"),
+    insertWith("dish_name_roman", "tea"),
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_dish_prices SET price_bdt = 1000`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_dish_prices SET place_id = ${placeId}`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_dish_prices SET confirmation_count = 99`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_dish_prices SET last_confirmed_at = now()`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_dish_prices SET moderation_status = 'approved'`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_dish_prices SET report_immune = true`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_dish_prices SET reports_counted_from = now()`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_dish_prices SET author_token_hash = 'x'`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_dish_prices SET purged_at = now()`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_dish_prices SET created_at = now()`,
+    (sql: postgres.Sql) => sql`DELETE FROM ugc.community_dish_prices`,
+    (sql: postgres.Sql) => sql`TRUNCATE ugc.community_dish_prices`,
+    (sql: postgres.Sql) => sql`INSERT INTO ugc.community_dish_confirmations (dish_price_id, confirmer_token_hash, confirmer_ip_hash, counted)
+      VALUES (${price}, 'roles-liar', 'roles-net', true)`,
+    (sql: postgres.Sql) => sql`INSERT INTO ugc.community_dish_confirmations (dish_price_id, confirmer_token_hash, created_at)
+      VALUES (${price}, 'roles-backdater', '2020-01-01T00:00:00Z')`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_dish_confirmations SET counted = true`,
+    (sql: postgres.Sql) => sql`DELETE FROM ugc.community_dish_confirmations`,
+    (sql: postgres.Sql) => sql`DELETE FROM ugc.community_dish_reports`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_dish_reports SET reporter_token_hash = 'x'`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_dish_reports SET dish_price_id = ${price}`,
+    (sql: postgres.Sql) => sql`INSERT INTO ugc.community_dish_reports (dish_price_id, reporter_token_hash, reason, created_at)
+      VALUES (${price}, 'roles-backdater', 'spam', '2020-01-01T00:00:00Z')`,
+  ]) {
+    await expect(asRole("food_api", forbidden)).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+  }
+});
+
+test("food_worker can read a dish price's keys and move it, and neither read its price or author's text nor change anything else", async () => {
+  await insertDishPrice(db.sql, placeId);
+  await asRole("food_worker", async (sql) => {
+    await sql`SELECT id, place_id, dish_key, author_token_hash, observed_on, created_at, moderation_status, superseded_at, deleted_at,
+      purged_at, dish_name_en, dish_name_bn, dish_name_norm, dish_name_roman FROM ugc.community_dish_prices`;
+    await sql`UPDATE ugc.community_dish_prices SET place_id = ${placeId}, superseded_at = NULL, superseded_by = NULL,
+      dish_name_norm = dish_name_norm, dish_name_roman = dish_name_roman`;
+  });
+
+  for (const forbidden of [
+    (sql: postgres.Sql) => sql`SELECT price_bdt FROM ugc.community_dish_prices`,
+    (sql: postgres.Sql) => sql`SELECT * FROM ugc.community_dish_prices`,
+    (sql: postgres.Sql) => sql`SELECT option FROM ugc.community_dish_prices`,
+    (sql: postgres.Sql) => sql`SELECT moderation_reason FROM ugc.community_dish_prices`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_dish_prices SET price_bdt = 1000`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_dish_prices SET moderation_status = 'approved'`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_dish_prices SET dish_name_en = 'x'`,
+    (sql: postgres.Sql) => sql`UPDATE ugc.community_dish_prices SET deleted_at = now()`,
+    (sql: postgres.Sql) => sql`DELETE FROM ugc.community_dish_prices`,
+    (sql: postgres.Sql) => sql`INSERT INTO ugc.community_dish_prices (client_id) VALUES (gen_random_uuid())`,
+    (sql: postgres.Sql) => sql`SELECT 1 FROM ugc.community_dish_confirmations`,
+    (sql: postgres.Sql) => sql`SELECT 1 FROM ugc.community_dish_reports`,
+  ]) {
+    await expect(asRole("food_worker", forbidden)).rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
+  }
+});
+
+test("directus_food has nothing in the dish-price tables", async () => {
+  for (const table of ["community_dish_prices", "community_dish_confirmations", "community_dish_reports"]) {
+    const [row] = await db.sql`SELECT has_table_privilege('directus_food', ${`ugc.${table}`}, 'SELECT') AS readable`;
+    expect(row!.readable).toBe(false);
+    await expect(asRole("directus_food", (sql) => sql`SELECT 1 FROM ${sql(`ugc.${table}`)}`))
+      .rejects.toMatchObject({ code: INSUFFICIENT_PRIVILEGE });
   }
 });
 

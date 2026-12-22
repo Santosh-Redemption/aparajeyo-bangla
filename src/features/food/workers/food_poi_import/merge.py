@@ -132,6 +132,7 @@ def merge_places(
     _move_reviews(cur, loser_id, survivor_id, merge_id)
     _move_community_tags(cur, loser_id, survivor_id, merge_id)
     _move_menu_links(cur, loser_id, survivor_id)
+    _move_community_dish_prices(cur, loser_id, survivor_id, merge_id)
     _move_app_views(cur, loser_id, survivor_id, app_views)
     # A match the survivor already has stays on the inactive loser, where nothing shows it.
     cur.execute(
@@ -265,6 +266,62 @@ def _move_menu_links(cur: psycopg.Cursor[Any], loser_id: str, survivor_id: str) 
         ON CONFLICT (place_id, menu_source_id) DO NOTHING
         """,
         {"loser": loser_id, "survivor": survivor_id},
+    )
+
+
+def _move_community_dish_prices(
+    cur: psycopg.Cursor[Any], loser_id: str, survivor_id: str, merge_id: int
+) -> None:
+    """Moves the loser's community dish prices to the survivor (v0.9, spec §8.1), whatever the
+    survivor serves: rule P1 decides at read time, and the prices stay stored.
+
+    An author with a live report of one dish on both places keeps the newer one (by observed_on,
+    then created_at; the survivor's on a tie); the older is superseded by it first, which frees the
+    author's slot for the move. Each moved price gets a ugc.community_dish_price_moves row, with
+    `superseded` set for one that the collision superseded."""
+    ids = {"loser": loser_id, "survivor": survivor_id, "merge": merge_id}
+    cur.execute(
+        """
+        WITH collisions AS (
+          SELECT l.id AS loser_price, s.id AS survivor_price,
+                 (l.observed_on, l.created_at) > (s.observed_on, s.created_at) AS loser_is_newer
+          FROM ugc.community_dish_prices l
+          JOIN ugc.community_dish_prices s
+            ON s.place_id = %(survivor)s AND s.dish_key = l.dish_key
+           AND s.author_token_hash = l.author_token_hash
+          WHERE l.place_id = %(loser)s
+            AND l.superseded_at IS NULL AND l.deleted_at IS NULL AND l.purged_at IS NULL
+            AND l.moderation_status <> 'rejected'
+            AND s.superseded_at IS NULL AND s.deleted_at IS NULL AND s.purged_at IS NULL
+            AND s.moderation_status <> 'rejected'
+        ),
+        pairs AS (
+          SELECT CASE WHEN loser_is_newer THEN survivor_price ELSE loser_price END AS older,
+                 CASE WHEN loser_is_newer THEN loser_price ELSE survivor_price END AS newer
+          FROM collisions
+        )
+        UPDATE ugc.community_dish_prices d
+        SET superseded_at = now(), superseded_by = pairs.newer
+        FROM pairs
+        WHERE d.id = pairs.older
+        RETURNING d.id::text AS id
+        """,
+        ids,
+    )
+    superseded = [row["id"] for row in cur.fetchall()]
+    cur.execute(
+        """
+        WITH moved AS (
+          UPDATE ugc.community_dish_prices SET place_id = %(survivor)s
+          WHERE place_id = %(loser)s
+          RETURNING id
+        )
+        INSERT INTO ugc.community_dish_price_moves
+          (merge_id, dish_price_id, from_place_id, to_place_id, superseded)
+        SELECT %(merge)s, id, %(loser)s, %(survivor)s, id::text = ANY (%(superseded)s)
+        FROM moved
+        """,
+        {**ids, "superseded": superseded},
     )
 
 

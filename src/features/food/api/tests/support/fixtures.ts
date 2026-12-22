@@ -243,3 +243,27 @@ export function brandMenuOf(id: string, dishes: [string, number][], seen: Date):
     }],
   };
 }
+
+/** A published community dish price in ugc.community_dish_prices (v0.9). Each call is a different author unless author_token_hash is given. */
+export async function insertDishPrice(
+  sql: postgres.Sql,
+  placeId: string,
+  overrides: Record<string, string | number | boolean | null> = {},
+): Promise<string> {
+  const row = {
+    client_id: crypto.randomUUID(),
+    place_id: placeId,
+    category: "biryani_polao",
+    dish_name_en: "Tehari",
+    dish_key: "tehari|half",
+    dish_name_norm: "tehari",
+    option: "Half",
+    price_bdt: 160,
+    observed_on: new Date().toISOString().slice(0, 10),
+    author_token_hash: `test-${crypto.randomUUID()}`,
+    moderation_status: "approved",
+    ...overrides,
+  };
+  const [inserted] = await sql`INSERT INTO ugc.community_dish_prices ${sql(row)} RETURNING id`;
+  return inserted!.id as string;
+}

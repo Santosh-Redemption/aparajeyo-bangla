@@ -39,11 +39,11 @@ def eventually[T](probe: Callable[[], T | None], worker: subprocess.Popen, secon
 
 
 def registered(hatchet: Hatchet, namespace: str) -> dict[str, str] | None:
-    """The ids of the five workflows, once they and an active worker are known to the engine."""
+    """The ids of the six workflows, once they and an active worker are known to the engine."""
     rows = hatchet.workflows.list(limit=200).rows or []
     found = {row.name: row.metadata.id for row in rows if row.name.startswith(namespace)}
     active = [w for w in hatchet.workers.list().rows or [] if w.status == "ACTIVE"]
-    return found if len(found) == 5 and active else None
+    return found if len(found) == 6 and active else None
 
 
 def run_daily(hatchet: Hatchet, workflow: str, worker: subprocess.Popen):
@@ -268,3 +268,17 @@ def test_menu_sync_is_registered_with_its_cron(worker, namespace):
     declared = hatchet.workflows.get_version(menus).workflow_config
     assert declared is not None
     assert {task["ReadableId"] for task in declared["Tasks"]} >= {"sync_menus"}
+
+
+def test_dish_keys_backfill_is_registered_daily_and_apart_from_menu_sync(worker, namespace):
+    hatchet = Hatchet(config=ClientConfig(namespace=namespace))
+
+    workflows = eventually(lambda: registered(hatchet, namespace), worker)
+
+    backfill = workflows[f"{namespace}food_dish_keys_backfill"]
+    assert backfill != workflows[f"{namespace}food_menu_sync"]
+    crons = hatchet.cron.list(workflow_id=backfill).rows or []
+    assert [c.cron for c in crons] == ["0 21 * * *"]  # every day 21:00 UTC: 03:00 BST
+    declared = hatchet.workflows.get_version(backfill).workflow_config
+    assert declared is not None
+    assert {task["ReadableId"] for task in declared["Tasks"]} >= {"backfill_dish_keys"}

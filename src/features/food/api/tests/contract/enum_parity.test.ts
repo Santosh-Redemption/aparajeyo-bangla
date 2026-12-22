@@ -1,6 +1,8 @@
 // The SQL CHECK constraints accept exactly the values of the TypeScript enum tuples.
 import { afterAll, expect, test } from "vitest";
-import { FOOD_CATEGORIES, FOOD_CUISINES, MENU_LINK_RULES, MENU_SCOPES, MENU_SOURCE_STATUSES } from "../../../contract/enums";
+import {
+  DISH_CATEGORIES, DISH_PRICE_REPORT_REASONS, FOOD_CATEGORIES, FOOD_CUISINES, MENU_LINK_RULES, MENU_SCOPES, MENU_SOURCE_STATUSES,
+} from "../../../contract/enums";
 import { connectFileDb } from "../support/pg";
 
 const db = connectFileDb();
@@ -27,5 +29,13 @@ test.each([
   ["menu_sources_status_check", "menu_sources", MENU_SOURCE_STATUSES],
   ["place_menu_links_linked_by_check", "place_menu_links", MENU_LINK_RULES],
 ])("c2 %s contains exactly the enum members", async (constraint, table, members) => {
+  expect(await allowedBy(constraint, table)).toEqual([...members].sort());
+});
+
+// v0.9 (ADR-F16): the community dish unions. MenuTier, CommunityMenusMode and DishPriceState have no column.
+test.each([
+  ["community_dish_prices_category_chk", "ugc.community_dish_prices", DISH_CATEGORIES],
+  ["community_dish_reports_reason_chk", "ugc.community_dish_reports", DISH_PRICE_REPORT_REASONS],
+])("c3 %s contains exactly the enum members", async (constraint, table, members) => {
   expect(await allowedBy(constraint, table)).toEqual([...members].sort());
 });

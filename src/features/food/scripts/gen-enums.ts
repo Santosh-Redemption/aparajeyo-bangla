@@ -5,8 +5,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
-  COMMUNITY_ERROR_CODES, COMMUNITY_POST_TYPES, FOOD_CATEGORIES, FOOD_CUISINES, FOOD_ERROR_CODES, FOOD_PHOTO_SOURCES,
-  MENU_LINK_RULES, MENU_SCOPES, MENU_SOURCE_STATUSES, PLACE_SOURCES,
+  COMMUNITY_ERROR_CODES, COMMUNITY_MENUS_MODES, COMMUNITY_POST_TYPES, DISH_CATEGORIES, DISH_PRICE_REPORT_REASONS,
+  DISH_PRICE_STATES, FOOD_CATEGORIES, FOOD_CUISINES, FOOD_ERROR_CODES, FOOD_PHOTO_SOURCES, MENU_LINK_RULES, MENU_SCOPES,
+  MENU_SOURCE_STATUSES, MENU_TIERS, PLACE_SOURCES,
 } from "../contract/enums";
 
 const args = process.argv.slice(2);
@@ -23,6 +24,12 @@ const enums = {
   menu_scopes: MENU_SCOPES,
   menu_source_statuses: MENU_SOURCE_STATUSES,
   menu_link_rules: MENU_LINK_RULES,
+  // v0.9 (ADR-F16).
+  menu_tiers: MENU_TIERS,
+  community_menus_modes: COMMUNITY_MENUS_MODES,
+  dish_categories: DISH_CATEGORIES,
+  dish_price_report_reasons: DISH_PRICE_REPORT_REASONS,
+  dish_price_states: DISH_PRICE_STATES,
 };
 const generated = `${JSON.stringify(enums, null, 2)}\n`;
 

@@ -1,0 +1,92 @@
+{
+  "query": {
+    "q": null,
+    "district_id": "BD6091",
+    "upazila_id": null,
+    "category": [],
+    "cuisine": [],
+    "sort": "default",
+    "limit": 10,
+    "dish": "kacchi",
+    "max_price_bdt": 400,
+    "include_community": true
+  },
+  "total_count": 2,
+  "truncated": false,
+  "dataset_version": "2026-11-01",
+  "attribution_text": "© OpenStreetMap contributors, © Overture Maps Foundation",
+  "items": [
+    {
+      "id": "f00d5001-0000-4000-8000-000000000001",
+      "pin_type": "food_poi",
+      "district_id": "BD6091",
+      "upazila_id": "BD60915000",
+      "name_en": "Example Zindabazar Kacchi Ghar",
+      "name_bn": "উদাহরণ জিন্দাবাজার কাচ্চি ঘর",
+      "category": "restaurant",
+      "has_video": true,
+      "thumbnail_url": "https://img.aparajeyo.com/demo_hmac_sig_51/rs:fit:320:0/plain/s3://food-media/photos/food/f00d5001-0000-4000-8000-000000000001/b1c2d3e4.webp",
+      "source": "osm",
+      "view_count": 8210,
+      "rating": 4.4,
+      "coordinates": [
+        91.8687,
+        24.8949
+      ],
+      "cuisines": [
+        "biryani_kacchi",
+        "bangladeshi"
+      ],
+      "score": 0.83,
+      "matched_dishes": [
+        {
+          "name_en": "Kacchi Biryani",
+          "name_bn": null,
+          "option": "Half",
+          "servings": null,
+          "price_bdt": 280,
+          "observed_at": "2026-11-16T02:00:00+06:00",
+          "brand": "Example Kacchi House",
+          "prices_may_vary": true
+        }
+      ],
+      "community_dishes": []
+    },
+    {
+      "id": "f00d5001-0000-4000-8000-000000000002",
+      "pin_type": "food_poi",
+      "district_id": "BD6091",
+      "upazila_id": "BD60915000",
+      "name_en": "Example Bazar Hotel",
+      "name_bn": "উদাহরণ বাজার হোটেল",
+      "category": "restaurant",
+      "has_video": false,
+      "thumbnail_url": null,
+      "source": "osm",
+      "view_count": 8210,
+      "rating": 4.4,
+      "coordinates": [
+        91.8687,
+        24.8949
+      ],
+      "cuisines": [
+        "biryani_kacchi",
+        "bangladeshi"
+      ],
+      "score": 0.74,
+      "matched_dishes": [],
+      "community_dishes": [
+        {
+          "tier": "community",
+          "name_en": "Kacchi",
+          "name_bn": null,
+          "option": "Half",
+          "servings": 1,
+          "price_bdt": 300,
+          "observed_on": "2026-12-10",
+          "confirmations": 3
+        }
+      ]
+    }
+  ]
+}

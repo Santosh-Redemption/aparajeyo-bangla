@@ -1,0 +1,71 @@
+{
+  "place_id": "f00d1001-0000-4000-8000-000000000009",
+  "menus": [],
+  "community": {
+    "mode": "on",
+    "accepts_submissions": true,
+    "closed_reason": null,
+    "sections": [
+      {
+        "category": "biryani_polao",
+        "items": [
+          {
+            "id": "c0de0001-0000-4000-8000-000000000001",
+            "tier": "community",
+            "category": "biryani_polao",
+            "name_en": "Tehari",
+            "name_bn": null,
+            "option": "Half",
+            "servings": 1,
+            "price_bdt": 160,
+            "observed_on": "2026-12-10",
+            "last_confirmed_at": "2026-12-18T13:05:00+06:00",
+            "confirmations": 3,
+            "earlier_price_bdt": null,
+            "earlier_observed_on": null
+          },
+          {
+            "id": "c0de0001-0000-4000-8000-000000000002",
+            "tier": "community",
+            "category": "biryani_polao",
+            "name_en": null,
+            "name_bn": "কাচ্চি বিরিয়ানি",
+            "option": "1 person",
+            "servings": 1,
+            "price_bdt": 280,
+            "observed_on": "2026-12-15",
+            "last_confirmed_at": null,
+            "confirmations": 0,
+            "earlier_price_bdt": 250,
+            "earlier_observed_on": "2026-11-20"
+          }
+        ]
+      },
+      {
+        "category": "tea_coffee",
+        "items": [
+          {
+            "id": "c0de0001-0000-4000-8000-000000000003",
+            "tier": "community",
+            "category": "tea_coffee",
+            "name_en": "Milk Tea",
+            "name_bn": null,
+            "option": null,
+            "servings": null,
+            "price_bdt": 20,
+            "observed_on": "2026-12-19",
+            "last_confirmed_at": null,
+            "confirmations": 1,
+            "earlier_price_bdt": null,
+            "earlier_observed_on": null
+          }
+        ]
+      }
+    ],
+    "attribution": {
+      "text": "Community-reported prices",
+      "text_bn": "ব্যবহারকারীর দেওয়া দাম",
+      "license": "community-ugc"
+    }
+  }
+}

@@ -187,3 +187,27 @@ test("menu schema types equal contract types", () => {
   expectTypeOf<(typeof enums.MENU_SOURCE_STATUSES)[number]>().toEqualTypeOf<contract.MenuSourceStatus>();
   expectTypeOf<(typeof enums.MENU_LINK_RULES)[number]>().toEqualTypeOf<contract.MenuLinkRule>();
 });
+
+// v0.9 (contract §2.9): community dish prices.
+test("community dish price schema types equal contract types", () => {
+  expectTypeOf<z.infer<typeof schemas.CommunityMenuAttributionSchema>>().toEqualTypeOf<contract.CommunityMenuAttribution>();
+  expectTypeOf<z.infer<typeof schemas.FoodCommunityDishSchema>>().toEqualTypeOf<contract.FoodCommunityDish>();
+  expectTypeOf<z.infer<typeof schemas.FoodCommunityMenuSectionSchema>>().toEqualTypeOf<contract.FoodCommunityMenuSection>();
+  expectTypeOf<z.infer<typeof schemas.FoodCommunityMenuSchema>>().toEqualTypeOf<contract.FoodCommunityMenu>();
+  expectTypeOf<z.infer<typeof schemas.FoodCommunityMatchedDishSchema>>().toEqualTypeOf<contract.FoodCommunityMatchedDish>();
+  expectTypeOf<z.infer<typeof schemas.FoodSearchItemSchema>>().toEqualTypeOf<contract.FoodSearchItem>();
+  expectTypeOf<z.infer<typeof schemas.FoodSearchEchoSchema>>().toEqualTypeOf<contract.FoodSearchEcho>();
+  expectTypeOf<z.infer<typeof schemas.FoodPlaceMenuResponseSchema>>().toEqualTypeOf<contract.FoodPlaceMenuResponse>();
+  expectTypeOf<z.input<typeof schemas.CreateDishPriceInputSchema>>().toEqualTypeOf<contract.CreateDishPriceInput>();
+  expectTypeOf<z.infer<typeof schemas.OwnDishPriceSchema>>().toEqualTypeOf<contract.OwnDishPrice>();
+  expectTypeOf<z.infer<typeof schemas.DishPriceResponseSchema>>().toEqualTypeOf<contract.DishPriceResponse>();
+  expectTypeOf<z.infer<typeof schemas.OwnDishPricesResponseSchema>>().toEqualTypeOf<contract.OwnDishPricesResponse>();
+  expectTypeOf<z.infer<typeof schemas.ConfirmDishPriceResponseSchema>>().toEqualTypeOf<contract.ConfirmDishPriceResponse>();
+  expectTypeOf<z.input<typeof schemas.ReportDishPriceInputSchema>>().toEqualTypeOf<contract.ReportDishPriceInput>();
+  expectTypeOf<(typeof enums.MENU_TIERS)[number]>().toEqualTypeOf<contract.MenuTier>();
+  expectTypeOf<(typeof enums.COMMUNITY_MENUS_MODES)[number]>().toEqualTypeOf<contract.CommunityMenusMode>();
+  expectTypeOf<(typeof enums.DISH_CATEGORIES)[number]>().toEqualTypeOf<contract.DishCategory>();
+  expectTypeOf<(typeof enums.DISH_PRICE_REPORT_REASONS)[number]>().toEqualTypeOf<contract.DishPriceReportReason>();
+  expectTypeOf<(typeof enums.DISH_PRICE_STATES)[number]>().toEqualTypeOf<contract.DishPriceState>();
+  expectTypeOf<(typeof enums.DISH_PRICE_ERROR_CODES)[number]>().toEqualTypeOf<contract.DishPriceErrorCode>();
+});

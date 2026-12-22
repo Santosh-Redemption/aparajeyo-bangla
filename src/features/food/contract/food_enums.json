@@ -82,5 +82,48 @@
     "chain_feed",
     "brand_wikidata",
     "website_hosts"
+  ],
+  "menu_tiers": [
+    "official",
+    "community"
+  ],
+  "community_menus_modes": [
+    "off",
+    "read_only",
+    "on"
+  ],
+  "dish_categories": [
+    "biryani_polao",
+    "rice_bhorta",
+    "curry_dal",
+    "fish_seafood",
+    "kebab_grill",
+    "paratha_naan",
+    "street_snacks",
+    "burger_fast_food",
+    "pizza_pasta",
+    "chinese_thai",
+    "indian",
+    "set_platter",
+    "sweets_mithai",
+    "bakery_dessert",
+    "tea_coffee",
+    "juice_drinks",
+    "other"
+  ],
+  "dish_price_report_reasons": [
+    "wrong_price",
+    "not_sold_here",
+    "spam",
+    "abuse",
+    "other"
+  ],
+  "dish_price_states": [
+    "published",
+    "pending",
+    "removed",
+    "superseded",
+    "stale",
+    "hidden_by_official"
   ]
 }

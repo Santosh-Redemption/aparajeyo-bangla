@@ -1,9 +1,10 @@
 // Mock validity (README §5). Every rule is shown to catch a deliberately broken copy of the real mocks.
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, test } from "vitest";
+import { mockKind } from "../../../scripts/mock-kind";
 import { validateMocks } from "../../../scripts/validate-mocks";
 
 const MOCKS = fileURLToPath(new URL("../../../testdata/contract_mocks", import.meta.url));
@@ -180,6 +181,51 @@ test.each([
   const dir = broken(file, edit(change));
 
   // Only this file, so a mock that is read as another kind cannot pass this test.
+  expect(validateMocks(dir).map((v) => v.file)).toContain(file);
+  expect(validateMocks(dir).filter((v) => v.file !== file)).toEqual([]);
+});
+
+// v0.9 (spec §7.5): each community-price mock is read as its own kind and held to its own schema. A name that
+// starts like a v0.8 mock ("food_place_menu", "food_search") must not be read, and so not pass, as that one.
+const V09_KINDS = [
+  ["food_place_menu_community.json", "menu_community"],
+  ["food_place_menu_community_closed.json", "menu_community"],
+  ["food_search_dish_community.json", "search_community"],
+  ["food_dish_price_submit.json", "dish_price_submit"],
+  ["food_dish_prices_mine.json", "dish_prices_mine"],
+  ["food_dish_prices_mine_off.json", "dish_prices_mine"],
+] as const;
+
+test.each(V09_KINDS)("c1 %s exists and is read as %s", (file, kind) => {
+  expect(existsSync(join(MOCKS, file))).toBe(true);
+  expect(mockKind(file)).toBe(kind);
+});
+
+test.each([["food_place_menu.json", "menu"], ["food_place_menu_empty.json", "menu"], ["food_search_dish.json", "search"]])(
+  "c1 the v0.8 mock %s is still read as %s", (file, kind) => expect(mockKind(file)).toBe(kind),
+);
+
+const OTHER_DISH = {
+  id: "c0de0001-0000-4000-8000-000000000099", tier: "community", category: "other", name_en: "Soup", name_bn: null, option: null,
+  servings: null, price_bdt: 90, observed_on: "2026-12-10", last_confirmed_at: null, confirmations: 0,
+  earlier_price_bdt: null, earlier_observed_on: null,
+};
+
+test.each([
+  ["food_place_menu_community.json", "a community menu without its attribution", (mock: Mock) => delete mock.community.attribution],
+  ["food_place_menu_community.json", "a section with no items", (mock: Mock) => (mock.community.sections[0].items = [])],
+  ["food_place_menu_community.json", "a dish with both names", (mock: Mock) => (mock.community.sections[0].items[0].name_bn = "কাচ্চি")],
+  ["food_place_menu_community.json", "a dish priced 9 taka", (mock: Mock) => (mock.community.sections[0].items[0].price_bdt = 9)],
+  ["food_place_menu_community_closed.json", "a closed menu that still has sections", (mock: Mock) => (mock.community.sections = [{ category: "other", items: [{ ...OTHER_DISH }] }])],
+  ["food_place_menu_community_closed.json", "accepts_submissions on a closed place", (mock: Mock) => (mock.community.accepts_submissions = true)],
+  ["food_search_dish_community.json", "a community dish without confirmations", (mock: Mock) => delete mock.items[1].community_dishes[0].confirmations],
+  ["food_search_dish_community.json", "an echo without include_community", (mock: Mock) => delete mock.query.include_community],
+  ["food_dish_price_submit.json", "an unknown state", (mock: Mock) => (mock.dish_price.state = "live")],
+  ["food_dish_prices_mine.json", "a removed price that still has its name", (mock: Mock) => (mock.items.find((i: Mock) => i.state === "removed").name_en = "Kacchi")],
+  ["food_dish_prices_mine_off.json", "items while the mode is off", (mock: Mock) => (mock.items = [{}])],
+])("c1 %s: %s fails its own schema", (file, _what, change) => {
+  const dir = broken(file, edit(change));
+
   expect(validateMocks(dir).map((v) => v.file)).toContain(file);
   expect(validateMocks(dir).filter((v) => v.file !== file)).toEqual([]);
 });

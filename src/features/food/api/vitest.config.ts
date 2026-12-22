@@ -27,7 +27,7 @@ export default defineConfig({
         test: {
           name: "unit",
           include: [
-            "tests/contract/{mocks,gen_enums,mocks_to_seed}.test.ts",
+            "tests/contract/{mocks,gen_enums,mocks_to_seed,chatbot_compat}.test.ts",
             "tests/{config.test.ts,client/constants.test.ts}",
             "tests/media/imgproxy.test.ts",
             "tests/unit/**/*.test.ts",
