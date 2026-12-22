@@ -241,9 +241,11 @@ def _write_source(
             _MISSED,
             {"menu_source_id": menu_id, "seen": [i.item_key for i in seen], "hide": MISSES_TO_HIDE},
         )
-        for position, item in enumerate(seen):
-            cur.execute(
-                _UPSERT_ITEM,
+        # One batch, which psycopg pipelines: a statement per item kept the transaction open for
+        # over a thousand round trips, and a pooler over a slow link dropped it midway.
+        cur.executemany(
+            _UPSERT_ITEM,
+            [
                 {
                     "menu_source_id": menu_id,
                     "item_key": item.item_key,
@@ -258,8 +260,10 @@ def _write_source(
                     "position": position,
                     "source_url": item.source_url,
                     "at": at,
-                },
-            )
+                }
+                for position, item in enumerate(seen)
+            ],
+        )
 
 
 # The places a menu may be linked to: served food places, never merged ones.
@@ -595,6 +599,8 @@ def sync_menus(
         # cutoff between two runs counts as a change even when this run writes nothing.
         before = _last_fingerprint(cur, run_id) or _fingerprint(cur, at)
         for config in source.sources:
+            outcome = outcomes[config.feed]
+            log.info("menu write %s: %s, %d items", config.feed, outcome.status, outcome.items)
             _write_source(cur, config, reads[config.feed], run_id, at)
         _relink(cur, source.sources)
         if source.approved is not None:

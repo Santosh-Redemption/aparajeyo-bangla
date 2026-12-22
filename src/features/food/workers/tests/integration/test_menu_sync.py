@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import ClassVar
 
 import httpx
+import psycopg
 import pytest
 import yaml
 
@@ -1115,3 +1116,38 @@ def test_sargaam_menu_table_rows_with_paisa_prices(menu_db, tmp_path):
     # "৳145.00": whole taka; the "Special Request" box of each row is not a dish.
     assert (None, "Wonthon (6 Pcs)", None, 145) in rows
     assert not [r for r in rows if r[1] == "Special Request"]
+
+
+class _CountingCursor(psycopg.Cursor):  # type: ignore[type-arg]
+    """Counts the statements a cursor sends: each execute or executemany is one round trip."""
+
+    calls = 0
+
+    def execute(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+        _CountingCursor.calls += 1
+        return super().execute(*args, **kwargs)
+
+    def executemany(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+        _CountingCursor.calls += 1
+        return super().executemany(*args, **kwargs)
+
+
+def test_a_run_s_round_trips_grow_with_its_menus_not_its_items(menu_db, tmp_path, caplog):
+    """A pooler over a slow link drops a write transaction that sends one statement per item
+    (about 1,300 for Wave 1+2): the run's statements must not grow with its items."""
+    source = replay(tmp_path, "")
+    menus = {
+        m for s in source.sources for m in ([f"{s.feed}:{o.key}" for o in s.outlets] or [s.feed])
+    }
+    menu_db.conn.cursor_factory = _CountingCursor
+    _CountingCursor.calls = 0
+
+    with caplog.at_level("INFO", logger="food_menu_sync.sync"):
+        report = run(menu_db, source)
+
+    items = sum(o.items for o in report.feeds.values())
+    assert items > 1000
+    # A few statements per menu (its source row, misses, items, gate) and a few per run.
+    assert _CountingCursor.calls <= 5 * len(menus) + 20
+    written = [r.getMessage() for r in caplog.records if r.getMessage().startswith("menu write")]
+    assert any("kiva_han" in m and f"{report.feeds['kiva_han'].items} items" in m for m in written)
