@@ -6,7 +6,7 @@ import { createChatApp } from "../app";
 import { inMemoryAlerts } from "../alerts/fake";
 import { foodHttp } from "../food/http";
 import { inMemoryFoodSearch } from "../food/fake";
-import type { FoodMatchedDish, FoodSearchItem, FoodSearchResponse } from "../food/port";
+import type { FoodCommunityMatchedDish, FoodMatchedDish, FoodSearchItem, FoodSearchResponse } from "../food/port";
 import { retrieveFood } from "../food/source";
 import { fixtureLlm, type LlmFixture } from "../llm/fake";
 import { parsePlan } from "../llm/planSchema";
@@ -14,6 +14,7 @@ import { plannerPrompt, composerPrompt } from "../llm/prompts";
 import { inMemoryNewsSearch } from "../news/fake";
 import type { Fetch } from "../upstream/http";
 import foodSearchMock from "./fixtures/food/food_search.json";
+import communityMock from "./fixtures/food/food_search_dish_community.json";
 import { chatBody, postChat } from "./support/request";
 import { readSse } from "./support/sse";
 
@@ -121,7 +122,9 @@ describe("retrieveFood with dish and budget", () => {
       dish: "kacchi",
       max_price_bdt: 400,
     });
-    expect(port.calls).toEqual([{ limit: 5, district_id: "BD6091", dish: "kacchi", max_price_bdt: 400 }]);
+    expect(port.calls).toEqual([
+      { limit: 5, district_id: "BD6091", dish: "kacchi", max_price_bdt: 400, include_community: true },
+    ]);
   });
 
   test("out-of-range budgets and over-long dishes are dropped, not sent", async () => {
@@ -250,5 +253,160 @@ describe("Planner wire schema and prompts", () => {
     expect(system).toMatch(/prices_may_vary/);
     expect(system).toMatch(/menu_price/);
     expect(system).toMatch(/never (invent|guess|estimate)/i);
+  });
+});
+
+describe("v0.9 community opt-in", () => {
+  function urlFor(params: Parameters<ReturnType<typeof foodHttp>["search"]>[0]) {
+    const urls: URL[] = [];
+    const fetch: Fetch = async (url) => {
+      urls.push(new URL(url));
+      return new Response(JSON.stringify(catalogue), { status: 200 });
+    };
+    return foodHttp({ baseUrl: "https://food.example", fetch })
+      .search(params)
+      .then(() => Object.fromEntries(urls[0].searchParams));
+  }
+
+  test("include_community is sent as include_community=true", async () => {
+    await expect(urlFor({ dish: "tehari", max_price_bdt: 200, include_community: true, limit: 5 })).resolves.toEqual({
+      dish: "tehari",
+      max_price_bdt: "200",
+      include_community: "true",
+      limit: "5",
+    });
+  });
+
+  test("a dish-only and a budget-only search both opt in", async () => {
+    const dish = await ask(withDishes([]), { dish: "tehari" });
+    expect(dish.port.calls[0]).toMatchObject({ dish: "tehari", include_community: true });
+    const budget = await ask(withDishes([]), { max_price_bdt: 200 });
+    expect(budget.port.calls[0]).toMatchObject({ max_price_bdt: 200, include_community: true });
+  });
+
+  test("a non-dish search, or one whose dish and budget are dropped, does not opt in", async () => {
+    const plain = await ask(withDishes(undefined), { query_en: "kacchi" });
+    expect(plain.port.calls[0]).not.toHaveProperty("include_community");
+    const dropped = await ask(withDishes(undefined), { dish: "d".repeat(61), max_price_bdt: 5 });
+    expect(dropped.port.calls[0]).not.toHaveProperty("include_community");
+  });
+});
+
+const tehari: FoodCommunityMatchedDish = {
+  tier: "community",
+  name_en: "Tehari",
+  name_bn: null,
+  option: "Full",
+  servings: 1,
+  price_bdt: 180,
+  observed_on: "2026-12-10",
+  confirmations: 2,
+};
+
+const withCommunity = (
+  community: FoodCommunityMatchedDish[] | undefined,
+  official: FoodMatchedDish[] = [],
+): FoodSearchResponse => ({
+  ...catalogue,
+  items: [{ ...catalogue.items[0], matched_dishes: official, community_dishes: community } as FoodSearchItem],
+});
+
+async function composed(food: FoodSearchResponse, question = "tehari under 200") {
+  const { llm } = await ask(food, { dish: "tehari", max_price_bdt: 200 }, question);
+  const blocks = llm.composeInputs[0].sourceBlocks;
+  return { blocks, json: JSON.parse(blocks.match(/<source id=1 type=food>(.*)<\/source>/)![1]) };
+}
+
+describe("v0.9 community_dishes", () => {
+  test("the contract mock passes the runtime check with the two tiers in separate fields", async () => {
+    const fetch: Fetch = async () => new Response(JSON.stringify(communityMock), { status: 200 });
+    const r = await foodHttp({ baseUrl: "https://food.example", fetch }).search({
+      dish: "kacchi",
+      include_community: true,
+      limit: 10,
+    });
+    expect(r.items[0].community_dishes).toEqual([]);
+    expect(r.items[1].matched_dishes).toEqual([]);
+    expect(r.items[1].community_dishes?.[0]).toMatchObject({ price_bdt: 300, observed_on: "2026-12-10" });
+  });
+
+  test("an English answer gets the dated price with a community credit, never a menu credit", async () => {
+    const { json, blocks } = await composed(withCommunity([tehari]));
+    expect(json.community_dishes).toEqual([
+      {
+        dish: "Tehari",
+        option: "Full",
+        servings: 1,
+        price_bdt: 180,
+        seen_on: "10 Dec 2026",
+        confirmations: 2,
+        community_credit: "Community-reported price",
+      },
+    ]);
+    expect(json).not.toHaveProperty("matched_dishes");
+    expect(json).not.toHaveProperty("menu_price");
+    expect(blocks).not.toMatch(/menu_credit|Menu:|website|brand|observed_on|2026-12-10/);
+  });
+
+  test("a Bangla answer gets the Bangla credit and dish name", async () => {
+    const both = { ...tehari, name_en: null, name_bn: "তেহারি" };
+    const { json } = await composed(withCommunity([both]), "২০০ টাকার মধ্যে তেহারি");
+    expect(json.community_dishes[0]).toMatchObject({
+      dish: "তেহারি",
+      community_credit: "ব্যবহারকারীদের জানানো দাম",
+    });
+  });
+
+  test("an earlier price is passed with its date when it differs, and dropped when it does not", async () => {
+    const changed = { ...tehari, earlier_price_bdt: 160, earlier_observed_on: "2026-11-02" };
+    expect((await composed(withCommunity([changed]))).json.community_dishes[0]).toMatchObject({
+      earlier_price_bdt: 160,
+      earlier_seen_on: "2 Nov 2026",
+    });
+    for (const earlier_price_bdt of [180, null]) {
+      const { json } = await composed(withCommunity([{ ...changed, earlier_price_bdt }]));
+      expect(json.community_dishes[0]).not.toHaveProperty("earlier_price_bdt");
+      expect(json.community_dishes[0]).not.toHaveProperty("earlier_seen_on");
+    }
+  });
+
+  test("a missing or unreadable observed_on drops the price rather than quoting it undated", async () => {
+    for (const observed_on of [undefined, "", "garbage", "2026-02-30", "2026-12"]) {
+      const bad = { ...tehari, observed_on } as unknown as FoodCommunityMatchedDish;
+      const { json, blocks } = await composed(withCommunity([bad]));
+      expect(json).not.toHaveProperty("community_dishes");
+      expect(json.menu_price).toBe("not available");
+      expect(blocks).not.toMatch(/price_bdt/);
+    }
+  });
+
+  test("official matched_dishes win: a community price for the same place is not passed on", async () => {
+    for (const official of [kacchi, { ...kacchi, observed_at: "garbage" }]) {
+      const { json, blocks } = await composed(withCommunity([tehari], [official]));
+      expect(json).not.toHaveProperty("community_dishes");
+      expect(blocks).not.toContain("Community-reported");
+    }
+  });
+
+  test("a plain search adds no community fields", async () => {
+    const { llm } = await ask(withCommunity([tehari]), { query_en: "tehari" });
+    expect(llm.composeInputs[0].sourceBlocks).not.toMatch(/community|price_bdt/);
+  });
+});
+
+describe("v0.9 Composer prompt: community prices", () => {
+  const { system } = composerPrompt({ question: "q", sourceBlocks: "", answerLang: "bn" });
+
+  test("quotes community_dishes as guest-reported, with the date and any earlier price", () => {
+    expect(system).toMatch(/community_dishes/);
+    expect(system).toMatch(/community_credit/);
+    expect(system).toMatch(/a guest reported/);
+    expect(system).toMatch(/earlier_price_bdt/);
+    expect(system).toMatch(/earlier_seen_on/);
+  });
+
+  test("never credits them to a restaurant, its website, a menu or a delivery app, and prefers official prices", () => {
+    expect(system).toMatch(/never say or imply that a community price is from a menu, a website, the restaurant or a delivery app/i);
+    expect(system).toMatch(/prefer matched_dishes/i);
   });
 });

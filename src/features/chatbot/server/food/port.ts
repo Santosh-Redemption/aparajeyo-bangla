@@ -1,6 +1,6 @@
 // FoodSearchPort (CONTEXT: Ports): Food lookup by text, district, upazila, category and cuisine.
 // The types mirror Food GET /api/v1/food/search: v0.5 (Docs repo: contracts/rag_chatbot/
-// food_v0.5_search_proposal.md), v0.6 widened sources and v0.8 dish and budget search (Docs repo:
+// food_v0.5_search_proposal.md), v0.6 widened sources and v0.8 dish and budget search, v0.9 community prices (Docs repo:
 // contracts/food_map/CHATBOT_HANDOFF.md, types.ts). They are re-declared here, never imported from
 // Food code. When they disagree, the Food contract wins.
 
@@ -36,6 +36,8 @@ export interface FoodSearchParams {
   dish?: string;
   /** v0.8: whole taka, 10-50000. Only places with a (matching) dish at or under it. */
   max_price_bdt?: number;
+  /** v0.9: also return community-reported prices, in community_dishes. Sent with dish or max_price_bdt only. */
+  include_community?: true;
   /** 6-char ADM2_PCODE. */
   district_id?: string;
   /** 10-char ADM3_PCODE; lies in district_id when both are sent. */
@@ -63,6 +65,23 @@ export interface FoodMatchedDish {
   prices_may_vary: boolean;
 }
 
+/** v0.9: a guest-reported price that matched a dish or budget search. Never credit it to a brand or website. */
+export interface FoodCommunityMatchedDish {
+  tier: "community";
+  name_en: string | null;
+  name_bn: string | null;
+  option: string | null;
+  servings: number | null;
+  price_bdt: number;
+  /** YYYY-MM-DD in Asia/Dhaka: the day the guest saw the price. */
+  observed_on: string;
+  /** Counted "Still accurate" confirmations. */
+  confirmations: number;
+  /** The previous report of the same dish, when its price differed. In the menu route; optional in search. */
+  earlier_price_bdt?: number | null;
+  earlier_observed_on?: string | null;
+}
+
 /** v0.6 widened the sources; the chatbot never branches on it. */
 export type FoodPlaceSource = "osm" | "overture" | "foursquare" | "alltheplaces" | "chain_scraper";
 
@@ -85,6 +104,8 @@ export interface FoodSearchItem {
   score: number | null;
   /** v0.8: up to 3 dishes, most similar first, then cheapest. Present only for dish or budget searches. */
   matched_dishes?: FoodMatchedDish[];
+  /** v0.9: up to 3 community prices. Present only with include_community=true, unless community mode is off. */
+  community_dishes?: FoodCommunityMatchedDish[];
 }
 
 export interface FoodSearchResponse {

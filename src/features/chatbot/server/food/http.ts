@@ -10,6 +10,7 @@ export function foodHttp(options: UpstreamOptions): FoodSearchPort {
         q: params.q,
         dish: params.dish,
         max_price_bdt: params.max_price_bdt === undefined ? undefined : String(params.max_price_bdt),
+        include_community: params.include_community ? "true" : undefined,
         district_id: params.district_id,
         upazila_id: params.upazila_id,
         category: commaList(params.category),

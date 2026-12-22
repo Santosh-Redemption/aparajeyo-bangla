@@ -6,7 +6,13 @@ import type { ChatLang, Source } from "../../contract/schemas";
 import { foodPlaceLink } from "../grounding/deepLinks";
 import type { RetrievedSource } from "../grounding/sourceBlocks";
 import { placeByPcode, type GazetteerPlace } from "../gazetteer/resolve";
-import type { FoodMatchedDish, FoodSearchItem, FoodSearchParams, FoodSearchPort } from "./port";
+import type {
+  FoodCommunityMatchedDish,
+  FoodMatchedDish,
+  FoodSearchItem,
+  FoodSearchParams,
+  FoodSearchPort,
+} from "./port";
 
 /** How many Food results become Sources (ADR-0002: "top N shown"). */
 export const FOOD_SOURCE_LIMIT = 5;
@@ -50,6 +56,16 @@ function bstDate(iso: string): string | null {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
+/** "10 Dec 2026" from a community price's Bangladesh calendar day, or null unless it is a real YYYY-MM-DD. */
+function bstDay(day: string | null | undefined): string | null {
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const ms = Date.parse(day);
+  // Date.parse rolls 30 February into March: only a day that survives the round trip is real.
+  return Number.isNaN(ms) || !new Date(ms).toISOString().startsWith(day) ? null : bstDate(day);
+}
+
+const COMMUNITY_CREDIT = { en: "Community-reported price", bn: "ব্যবহারকারীদের জানানো দাম" } as const;
+
 export async function retrieveFood(
   port: FoodSearchPort,
   query: FoodQuery,
@@ -70,6 +86,7 @@ export async function retrieveFood(
   // A menu search is filtered by the dish and budget: cuisine, category or a name `q` would only
   // AND away places whose menu matches.
   if (menuSearch) {
+    params.include_community = true;
     delete params.cuisine;
     delete params.category;
   } else if (!params.cuisine && !params.category) {
@@ -107,7 +124,7 @@ function composerContent(item: FoodSearchItem, lang: ChatLang, menuSearch: boole
     return place ? (lang === "bn" ? place.name_bn : place.name_en) : null;
   };
   return {
-    ...menuContent(item.matched_dishes, lang, menuSearch),
+    ...priceContent(item, lang, menuSearch),
     name,
     category: item.category,
     cuisines: item.cuisines,
@@ -119,19 +136,33 @@ function composerContent(item: FoodSearchItem, lang: ChatLang, menuSearch: boole
 }
 
 /**
- * What the Composer may say about prices (CHATBOT_HANDOFF v0.8): only matched_dishes, rendered with a
- * ready-made BST date and credit so no price is quoted without them. A menu search whose place has no
- * matched dish says so explicitly; a plain search adds nothing.
+ * What the Composer may say about prices (CHATBOT_HANDOFF v0.8, v0.9), rendered with a ready-made BST
+ * date and credit so no price is quoted without them. The two tiers never share a field: a place with
+ * matched_dishes (the brand's own menu) gets those only, else its community_dishes (guest reports). A menu
+ * search with neither says so explicitly; a plain search adds nothing.
  */
-function menuContent(dishes: FoodMatchedDish[] | undefined, lang: ChatLang, menuSearch: boolean) {
+function priceContent(item: FoodSearchItem, lang: ChatLang, menuSearch: boolean) {
   if (!menuSearch) return {};
-  if (!dishes?.length) return { menu_price: "not available" };
-  const matched = dishes.flatMap((d) => {
+  if (item.matched_dishes?.length) {
+    const matched = menuContent(item.matched_dishes, lang);
+    if (matched.length) return { matched_dishes: matched };
+  } else {
+    const community = communityContent(item.community_dishes ?? [], lang);
+    if (community.length) return { community_dishes: community };
+  }
+  return { menu_price: "not available" };
+}
+
+const dishName = (d: { name_en: string | null; name_bn: string | null }, lang: ChatLang) =>
+  lang === "bn" ? (d.name_bn ?? d.name_en) : (d.name_en ?? d.name_bn);
+
+function menuContent(dishes: FoodMatchedDish[], lang: ChatLang) {
+  return dishes.flatMap((d) => {
     const seenOn = bstDate(d.observed_at);
     if (seenOn === null) return [];
     return [
       {
-        dish: lang === "bn" ? (d.name_bn ?? d.name_en) : (d.name_en ?? d.name_bn),
+        dish: dishName(d, lang),
         option: d.option,
         servings: d.servings,
         price_bdt: d.price_bdt,
@@ -141,5 +172,29 @@ function menuContent(dishes: FoodMatchedDish[] | undefined, lang: ChatLang, menu
       },
     ];
   });
-  return matched.length ? { matched_dishes: matched } : { menu_price: "not available" };
+}
+
+/** Fields are picked one by one: a community price can never carry a brand or menu credit. */
+function communityContent(dishes: FoodCommunityMatchedDish[], lang: ChatLang) {
+  return dishes.flatMap((d) => {
+    const seenOn = bstDay(d.observed_on);
+    if (seenOn === null) return [];
+    const earlierOn = bstDay(d.earlier_observed_on);
+    const changed = typeof d.earlier_price_bdt === "number" && d.earlier_price_bdt !== d.price_bdt;
+    return [
+      {
+        dish: dishName(d, lang),
+        option: d.option,
+        servings: d.servings,
+        price_bdt: d.price_bdt,
+        seen_on: seenOn,
+        confirmations: d.confirmations,
+        community_credit: COMMUNITY_CREDIT[lang],
+        ...(changed && {
+          earlier_price_bdt: d.earlier_price_bdt,
+          ...(earlierOn && { earlier_seen_on: earlierOn }),
+        }),
+      },
+    ];
+  });
 }
