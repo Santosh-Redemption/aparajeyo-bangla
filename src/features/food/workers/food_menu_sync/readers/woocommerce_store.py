@@ -13,11 +13,12 @@ import html
 import json
 import re
 from collections.abc import Iterator
+from dataclasses import replace
 from typing import Any
 
 from food_menu_sync.allowlist import MenuSourceConfig
 from food_menu_sync.hosts import normalise_host
-from food_menu_sync.model import MenuItemDraft
+from food_menu_sync.model import PRICE_MIN, MenuItemDraft
 from food_menu_sync.readers.base import ApprovedClient, MenuReadError
 
 PER_PAGE = 100
@@ -116,8 +117,21 @@ def read_woocommerce_store(client: ApprovedClient, source: MenuSourceConfig) -> 
             drafts.append(MenuItemDraft(category, name, None, None, _price(product), page))
             continue
         terms = _term_names(product)
+        variants = []
         for variation in product.get("variations") or []:
             option, servings = _option(variation.get("attributes") or [], terms)
             price = priced.get(variation.get("id"))
-            drafts.append(MenuItemDraft(category, name, option, servings, price, page))
+            variants.append(MenuItemDraft(category, name, option, servings, price, page))
+        drafts += _one_price_is_one_item(variants)
     return drafts
+
+
+def _one_price_is_one_item(variants: list[MenuItemDraft]) -> list[MenuItemDraft]:
+    """Variations that all cost the same are add-on choices ("With, Cheese", "Without, Tomato"),
+    not portions: they become one item without an option. Unpriced variations stay as they are, so
+    validation still drops and counts them."""
+    valid = [v for v in variants if v.price_bdt is not None and v.price_bdt >= PRICE_MIN]
+    if len(valid) < 2 or len({v.price_bdt for v in valid}) != 1 or any(v.servings for v in valid):
+        return variants
+    first = valid[0]
+    return [replace(first, option=None), *(v for v in variants if v not in valid)]

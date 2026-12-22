@@ -33,12 +33,19 @@ def test_the_shipped_allowlist_loads():
     sources = load_allowlist(DEFAULT_ALLOWLIST)
 
     assert sorted(s.feed for s in sources) == [
+        "alfresco",
+        "bao_dhaka",
+        "bread_and_beyond",
+        "cafe_zotpot",
+        "cafelytics",
         "dosa_express",
         "food_garden",
         "herfy",
         "kacchi_bhai",
         "khazana_mithai",
         "kiva_han",
+        "sargaam",
+        "sea_shell",
         "sultans_dine",
     ]
     by_feed = {s.feed: s for s in sources}

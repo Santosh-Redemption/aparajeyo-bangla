@@ -1,0 +1,4999 @@
+[
+ {
+  "id": 1848,
+  "name": "Beef Burger (Double Paty)",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/beef-burger-double-paty/",
+  "prices": {
+   "price": "300",
+   "regular_price": "300",
+   "sale_price": "300",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 16,
+    "name": "Burger",
+    "slug": "burger"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 1724,
+  "name": "Cream Bun",
+  "parent": 0,
+  "type": "variable",
+  "permalink": "https://cafezotpot.com/product/cream-bun/",
+  "prices": {
+   "price": "10",
+   "regular_price": "10",
+   "sale_price": "10",
+   "price_range": {
+    "min_amount": "10",
+    "max_amount": "40"
+   },
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 135,
+    "name": "Bread",
+    "slug": "bread"
+   },
+   {
+    "id": 131,
+    "name": "Bakery",
+    "slug": "bakery"
+   }
+  ],
+  "attributes": [
+   {
+    "id": 0,
+    "name": "Quantity",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "1 Pc",
+      "slug": "1 Pc"
+     },
+     {
+      "id": 0,
+      "name": "4 Pcs",
+      "slug": "4 Pcs"
+     }
+    ]
+   }
+  ],
+  "variations": [
+   {
+    "id": 1725,
+    "attributes": [
+     {
+      "name": "Quantity",
+      "value": "1 Pc"
+     }
+    ]
+   },
+   {
+    "id": 1726,
+    "attributes": [
+     {
+      "name": "Quantity",
+      "value": "4 Pcs"
+     }
+    ]
+   }
+  ],
+  "variation": ""
+ },
+ {
+  "id": 1720,
+  "name": "8 Star Bun",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/8-star-bun/",
+  "prices": {
+   "price": "40",
+   "regular_price": "40",
+   "sale_price": "40",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 135,
+    "name": "Bread",
+    "slug": "bread"
+   },
+   {
+    "id": 131,
+    "name": "Bakery",
+    "slug": "bakery"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 1719,
+  "name": "Jelly Bun",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/jelly-bun/",
+  "prices": {
+   "price": "25",
+   "regular_price": "25",
+   "sale_price": "25",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 135,
+    "name": "Bread",
+    "slug": "bread"
+   },
+   {
+    "id": 131,
+    "name": "Bakery",
+    "slug": "bakery"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 1718,
+  "name": "Sandwich Bread",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/sandwich-bread/",
+  "prices": {
+   "price": "130",
+   "regular_price": "130",
+   "sale_price": "130",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 135,
+    "name": "Bread",
+    "slug": "bread"
+   },
+   {
+    "id": 131,
+    "name": "Bakery",
+    "slug": "bakery"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 1715,
+  "name": "Crispy Bun",
+  "parent": 0,
+  "type": "variable",
+  "permalink": "https://cafezotpot.com/product/crispy-bun/",
+  "prices": {
+   "price": "25",
+   "regular_price": "25",
+   "sale_price": "25",
+   "price_range": {
+    "min_amount": "25",
+    "max_amount": "70"
+   },
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 131,
+    "name": "Bakery",
+    "slug": "bakery"
+   },
+   {
+    "id": 135,
+    "name": "Bread",
+    "slug": "bread"
+   }
+  ],
+  "attributes": [
+   {
+    "id": 0,
+    "name": "Quantity",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "2 Pcs",
+      "slug": "2 Pcs"
+     },
+     {
+      "id": 0,
+      "name": "6 Pcs",
+      "slug": "6 Pcs"
+     }
+    ]
+   }
+  ],
+  "variations": [
+   {
+    "id": 1716,
+    "attributes": [
+     {
+      "name": "Quantity",
+      "value": "2 Pcs"
+     }
+    ]
+   },
+   {
+    "id": 1717,
+    "attributes": [
+     {
+      "name": "Quantity",
+      "value": "6 Pcs"
+     }
+    ]
+   }
+  ],
+  "variation": ""
+ },
+ {
+  "id": 1711,
+  "name": "Baby Bun",
+  "parent": 0,
+  "type": "variable",
+  "permalink": "https://cafezotpot.com/product/baby-bun/",
+  "prices": {
+   "price": "30",
+   "regular_price": "30",
+   "sale_price": "30",
+   "price_range": {
+    "min_amount": "30",
+    "max_amount": "80"
+   },
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 131,
+    "name": "Bakery",
+    "slug": "bakery"
+   },
+   {
+    "id": 135,
+    "name": "Bread",
+    "slug": "bread"
+   }
+  ],
+  "attributes": [
+   {
+    "id": 0,
+    "name": "Quantity",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "4 Pcs",
+      "slug": "4 Pcs"
+     },
+     {
+      "id": 0,
+      "name": "12 Pcs",
+      "slug": "12 Pcs"
+     }
+    ]
+   }
+  ],
+  "variations": [
+   {
+    "id": 1712,
+    "attributes": [
+     {
+      "name": "Quantity",
+      "value": "4 Pcs"
+     }
+    ]
+   },
+   {
+    "id": 1713,
+    "attributes": [
+     {
+      "name": "Quantity",
+      "value": "12 Pcs"
+     }
+    ]
+   }
+  ],
+  "variation": ""
+ },
+ {
+  "id": 1652,
+  "name": "7 Star Bun",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/7-star-bun/",
+  "prices": {
+   "price": "35",
+   "regular_price": "35",
+   "sale_price": "35",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 131,
+    "name": "Bakery",
+    "slug": "bakery"
+   },
+   {
+    "id": 135,
+    "name": "Bread",
+    "slug": "bread"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 1645,
+  "name": "Butter Bun",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/butter-bun/",
+  "prices": {
+   "price": "25",
+   "regular_price": "25",
+   "sale_price": "25",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 131,
+    "name": "Bakery",
+    "slug": "bakery"
+   },
+   {
+    "id": 135,
+    "name": "Bread",
+    "slug": "bread"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 1637,
+  "name": "Fruit Bread",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/fruit-bread/",
+  "prices": {
+   "price": "40",
+   "regular_price": "40",
+   "sale_price": "40",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 131,
+    "name": "Bakery",
+    "slug": "bakery"
+   },
+   {
+    "id": 135,
+    "name": "Bread",
+    "slug": "bread"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 1623,
+  "name": "Plain Bread",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/plain-bread/",
+  "prices": {
+   "price": "35",
+   "regular_price": "35",
+   "sale_price": "35",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 1606,
+  "name": "Milk Bread",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/fuljan-milk-bread/",
+  "prices": {
+   "price": "50",
+   "regular_price": "50",
+   "sale_price": "50",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 131,
+    "name": "Bakery",
+    "slug": "bakery"
+   },
+   {
+    "id": 135,
+    "name": "Bread",
+    "slug": "bread"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 1528,
+  "name": "Buffet Booking",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/buffet-booking/",
+  "prices": {
+   "price": "100",
+   "regular_price": "100",
+   "sale_price": "100",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 134,
+    "name": "Offers",
+    "slug": "offers"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 1423,
+  "name": "Milk Bread Subscription",
+  "parent": 0,
+  "type": "variable",
+  "permalink": "https://cafezotpot.com/product/milk-bread-subscription/",
+  "prices": {
+   "price": "200",
+   "regular_price": "200",
+   "sale_price": "200",
+   "price_range": {
+    "min_amount": "200",
+    "max_amount": "1000"
+   },
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 131,
+    "name": "Bakery",
+    "slug": "bakery"
+   },
+   {
+    "id": 135,
+    "name": "Bread",
+    "slug": "bread"
+   }
+  ],
+  "attributes": [
+   {
+    "id": 0,
+    "name": "Subscription",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "1 Pack/Week",
+      "slug": "1 Pack/Week"
+     },
+     {
+      "id": 0,
+      "name": "3 Packs/Week",
+      "slug": "3 Packs/Week"
+     },
+     {
+      "id": 0,
+      "name": "5 Packs/Week",
+      "slug": "5 Packs/Week"
+     }
+    ]
+   },
+   {
+    "id": 0,
+    "name": "Start From",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "Sat",
+      "slug": "Sat"
+     },
+     {
+      "id": 0,
+      "name": "Sun",
+      "slug": "Sun"
+     },
+     {
+      "id": 0,
+      "name": "Mon",
+      "slug": "Mon"
+     },
+     {
+      "id": 0,
+      "name": "Tue",
+      "slug": "Tue"
+     },
+     {
+      "id": 0,
+      "name": "Wed",
+      "slug": "Wed"
+     },
+     {
+      "id": 0,
+      "name": "Thu",
+      "slug": "Thu"
+     },
+     {
+      "id": 0,
+      "name": "Fri",
+      "slug": "Fri"
+     }
+    ]
+   }
+  ],
+  "variations": [
+   {
+    "id": 1616,
+    "attributes": [
+     {
+      "name": "Subscription",
+      "value": "1 Pack/Week"
+     },
+     {
+      "name": "Start From",
+      "value": null
+     }
+    ]
+   },
+   {
+    "id": 1617,
+    "attributes": [
+     {
+      "name": "Subscription",
+      "value": "3 Packs/Week"
+     },
+     {
+      "name": "Start From",
+      "value": null
+     }
+    ]
+   },
+   {
+    "id": 1618,
+    "attributes": [
+     {
+      "name": "Subscription",
+      "value": "5 Packs/Week"
+     },
+     {
+      "name": "Start From",
+      "value": null
+     }
+    ]
+   }
+  ],
+  "variation": ""
+ },
+ {
+  "id": 1421,
+  "name": "Fulzan Milk Bread",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/fulzan-milk-bread/",
+  "prices": {
+   "price": "350",
+   "regular_price": "350",
+   "sale_price": "350",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 1359,
+  "name": "Rice Bowl Four",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/rice-bowl-four/",
+  "prices": {
+   "price": "200",
+   "regular_price": "200",
+   "sale_price": "200",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 74,
+    "name": "Rice Bowl",
+    "slug": "rice-bowl"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 1355,
+  "name": "Rice Bowl Three",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/rice-bowl-three/",
+  "prices": {
+   "price": "180",
+   "regular_price": "180",
+   "sale_price": "180",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 74,
+    "name": "Rice Bowl",
+    "slug": "rice-bowl"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 1352,
+  "name": "Rice Bowl Two",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/rice-bowl-two/",
+  "prices": {
+   "price": "175",
+   "regular_price": "175",
+   "sale_price": "175",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 74,
+    "name": "Rice Bowl",
+    "slug": "rice-bowl"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 520,
+  "name": "Chicken Cheese Pizza Large",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/chicken-cheese-pizza-large/",
+  "prices": {
+   "price": "499",
+   "regular_price": "499",
+   "sale_price": "499",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 34,
+    "name": "Pizza",
+    "slug": "pizza"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 794,
+  "name": "Chocolate Truffle Cake",
+  "parent": 0,
+  "type": "variable",
+  "permalink": "https://cafezotpot.com/product/chocolate-truffle-cake/",
+  "prices": {
+   "price": "500",
+   "regular_price": "500",
+   "sale_price": "500",
+   "price_range": {
+    "min_amount": "500",
+    "max_amount": "2000"
+   },
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 69,
+    "name": "Anniversary Cake",
+    "slug": "anniversary-cake"
+   },
+   {
+    "id": 70,
+    "name": "Birthday Cake",
+    "slug": "birthday-cake"
+   },
+   {
+    "id": 31,
+    "name": "Cake",
+    "slug": "cake"
+   },
+   {
+    "id": 29,
+    "name": "Cake &amp; Pastry",
+    "slug": "cake-pastry"
+   },
+   {
+    "id": 66,
+    "name": "Chocolate Cake",
+    "slug": "chocolate-cake"
+   },
+   {
+    "id": 72,
+    "name": "Occasional Cakes",
+    "slug": "occasional-cakes"
+   }
+  ],
+  "attributes": [
+   {
+    "id": 0,
+    "name": "Size",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "1 Pound",
+      "slug": "1 Pound",
+      "default": true
+     },
+     {
+      "id": 0,
+      "name": "2 Pounds",
+      "slug": "2 Pounds",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "3 Pounds",
+      "slug": "3 Pounds",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "4 Pounds",
+      "slug": "4 Pounds",
+      "default": false
+     }
+    ]
+   }
+  ],
+  "variations": [
+   {
+    "id": 839,
+    "attributes": [
+     {
+      "name": "Size",
+      "value": "1 Pound"
+     }
+    ]
+   },
+   {
+    "id": 840,
+    "attributes": [
+     {
+      "name": "Size",
+      "value": "2 Pounds"
+     }
+    ]
+   },
+   {
+    "id": 841,
+    "attributes": [
+     {
+      "name": "Size",
+      "value": "3 Pounds"
+     }
+    ]
+   },
+   {
+    "id": 842,
+    "attributes": [
+     {
+      "name": "Size",
+      "value": "4 Pounds"
+     }
+    ]
+   }
+  ],
+  "variation": ""
+ },
+ {
+  "id": 788,
+  "name": "Chocolate Cream Cake",
+  "parent": 0,
+  "type": "variable",
+  "permalink": "https://cafezotpot.com/product/chocolate-cream/",
+  "prices": {
+   "price": "550",
+   "regular_price": "550",
+   "sale_price": "550",
+   "price_range": {
+    "min_amount": "550",
+    "max_amount": "2200"
+   },
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 69,
+    "name": "Anniversary Cake",
+    "slug": "anniversary-cake"
+   },
+   {
+    "id": 70,
+    "name": "Birthday Cake",
+    "slug": "birthday-cake"
+   },
+   {
+    "id": 31,
+    "name": "Cake",
+    "slug": "cake"
+   },
+   {
+    "id": 29,
+    "name": "Cake &amp; Pastry",
+    "slug": "cake-pastry"
+   },
+   {
+    "id": 66,
+    "name": "Chocolate Cake",
+    "slug": "chocolate-cake"
+   },
+   {
+    "id": 72,
+    "name": "Occasional Cakes",
+    "slug": "occasional-cakes"
+   }
+  ],
+  "attributes": [
+   {
+    "id": 0,
+    "name": "Size",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "1 Pound",
+      "slug": "1 Pound",
+      "default": true
+     },
+     {
+      "id": 0,
+      "name": "2 Pounds",
+      "slug": "2 Pounds",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "3 Pounds",
+      "slug": "3 Pounds",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "4 Pounds",
+      "slug": "4 Pounds",
+      "default": false
+     }
+    ]
+   }
+  ],
+  "variations": [
+   {
+    "id": 844,
+    "attributes": [
+     {
+      "name": "Size",
+      "value": "1 Pound"
+     }
+    ]
+   },
+   {
+    "id": 845,
+    "attributes": [
+     {
+      "name": "Size",
+      "value": "2 Pounds"
+     }
+    ]
+   },
+   {
+    "id": 846,
+    "attributes": [
+     {
+      "name": "Size",
+      "value": "3 Pounds"
+     }
+    ]
+   },
+   {
+    "id": 847,
+    "attributes": [
+     {
+      "name": "Size",
+      "value": "4 Pounds"
+     }
+    ]
+   }
+  ],
+  "variation": ""
+ },
+ {
+  "id": 820,
+  "name": "Vanilla Cake",
+  "parent": 0,
+  "type": "variable",
+  "permalink": "https://cafezotpot.com/product/vanilla-cake/",
+  "prices": {
+   "price": "500",
+   "regular_price": "500",
+   "sale_price": "500",
+   "price_range": {
+    "min_amount": "500",
+    "max_amount": "2000"
+   },
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 69,
+    "name": "Anniversary Cake",
+    "slug": "anniversary-cake"
+   },
+   {
+    "id": 70,
+    "name": "Birthday Cake",
+    "slug": "birthday-cake"
+   },
+   {
+    "id": 31,
+    "name": "Cake",
+    "slug": "cake"
+   },
+   {
+    "id": 29,
+    "name": "Cake &amp; Pastry",
+    "slug": "cake-pastry"
+   },
+   {
+    "id": 71,
+    "name": "Love Cake",
+    "slug": "love-cake"
+   },
+   {
+    "id": 72,
+    "name": "Occasional Cakes",
+    "slug": "occasional-cakes"
+   },
+   {
+    "id": 65,
+    "name": "Vanilla Cake",
+    "slug": "vanilla-cake"
+   }
+  ],
+  "attributes": [
+   {
+    "id": 0,
+    "name": "Size",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "1 Pound",
+      "slug": "1 Pound",
+      "default": true
+     },
+     {
+      "id": 0,
+      "name": "2 Pound",
+      "slug": "2 Pound",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "3 Pound",
+      "slug": "3 Pound",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "4 Pound",
+      "slug": "4 Pound",
+      "default": false
+     }
+    ]
+   }
+  ],
+  "variations": [
+   {
+    "id": 821,
+    "attributes": [
+     {
+      "name": "Size",
+      "value": "1 Pound"
+     }
+    ]
+   },
+   {
+    "id": 822,
+    "attributes": [
+     {
+      "name": "Size",
+      "value": "2 Pound"
+     }
+    ]
+   },
+   {
+    "id": 823,
+    "attributes": [
+     {
+      "name": "Size",
+      "value": "3 Pound"
+     }
+    ]
+   },
+   {
+    "id": 824,
+    "attributes": [
+     {
+      "name": "Size",
+      "value": "4 Pound"
+     }
+    ]
+   }
+  ],
+  "variation": ""
+ },
+ {
+  "id": 1044,
+  "name": "Chicken Cheese Pasta",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/chicken-cheese-pasta/",
+  "prices": {
+   "price": "199",
+   "regular_price": "199",
+   "sale_price": "199",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 49,
+    "name": "Chinese",
+    "slug": "chinese"
+   },
+   {
+    "id": 26,
+    "name": "Pasta",
+    "slug": "pasta"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 944,
+  "name": "Vanilla Pastry",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/vanilla-pastry/",
+  "prices": {
+   "price": "50",
+   "regular_price": "50",
+   "sale_price": "50",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 29,
+    "name": "Cake &amp; Pastry",
+    "slug": "cake-pastry"
+   },
+   {
+    "id": 30,
+    "name": "Pastry",
+    "slug": "pastry"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 920,
+  "name": "Thai Soup",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/thai-soup/",
+  "prices": {
+   "price": "280",
+   "regular_price": "280",
+   "sale_price": "280",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 49,
+    "name": "Chinese",
+    "slug": "chinese"
+   },
+   {
+    "id": 33,
+    "name": "Soup",
+    "slug": "soup"
+   }
+  ],
+  "attributes": [
+   {
+    "id": 0,
+    "name": "Quantity",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "For 1 Person",
+      "slug": "For 1 Person"
+     },
+     {
+      "id": 0,
+      "name": "For 4 Persons",
+      "slug": "For 4 Persons"
+     }
+    ]
+   }
+  ],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 914,
+  "name": "Chicken Corn Soup",
+  "parent": 0,
+  "type": "variable",
+  "permalink": "https://cafezotpot.com/product/chicken-corn-soup/",
+  "prices": {
+   "price": "150",
+   "regular_price": "150",
+   "sale_price": "150",
+   "price_range": {
+    "min_amount": "150",
+    "max_amount": "250"
+   },
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 49,
+    "name": "Chinese",
+    "slug": "chinese"
+   },
+   {
+    "id": 33,
+    "name": "Soup",
+    "slug": "soup"
+   }
+  ],
+  "attributes": [
+   {
+    "id": 0,
+    "name": "Quantity",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "For 2 Persons",
+      "slug": "For 2 Persons"
+     },
+     {
+      "id": 0,
+      "name": "For 4 Persons",
+      "slug": "For 4 Persons"
+     }
+    ]
+   }
+  ],
+  "variations": [
+   {
+    "id": 1340,
+    "attributes": [
+     {
+      "name": "Quantity",
+      "value": "For 2 Persons"
+     }
+    ]
+   },
+   {
+    "id": 1341,
+    "attributes": [
+     {
+      "name": "Quantity",
+      "value": "For 4 Persons"
+     }
+    ]
+   }
+  ],
+  "variation": ""
+ },
+ {
+  "id": 909,
+  "name": "Zotpot Special Rice",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/zotpot-special-rice/",
+  "prices": {
+   "price": "380",
+   "regular_price": "380",
+   "sale_price": "380",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 49,
+    "name": "Chinese",
+    "slug": "chinese"
+   },
+   {
+    "id": 74,
+    "name": "Rice Bowl",
+    "slug": "rice-bowl"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 904,
+  "name": "Spicy Sub with Cheese",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/spicy-sub-with-cheese/",
+  "prices": {
+   "price": "260",
+   "regular_price": "260",
+   "sale_price": "260",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 28,
+    "name": "Fast Food",
+    "slug": "fast-food"
+   },
+   {
+    "id": 61,
+    "name": "Warp &amp; Sub",
+    "slug": "warp-sub"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 899,
+  "name": "Hot Mexican Sub",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/hot-mexican-sub/",
+  "prices": {
+   "price": "170",
+   "regular_price": "170",
+   "sale_price": "170",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 28,
+    "name": "Fast Food",
+    "slug": "fast-food"
+   },
+   {
+    "id": 61,
+    "name": "Warp &amp; Sub",
+    "slug": "warp-sub"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 877,
+  "name": "Wonton",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/wonton/",
+  "prices": {
+   "price": "100",
+   "regular_price": "100",
+   "sale_price": "100",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 28,
+    "name": "Fast Food",
+    "slug": "fast-food"
+   },
+   {
+    "id": 73,
+    "name": "Side Dish",
+    "slug": "side-dish"
+   },
+   {
+    "id": 41,
+    "name": "Zotpot Club 99",
+    "slug": "zotpot-club-99"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 813,
+  "name": "Red Velvet Heart Cake",
+  "parent": 0,
+  "type": "variable",
+  "permalink": "https://cafezotpot.com/product/red-velvet-heart-cake/",
+  "prices": {
+   "price": "600",
+   "regular_price": "600",
+   "sale_price": "600",
+   "price_range": {
+    "min_amount": "600",
+    "max_amount": "2400"
+   },
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 69,
+    "name": "Anniversary Cake",
+    "slug": "anniversary-cake"
+   },
+   {
+    "id": 31,
+    "name": "Cake",
+    "slug": "cake"
+   },
+   {
+    "id": 29,
+    "name": "Cake &amp; Pastry",
+    "slug": "cake-pastry"
+   },
+   {
+    "id": 71,
+    "name": "Love Cake",
+    "slug": "love-cake"
+   },
+   {
+    "id": 65,
+    "name": "Vanilla Cake",
+    "slug": "vanilla-cake"
+   }
+  ],
+  "attributes": [
+   {
+    "id": 0,
+    "name": "Size",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "1 Pound",
+      "slug": "1 Pound",
+      "default": true
+     },
+     {
+      "id": 0,
+      "name": "2 Pound",
+      "slug": "2 Pound",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "3 Pound",
+      "slug": "3 Pound",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "4 Pound",
+      "slug": "4 Pound",
+      "default": false
+     }
+    ]
+   }
+  ],
+  "variations": [
+   {
+    "id": 834,
+    "attributes": [
+     {
+      "name": "Size",
+      "value": "1 Pound"
+     }
+    ]
+   },
+   {
+    "id": 835,
+    "attributes": [
+     {
+      "name": "Size",
+      "value": "2 Pound"
+     }
+    ]
+   },
+   {
+    "id": 836,
+    "attributes": [
+     {
+      "name": "Size",
+      "value": "3 Pound"
+     }
+    ]
+   },
+   {
+    "id": 837,
+    "attributes": [
+     {
+      "name": "Size",
+      "value": "4 Pound"
+     }
+    ]
+   }
+  ],
+  "variation": ""
+ },
+ {
+  "id": 805,
+  "name": "Black Forest Cake",
+  "parent": 0,
+  "type": "variable",
+  "permalink": "https://cafezotpot.com/product/black-forest-cake/",
+  "prices": {
+   "price": "600",
+   "regular_price": "600",
+   "sale_price": "600",
+   "price_range": {
+    "min_amount": "600",
+    "max_amount": "2400"
+   },
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 69,
+    "name": "Anniversary Cake",
+    "slug": "anniversary-cake"
+   },
+   {
+    "id": 70,
+    "name": "Birthday Cake",
+    "slug": "birthday-cake"
+   },
+   {
+    "id": 68,
+    "name": "Black Forest Cake",
+    "slug": "black-forest-cake"
+   },
+   {
+    "id": 31,
+    "name": "Cake",
+    "slug": "cake"
+   },
+   {
+    "id": 29,
+    "name": "Cake &amp; Pastry",
+    "slug": "cake-pastry"
+   },
+   {
+    "id": 71,
+    "name": "Love Cake",
+    "slug": "love-cake"
+   },
+   {
+    "id": 72,
+    "name": "Occasional Cakes",
+    "slug": "occasional-cakes"
+   }
+  ],
+  "attributes": [
+   {
+    "id": 0,
+    "name": "Size",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "1 Pound",
+      "slug": "1 Pound"
+     },
+     {
+      "id": 0,
+      "name": "2 Pounds",
+      "slug": "2 Pounds"
+     },
+     {
+      "id": 0,
+      "name": "3 Pounds",
+      "slug": "3 Pounds"
+     },
+     {
+      "id": 0,
+      "name": "4 Pounds",
+      "slug": "4 Pounds"
+     }
+    ]
+   }
+  ],
+  "variations": [
+   {
+    "id": 848,
+    "attributes": [
+     {
+      "name": "Size",
+      "value": "1 Pound"
+     }
+    ]
+   },
+   {
+    "id": 849,
+    "attributes": [
+     {
+      "name": "Size",
+      "value": "2 Pounds"
+     }
+    ]
+   },
+   {
+    "id": 850,
+    "attributes": [
+     {
+      "name": "Size",
+      "value": "3 Pounds"
+     }
+    ]
+   },
+   {
+    "id": 851,
+    "attributes": [
+     {
+      "name": "Size",
+      "value": "4 Pounds"
+     }
+    ]
+   }
+  ],
+  "variation": ""
+ },
+ {
+  "id": 774,
+  "name": "Rice Bowl One",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/rice-bowl-one/",
+  "prices": {
+   "price": "170",
+   "regular_price": "170",
+   "sale_price": "170",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 28,
+    "name": "Fast Food",
+    "slug": "fast-food"
+   },
+   {
+    "id": 74,
+    "name": "Rice Bowl",
+    "slug": "rice-bowl"
+   },
+   {
+    "id": 73,
+    "name": "Side Dish",
+    "slug": "side-dish"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 732,
+  "name": "Combo 10",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/combo-10/",
+  "prices": {
+   "price": "250",
+   "regular_price": "250",
+   "sale_price": "250",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 40,
+    "name": "Set Menu",
+    "slug": "set-menu"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 727,
+  "name": "Combo 6",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/combo-6/",
+  "prices": {
+   "price": "180",
+   "regular_price": "180",
+   "sale_price": "180",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 40,
+    "name": "Set Menu",
+    "slug": "set-menu"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 724,
+  "name": "Combo 1",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/combo-1/",
+  "prices": {
+   "price": "130",
+   "regular_price": "130",
+   "sale_price": "130",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 40,
+    "name": "Set Menu",
+    "slug": "set-menu"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 714,
+  "name": "Combo 9",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/combo-9/",
+  "prices": {
+   "price": "230",
+   "regular_price": "230",
+   "sale_price": "230",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 40,
+    "name": "Set Menu",
+    "slug": "set-menu"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 712,
+  "name": "Combo 7",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/combo-7/",
+  "prices": {
+   "price": "190",
+   "regular_price": "190",
+   "sale_price": "190",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 40,
+    "name": "Set Menu",
+    "slug": "set-menu"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 710,
+  "name": "Combo 5",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/combo-5/",
+  "prices": {
+   "price": "180",
+   "regular_price": "180",
+   "sale_price": "180",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 40,
+    "name": "Set Menu",
+    "slug": "set-menu"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 706,
+  "name": "Combo 4",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/combo-4/",
+  "prices": {
+   "price": "290",
+   "regular_price": "290",
+   "sale_price": "290",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 40,
+    "name": "Set Menu",
+    "slug": "set-menu"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 703,
+  "name": "Combo 3",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/combo-3/",
+  "prices": {
+   "price": "160",
+   "regular_price": "160",
+   "sale_price": "160",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 40,
+    "name": "Set Menu",
+    "slug": "set-menu"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 700,
+  "name": "Combo 2",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/combo-2/",
+  "prices": {
+   "price": "150",
+   "regular_price": "150",
+   "sale_price": "150",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 40,
+    "name": "Set Menu",
+    "slug": "set-menu"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 677,
+  "name": "Spicy Wrap with Cheese",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/spicy-wrap-with-cheese/",
+  "prices": {
+   "price": "170",
+   "regular_price": "170",
+   "sale_price": "170",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 61,
+    "name": "Warp &amp; Sub",
+    "slug": "warp-sub"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 674,
+  "name": "Chicken Cheese Burger",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/chicken-cheese-burger/",
+  "prices": {
+   "price": "200",
+   "regular_price": "200",
+   "sale_price": "200",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 16,
+    "name": "Burger",
+    "slug": "burger"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 671,
+  "name": "Mexican Burger",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/mexican-burger/",
+  "prices": {
+   "price": "180",
+   "regular_price": "180",
+   "sale_price": "180",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 16,
+    "name": "Burger",
+    "slug": "burger"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 668,
+  "name": "Family Special Noodles",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/family-special-noodles/",
+  "prices": {
+   "price": "380",
+   "regular_price": "380",
+   "sale_price": "380",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 49,
+    "name": "Chinese",
+    "slug": "chinese"
+   },
+   {
+    "id": 22,
+    "name": "Noodles",
+    "slug": "noodles"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 664,
+  "name": "Egg Fried Noodles",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/egg-fried-noodles/",
+  "prices": {
+   "price": "70",
+   "regular_price": "70",
+   "sale_price": "70",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 49,
+    "name": "Chinese",
+    "slug": "chinese"
+   },
+   {
+    "id": 22,
+    "name": "Noodles",
+    "slug": "noodles"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 661,
+  "name": "Crispy Chicken Wrap",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/crispy-chicken-wrap/",
+  "prices": {
+   "price": "149",
+   "regular_price": "149",
+   "sale_price": "149",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 28,
+    "name": "Fast Food",
+    "slug": "fast-food"
+   },
+   {
+    "id": 61,
+    "name": "Warp &amp; Sub",
+    "slug": "warp-sub"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 654,
+  "name": "Chicken Sub",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/chicken-sub/",
+  "prices": {
+   "price": "200",
+   "regular_price": "200",
+   "sale_price": "200",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 61,
+    "name": "Warp &amp; Sub",
+    "slug": "warp-sub"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 649,
+  "name": "Vanilla Milk Shake",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/vanilla-milk-shake/",
+  "prices": {
+   "price": "70",
+   "regular_price": "70",
+   "sale_price": "70",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 37,
+    "name": "Drinks",
+    "slug": "drinks"
+   },
+   {
+    "id": 43,
+    "name": "Milk Shake ",
+    "slug": "milk-shake"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 646,
+  "name": "Strawberry Milk Shake",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/strawberry-milk-shake/",
+  "prices": {
+   "price": "100",
+   "regular_price": "100",
+   "sale_price": "100",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 37,
+    "name": "Drinks",
+    "slug": "drinks"
+   },
+   {
+    "id": 43,
+    "name": "Milk Shake ",
+    "slug": "milk-shake"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 643,
+  "name": "Special Faluda",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/special-faluda/",
+  "prices": {
+   "price": "129",
+   "regular_price": "129",
+   "sale_price": "129",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 37,
+    "name": "Drinks",
+    "slug": "drinks"
+   },
+   {
+    "id": 56,
+    "name": "Faluda",
+    "slug": "faluda-drinks"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 611,
+  "name": "Oreo Shake",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/oreo-shake/",
+  "prices": {
+   "price": "120",
+   "regular_price": "120",
+   "sale_price": "120",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 37,
+    "name": "Drinks",
+    "slug": "drinks"
+   },
+   {
+    "id": 43,
+    "name": "Milk Shake ",
+    "slug": "milk-shake"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 608,
+  "name": "Orange Juice",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/orange-juice/",
+  "prices": {
+   "price": "99",
+   "regular_price": "99",
+   "sale_price": "99",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 37,
+    "name": "Drinks",
+    "slug": "drinks"
+   },
+   {
+    "id": 38,
+    "name": "Fresh Juice",
+    "slug": "fresh-juice"
+   },
+   {
+    "id": 41,
+    "name": "Zotpot Club 99",
+    "slug": "zotpot-club-99"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 605,
+  "name": "Mango Milk Shake",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/mango-milk-shake/",
+  "prices": {
+   "price": "100",
+   "regular_price": "100",
+   "sale_price": "100",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 37,
+    "name": "Drinks",
+    "slug": "drinks"
+   },
+   {
+    "id": 43,
+    "name": "Milk Shake ",
+    "slug": "milk-shake"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 603,
+  "name": "Lemon Juice",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/lemon-juice/",
+  "prices": {
+   "price": "50",
+   "regular_price": "50",
+   "sale_price": "50",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 37,
+    "name": "Drinks",
+    "slug": "drinks"
+   },
+   {
+    "id": 38,
+    "name": "Fresh Juice",
+    "slug": "fresh-juice"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 600,
+  "name": "Lassi",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/lassi/",
+  "prices": {
+   "price": "99",
+   "regular_price": "99",
+   "sale_price": "99",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 37,
+    "name": "Drinks",
+    "slug": "drinks"
+   },
+   {
+    "id": 59,
+    "name": "Lassi",
+    "slug": "lassi"
+   },
+   {
+    "id": 41,
+    "name": "Zotpot Club 99",
+    "slug": "zotpot-club-99"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 597,
+  "name": "Ice Lemonade",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/ice-lemonade/",
+  "prices": {
+   "price": "129",
+   "regular_price": "129",
+   "sale_price": "129",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 37,
+    "name": "Drinks",
+    "slug": "drinks"
+   },
+   {
+    "id": 38,
+    "name": "Fresh Juice",
+    "slug": "fresh-juice"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 594,
+  "name": "Faluda",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/faluda/",
+  "prices": {
+   "price": "99",
+   "regular_price": "99",
+   "sale_price": "99",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 37,
+    "name": "Drinks",
+    "slug": "drinks"
+   },
+   {
+    "id": 56,
+    "name": "Faluda",
+    "slug": "faluda-drinks"
+   },
+   {
+    "id": 41,
+    "name": "Zotpot Club 99",
+    "slug": "zotpot-club-99"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 591,
+  "name": "Cold Coffee",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/cold-coffee/",
+  "prices": {
+   "price": "99",
+   "regular_price": "99",
+   "sale_price": "99",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 51,
+    "name": "Coffee",
+    "slug": "coffee"
+   },
+   {
+    "id": 37,
+    "name": "Drinks",
+    "slug": "drinks"
+   },
+   {
+    "id": 40,
+    "name": "Set Menu",
+    "slug": "set-menu"
+   },
+   {
+    "id": 41,
+    "name": "Zotpot Club 99",
+    "slug": "zotpot-club-99"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 588,
+  "name": "Chocolate Shake",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/chocolate-shake/",
+  "prices": {
+   "price": "100",
+   "regular_price": "100",
+   "sale_price": "100",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 37,
+    "name": "Drinks",
+    "slug": "drinks"
+   },
+   {
+    "id": 43,
+    "name": "Milk Shake ",
+    "slug": "milk-shake"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 586,
+  "name": "Chocolate Cold Coffee",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/chocolate-cold-coffee/",
+  "prices": {
+   "price": "100",
+   "regular_price": "100",
+   "sale_price": "100",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 51,
+    "name": "Coffee",
+    "slug": "coffee"
+   },
+   {
+    "id": 37,
+    "name": "Drinks",
+    "slug": "drinks"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 583,
+  "name": "Zotpot Chicken Fry",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/zotpot-chicken-fry/",
+  "prices": {
+   "price": "100",
+   "regular_price": "100",
+   "sale_price": "100",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 20,
+    "name": "Chicken Fry",
+    "slug": "chicken-fry"
+   },
+   {
+    "id": 28,
+    "name": "Fast Food",
+    "slug": "fast-food"
+   },
+   {
+    "id": 41,
+    "name": "Zotpot Club 99",
+    "slug": "zotpot-club-99"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 569,
+  "name": "Thai Chicken Fry 4 Pcs",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/thai-chicken-fry/",
+  "prices": {
+   "price": "450",
+   "regular_price": "450",
+   "sale_price": "450",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 20,
+    "name": "Chicken Fry",
+    "slug": "chicken-fry"
+   },
+   {
+    "id": 28,
+    "name": "Fast Food",
+    "slug": "fast-food"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 566,
+  "name": "Shwarma Roll",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/shwarma-roll/",
+  "prices": {
+   "price": "120",
+   "regular_price": "120",
+   "sale_price": "120",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 28,
+    "name": "Fast Food",
+    "slug": "fast-food"
+   },
+   {
+    "id": 73,
+    "name": "Side Dish",
+    "slug": "side-dish"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 534,
+  "name": "Rainbow Pastry",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/rainbow-pastry/",
+  "prices": {
+   "price": "70",
+   "regular_price": "70",
+   "sale_price": "70",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 29,
+    "name": "Cake &amp; Pastry",
+    "slug": "cake-pastry"
+   },
+   {
+    "id": 30,
+    "name": "Pastry",
+    "slug": "pastry"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 514,
+  "name": "Chicken Cheese Pizza Medium",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/chicken-cheese-pizza-medium/",
+  "prices": {
+   "price": "399",
+   "regular_price": "399",
+   "sale_price": "399",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 34,
+    "name": "Pizza",
+    "slug": "pizza"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 510,
+  "name": "Chicken Cheese Pizza (Small)",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/chicken-cheese-pizza-small/",
+  "prices": {
+   "price": "299",
+   "regular_price": "299",
+   "sale_price": "299",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 34,
+    "name": "Pizza",
+    "slug": "pizza"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 489,
+  "name": "Potato Wedges",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/potato-wedges/",
+  "prices": {
+   "price": "100",
+   "regular_price": "100",
+   "sale_price": "100",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 28,
+    "name": "Fast Food",
+    "slug": "fast-food"
+   },
+   {
+    "id": 73,
+    "name": "Side Dish",
+    "slug": "side-dish"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 434,
+  "name": "French Fries",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/french-fries/",
+  "prices": {
+   "price": "149",
+   "regular_price": "149",
+   "sale_price": "149",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 28,
+    "name": "Fast Food",
+    "slug": "fast-food"
+   },
+   {
+    "id": 73,
+    "name": "Side Dish",
+    "slug": "side-dish"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 430,
+  "name": "Egg Sandwich",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/egg-sandwich/",
+  "prices": {
+   "price": "60",
+   "regular_price": "60",
+   "sale_price": "60",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 28,
+    "name": "Fast Food",
+    "slug": "fast-food"
+   },
+   {
+    "id": 24,
+    "name": "Sandwich",
+    "slug": "sandwich"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 426,
+  "name": "Club Sandwich",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/club-sandwich/",
+  "prices": {
+   "price": "80",
+   "regular_price": "80",
+   "sale_price": "80",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 28,
+    "name": "Fast Food",
+    "slug": "fast-food"
+   },
+   {
+    "id": 24,
+    "name": "Sandwich",
+    "slug": "sandwich"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 422,
+  "name": "Grill Sandwich",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/grill-sandwich/",
+  "prices": {
+   "price": "119",
+   "regular_price": "119",
+   "sale_price": "119",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 28,
+    "name": "Fast Food",
+    "slug": "fast-food"
+   },
+   {
+    "id": 24,
+    "name": "Sandwich",
+    "slug": "sandwich"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 418,
+  "name": "Chicken Wings",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/chicken-wings/",
+  "prices": {
+   "price": "110",
+   "regular_price": "110",
+   "sale_price": "110",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 20,
+    "name": "Chicken Fry",
+    "slug": "chicken-fry"
+   },
+   {
+    "id": 28,
+    "name": "Fast Food",
+    "slug": "fast-food"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 406,
+  "name": "Chicken Wings 8Pcs",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/chicken-wings-8pcs/",
+  "prices": {
+   "price": "420",
+   "regular_price": "420",
+   "sale_price": "420",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 20,
+    "name": "Chicken Fry",
+    "slug": "chicken-fry"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 402,
+  "name": "Chicken Spicy Pasta",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/chicken-spicy-pasta/",
+  "prices": {
+   "price": "150",
+   "regular_price": "150",
+   "sale_price": "150",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 26,
+    "name": "Pasta",
+    "slug": "pasta"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 397,
+  "name": "Chicken White Pasta",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/chicken-white-pasta/",
+  "prices": {
+   "price": "150",
+   "regular_price": "150",
+   "sale_price": "150",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 26,
+    "name": "Pasta",
+    "slug": "pasta"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 393,
+  "name": "Chicken Stripe 10 Pcs",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/chicken-stripe/",
+  "prices": {
+   "price": "350",
+   "regular_price": "350",
+   "sale_price": "350",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 20,
+    "name": "Chicken Fry",
+    "slug": "chicken-fry"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 388,
+  "name": "Chicken Sandwich",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/chicken-sandwich/",
+  "prices": {
+   "price": "60",
+   "regular_price": "60",
+   "sale_price": "60",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 24,
+    "name": "Sandwich",
+    "slug": "sandwich"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 384,
+  "name": "Chicken Noodles",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/chicken-noodles/",
+  "prices": {
+   "price": "80",
+   "regular_price": "80",
+   "sale_price": "80",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 49,
+    "name": "Chinese",
+    "slug": "chinese"
+   },
+   {
+    "id": 22,
+    "name": "Noodles",
+    "slug": "noodles"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 380,
+  "name": "Chicken Drum Stick",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/chicken-drum-stick/",
+  "prices": {
+   "price": "120",
+   "regular_price": "120",
+   "sale_price": "120",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 20,
+    "name": "Chicken Fry",
+    "slug": "chicken-fry"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ },
+ {
+  "id": 365,
+  "name": "BBQ Wings",
+  "parent": 0,
+  "type": "variable",
+  "permalink": "https://cafezotpot.com/product/bbq-wings/",
+  "prices": {
+   "price": "249",
+   "regular_price": "249",
+   "sale_price": "249",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 20,
+    "name": "Chicken Fry",
+    "slug": "chicken-fry"
+   }
+  ],
+  "attributes": [
+   {
+    "id": 0,
+    "name": "Add-Ons",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "With",
+      "slug": "With",
+      "default": true
+     },
+     {
+      "id": 0,
+      "name": "Without",
+      "slug": "Without",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Extra",
+      "slug": "Extra",
+      "default": false
+     }
+    ]
+   },
+   {
+    "id": 0,
+    "name": "Ingredient",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "Sauce",
+      "slug": "Sauce",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "BBQ Sauce",
+      "slug": "BBQ Sauce",
+      "default": true
+     },
+     {
+      "id": 0,
+      "name": "Testing Salt",
+      "slug": "Testing Salt",
+      "default": false
+     }
+    ]
+   }
+  ],
+  "variations": [
+   {
+    "id": 366,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Sauce"
+     }
+    ]
+   },
+   {
+    "id": 367,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "BBQ Sauce"
+     }
+    ]
+   },
+   {
+    "id": 368,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Testing Salt"
+     }
+    ]
+   },
+   {
+    "id": 369,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Sauce"
+     }
+    ]
+   },
+   {
+    "id": 370,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "BBQ Sauce"
+     }
+    ]
+   },
+   {
+    "id": 371,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Testing Salt"
+     }
+    ]
+   },
+   {
+    "id": 372,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Sauce"
+     }
+    ]
+   },
+   {
+    "id": 373,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "BBQ Sauce"
+     }
+    ]
+   },
+   {
+    "id": 374,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Testing Salt"
+     }
+    ]
+   }
+  ],
+  "variation": ""
+ },
+ {
+  "id": 343,
+  "name": "Chicken Blast Burger",
+  "parent": 0,
+  "type": "variable",
+  "permalink": "https://cafezotpot.com/product/chicken-blast-burger/",
+  "prices": {
+   "price": "249",
+   "regular_price": "249",
+   "sale_price": "249",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 16,
+    "name": "Burger",
+    "slug": "burger"
+   }
+  ],
+  "attributes": [
+   {
+    "id": 0,
+    "name": "Add-Ons",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "With",
+      "slug": "With",
+      "default": true
+     },
+     {
+      "id": 0,
+      "name": "Without",
+      "slug": "Without",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Extra",
+      "slug": "Extra",
+      "default": false
+     }
+    ]
+   },
+   {
+    "id": 0,
+    "name": "Ingredient",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "Ketchup",
+      "slug": "Ketchup",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Mayonnaise",
+      "slug": "Mayonnaise",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Tomato",
+      "slug": "Tomato",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Cheese",
+      "slug": "Cheese",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Cucumber",
+      "slug": "Cucumber",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Sauce",
+      "slug": "Sauce",
+      "default": true
+     }
+    ]
+   }
+  ],
+  "variations": [
+   {
+    "id": 344,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Ketchup"
+     }
+    ]
+   },
+   {
+    "id": 345,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Mayonnaise"
+     }
+    ]
+   },
+   {
+    "id": 346,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Tomato"
+     }
+    ]
+   },
+   {
+    "id": 347,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cheese"
+     }
+    ]
+   },
+   {
+    "id": 348,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cucumber"
+     }
+    ]
+   },
+   {
+    "id": 349,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Sauce"
+     }
+    ]
+   },
+   {
+    "id": 350,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Ketchup"
+     }
+    ]
+   },
+   {
+    "id": 351,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Mayonnaise"
+     }
+    ]
+   },
+   {
+    "id": 352,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Tomato"
+     }
+    ]
+   },
+   {
+    "id": 353,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cheese"
+     }
+    ]
+   },
+   {
+    "id": 354,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cucumber"
+     }
+    ]
+   },
+   {
+    "id": 355,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Sauce"
+     }
+    ]
+   },
+   {
+    "id": 356,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Ketchup"
+     }
+    ]
+   },
+   {
+    "id": 357,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Mayonnaise"
+     }
+    ]
+   },
+   {
+    "id": 358,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Tomato"
+     }
+    ]
+   },
+   {
+    "id": 359,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cheese"
+     }
+    ]
+   },
+   {
+    "id": 360,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cucumber"
+     }
+    ]
+   },
+   {
+    "id": 361,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Sauce"
+     }
+    ]
+   }
+  ],
+  "variation": ""
+ },
+ {
+  "id": 323,
+  "name": "Beef Burger",
+  "parent": 0,
+  "type": "variable",
+  "permalink": "https://cafezotpot.com/product/beef-burger/",
+  "prices": {
+   "price": "249",
+   "regular_price": "249",
+   "sale_price": "249",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 16,
+    "name": "Burger",
+    "slug": "burger"
+   }
+  ],
+  "attributes": [
+   {
+    "id": 0,
+    "name": "Add-Ons",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "With",
+      "slug": "With",
+      "default": true
+     },
+     {
+      "id": 0,
+      "name": "Without",
+      "slug": "Without",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Extra",
+      "slug": "Extra",
+      "default": false
+     }
+    ]
+   },
+   {
+    "id": 0,
+    "name": "Ingredient",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "Ketchup",
+      "slug": "Ketchup",
+      "default": true
+     },
+     {
+      "id": 0,
+      "name": "Mayonnaise",
+      "slug": "Mayonnaise",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Tomato",
+      "slug": "Tomato",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Cheese",
+      "slug": "Cheese",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Cucumber",
+      "slug": "Cucumber",
+      "default": false
+     }
+    ]
+   }
+  ],
+  "variations": [
+   {
+    "id": 327,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Ketchup"
+     }
+    ]
+   },
+   {
+    "id": 328,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Mayonnaise"
+     }
+    ]
+   },
+   {
+    "id": 329,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Tomato"
+     }
+    ]
+   },
+   {
+    "id": 330,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cheese"
+     }
+    ]
+   },
+   {
+    "id": 331,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cucumber"
+     }
+    ]
+   },
+   {
+    "id": 332,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Ketchup"
+     }
+    ]
+   },
+   {
+    "id": 333,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Mayonnaise"
+     }
+    ]
+   },
+   {
+    "id": 334,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Tomato"
+     }
+    ]
+   },
+   {
+    "id": 335,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cheese"
+     }
+    ]
+   },
+   {
+    "id": 336,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cucumber"
+     }
+    ]
+   },
+   {
+    "id": 337,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Ketchup"
+     }
+    ]
+   },
+   {
+    "id": 338,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Mayonnaise"
+     }
+    ]
+   },
+   {
+    "id": 339,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Tomato"
+     }
+    ]
+   },
+   {
+    "id": 340,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cheese"
+     }
+    ]
+   },
+   {
+    "id": 341,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cucumber"
+     }
+    ]
+   }
+  ],
+  "variation": ""
+ },
+ {
+  "id": 144,
+  "name": "BBQ Burger",
+  "parent": 0,
+  "type": "variable",
+  "permalink": "https://cafezotpot.com/product/bbq-burger/",
+  "prices": {
+   "price": "149",
+   "regular_price": "149",
+   "sale_price": "149",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 16,
+    "name": "Burger",
+    "slug": "burger"
+   }
+  ],
+  "attributes": [
+   {
+    "id": 0,
+    "name": "Add-Ons",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "With",
+      "slug": "With",
+      "default": true
+     },
+     {
+      "id": 0,
+      "name": "Without",
+      "slug": "Without",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Extra",
+      "slug": "Extra",
+      "default": false
+     }
+    ]
+   },
+   {
+    "id": 0,
+    "name": "Ingredient",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "Ketchup",
+      "slug": "Ketchup",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Mayonnaise",
+      "slug": "Mayonnaise",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Tomato",
+      "slug": "Tomato",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Cheese",
+      "slug": "Cheese",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Cucumber",
+      "slug": "Cucumber",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "BBQ Sauce",
+      "slug": "BBQ Sauce",
+      "default": true
+     }
+    ]
+   }
+  ],
+  "variations": [
+   {
+    "id": 267,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Ketchup"
+     }
+    ]
+   },
+   {
+    "id": 268,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Mayonnaise"
+     }
+    ]
+   },
+   {
+    "id": 269,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Tomato"
+     }
+    ]
+   },
+   {
+    "id": 270,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cheese"
+     }
+    ]
+   },
+   {
+    "id": 271,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cucumber"
+     }
+    ]
+   },
+   {
+    "id": 272,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "BBQ Sauce"
+     }
+    ]
+   },
+   {
+    "id": 273,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Ketchup"
+     }
+    ]
+   },
+   {
+    "id": 274,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Mayonnaise"
+     }
+    ]
+   },
+   {
+    "id": 275,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Tomato"
+     }
+    ]
+   },
+   {
+    "id": 276,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cheese"
+     }
+    ]
+   },
+   {
+    "id": 277,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cucumber"
+     }
+    ]
+   },
+   {
+    "id": 278,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "BBQ Sauce"
+     }
+    ]
+   },
+   {
+    "id": 279,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Ketchup"
+     }
+    ]
+   },
+   {
+    "id": 280,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Mayonnaise"
+     }
+    ]
+   },
+   {
+    "id": 281,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Tomato"
+     }
+    ]
+   },
+   {
+    "id": 282,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cheese"
+     }
+    ]
+   },
+   {
+    "id": 283,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cucumber"
+     }
+    ]
+   },
+   {
+    "id": 284,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "BBQ Sauce"
+     }
+    ]
+   }
+  ],
+  "variation": ""
+ },
+ {
+  "id": 74,
+  "name": "Zotpot Baby Burger",
+  "parent": 0,
+  "type": "variable",
+  "permalink": "https://cafezotpot.com/product/baby-burger/",
+  "prices": {
+   "price": "60",
+   "regular_price": "60",
+   "sale_price": "60",
+   "price_range": {
+    "min_amount": "60",
+    "max_amount": "100"
+   },
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 16,
+    "name": "Burger",
+    "slug": "burger"
+   }
+  ],
+  "attributes": [
+   {
+    "id": 0,
+    "name": "Add-Ons",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "With",
+      "slug": "With",
+      "default": true
+     },
+     {
+      "id": 0,
+      "name": "Without",
+      "slug": "Without",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Extra",
+      "slug": "Extra",
+      "default": false
+     }
+    ]
+   },
+   {
+    "id": 0,
+    "name": "Ingredient",
+    "taxonomy": null,
+    "has_variations": true,
+    "terms": [
+     {
+      "id": 0,
+      "name": "Ketchup",
+      "slug": "Ketchup",
+      "default": true
+     },
+     {
+      "id": 0,
+      "name": "Mayonnaise",
+      "slug": "Mayonnaise",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Tomato",
+      "slug": "Tomato",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Cheese",
+      "slug": "Cheese",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Cucumber",
+      "slug": "Cucumber",
+      "default": false
+     },
+     {
+      "id": 0,
+      "name": "Sauce",
+      "slug": "Sauce",
+      "default": false
+     }
+    ]
+   }
+  ],
+  "variations": [
+   {
+    "id": 1982,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Ketchup"
+     }
+    ]
+   },
+   {
+    "id": 1983,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Mayonnaise"
+     }
+    ]
+   },
+   {
+    "id": 1984,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Tomato"
+     }
+    ]
+   },
+   {
+    "id": 1986,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cucumber"
+     }
+    ]
+   },
+   {
+    "id": 1987,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "With"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Sauce"
+     }
+    ]
+   },
+   {
+    "id": 1988,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cheese"
+     }
+    ]
+   },
+   {
+    "id": 176,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cucumber"
+     }
+    ]
+   },
+   {
+    "id": 177,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Sauce"
+     }
+    ]
+   },
+   {
+    "id": 178,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Ketchup"
+     }
+    ]
+   },
+   {
+    "id": 172,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Ketchup"
+     }
+    ]
+   },
+   {
+    "id": 179,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Mayonnaise"
+     }
+    ]
+   },
+   {
+    "id": 173,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Mayonnaise"
+     }
+    ]
+   },
+   {
+    "id": 180,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Tomato"
+     }
+    ]
+   },
+   {
+    "id": 174,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Without"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Tomato"
+     }
+    ]
+   },
+   {
+    "id": 181,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cheese"
+     }
+    ]
+   },
+   {
+    "id": 182,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Cucumber"
+     }
+    ]
+   },
+   {
+    "id": 183,
+    "attributes": [
+     {
+      "name": "Add-Ons",
+      "value": "Extra"
+     },
+     {
+      "name": "Ingredient",
+      "value": "Sauce"
+     }
+    ]
+   }
+  ],
+  "variation": ""
+ },
+ {
+  "id": 13,
+  "name": "Crispy Chicken Burger",
+  "parent": 0,
+  "type": "simple",
+  "permalink": "https://cafezotpot.com/product/crispy-chicken-burger/",
+  "prices": {
+   "price": "170",
+   "regular_price": "170",
+   "sale_price": "170",
+   "price_range": null,
+   "currency_code": "BDT",
+   "currency_symbol": "৳ ",
+   "currency_minor_unit": 0,
+   "currency_decimal_separator": ".",
+   "currency_thousand_separator": ",",
+   "currency_prefix": "৳ ",
+   "currency_suffix": ""
+  },
+  "categories": [
+   {
+    "id": 16,
+    "name": "Burger",
+    "slug": "burger"
+   }
+  ],
+  "attributes": [],
+  "variations": [],
+  "variation": ""
+ }
+]

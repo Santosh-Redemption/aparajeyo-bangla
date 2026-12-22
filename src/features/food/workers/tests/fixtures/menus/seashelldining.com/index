@@ -1,0 +1,2420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Sea Shell Group | Dining, Banquets &amp; Stays in Dhaka since 1995</title>
+<meta name="description" content="Sea Shell Group — Dhaka&#039;s trusted name in multicuisine dining, party halls and accommodation since 1995.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700;9..144,900&family=Work+Sans:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@500;700&family=Noto+Sans+Bengali:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<style>
+/* =========================================================
+   0. ROOT TOKENS
+========================================================= */
+:root{
+  --lagoon:#0E3B43;
+  --lagoon-dark:#082025;
+  --pearl:#FBF7EE;
+  --foam:#E8F1EE;
+  --sand:#EFE3C8;
+  --sand-dark:#DFCB9E;
+  --gold:#C9982E;
+  --gold-light:#E7C878;
+  --coral:#DE6A4E;
+  --coral-dark:#C1543A;
+  --ink:#0B2A30;
+  --ink-soft:#4C6B6E;
+  --white:#FFFFFF;
+  --line:rgba(11,42,48,.12);
+  --shadow:0 24px 60px -24px rgba(8,32,37,.35);
+  --shadow-sm:0 10px 28px -14px rgba(8,32,37,.30);
+  --radius:20px;
+  --radius-sm:12px;
+  --maxw:1180px;
+  --font-display:'Fraunces','Noto Serif Bengali',serif;
+  --font-body:'Work Sans','Noto Sans Bengali',sans-serif;
+}
+
+/* =========================================================
+   1. RESET
+========================================================= */
+*,*::before,*::after{box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{margin:0;}
+img,svg{max-width:100%;display:block;}
+ul{margin:0;padding:0;list-style:none;}
+a{color:inherit;text-decoration:none;}
+button{font:inherit;}
+h1,h2,h3,h4,p,figure{margin:0;}
+input,select,textarea,button{font-family:inherit;}
+:focus-visible{outline:2px solid var(--coral);outline-offset:3px;}
+
+body{
+  font-family:var(--font-body);
+  background:var(--pearl);
+  color:var(--ink);
+  line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+}
+h1,h2,h3,h4{font-family:var(--font-display);color:var(--lagoon);line-height:1.15;font-weight:700;}
+.bn{font-family:'Noto Sans Bengali',var(--font-body);}
+.container{max-width:var(--maxw);margin:0 auto;padding:0 24px;}
+.eyebrow{
+  display:inline-flex;align-items:center;gap:.55em;
+  font-size:.78rem;letter-spacing:.18em;text-transform:uppercase;
+  color:var(--coral);font-weight:700;margin-bottom:.9rem;
+}
+.eyebrow::before{content:"";width:22px;height:2px;background:var(--coral);display:inline-block;border-radius:2px;}
+.section-title{font-size:clamp(1.7rem,3.2vw,2.5rem);margin-bottom:.6rem;}
+.section-sub{color:var(--ink-soft);max-width:640px;font-size:1.02rem;}
+.section{padding:88px 0;}
+.section-alt{background:var(--foam);}
+.section-lagoon{background:var(--lagoon);color:var(--pearl);}
+.section-lagoon h2,.section-lagoon h3,.section-lagoon h4{color:var(--pearl);}
+.section-head{margin-bottom:48px;}
+.section-head.center{text-align:center;display:flex;flex-direction:column;align-items:center;}
+.center{text-align:center;}
+
+/* =========================================================
+   2. BUTTONS
+========================================================= */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:.55em;
+  padding:.95em 1.7em;border-radius:999px;border:1px solid transparent;
+  font-weight:600;font-size:.95rem;cursor:pointer;transition:.25s ease;
+  white-space:nowrap;
+}
+.btn-primary{background:var(--coral);color:#fff;box-shadow:0 14px 28px -10px rgba(222,106,78,.55);}
+.btn-primary:hover{background:var(--coral-dark);transform:translateY(-2px);}
+.btn-gold{background:var(--gold);color:var(--lagoon-dark);box-shadow:0 14px 28px -10px rgba(201,152,46,.45);}
+.btn-gold:hover{background:var(--gold-light);transform:translateY(-2px);}
+.btn-outline{background:transparent;border-color:var(--lagoon);color:var(--lagoon);}
+.btn-outline:hover{background:var(--lagoon);color:#fff;}
+.btn-ghost-light{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.45);backdrop-filter:blur(3px);}
+.btn-ghost-light:hover{background:rgba(255,255,255,.22);}
+.btn-sm{padding:.6em 1.2em;font-size:.82rem;}
+.btn-block{width:100%;}
+.btn-link{background:none;border:none;color:var(--coral);font-weight:700;padding:0;display:inline-flex;align-items:center;gap:.4em;}
+.btn-link:hover{text-decoration:underline;}
+
+/* =========================================================
+   3. SCALLOP SIGNATURE MOTIF
+========================================================= */
+.scallop-trim{
+  position:absolute;left:0;right:0;bottom:0;height:16px;
+  background-image:radial-gradient(circle at 10px 0,transparent 9px,var(--gold) 9.5px);
+  background-size:20px 16px;background-repeat:repeat-x;
+}
+.scallop-trim.coral{background-image:radial-gradient(circle at 10px 0,transparent 9px,var(--coral) 9.5px);}
+.scallop-trim.lagoon{background-image:radial-gradient(circle at 10px 0,transparent 9px,var(--lagoon) 9.5px);}
+.scallop-divider{height:26px;width:100%;
+  background-image:radial-gradient(circle at 15px 0,transparent 14px,var(--pearl) 14.5px);
+  background-size:30px 26px;background-repeat:repeat-x;background-color:var(--lagoon);
+}
+.scallop-divider.alt{background-color:var(--foam);}
+.scallop-divider.flip{transform:rotate(180deg);}
+
+/* =========================================================
+   4. PLACEHOLDER IMAGE FRAMES
+========================================================= */
+.ph-img{
+  position:relative;overflow:hidden;border-radius:var(--radius);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;color:rgba(255,255,255,.92);gap:.5rem;padding:1.2rem;
+  min-height:180px;isolation:isolate;
+}
+.ph-img i{font-size:1.8rem;opacity:.85;}
+.ph-img .ph-cap{font-size:.78rem;letter-spacing:.04em;font-weight:600;max-width:85%;opacity:.92;}
+.ph-img .ph-tag{font-size:.66rem;text-transform:uppercase;letter-spacing:.16em;opacity:.7;}
+.ph-img.t1{background:linear-gradient(150deg,#0E3B43,#1C5A63 60%,#2E7C84);}
+.ph-img.t2{background:linear-gradient(150deg,#7A4E1E,#C9982E 65%,#E7C878);}
+.ph-img.t3{background:linear-gradient(150deg,#8C3A28,#DE6A4E 65%,#F0997D);}
+.ph-img.t4{background:linear-gradient(150deg,#274B45,#4C8077 65%,#86B6AB);}
+.ph-img.t5{background:linear-gradient(150deg,#5B3A0E,#A9762E 65%,#D9AE65);}
+.ph-img.ratio-16-9{aspect-ratio:16/9;}
+.ph-img.ratio-4-3{aspect-ratio:4/3;}
+.ph-img.ratio-1-1{aspect-ratio:1/1;}
+.ph-img.ratio-3-4{aspect-ratio:3/4;}
+.ph-img.fill{position:absolute;inset:0;border-radius:0;}
+.ph-img.has-photo{color:#fff;align-items:flex-end;justify-content:flex-start;text-align:left;padding:14px 16px;}
+.ph-img.has-photo::before{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(8,32,37,.6),transparent 50%);}
+.ph-img.has-photo .ph-cap{position:relative;z-index:2;font-size:.78rem;font-weight:700;opacity:1;max-width:100%;text-shadow:0 1px 4px rgba(0,0,0,.5);}
+
+/* =========================================================
+   5. TOPBAR + HEADER + NAV
+========================================================= */
+.topbar{background:var(--lagoon-dark);color:rgba(255,255,255,.82);font-size:.78rem;}
+.topbar .container{display:flex;align-items:center;justify-content:space-between;padding:.5rem 24px;}
+.topbar-left,.topbar-right{display:flex;align-items:center;gap:1.4rem;}
+.topbar a{opacity:.92;}
+.topbar a:hover{color:var(--gold-light);}
+.topbar-social a{margin-left:.85rem;font-size:.92rem;}
+
+.site-header{position:sticky;top:0;z-index:600;background:rgba(251,247,238,.97);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);transition:.25s;}
+.site-header.scrolled{box-shadow:0 10px 30px -20px rgba(8,32,37,.4);}
+.nav-wrap{display:flex;align-items:center;justify-content:space-between;padding:.7rem 24px;max-width:var(--maxw);margin:0 auto;gap:1.5rem;}
+.brand{font-family:var(--font-display);font-weight:700;font-size:1.55rem;color:var(--lagoon);display:flex;flex-direction:column;line-height:1;cursor:pointer;}
+.brand small{font-size:.42em;letter-spacing:.32em;text-transform:uppercase;color:var(--coral);font-family:var(--font-body);font-weight:700;margin-top:.35em;}
+.main-nav{display:flex;}
+.main-nav>ul{display:flex;align-items:center;gap:.2rem;}
+.main-nav>ul>li{position:relative;}
+.main-nav>ul>li>a,.main-nav>ul>li>button.nav-top{
+  display:flex;align-items:center;gap:.35em;padding:1.1rem .85rem;font-weight:600;font-size:.92rem;
+  color:var(--ink);cursor:pointer;background:none;border:none;position:relative;
+}
+.main-nav>ul>li>a::after,.main-nav>ul>li>button.nav-top::after{
+  content:"";position:absolute;left:.85rem;right:.85rem;bottom:.55rem;height:2px;background:var(--coral);
+  transform:scaleX(0);transition:.25s;
+}
+.main-nav>ul>li>a.active::after,.main-nav>ul>li.dropdown-active>button.nav-top::after,
+.main-nav>ul>li>a:hover::after,.main-nav>ul>li>button.nav-top:hover::after{transform:scaleX(1);}
+.main-nav>ul>li>a.active,.main-nav>ul>li.dropdown-active>button.nav-top{color:var(--coral);}
+.has-dropdown{position:relative;}
+.dropdown{
+  position:absolute;top:100%;left:0;min-width:280px;background:#fff;border-radius:var(--radius-sm);
+  box-shadow:var(--shadow);padding:.6rem;opacity:0;visibility:hidden;transform:translateY(8px);
+  transition:.2s ease;border:1px solid var(--line);
+}
+.has-dropdown:hover .dropdown,.has-dropdown.open .dropdown{opacity:1;visibility:visible;transform:translateY(0);}
+.dropdown li a{display:flex;align-items:center;gap:.65em;padding:.7rem .8rem;border-radius:10px;font-size:.88rem;font-weight:600;color:var(--lagoon);}
+.dropdown li a i{color:var(--coral);width:18px;text-align:center;}
+.dropdown li a:hover{background:var(--foam);}
+.nav-cta{display:flex;align-items:center;gap:.8rem;}
+.hamburger{display:none;flex-direction:column;gap:5px;background:none;border:none;cursor:pointer;padding:8px;}
+.hamburger span{width:24px;height:2px;background:var(--lagoon);border-radius:2px;transition:.25s;}
+
+/* mobile drawer */
+.mobile-drawer{position:fixed;inset:0;z-index:900;visibility:hidden;}
+.mobile-drawer.open{visibility:visible;}
+.drawer-backdrop{position:absolute;inset:0;background:rgba(8,32,37,.55);opacity:0;transition:.25s;}
+.mobile-drawer.open .drawer-backdrop{opacity:1;}
+.drawer-panel{position:absolute;top:0;right:0;height:100%;width:min(86vw,360px);background:var(--pearl);
+  transform:translateX(100%);transition:.3s ease;padding:1.4rem;overflow-y:auto;}
+.mobile-drawer.open .drawer-panel{transform:translateX(0);}
+.drawer-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:1.2rem;}
+.drawer-close{background:none;border:none;font-size:1.3rem;color:var(--lagoon);cursor:pointer;}
+.drawer-panel .main-nav{display:block;}
+.drawer-panel .main-nav>ul{display:block;}
+.drawer-panel .main-nav>ul>li{border-bottom:1px solid var(--line);}
+.drawer-panel .main-nav>ul>li>a,.drawer-panel .main-nav>ul>li>button.nav-top{width:100%;padding:.9rem .2rem;justify-content:space-between;}
+.drawer-panel .dropdown{position:static;box-shadow:none;opacity:1;visibility:visible;transform:none;display:none;background:var(--foam);margin:0 0 .6rem;}
+.drawer-panel .has-dropdown.open .dropdown{display:block;}
+.drawer-panel .nav-cta{margin-top:1.4rem;flex-direction:column;align-items:stretch;}
+
+/* =========================================================
+   6. PAGE / ROUTING
+========================================================= */
+.page{display:none;}
+.page.active{display:block;animation:fadeIn .4s ease;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
+
+/* =========================================================
+   7. REVEAL ANIMATION
+========================================================= */
+.reveal{opacity:0;transform:translateY(22px);transition:opacity .7s ease,transform .7s ease;}
+.reveal.in-view{opacity:1;transform:translateY(0);}
+
+/* =========================================================
+   8. HERO (generic, used by sub-page headers)
+========================================================= */
+.page-hero{position:relative;padding:90px 0 70px;background:var(--lagoon);color:var(--pearl);overflow:hidden;}
+.page-hero::before{content:"";position:absolute;inset:0;background:
+  radial-gradient(circle at 85% 20%,rgba(201,152,46,.35),transparent 55%),
+  radial-gradient(circle at 10% 90%,rgba(222,106,78,.28),transparent 55%);}
+.page-hero .container{position:relative;z-index:2;}
+.page-hero h1{color:#fff;font-size:clamp(2rem,4vw,3rem);}
+.page-hero p{color:rgba(251,247,238,.82);max-width:620px;margin-top:.8rem;font-size:1.05rem;}
+.breadcrumb{display:flex;align-items:center;gap:.5em;font-size:.82rem;color:var(--gold-light);margin-bottom:1rem;text-transform:uppercase;letter-spacing:.08em;}
+.breadcrumb button{background:none;border:none;color:inherit;cursor:pointer;font:inherit;}
+
+/* HOME HERO */
+.home-hero{position:relative;background:var(--lagoon);color:#fff;overflow:hidden;padding-bottom:170px;}
+.home-hero::before{content:"";position:absolute;inset:0;background:
+  radial-gradient(circle at 80% 10%,rgba(201,152,46,.4),transparent 50%),
+  radial-gradient(circle at 15% 85%,rgba(222,106,78,.32),transparent 55%),
+  linear-gradient(160deg,#0E3B43,#0A2C32 60%,#082025);}
+.home-hero .container{position:relative;z-index:2;padding-top:64px;display:grid;grid-template-columns:1.1fr .9fr;gap:48px;align-items:center;}
+.home-hero .tagline-bn{font-family:'Noto Serif Bengali',serif;font-size:1.05rem;color:var(--gold-light);margin-bottom:.6rem;display:block;}
+.home-hero h1{color:#fff;font-size:clamp(2.3rem,4.6vw,3.6rem);}
+.home-hero h1 em{color:var(--gold-light);font-style:normal;}
+.home-hero p.lead{color:rgba(251,247,238,.85);font-size:1.08rem;margin-top:1.1rem;max-width:520px;}
+.home-hero .hero-actions{display:flex;gap:.9rem;margin-top:1.8rem;flex-wrap:wrap;}
+.hero-badges{display:flex;gap:1.6rem;margin-top:2.4rem;flex-wrap:wrap;}
+.hero-badges div{display:flex;flex-direction:column;}
+.hero-badges strong{font-family:var(--font-display);font-size:1.6rem;color:var(--gold-light);}
+.hero-badges span{font-size:.76rem;color:rgba(251,247,238,.7);text-transform:uppercase;letter-spacing:.08em;}
+.home-hero .hero-visual{position:relative;}
+
+/* BOOKING WIDGET */
+.booking-widget{
+  position:relative;margin-top:-150px;z-index:5;background:#fff;border-radius:26px;box-shadow:var(--shadow);
+  padding:34px 30px 30px;
+}
+.booking-widget .scallop-top{position:absolute;top:-15px;left:0;right:0;height:16px;
+  background-image:radial-gradient(circle at 10px 16px,transparent 9px,#fff 9.5px);
+  background-size:20px 16px;background-repeat:repeat-x;}
+.bw-tabs{display:flex;gap:.5rem;margin-bottom:1.6rem;flex-wrap:wrap;}
+.bw-tabs button{flex:1;min-width:140px;padding:.85em 1em;border-radius:14px;border:1px solid var(--line);
+  background:var(--foam);color:var(--lagoon);font-weight:700;font-size:.9rem;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:.5em;transition:.2s;}
+.bw-tabs button.active{background:var(--lagoon);color:#fff;border-color:var(--lagoon);}
+.bw-panel{display:none;}
+.bw-panel.active{display:block;animation:fadeIn .3s ease;}
+.bw-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;}
+.bw-grid .full{grid-column:1/-1;}
+.field{display:flex;flex-direction:column;gap:.4rem;}
+.field label{font-size:.74rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);}
+.field input,.field select,.field textarea{
+  padding:.75em .85em;border-radius:10px;border:1.5px solid var(--line);background:var(--pearl);
+  font-size:.92rem;color:var(--ink);font-family:inherit;
+}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--coral);outline:none;background:#fff;}
+.field textarea{resize:vertical;min-height:90px;}
+.bw-submit{margin-top:1.2rem;display:flex;align-items:center;gap:1rem;flex-wrap:wrap;}
+.form-success{display:none;align-items:center;gap:.6em;background:#E9F6EE;color:#1E6B3C;border:1px solid #BCE3CA;
+  padding:.9em 1.1em;border-radius:12px;font-weight:600;font-size:.88rem;margin-top:1rem;}
+.form-success.show{display:flex;animation:fadeIn .3s ease;}
+
+/* =========================================================
+   9. STATS / VENUE / CARDS
+========================================================= */
+.stats-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;}
+.stats-strip .stat{background:#fff;padding:28px 18px;text-align:center;}
+.stats-strip .stat strong{display:block;font-family:var(--font-display);font-size:2.1rem;color:var(--lagoon);}
+.stats-strip .stat strong .countup{color:var(--coral);}
+.stats-strip .stat span{font-size:.78rem;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.06em;}
+
+.grid-2{display:grid;grid-template-columns:repeat(2,1fr);gap:28px;}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:26px;}
+.grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:22px;}
+
+.venue-card{background:#fff;border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow-sm);transition:.3s;border:1px solid var(--line);}
+.venue-card:hover{transform:translateY(-6px);box-shadow:var(--shadow);}
+.venue-card .ph-img{border-radius:0;}
+.venue-card .vc-body{padding:20px 22px 24px;}
+.venue-card .vc-tag{font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:var(--coral);font-weight:700;}
+.venue-card h3{font-size:1.18rem;margin:.35rem 0 .5rem;}
+.venue-card p{font-size:.88rem;color:var(--ink-soft);margin-bottom:1rem;}
+
+.dish-card{background:#fff;border-radius:var(--radius-sm);overflow:hidden;box-shadow:var(--shadow-sm);border:1px solid var(--line);}
+.dish-card .ph-img{border-radius:0;min-height:150px;}
+.dish-card .dc-body{padding:16px 18px;}
+.dish-card h4{font-size:1.02rem;margin-bottom:.3rem;}
+.dish-card p{font-size:.84rem;color:var(--ink-soft);margin-bottom:.6rem;}
+.dish-card .price{font-weight:800;color:var(--lagoon);font-family:var(--font-display);font-size:1.05rem;}
+
+.chip{display:inline-flex;align-items:center;padding:.35em .9em;border-radius:999px;background:var(--foam);
+  color:var(--lagoon);font-size:.78rem;font-weight:700;}
+.chip.gold{background:rgba(201,152,46,.14);color:var(--gold);}
+.chip-row{display:flex;flex-wrap:wrap;gap:.45rem;}
+
+/* =========================================================
+   10. TABS (generic)
+========================================================= */
+.tabs .tab-buttons{display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:2rem;}
+.tabs .tab-buttons button{
+  padding:.7em 1.3em;border-radius:999px;border:1.5px solid var(--line);background:#fff;color:var(--lagoon);
+  font-weight:700;font-size:.86rem;cursor:pointer;transition:.2s;
+}
+.tabs .tab-buttons button.active{background:var(--lagoon);border-color:var(--lagoon);color:#fff;}
+.tabs .tab-panel{display:none;}
+.tabs .tab-panel.active{display:block;animation:fadeIn .3s ease;}
+
+/* =========================================================
+   11. SLIDER (crossfade)
+========================================================= */
+.slider{position:relative;border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);}
+.slider .slide{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .7s ease;}
+.slider .slide.active{opacity:1;visibility:visible;}
+.slider .slide-track{position:relative;width:100%;aspect-ratio:16/8;overflow:hidden;}
+.slider .slide .ph-img{position:absolute;inset:0;border-radius:0;}
+.slider .slide-caption{position:absolute;left:24px;bottom:24px;z-index:3;color:#fff;}
+.slider .slide-caption .scap-eyebrow{font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-light);font-weight:700;}
+.slider .slide-caption h3{color:#fff;font-size:1.5rem;margin-top:.25rem;text-shadow:0 1px 6px rgba(0,0,0,.5);}
+.slider .slide::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(8,32,37,.55) 0%,transparent 55%);pointer-events:none;}
+.slider-arrow{position:absolute;top:50%;transform:translateY(-50%);width:42px;height:42px;border-radius:50%;
+  background:rgba(8,32,37,.45);color:#fff;border:none;cursor:pointer;z-index:5;display:flex;align-items:center;justify-content:center;
+  transition:.2s;}
+.slider-arrow:hover{background:var(--coral);}
+.slider-arrow.prev{left:14px;}
+.slider-arrow.next{right:14px;}
+.slider-dots{position:absolute;bottom:18px;right:24px;z-index:5;display:flex;gap:8px;}
+.slider-dots button{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.5);border:none;cursor:pointer;padding:0;}
+.slider-dots button.active{background:var(--gold-light);width:22px;border-radius:5px;}
+
+/* =========================================================
+   12. ROOM / PACKAGE CARDS
+========================================================= */
+.room-card{background:#fff;border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow-sm);border:1px solid var(--line);}
+.room-card .ph-img{border-radius:0;}
+.room-card .rc-body{padding:22px;}
+.room-card h4{font-size:1.15rem;margin-bottom:.3rem;}
+.room-card .rc-meta{display:flex;gap:1rem;font-size:.8rem;color:var(--ink-soft);margin:.5rem 0 .8rem;flex-wrap:wrap;}
+.room-card .rc-meta span{display:flex;align-items:center;gap:.35em;}
+.room-card .rc-price{font-family:var(--font-display);font-size:1.3rem;color:var(--coral);font-weight:700;}
+.room-card .rc-price small{font-family:var(--font-body);font-size:.7rem;color:var(--ink-soft);font-weight:600;}
+
+.package-card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:24px;box-shadow:var(--shadow-sm);position:relative;}
+.package-card.featured{border-color:var(--gold);box-shadow:0 18px 40px -18px rgba(201,152,46,.45);}
+.package-card .pc-badge{position:absolute;top:-12px;right:20px;background:var(--gold);color:var(--lagoon-dark);
+  font-size:.7rem;font-weight:800;padding:.3em .8em;border-radius:999px;text-transform:uppercase;letter-spacing:.06em;}
+.package-card h4{font-size:1.2rem;}
+.package-card .pc-price{font-family:var(--font-display);font-size:1.7rem;color:var(--lagoon);margin:.5rem 0 .2rem;}
+.package-card .pc-price small{font-size:.74rem;color:var(--ink-soft);font-family:var(--font-body);font-weight:600;}
+.package-card .pc-cap{font-size:.8rem;color:var(--ink-soft);margin-bottom:1rem;}
+.package-card details{margin-top:.8rem;border-top:1px dashed var(--line);padding-top:.8rem;}
+.package-card summary{cursor:pointer;font-weight:700;color:var(--coral);font-size:.85rem;list-style:none;display:flex;align-items:center;gap:.4em;}
+.package-card summary::-webkit-details-marker{display:none;}
+.package-card summary::after{content:"\f078";font-family:"Font Awesome 6 Free";font-weight:900;font-size:.7rem;margin-left:auto;transition:.2s;}
+.package-card details[open] summary::after{transform:rotate(180deg);}
+.package-card .pc-items{margin-top:.7rem;font-size:.85rem;color:var(--ink-soft);display:flex;flex-direction:column;gap:.4rem;}
+.package-card .pc-items li{display:flex;gap:.5em;}
+.package-card .pc-items i{color:var(--gold);margin-top:.2em;}
+.package-card .btn{margin-top:1rem;}
+
+/* =========================================================
+   13. AMENITY / ICON LISTS
+========================================================= */
+.icon-list{display:grid;grid-template-columns:repeat(2,1fr);gap:.9rem;}
+.icon-list li{display:flex;align-items:center;gap:.7em;font-size:.9rem;color:var(--ink-soft);}
+.icon-list i{width:30px;height:30px;border-radius:50%;background:var(--foam);color:var(--lagoon);display:flex;align-items:center;justify-content:center;font-size:.85rem;flex-shrink:0;}
+
+/* =========================================================
+   14. GALLERY + LIGHTBOX
+========================================================= */
+.gal-filters{display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:2rem;}
+.gal-filters button{padding:.6em 1.3em;border-radius:999px;border:1.5px solid var(--line);background:#fff;color:var(--lagoon);font-weight:700;font-size:.85rem;cursor:pointer;}
+.gal-filters button.active{background:var(--coral);border-color:var(--coral);color:#fff;}
+.gallery-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;}
+.gallery-item{cursor:pointer;border-radius:var(--radius-sm);overflow:hidden;transition:.25s;position:relative;}
+.gallery-item:hover{transform:scale(1.03);}
+.gallery-item::after{content:"";position:absolute;inset:0;background:rgba(8,32,37,.0);transition:.25s;display:flex;align-items:center;justify-content:center;}
+.gallery-item:hover::after{background:rgba(8,32,37,.28);}
+.gallery-item .ph-img{border-radius:var(--radius-sm);min-height:160px;}
+.video-card{background:#fff;border-radius:var(--radius-sm);overflow:hidden;box-shadow:var(--shadow-sm);border:1px solid var(--line);}
+.video-frame{position:relative;cursor:pointer;}
+.video-frame .play-btn{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;}
+.video-frame .play-btn span{width:58px;height:58px;border-radius:50%;background:rgba(255,255,255,.92);color:var(--coral);
+  display:flex;align-items:center;justify-content:center;font-size:1.3rem;box-shadow:0 10px 24px -8px rgba(0,0,0,.4);transition:.2s;}
+.video-frame:hover .play-btn span{background:var(--coral);color:#fff;transform:scale(1.08);}
+.video-card .vc-cap{padding:14px 16px;font-weight:700;font-size:.88rem;color:var(--lagoon);}
+
+.lightbox{position:fixed;inset:0;background:rgba(8,32,37,.92);z-index:1000;display:none;align-items:center;justify-content:center;padding:30px;}
+.lightbox.open{display:flex;}
+.lightbox .lb-content{position:relative;max-width:760px;width:100%;}
+.lightbox .ph-img{aspect-ratio:16/10;border-radius:var(--radius);}
+.lightbox .lb-close{position:absolute;top:-46px;right:0;background:none;border:none;color:#fff;font-size:1.6rem;cursor:pointer;}
+.lightbox .lb-cap{color:#fff;text-align:center;margin-top:14px;font-size:.92rem;opacity:.85;}
+.lightbox .lb-arrow{position:absolute;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.15);border:none;color:#fff;
+  width:44px;height:44px;border-radius:50%;cursor:pointer;font-size:1rem;}
+.lightbox .lb-arrow.prev{left:-58px;}
+.lightbox .lb-arrow.next{right:-58px;}
+
+/* =========================================================
+   15. CONTACT / FORMS / MAP
+========================================================= */
+.info-card{background:#fff;border-radius:var(--radius-sm);padding:22px;border:1px solid var(--line);box-shadow:var(--shadow-sm);}
+.info-card h4{font-size:1rem;margin-bottom:.6rem;display:flex;align-items:center;gap:.5em;}
+.info-card h4 i{color:var(--coral);}
+.info-card p{font-size:.88rem;color:var(--ink-soft);margin-bottom:.3rem;}
+.info-card a{color:var(--lagoon);font-weight:600;}
+.map-frame{border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);border:none;width:100%;height:380px;}
+.contact-form-wrap{background:#fff;border-radius:var(--radius);padding:32px;box-shadow:var(--shadow-sm);border:1px solid var(--line);position:relative;overflow:hidden;}
+
+/* =========================================================
+   16. EVENT INQUIRY FORM (party palace)
+========================================================= */
+.event-inquiry{background:var(--lagoon);border-radius:var(--radius);padding:40px;color:#fff;position:relative;overflow:hidden;}
+.event-inquiry::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 90% 10%,rgba(201,152,46,.35),transparent 55%);}
+.event-inquiry .container-inner{position:relative;z-index:2;}
+.event-inquiry .field label{color:rgba(251,247,238,.75);}
+.event-inquiry .field input,.event-inquiry .field select,.event-inquiry .field textarea{
+  background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.25);color:#fff;}
+.event-inquiry .field input::placeholder,.event-inquiry .field textarea::placeholder{color:rgba(255,255,255,.45);}
+.event-inquiry .field select option{color:#000;}
+
+/* =========================================================
+   17. VIDEO / 360 PLACEHOLDER
+========================================================= */
+.tour-frame{position:relative;border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);aspect-ratio:16/9;
+  background:linear-gradient(150deg,#0E3B43,#1C5A63 55%,#2E7C84);display:flex;align-items:center;justify-content:center;}
+.tour-frame .tour-inner{text-align:center;color:#fff;}
+.tour-frame .play-btn span{width:74px;height:74px;border-radius:50%;background:rgba(255,255,255,.92);color:var(--coral);
+  display:flex;align-items:center;justify-content:center;font-size:1.7rem;margin:0 auto 14px;cursor:pointer;transition:.2s;}
+.tour-frame .play-btn:hover span{background:var(--coral);color:#fff;transform:scale(1.07);}
+.tour-frame .tour-tag{font-size:.74rem;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-light);font-weight:700;}
+
+/* =========================================================
+   18. FOOTER
+========================================================= */
+.site-footer{background:var(--lagoon-dark);color:rgba(251,247,238,.78);padding-top:70px;}
+.footer-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr 1.2fr;gap:40px;padding-bottom:50px;border-bottom:1px solid rgba(255,255,255,.1);}
+.footer-grid h5{color:#fff;font-family:var(--font-body);font-size:.85rem;text-transform:uppercase;letter-spacing:.1em;margin-bottom:1.1rem;}
+.footer-grid ul li{margin-bottom:.6rem;font-size:.88rem;}
+.footer-grid ul li a:hover{color:var(--gold-light);}
+.footer-brand .brand{color:#fff;}
+.footer-brand .brand small{color:var(--gold-light);}
+.footer-brand p{font-size:.88rem;margin:1rem 0 1.2rem;max-width:280px;color:rgba(251,247,238,.65);}
+.footer-social{display:flex;gap:.7rem;}
+.footer-social a{width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;transition:.2s;}
+.footer-social a:hover{background:var(--coral);}
+.footer-bottom{display:flex;justify-content:space-between;align-items:center;padding:22px 0;font-size:.8rem;flex-wrap:wrap;gap:.6rem;}
+.footer-bottom a{color:var(--gold-light);}
+
+/* back to top */
+.back-top{position:fixed;bottom:24px;right:24px;width:46px;height:46px;border-radius:50%;background:var(--lagoon);color:#fff;
+  border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:var(--shadow-sm);opacity:0;
+  visibility:hidden;transition:.25s;z-index:500;}
+.back-top.show{opacity:1;visibility:visible;}
+.back-top:hover{background:var(--coral);}
+
+/* =========================================================
+   18b. FULL MENU PRICE LIST (picks strip + category rows)
+========================================================= */
+.picks-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-bottom:3.2rem;}
+.menu-list-wrap{display:grid;grid-template-columns:repeat(2,1fr);gap:0 56px;}
+.menu-cat{margin-bottom:2.2rem;break-inside:avoid;}
+.menu-cat h4{font-size:1.02rem;color:var(--coral);margin-bottom:.7rem;padding-bottom:.45rem;
+  border-bottom:1px dashed var(--line);display:flex;align-items:center;gap:.55em;}
+.menu-cat h4 i{font-size:.85em;width:18px;text-align:center;}
+.menu-cols{display:flex;flex-direction:column;}
+.menu-row{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:.5rem 0;
+  border-bottom:1px dotted var(--line);}
+.menu-row:last-child{border-bottom:none;}
+.menu-row .mr-name{font-weight:600;color:var(--ink);font-size:.9rem;line-height:1.4;}
+.menu-row .mr-price{font-family:var(--font-display);font-weight:700;color:var(--lagoon);white-space:nowrap;font-size:.86rem;flex-shrink:0;}
+.menu-note{font-size:.8rem;color:var(--ink-soft);margin-top:.5rem;}
+
+/* =========================================================
+   19. RESPONSIVE
+========================================================= */
+@media (max-width:1024px){
+  .home-hero .container{grid-template-columns:1fr;}
+  .grid-4{grid-template-columns:repeat(2,1fr);}
+  .grid-3{grid-template-columns:repeat(2,1fr);}
+  .stats-strip{grid-template-columns:repeat(2,1fr);}
+  .gallery-grid{grid-template-columns:repeat(3,1fr);}
+  .footer-grid{grid-template-columns:1fr 1fr;}
+  .picks-strip{grid-template-columns:repeat(2,1fr);}
+  .menu-list-wrap{grid-template-columns:1fr;}
+}
+@media (max-width:860px){
+  .topbar .topbar-left span:first-child{display:none;}
+  .topbar .topbar-right span:first-child{display:none;}
+  .hide-sm{display:none;}
+  .main-nav{display:none;}
+  .hamburger{display:flex;}
+  .bw-grid{grid-template-columns:repeat(2,1fr);}
+  .grid-2{grid-template-columns:1fr;}
+  .booking-widget{margin-top:-110px;padding:24px 18px;}
+  .home-hero{padding-bottom:130px;}
+}
+@media (max-width:480px){
+  .topbar .topbar-left,.topbar .topbar-right{gap:.8rem;}
+  .topbar-social a{margin-left:.55rem;}
+}
+@media (max-width:640px){
+  .grid-3,.grid-4{grid-template-columns:1fr 1fr;}
+  .gallery-grid{grid-template-columns:repeat(2,1fr);}
+  .bw-grid{grid-template-columns:1fr;}
+  .footer-grid{grid-template-columns:1fr;}
+  .section{padding:64px 0;}
+  .lightbox .lb-arrow{display:none;}
+  .icon-list{grid-template-columns:1fr;}
+  .picks-strip{grid-template-columns:1fr 1fr;}
+}
+
+/* ── HERO BG SLIDER ─────────────────────────────────────── */
+.home-hero{padding-bottom:220px;min-height:90vh;display:flex;align-items:center;}
+.hero-bg-slider{position:absolute;inset:0;z-index:0;}
+.hero-bg-slide{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity 1.2s ease;background-size:cover;background-position:center;}
+.hero-bg-slide.active{opacity:1;visibility:visible;}
+.hero-overlay{position:absolute;inset:0;z-index:1;background:linear-gradient(135deg,rgba(8,32,37,.88) 0%,rgba(8,32,37,.60) 55%,rgba(14,59,67,.70) 100%);}
+.home-hero .container{position:relative;z-index:2;grid-template-columns:1fr;max-width:780px;}
+.home-hero h1{font-size:clamp(2.6rem,5vw,4rem);}
+.home-hero .hero-visual{display:none;}
+.hero-slider-dots{position:absolute;right:32px;bottom:240px;z-index:5;display:flex;flex-direction:column;gap:10px;}
+.hero-slider-dots button{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.35);border:none;cursor:pointer;padding:0;transition:.3s;}
+.hero-slider-dots button.active{background:var(--gold-light);height:24px;border-radius:5px;}
+
+/* ── VENUE FULL-BLEED SLIDER ────────────────────────────── */
+.venue-hero-slider{position:relative;height:72vh;min-height:440px;overflow:hidden;background:var(--lagoon-dark);}
+.venue-hero-slider .slide{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .9s ease;}
+.venue-hero-slider .slide.active{opacity:1;visibility:visible;}
+.venue-hero-slider .slide-img{position:absolute;inset:0;background-size:cover;background-position:center;}
+.venue-hero-slider .slide-overlay{position:absolute;inset:0;background:linear-gradient(to top,rgba(8,32,37,.75) 0%,rgba(8,32,37,.2) 55%,transparent 100%);}
+.venue-hero-caption{position:absolute;left:0;right:0;bottom:0;z-index:3;padding:40px 5% 36px;}
+.venue-hero-caption .venue-eyebrow{font-size:.78rem;letter-spacing:.18em;text-transform:uppercase;color:var(--gold-light);font-weight:700;}
+.venue-hero-caption h1{color:#fff;font-size:clamp(2rem,4.5vw,3.2rem);margin:.4rem 0 .6rem;text-shadow:0 2px 12px rgba(0,0,0,.4);}
+.venue-hero-caption .venue-tagline{color:rgba(251,247,238,.8);font-size:1.05rem;}
+.venue-hero-slider .slider-arrow{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:46px;border-radius:50%;background:rgba(8,32,37,.45);color:#fff;border:none;cursor:pointer;z-index:5;display:flex;align-items:center;justify-content:center;transition:.2s;backdrop-filter:blur(3px);}
+.venue-hero-slider .slider-arrow:hover{background:var(--coral);}
+.venue-hero-slider .slider-dots{position:absolute;bottom:24px;right:5%;z-index:5;display:flex;gap:8px;}
+.venue-hero-slider .slider-dots button{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.45);border:none;cursor:pointer;padding:0;}
+.venue-hero-slider .slider-dots button.active{background:var(--gold-light);width:22px;border-radius:5px;}
+
+/* ── VENUE INFO BAR ─────────────────────────────────────── */
+.venue-info-bar{background:#fff;border-bottom:1px solid var(--line);padding:0;position:sticky;top:72px;z-index:100;box-shadow:0 4px 16px -8px rgba(0,0,0,.12);}
+.venue-info-bar .vib-inner{display:flex;align-items:center;gap:0;overflow-x:auto;scrollbar-width:none;max-width:var(--maxw);margin:0 auto;padding:0 24px;}
+.venue-info-bar .vib-inner::-webkit-scrollbar{display:none;}
+.vib-item{display:flex;align-items:center;gap:.6em;padding:14px 20px;border-right:1px solid var(--line);white-space:nowrap;flex-shrink:0;font-size:.85rem;color:var(--ink-soft);}
+.vib-item:last-child{border-right:none;}
+.vib-item i{color:var(--coral);font-size:.9rem;}
+.vib-item strong{color:var(--lagoon);font-weight:700;}
+.vib-cuisines{display:flex;align-items:center;gap:.5rem;padding:10px 20px;border-right:1px solid var(--line);}
+.vib-cuisines span{display:inline-block;padding:.25em .75em;border-radius:20px;background:var(--foam);color:var(--lagoon);font-size:.72rem;font-weight:700;}
+.vib-book-btn{margin-left:auto;padding:9px 20px;background:var(--coral);color:#fff;border:none;border-radius:8px;font-weight:700;font-size:.84rem;cursor:pointer;white-space:nowrap;flex-shrink:0;}
+.vib-book-btn:hover{background:var(--coral-dark);}
+
+/* ── SIGNATURE DISHES (full-width card strip) ───────────── */
+.dishes-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);}
+.dish-hero-card{position:relative;aspect-ratio:3/4;overflow:hidden;cursor:pointer;}
+.dish-hero-card .dish-bg{position:absolute;inset:0;background-size:cover;background-position:center;transition:transform .5s ease;}
+.dish-hero-card:hover .dish-bg{transform:scale(1.07);}
+.dish-hero-card::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(8,32,37,.75) 0%,transparent 55%);}
+.dish-hero-card .dish-info{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:18px 16px;}
+.dish-hero-card .dish-name{color:#fff;font-family:var(--font-display);font-size:1.05rem;font-weight:700;line-height:1.2;text-shadow:0 1px 4px rgba(0,0,0,.4);}
+.dish-hero-card .dish-price{color:var(--gold-light);font-size:.88rem;font-weight:700;margin-top:.35rem;}
+
+/* ── CUISINE GUIDE ──────────────────────────────────────── */
+.cuisine-guide{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;}
+.cuisine-card{background:#fff;border-radius:var(--radius-sm);padding:22px;border:1px solid var(--line);box-shadow:var(--shadow-sm);display:flex;gap:14px;}
+.cuisine-card .cc-icon{width:46px;height:46px;border-radius:12px;background:var(--foam);color:var(--lagoon);display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0;}
+.cuisine-card h4{font-size:1rem;margin-bottom:.25rem;}
+.cuisine-card p{font-size:.82rem;color:var(--ink-soft);line-height:1.5;}
+
+/* ── INTERIOR GALLERY GRID ──────────────────────────────── */
+.interior-grid{display:grid;grid-template-columns:repeat(12,1fr);gap:12px;}
+.interior-grid .ig-main{grid-column:span 8;grid-row:span 2;}
+.interior-grid .ig-sm{grid-column:span 4;}
+.interior-grid .ig-sm:last-child{grid-column:span 4;}
+.ig-photo{border-radius:var(--radius-sm);overflow:hidden;height:100%;min-height:160px;position:relative;cursor:pointer;}
+.ig-photo .ig-img{position:absolute;inset:0;background-size:cover;background-position:center;transition:transform .45s ease;}
+.ig-photo:hover .ig-img{transform:scale(1.05);}
+
+/* ── VENUE LOCATION SECTION ─────────────────────────────── */
+.venue-location-grid{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:start;}
+.venue-contact-card{background:#fff;border-radius:var(--radius);padding:32px;box-shadow:var(--shadow-sm);border:1px solid var(--line);}
+.venue-contact-card h3{font-size:1.35rem;margin-bottom:1.2rem;}
+.contact-row{display:flex;align-items:flex-start;gap:.9rem;padding:.8rem 0;border-bottom:1px solid var(--line);}
+.contact-row:last-child{border-bottom:none;}
+.contact-row .cr-icon{width:36px;height:36px;border-radius:50%;background:var(--foam);color:var(--lagoon);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:.85rem;}
+.contact-row .cr-label{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);font-weight:700;}
+.contact-row .cr-val{font-size:.92rem;color:var(--ink);font-weight:600;margin-top:.15rem;}
+.contact-row a{color:var(--lagoon);}
+.venue-map-wrap{border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);height:100%;min-height:360px;}
+.venue-map-wrap iframe{width:100%;height:100%;border:none;min-height:360px;}
+
+/* ── INLINE RESERVATION STRIP ───────────────────────────── */
+.reservation-strip{background:var(--lagoon);border-radius:var(--radius);padding:36px 40px;position:relative;overflow:hidden;}
+.reservation-strip::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 80% 20%,rgba(201,152,46,.3),transparent 55%),radial-gradient(circle at 10% 80%,rgba(222,106,78,.2),transparent 50%);}
+.reservation-strip .rs-inner{position:relative;z-index:2;display:grid;grid-template-columns:auto 1fr;gap:40px;align-items:center;}
+.reservation-strip .rs-text h3{color:#fff;font-size:1.4rem;margin-bottom:.4rem;}
+.reservation-strip .rs-text p{color:rgba(251,247,238,.75);font-size:.9rem;}
+.reservation-strip .rs-form{display:flex;gap:10px;flex-wrap:wrap;}
+.reservation-strip .rs-form input,
+.reservation-strip .rs-form select{flex:1;min-width:140px;padding:10px 14px;border-radius:10px;border:1.5px solid rgba(255,255,255,.25);background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:.88rem;}
+.reservation-strip .rs-form input::placeholder{color:rgba(255,255,255,.5);}
+.reservation-strip .rs-form select option{color:#000;}
+.reservation-strip .rs-form .btn{flex-shrink:0;}
+
+/* ── EVENT INQUIRY FORM FIX ─────────────────────────────── */
+.event-inquiry .section-title{color:#fff !important;}
+.event-inquiry h2{color:#fff !important;}
+.event-inquiry .eyebrow{color:var(--gold-light);}
+.event-inquiry .eyebrow::before{background:var(--gold-light);}
+.event-inquiry .section-sub{color:rgba(251,247,238,.8);}
+.event-inquiry .bw-grid{grid-template-columns:repeat(2,1fr);}
+.event-inquiry .field input:focus,
+.event-inquiry .field select:focus,
+.event-inquiry .field textarea:focus{border-color:var(--gold-light);background:rgba(255,255,255,.15);}
+.event-inquiry .bw-submit span{color:rgba(251,247,238,.7);}
+
+/* ── BOOKING WIDGET REDESIGN ────────────────────────────── */
+.booking-widget{position:relative;margin-top:-180px;z-index:5;background:#fff;border-radius:26px;box-shadow:0 28px 80px -24px rgba(8,32,37,.45);}
+.bw-tabs button{display:flex;align-items:center;justify-content:center;gap:.5em;padding:.9em 1.2em;border-radius:14px;border:1.5px solid var(--line);background:var(--pearl);color:var(--lagoon);font-weight:700;font-size:.88rem;cursor:pointer;transition:.2s;flex:1;min-width:0;}
+.bw-tabs button i{font-size:1rem;}
+.bw-tabs button.active{background:var(--lagoon);color:#fff;border-color:var(--lagoon);box-shadow:0 8px 20px -8px rgba(14,59,67,.5);}
+
+/* ── RESPONSIVE ─────────────────────────────────────────── */
+@media(max-width:1024px){
+  .dishes-strip{grid-template-columns:repeat(2,1fr);}
+  .cuisine-guide{grid-template-columns:1fr 1fr;}
+  .venue-location-grid{grid-template-columns:1fr;}
+  .reservation-strip .rs-inner{grid-template-columns:1fr;}
+}
+@media(max-width:768px){
+  .venue-hero-slider{height:55vh;min-height:340px;}
+  .interior-grid .ig-main{grid-column:span 12;}
+  .interior-grid .ig-sm{grid-column:span 6;}
+  .dishes-strip{grid-template-columns:1fr 1fr;}
+  .cuisine-guide{grid-template-columns:1fr;}
+  .vib-book-btn{display:none;}
+}
+@media(max-width:520px){
+  .dishes-strip{grid-template-columns:1fr;}
+  .hero-slider-dots{display:none;}
+}
+
+
+/* ═══════════════════════════════════
+   FULL RESPONSIVE OVERHAUL
+═══════════════════════════════════ */
+
+/* ── Tablet / Small Laptop (≤ 1024px) ── */
+@media(max-width:1024px){
+  .home-hero{padding-bottom:200px;min-height:80vh;}
+  .booking-widget{margin-top:-160px;padding:28px 22px;}
+  .bw-grid{grid-template-columns:repeat(2,1fr);}
+  .dishes-strip{grid-template-columns:repeat(2,1fr);}
+  .cuisine-guide{grid-template-columns:1fr 1fr;}
+  .venue-location-grid{grid-template-columns:1fr;}
+  .venue-map-wrap{min-height:300px;}
+  .venue-map-wrap iframe{min-height:300px;}
+  .reservation-strip .rs-inner{grid-template-columns:1fr;gap:24px;}
+  .reservation-strip{padding:28px 24px;}
+  .interior-grid .ig-main{grid-column:span 7;}
+  .interior-grid .ig-sm{grid-column:span 5;}
+  .palace-features-grid{grid-template-columns:1fr 1fr;}
+  .palace-card-grid{grid-template-columns:1fr 1fr;}
+}
+
+/* ── Mobile (≤ 860px) ── */
+@media(max-width:860px){
+  /* Nav */
+  .main-nav{display:none !important;}
+  .hamburger{display:flex !important;}
+  .nav-cta .btn{font-size:.78rem;padding:.6em 1em;}
+  /* Hero */
+  .home-hero{padding-bottom:160px;min-height:70vh;}
+  .home-hero h1{font-size:clamp(2rem,7vw,2.8rem);}
+  .home-hero .hero-badges{gap:1rem;}
+  .home-hero .hero-badges strong{font-size:1.3rem;}
+  .hero-slider-dots{display:none;}
+  .booking-widget{margin-top:-120px;padding:20px 16px;border-radius:18px;}
+  .bw-tabs{gap:.4rem;}
+  .bw-tabs button{font-size:.8rem;padding:.75em .8em;}
+  .bw-tabs button i{display:none;}
+  /* Grids */
+  .grid-2,.grid-3,.grid-4{grid-template-columns:1fr 1fr !important;}
+  .stats-strip{grid-template-columns:1fr 1fr;}
+  .footer-grid{grid-template-columns:1fr 1fr;}
+  /* Venue pages */
+  .venue-hero-slider{height:52vh;min-height:300px;}
+  .venue-hero-caption h1{font-size:clamp(1.4rem,5vw,2rem);}
+  .venue-hero-caption{padding:24px 20px 22px;}
+  .venue-info-bar{position:static;}
+  .vib-cuisines{padding:8px 14px;}
+  .vib-item{padding:10px 14px;font-size:.8rem;}
+  .vib-book-btn{display:none;}
+  .dishes-strip{grid-template-columns:1fr 1fr;}
+  .dish-hero-card{aspect-ratio:4/3;}
+  .cuisine-guide{grid-template-columns:1fr;}
+  .interior-grid{grid-template-columns:1fr 1fr;}
+  .interior-grid .ig-main,.interior-grid .ig-sm{grid-column:span 1;}
+  .ig-photo{min-height:130px;}
+  .venue-contact-card{padding:22px 18px;}
+  .reservation-strip .rs-form{flex-direction:column;}
+  .reservation-strip .rs-form input,.reservation-strip .rs-form select{min-width:0;}
+  .reservation-strip .rs-form .btn{width:100%;}
+  /* Party palace */
+  .palace-card-grid{grid-template-columns:1fr;}
+  .palace-venue-hero{height:50vh;}
+  .palace-tour-wrap{aspect-ratio:16/9;}
+  .section{padding:52px 0;}
+  /* Gallery */
+  .gallery-grid{grid-template-columns:repeat(2,1fr);}
+}
+
+/* ── Small Mobile (≤ 540px) ── */
+@media(max-width:540px){
+  .home-hero{min-height:60vh;padding-bottom:140px;}
+  .home-hero h1{font-size:1.8rem;}
+  .hero-actions{flex-direction:column;align-items:flex-start;gap:.7rem;}
+  .hero-actions .btn{width:100%;justify-content:center;}
+  .home-hero .hero-badges{gap:.8rem;}
+  .booking-widget{padding:16px 14px;margin-top:-100px;}
+  .bw-grid{grid-template-columns:1fr !important;}
+  .bw-grid .full{grid-column:span 1;}
+  .grid-2,.grid-3,.grid-4{grid-template-columns:1fr !important;}
+  .stats-strip{grid-template-columns:1fr 1fr;}
+  .footer-grid{grid-template-columns:1fr !important;}
+  .dishes-strip{grid-template-columns:1fr 1fr;}
+  .interior-grid{display:block;}
+  .interior-grid > div{margin-bottom:10px;}
+  .ig-photo{min-height:160px;border-radius:var(--radius-sm);}
+  .venue-hero-slider{height:44vh;min-height:260px;}
+  .venue-hero-caption h1{font-size:1.3rem;}
+  .section{padding:44px 0;}
+  .section-title{font-size:1.5rem;}
+  .page-hero h1{font-size:1.6rem;}
+  .tab-buttons{gap:.4rem;}
+  .tab-buttons button{font-size:.78rem;padding:.6em .9em;}
+  .palace-card-grid{grid-template-columns:1fr;}
+  .package-card{padding:18px;}
+  .event-inquiry{padding:24px 18px;}
+  .event-inquiry .bw-grid{grid-template-columns:1fr !important;}
+  .topbar .topbar-left span,.topbar .hide-sm{display:none;}
+  .lightbox .lb-arrow{display:none;}
+}
+
+/* ── Party Palace specific ── */
+.palace-card-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:24px;}
+.palace-venue-card{background:#fff;border-radius:var(--radius);overflow:hidden;
+  box-shadow:var(--shadow-sm);border:1px solid var(--line);transition:.3s;cursor:pointer;}
+.palace-venue-card:hover{transform:translateY(-6px);box-shadow:var(--shadow);}
+.palace-venue-card .pvc-img{position:relative;aspect-ratio:16/9;overflow:hidden;}
+.palace-venue-card .pvc-img img,.palace-venue-card .pvc-img .ph-img{border-radius:0;height:100%;}
+.palace-venue-card .pvc-body{padding:20px 22px 24px;}
+.palace-venue-card .pvc-tag{font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:var(--coral);font-weight:700;}
+.palace-venue-card h3{font-size:1.15rem;margin:.35rem 0 .4rem;}
+.palace-venue-card .pvc-meta{display:flex;gap:1rem;font-size:.8rem;color:var(--ink-soft);margin-bottom:.8rem;flex-wrap:wrap;}
+.palace-venue-card .pvc-meta span{display:flex;align-items:center;gap:.35em;}
+.palace-venue-card .pvc-desc{font-size:.86rem;color:var(--ink-soft);margin-bottom:1rem;}
+.palace-venue-features{display:grid;grid-template-columns:repeat(2,1fr);gap:.7rem;margin-bottom:1rem;}
+.palace-venue-features li{display:flex;align-items:center;gap:.5em;font-size:.8rem;color:var(--ink-soft);}
+.palace-venue-features li i{color:var(--coral);width:16px;text-align:center;}
+
+/* Palace venue detail page */
+.palace-venue-hero{position:relative;height:68vh;min-height:380px;overflow:hidden;}
+.palace-venue-hero .pvh-img{position:absolute;inset:0;background-size:cover;background-position:center;}
+.palace-venue-hero .pvh-overlay{position:absolute;inset:0;background:linear-gradient(to top,rgba(8,32,37,.8),rgba(8,32,37,.2) 50%,transparent);}
+.palace-venue-hero .pvh-caption{position:absolute;bottom:0;left:0;right:0;padding:40px 5%;z-index:2;}
+.palace-venue-hero .pvh-caption h1{color:#fff;font-size:clamp(1.8rem,4vw,3rem);text-shadow:0 2px 10px rgba(0,0,0,.4);}
+.palace-venue-hero .pvh-caption p{color:rgba(251,247,238,.85);font-size:1rem;margin-top:.5rem;}
+.palace-tour-wrap{border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);aspect-ratio:16/9;background:var(--lagoon);display:flex;align-items:center;justify-content:center;position:relative;}
+.palace-tour-wrap iframe{width:100%;height:100%;border:none;display:block;}
+.palace-tour-placeholder{text-align:center;color:#fff;padding:24px;}
+.palace-tour-placeholder i{font-size:3rem;color:var(--gold-light);margin-bottom:12px;display:block;}
+.palace-tour-placeholder p{font-size:.88rem;opacity:.75;margin-top:8px;}
+.palace-gallery-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;}
+.palace-gallery-grid .pg-item{border-radius:var(--radius-sm);overflow:hidden;aspect-ratio:4/3;cursor:pointer;position:relative;}
+.palace-gallery-grid .pg-item .pg-img{position:absolute;inset:0;background-size:cover;background-position:center;transition:transform .4s;}
+.palace-gallery-grid .pg-item:hover .pg-img{transform:scale(1.06);}
+.palace-gallery-grid .pg-item.wide{grid-column:span 2;}
+.palace-specs-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;}
+.palace-spec{background:#fff;border-radius:var(--radius-sm);padding:22px;text-align:center;border:1px solid var(--line);box-shadow:var(--shadow-sm);}
+.palace-spec i{font-size:1.6rem;color:var(--coral);margin-bottom:.6rem;display:block;}
+.palace-spec strong{display:block;font-family:var(--font-display);font-size:1.4rem;color:var(--lagoon);}
+.palace-spec span{font-size:.78rem;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.05em;}
+@media(max-width:768px){
+  .palace-gallery-grid{grid-template-columns:1fr 1fr;}
+  .palace-gallery-grid .pg-item.wide{grid-column:span 1;}
+  .palace-specs-grid{grid-template-columns:1fr 1fr;}
+  .palace-venue-hero{height:50vh;}
+}
+@media(max-width:480px){
+  .palace-gallery-grid{grid-template-columns:1fr;}
+  .palace-gallery-grid .pg-item.wide{grid-column:span 1;}
+  .palace-specs-grid{grid-template-columns:1fr 1fr;}
+}
+
+
+/* ── Final mobile polish ─────────────────────────────── */
+.palace-specs-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;}
+@media(max-width:640px){
+  .palace-specs-grid{grid-template-columns:1fr 1fr;}
+  .palace-gallery-grid{grid-template-columns:1fr 1fr;}
+  .palace-gallery-grid .pg-item.wide{grid-column:span 1;}
+  .palace-card-grid{grid-template-columns:1fr;}
+  .palace-venue-card .pvc-img{aspect-ratio:16/8;}
+  .bw-grid .full{grid-column:span 1;}
+  .rs-form{flex-direction:column;}
+  .rs-form input,.rs-form select{min-width:0;width:100%;}
+  .nav-cta{gap:.5rem;}
+  .topbar .topbar-right span:first-child{display:none;}
+}
+/* Venue info bar always horizontal scroll on mobile */
+.venue-info-bar .vib-inner{-webkit-overflow-scrolling:touch;}
+/* Palace features 2-col */
+@media(max-width:480px){
+  .palace-venue-features{grid-template-columns:1fr;}
+  .palace-specs-grid{grid-template-columns:1fr 1fr;}
+}
+/* Home page hero mobile */
+@media(max-width:400px){
+  .home-hero{padding-bottom:120px;}
+  .booking-widget{margin-top:-80px;}
+}
+
+</style>
+</head>
+<body>
+
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="container">
+    <div class="topbar-left">
+      <span><i class="fa-solid fa-clock-rotate-left"></i>&nbsp; Since 1995 · Uttara, Dhaka</span>
+      <a href="tel:01711282132"><i class="fa-solid fa-phone"></i>&nbsp; 01711-282132</a>
+      <a href="mailto:info@seashellgroupbd.com" class="hide-sm"><i class="fa-solid fa-envelope"></i>&nbsp; info@seashellgroupbd.com</a>
+    </div>
+    <div class="topbar-right">
+      <span>Dining · Banquets · Stays</span>
+      <span class="topbar-social">
+        <a href="https://www.facebook.com/seashellgroupdhaka/" target="_blank" rel="noopener"><i class="fa-brands fa-facebook"></i></a>                        <a href="https://wa.me/8801711282132" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i></a>      </span>
+    </div>
+  </div>
+</div>
+
+<!-- HEADER / NAV -->
+<header class="site-header" id="siteHeader">
+  <div class="nav-wrap">
+    <a class="brand" data-nav="home">Sea Shell Group<small>Group</small></a>
+    <nav class="main-nav" id="mainNav">
+      <ul>
+        <li><a data-nav="home">Home</a></li>
+        <li><a data-nav="about">About Us</a></li>
+        <li class="has-dropdown">
+          <button class="nav-top">Menu <i class="fa-solid fa-chevron-down" style="font-size:.65em"></i></button>
+          <ul class="dropdown">
+            <li><a data-nav="menu-restaurant"><i class="fa-solid fa-utensils"></i> Restaurant Menu</a></li>
+            <li><a data-nav="menu-party"><i class="fa-solid fa-champagne-glasses"></i> Party Menu</a></li>
+          </ul>
+        </li>
+        <li class="has-dropdown">
+          <button class="nav-top">Dining <i class="fa-solid fa-chevron-down" style="font-size:.65em"></i></button>
+          <ul class="dropdown">
+                      </ul>
+        </li>
+        <li class="has-dropdown">
+          <button class="nav-top">Rooms <i class="fa-solid fa-chevron-down" style="font-size:.65em"></i></button>
+          <ul class="dropdown">
+                      </ul>
+        </li>
+        <li class="has-dropdown">
+          <button class="nav-top">Party Palace <i class="fa-solid fa-chevron-down" style="font-size:.65em"></i></button>
+          <ul class="dropdown">
+            <li><a data-nav="party-palace"><i class="fa-solid fa-champagne-glasses"></i> All Venues</a></li>
+                      </ul>
+        </li>
+        <li><a data-nav="gallery">Gallery</a></li>
+        <li><a data-nav="contact">Contact</a></li>
+      </ul>
+    </nav>
+    <div class="nav-cta">
+      <button class="btn btn-primary btn-sm" data-nav="party-palace" data-anchor="event-inquiry"><i class="fa-solid fa-calendar-check"></i> Book an Event</button>
+      <button class="hamburger" id="hamburgerBtn"><span></span><span></span><span></span></button>
+    </div>
+  </div>
+</header>
+
+<!-- MOBILE DRAWER -->
+<div class="mobile-drawer" id="mobileDrawer">
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <div class="drawer-panel">
+    <div class="drawer-top">
+      <a class="brand" data-nav="home">Sea Shell Group<small>Group</small></a>
+      <button class="drawer-close" id="drawerClose"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <nav class="main-nav">
+      <ul>
+        <li><a data-nav="home">Home</a></li>
+        <li><a data-nav="about">About Us</a></li>
+        <li class="has-dropdown">
+          <button class="nav-top">Menu <i class="fa-solid fa-chevron-down" style="font-size:.65em"></i></button>
+          <ul class="dropdown">
+            <li><a data-nav="menu-restaurant">Restaurant Menu</a></li>
+            <li><a data-nav="menu-party">Party Menu</a></li>
+          </ul>
+        </li>
+        <li class="has-dropdown">
+          <button class="nav-top">Dining <i class="fa-solid fa-chevron-down" style="font-size:.65em"></i></button>
+          <ul class="dropdown">
+                      </ul>
+        </li>
+        <li class="has-dropdown">
+          <button class="nav-top">Party Palace <i class="fa-solid fa-chevron-down" style="font-size:.65em"></i></button>
+          <ul class="dropdown">
+            <li><a data-nav="party-palace">All Venues</a></li>
+                      </ul>
+        </li>
+        <li><a data-nav="gallery">Gallery</a></li>
+        <li><a data-nav="contact">Contact</a></li>
+      </ul>
+      <div class="nav-cta"><button class="btn btn-primary btn-block" data-nav="party-palace" data-anchor="event-inquiry">Book an Event</button></div>
+    </nav>
+  </div>
+</div>
+
+<main id="mainContent">
+
+<!-- ════════════════ HOME ════════════════ -->
+<section id="page-home" class="page active">
+  <section class="home-hero">
+    <div class="hero-bg-slider" id="heroBgSlider">
+            <div class="hero-bg-slide active" style="background-image:url('https://images.unsplash.com/photo-1524824267900-2fa9cbf7a506?q=80&amp;w=1400&amp;auto=format&amp;fit=crop')"></div>
+            <div class="hero-bg-slide " style="background-image:url('https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?q=80&amp;w=1400&amp;auto=format&amp;fit=crop')"></div>
+            <div class="hero-bg-slide " style="background-image:url('https://images.unsplash.com/photo-1511795409834-ef04bbd61622?q=80&amp;w=1400&amp;auto=format&amp;fit=crop')"></div>
+            <div class="hero-bg-slide " style="background-image:url('https://images.unsplash.com/photo-1555939594-58d7cb561ad1?q=80&amp;w=1400&amp;auto=format&amp;fit=crop')"></div>
+            <div class="hero-bg-slide " style="background-image:url('https://images.unsplash.com/photo-1668957065301-bc8cc8691c5f?q=80&amp;w=1400&amp;auto=format&amp;fit=crop')"></div>
+          </div>
+    <div class="hero-overlay"></div>
+    <div class="hero-slider-dots" id="heroSliderDots">
+      <button class="active" data-slide="0"></button><button class="" data-slide="1"></button><button class="" data-slide="2"></button><button class="" data-slide="3"></button><button class="" data-slide="4"></button>    </div>
+    <div class="container">
+      <div>
+        <span class="tagline-bn bn">আতিথেয়তার ঐতিহ্য, স্বাদের বৈচিত্র্য — ১৯৯৫ সাল থেকে</span>
+        <h1>One Group. Four Kitchens.<br><em>Every Celebration.</em></h1>
+        <p class="lead">Sea Shell Group has been Dhaka's pathfinder in food &amp; hospitality since 1995 — four distinct restaurants, a grand convention hall, and three places to stay, all rooted in Uttara.</p>
+        <div class="hero-actions">
+          <button class="btn btn-gold" data-nav="party-palace" data-anchor="event-inquiry"><i class="fa-solid fa-calendar-check"></i> Plan an Event</button>
+          <button class="btn btn-ghost-light" data-nav="about"><i class="fa-solid fa-utensils"></i> Explore Dining</button>
+        </div>
+        <div class="hero-badges">
+          <div><strong><span class="countup" data-count="30">0</span>+</strong><span>Years</span></div>
+          <div><strong><span class="countup" data-count="0">0</span></strong><span>Dining Venues</span></div>
+          <div><strong><span class="countup" data-count="0">0</span></strong><span>Party Halls</span></div>
+          <div><strong><span class="countup" data-count="500">0</span>+</strong><span>Hall Capacity</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="container">
+    <div class="booking-widget reveal" id="booking">
+      <div class="scallop-top"></div>
+      <div class="bw-tabs">
+        <button class="active" data-bwtab="dining"><i class="fa-solid fa-utensils"></i> Dining Reservation</button>
+        <button data-bwtab="party"><i class="fa-solid fa-champagne-glasses"></i> Party Program</button>
+        <button data-bwtab="room"><i class="fa-solid fa-bed"></i> Room Booking</button>
+      </div>
+      <div class="bw-panel active" data-bwpanel="dining">
+        <form class="api-form" data-type="dining">
+          <div class="bw-grid">
+            <div class="field"><label>Full Name</label><input type="text" name="name" required placeholder="Your name"></div>
+            <div class="field"><label>Phone</label><input type="tel" name="phone" required placeholder="01XXXXXXXXX"></div>
+            <div class="field"><label>Email</label><input type="email" name="email" placeholder="you@email.com"></div>
+            <div class="field"><label>Restaurant</label><select name="restaurant" required>
+              <option value="">Choose venue</option>
+                          </select></div>
+            <div class="field"><label>Date</label><input type="date" name="date" required></div>
+            <div class="field"><label>Time</label><input type="time" name="time" required></div>
+            <div class="field"><label>Guests</label><input type="number" name="guests" min="1" value="2" required></div>
+            <div class="field full"><label>Special Request</label><input type="text" name="special_request" placeholder="Window seat, birthday, allergies..."></div>
+          </div>
+          <div class="bw-submit"><button type="submit" class="btn btn-primary"><i class="fa-solid fa-check"></i> Reserve a Table</button></div>
+          <div class="form-success"><i class="fa-solid fa-circle-check"></i> Received! We'll confirm by phone shortly.</div>
+        </form>
+      </div>
+      <div class="bw-panel" data-bwpanel="party">
+        <form class="api-form" data-type="party">
+          <div class="bw-grid">
+            <div class="field"><label>Full Name</label><input type="text" name="name" required placeholder="Your name"></div>
+            <div class="field"><label>Phone</label><input type="tel" name="phone" required placeholder="01XXXXXXXXX"></div>
+            <div class="field"><label>Event Type</label><select name="event_type" required>
+              <option value="">Choose event type</option>
+              <option>Wedding Reception</option><option>Holud / Engagement</option>
+              <option>Birthday Party</option><option>Corporate Event</option><option>Other</option>
+            </select></div>
+            <div class="field"><label>Preferred Venue</label><select name="venue">
+              <option>Not sure — please advise</option>
+                          </select></div>
+            <div class="field"><label>Event Date</label><input type="date" name="date" required></div>
+            <div class="field"><label>Guest Count</label><input type="number" name="guests" min="10" value="100" required></div>
+          </div>
+          <div class="bw-submit"><button type="submit" class="btn btn-primary"><i class="fa-solid fa-champagne-glasses"></i> Get a Quote</button></div>
+          <div class="form-success"><i class="fa-solid fa-circle-check"></i> Thank you! Our event team will be in touch.</div>
+        </form>
+      </div>
+      <div class="bw-panel" data-bwpanel="room">
+        <form class="api-form" data-type="room">
+          <div class="bw-grid">
+            <div class="field"><label>Full Name</label><input type="text" name="name" required placeholder="Your name"></div>
+            <div class="field"><label>Phone</label><input type="tel" name="phone" required placeholder="01XXXXXXXXX"></div>
+            <div class="field"><label>Property</label><select name="property" required>
+              <option value="">Choose property</option>
+                          </select></div>
+            <div class="field"><label>Check-in</label><input type="date" name="checkin" required></div>
+            <div class="field"><label>Check-out</label><input type="date" name="checkout" required></div>
+            <div class="field"><label>Guests</label><input type="number" name="guests" min="1" value="2" required></div>
+          </div>
+          <div class="bw-submit"><button type="submit" class="btn btn-primary"><i class="fa-solid fa-bed"></i> Check Availability</button></div>
+          <div class="form-success"><i class="fa-solid fa-circle-check"></i> Thank you! We'll confirm availability shortly.</div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <section class="section"><div class="container">
+    <div class="section-head center reveal"><span class="eyebrow">Our Dining Venues</span><h2 class="section-title">Four Kitchens, One Group</h2></div>
+    <div class="grid-4 reveal">
+          </div>
+  </div></section>
+
+  <section class="section section-alt"><div class="container">
+    <div class="section-head center reveal"><span class="eyebrow">Where To Stay</span><h2 class="section-title">Three Addresses, One Standard</h2></div>
+    <div class="grid-3 reveal">
+          </div>
+  </div></section>
+</section>
+
+<!-- ════════════════ ABOUT ════════════════ -->
+<section id="page-about" class="page">
+  <section class="page-hero"><div class="container">
+    <div class="breadcrumb"><button data-nav="home">Home</button> / About Us</div>
+    <h1>Three Decades of Bangladeshi Hospitality</h1>
+    <p>Sea Shell Group is a pathfinder in Bangladesh's food &amp; hospitality industry — built in Uttara, Dhaka, and still rooted there since 1995.</p>
+  </div></section>
+  <section class="section"><div class="container">
+    <div class="grid-2 reveal" style="align-items:center">
+      <div><span class="eyebrow">Our Story</span>
+        <h2 class="section-title">From One Dining Room to a Whole Neighbourhood</h2>
+        <p style="color:var(--ink-soft);margin:1rem 0">Sea Shell Group began in 1995 with a single restaurant and party hall in Uttara. Three decades on, that one idea — good food and gracious hosting — has grown into four restaurants, a dedicated convention hall and three properties, all within Uttara.</p>
+        <div class="chip-row"><span class="chip">Est. 1995</span><span class="chip">Uttara, Dhaka</span><span class="chip gold">4 Dining Concepts</span><span class="chip gold">4 Party Halls</span></div>
+      </div>
+      <div class="ph-img t1 ratio-3-4 has-photo" style="border-radius:24px;background-image:url('https://images.unsplash.com/photo-1524824267900-2fa9cbf7a506?q=80&w=900&auto=format&fit=crop');background-size:cover;background-position:center;"></div>
+    </div>
+  </div></section>
+  <section class="section section-alt"><div class="container">
+    <div class="grid-2 reveal">
+      <div class="info-card"><h4><i class="fa-solid fa-bullseye"></i> Our Mission</h4><p>To make exceptional dining and flawless event hosting accessible under one trusted roof — serving every guest, from a weekday family lunch to a 500-guest wedding, with consistent quality, warmth and value.</p></div>
+      <div class="info-card"><h4><i class="fa-solid fa-eye"></i> Our Vision</h4><p>To remain Bangladesh's most trusted hospitality name in Uttara and beyond — growing our family of restaurants, banquet halls and stays while never losing the personal care that started in 1995.</p></div>
+    </div>
+  </div></section>
+  <section class="section section-lagoon" id="sister-concern"><div class="container">
+    <div class="section-head center reveal"><span class="eyebrow" style="color:var(--gold-light)">Our Group</span><h2 class="section-title">Sister Concerns</h2></div>
+    <div class="grid-2 reveal" style="gap:20px">
+          </div>
+  </div></section>
+</section>
+
+<!-- ════════════════ MENU RESTAURANT ════════════════ -->
+<section id="page-menu-restaurant" class="page">
+  <section class="page-hero"><div class="container">
+    <div class="breadcrumb"><button data-nav="home">Home</button> / Menu / Restaurant Menu</div>
+    <h1>Restaurant Menu</h1>
+    <p>35 dishes across six cuisines — browse by cuisine below.</p>
+  </div></section>
+  <section class="section"><div class="container">
+    <div class="tabs reveal" id="menuTabs">
+      <div class="tab-buttons">
+                <button class="active" data-tab="chinese">Chinese</button>
+                <button  data-tab="desserts">Desserts & Drinks</button>
+                <button  data-tab="multi">Multicuisine</button>
+                <button  data-tab="sichuan">Sichuan</button>
+                <button  data-tab="thai">Thai</button>
+                <button  data-tab="turkish">Turkish</button>
+              </div>
+            <div class="tab-panel active" data-tab="chinese">
+                <div class="picks-strip">
+                    <div class="dish-card">
+            <div class="ph-img t1 ratio-4-3 " style="border-radius:0;">
+              <i class="fa-solid fa-utensils"></i><span class="ph-tag">Chef's Pick</span>            </div>
+            <div class="dc-body"><h4>Chicken Manchurian</h4><span class="price">৳ 730</span></div>
+          </div>
+                    <div class="dish-card">
+            <div class="ph-img t2 ratio-4-3 " style="border-radius:0;">
+              <i class="fa-solid fa-utensils"></i><span class="ph-tag">Chef's Pick</span>            </div>
+            <div class="dc-body"><h4>Prawn Garlic Butter</h4><span class="price">Small ৳ 850 &middot; Large ৳ 1100</span></div>
+          </div>
+                    <div class="dish-card">
+            <div class="ph-img t3 ratio-4-3 " style="border-radius:0;">
+              <i class="fa-solid fa-utensils"></i><span class="ph-tag">Chef's Pick</span>            </div>
+            <div class="dc-body"><h4>Sweet &amp; Sour Fish</h4><span class="price">Small ৳ 780 &middot; Large ৳ 1000</span></div>
+          </div>
+                  </div>
+                <div class="menu-list-wrap">
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Chicken</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Chicken Manchurian</span>
+                <span class="mr-price">৳ 730</span>
+              </div>
+                            <div class="menu-row">
+                <span class="mr-name">Chicken Sweet &amp; Sour</span>
+                <span class="mr-price">Small ৳ 650 &middot; Large ৳ 800</span>
+              </div>
+                            <div class="menu-row">
+                <span class="mr-name">Honey Chicken</span>
+                <span class="mr-price">৳ 750</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Beef</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Beef Black Bean Sauce</span>
+                <span class="mr-price">Small ৳ 780 &middot; Large ৳ 980</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Soups</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Hot &amp; Sour Soup</span>
+                <span class="mr-price">Small ৳ 310 &middot; Large ৳ 450</span>
+              </div>
+                            <div class="menu-row">
+                <span class="mr-name">Chicken Corn Soup</span>
+                <span class="mr-price">Small ৳ 290 &middot; Large ৳ 420</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Prawn</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Prawn Garlic Butter</span>
+                <span class="mr-price">Small ৳ 850 &middot; Large ৳ 1100</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Fish</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Sweet &amp; Sour Fish</span>
+                <span class="mr-price">Small ৳ 780 &middot; Large ৳ 1000</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Rice</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Mixed Fried Rice</span>
+                <span class="mr-price">Small ৳ 390 &middot; Large ৳ 550</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Chow Mein &amp; Noodles</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Chicken Chow Mein</span>
+                <span class="mr-price">Small ৳ 420 &middot; Large ৳ 580</span>
+              </div>
+                          </div>
+          </div>
+                  </div>
+      </div>
+            <div class="tab-panel " data-tab="desserts">
+                <div class="picks-strip">
+                    <div class="dish-card">
+            <div class="ph-img t1 ratio-4-3 " style="border-radius:0;">
+              <i class="fa-solid fa-utensils"></i><span class="ph-tag">Chef's Pick</span>            </div>
+            <div class="dc-body"><h4>Movenpick Single Scoop Ice Cream</h4><span class="price">৳ 280</span></div>
+          </div>
+                  </div>
+                <div class="menu-list-wrap">
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Desserts</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Movenpick Single Scoop Ice Cream</span>
+                <span class="mr-price">৳ 280</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Hot Beverages</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Malai Cha</span>
+                <span class="mr-price">৳ 60</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Fresh Juice</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Mixed Fruit Juice</span>
+                <span class="mr-price">৳ 180</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Smoothies</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Strawberry Smoothie</span>
+                <span class="mr-price">৳ 220</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Soft Drinks &amp; Water</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Mineral Water</span>
+                <span class="mr-price">৳ 30</span>
+              </div>
+                          </div>
+          </div>
+                  </div>
+      </div>
+            <div class="tab-panel " data-tab="multi">
+                <div class="picks-strip">
+                    <div class="dish-card">
+            <div class="ph-img t1 ratio-4-3 " style="border-radius:0;">
+              <i class="fa-solid fa-utensils"></i><span class="ph-tag">Chef's Pick</span>            </div>
+            <div class="dc-body"><h4>Mutton Hyderabadi Biryani</h4><span class="price">৳ 750</span></div>
+          </div>
+                    <div class="dish-card">
+            <div class="ph-img t2 ratio-4-3 " style="border-radius:0;">
+              <i class="fa-solid fa-utensils"></i><span class="ph-tag">Chef's Pick</span>            </div>
+            <div class="dc-body"><h4>Tandoori Special Panjabi Platter</h4><span class="price">৳ 1,100</span></div>
+          </div>
+                    <div class="dish-card">
+            <div class="ph-img t3 ratio-4-3 " style="border-radius:0;">
+              <i class="fa-solid fa-utensils"></i><span class="ph-tag">Chef's Pick</span>            </div>
+            <div class="dc-body"><h4>Reshmi Chicken Butter Masala</h4><span class="price">৳ 650</span></div>
+          </div>
+                    <div class="dish-card">
+            <div class="ph-img t4 ratio-4-3 " style="border-radius:0;">
+              <i class="fa-solid fa-utensils"></i><span class="ph-tag">Chef's Pick</span>            </div>
+            <div class="dc-body"><h4>Lahori Nehari</h4><span class="price">Small ৳ 350 &middot; Large ৳ 700</span></div>
+          </div>
+                  </div>
+                <div class="menu-list-wrap">
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Biryani &amp; Pulao</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Mutton Hyderabadi Biryani</span>
+                <span class="mr-price">৳ 750</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Tandoori &amp; Kababs</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Tandoori Special Panjabi Platter</span>
+                <span class="mr-price">৳ 1,100</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Chicken Curry</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Reshmi Chicken Butter Masala</span>
+                <span class="mr-price">৳ 650</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Beef Curry</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Lahori Nehari</span>
+                <span class="mr-price">Small ৳ 350 &middot; Large ৳ 700</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Dal</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Dilkush Dal</span>
+                <span class="mr-price">৳ 290</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Naan, Kulcha &amp; Tandoori Bread</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Garlic Naan</span>
+                <span class="mr-price">৳ 90</span>
+              </div>
+                          </div>
+          </div>
+                  </div>
+      </div>
+            <div class="tab-panel " data-tab="sichuan">
+                <div class="picks-strip">
+                    <div class="dish-card">
+            <div class="ph-img t1 ratio-4-3 " style="border-radius:0;">
+              <i class="fa-solid fa-utensils"></i><span class="ph-tag">Chef's Pick</span>            </div>
+            <div class="dc-body"><h4>Sichuan Prawn Soup</h4><span class="price">Small ৳ 490 &middot; Large ৳ 680</span></div>
+          </div>
+                    <div class="dish-card">
+            <div class="ph-img t2 ratio-4-3 " style="border-radius:0;">
+              <i class="fa-solid fa-utensils"></i><span class="ph-tag">Chef's Pick</span>            </div>
+            <div class="dc-body"><h4>Peking Style Chicken</h4><span class="price">Small ৳ 720 &middot; Large ৳ 950</span></div>
+          </div>
+                    <div class="dish-card">
+            <div class="ph-img t3 ratio-4-3 " style="border-radius:0;">
+              <i class="fa-solid fa-utensils"></i><span class="ph-tag">Chef's Pick</span>            </div>
+            <div class="dc-body"><h4>Shredded Beef Sichuan</h4><span class="price">Small ৳ 780 &middot; Large ৳ 1020</span></div>
+          </div>
+                  </div>
+                <div class="menu-list-wrap">
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Soups &amp; Sizzlers</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Sichuan Prawn Soup</span>
+                <span class="mr-price">Small ৳ 490 &middot; Large ৳ 680</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Chicken</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Peking Style Chicken</span>
+                <span class="mr-price">Small ৳ 720 &middot; Large ৳ 950</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Beef</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Shredded Beef Sichuan</span>
+                <span class="mr-price">Small ৳ 780 &middot; Large ৳ 1020</span>
+              </div>
+                          </div>
+          </div>
+                  </div>
+      </div>
+            <div class="tab-panel " data-tab="thai">
+                <div class="picks-strip">
+                    <div class="dish-card">
+            <div class="ph-img t1 ratio-4-3 " style="border-radius:0;">
+              <i class="fa-solid fa-utensils"></i><span class="ph-tag">Chef's Pick</span>            </div>
+            <div class="dc-body"><h4>Tom Yum Goong</h4><span class="price">Small ৳ 450 &middot; Large ৳ 650</span></div>
+          </div>
+                    <div class="dish-card">
+            <div class="ph-img t2 ratio-4-3 " style="border-radius:0;">
+              <i class="fa-solid fa-utensils"></i><span class="ph-tag">Chef's Pick</span>            </div>
+            <div class="dc-body"><h4>Gai Yang Grilled Chicken</h4><span class="price">৳ 1,050</span></div>
+          </div>
+                  </div>
+                <div class="menu-list-wrap">
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Soups</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Tom Yum Goong</span>
+                <span class="mr-price">Small ৳ 450 &middot; Large ৳ 650</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Chicken</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Gai Yang Grilled Chicken</span>
+                <span class="mr-price">৳ 1,050</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Prawn</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Prawn Red Curry</span>
+                <span class="mr-price">Small ৳ 780 &middot; Large ৳ 1050</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Beef</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Thai Beef Basil</span>
+                <span class="mr-price">Small ৳ 750 &middot; Large ৳ 980</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Rice</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Thai Basil Fried Rice</span>
+                <span class="mr-price">Small ৳ 380 &middot; Large ৳ 520</span>
+              </div>
+                          </div>
+          </div>
+                  </div>
+      </div>
+            <div class="tab-panel " data-tab="turkish">
+                <div class="picks-strip">
+                    <div class="dish-card">
+            <div class="ph-img t1 ratio-4-3 " style="border-radius:0;">
+              <i class="fa-solid fa-utensils"></i><span class="ph-tag">Chef's Pick</span>            </div>
+            <div class="dc-body"><h4>Chicken Adana Kabab</h4><span class="price">৳ 650</span></div>
+          </div>
+                    <div class="dish-card">
+            <div class="ph-img t2 ratio-4-3 " style="border-radius:0;">
+              <i class="fa-solid fa-utensils"></i><span class="ph-tag">Chef's Pick</span>            </div>
+            <div class="dc-body"><h4>Sky Turkish Special Mixed Kabab</h4><span class="price">৳ 1,750</span></div>
+          </div>
+                    <div class="dish-card">
+            <div class="ph-img t3 ratio-4-3 " style="border-radius:0;">
+              <i class="fa-solid fa-utensils"></i><span class="ph-tag">Chef's Pick</span>            </div>
+            <div class="dc-body"><h4>Beef Exclusive Kabab</h4><span class="price">৳ 2,090</span></div>
+          </div>
+                    <div class="dish-card">
+            <div class="ph-img t4 ratio-4-3 " style="border-radius:0;">
+              <i class="fa-solid fa-utensils"></i><span class="ph-tag">Chef's Pick</span>            </div>
+            <div class="dc-body"><h4>Turkish Mixed Mezze</h4><span class="price">৳ 890</span></div>
+          </div>
+                  </div>
+                <div class="menu-list-wrap">
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Chicken Kababs</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Chicken Adana Kabab</span>
+                <span class="mr-price">৳ 650</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Mixed Kababs</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Sky Turkish Special Mixed Kabab</span>
+                <span class="mr-price">৳ 1,750</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Beef Kababs</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Beef Exclusive Kabab</span>
+                <span class="mr-price">৳ 2,090</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Mezze &amp; Salads</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Turkish Mixed Mezze</span>
+                <span class="mr-price">৳ 890</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Shawarma Wraps</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Chicken Shawarma</span>
+                <span class="mr-price">৳ 380</span>
+              </div>
+                          </div>
+          </div>
+                    <div class="menu-cat">
+            <h4><i class="fa-solid fa-circle-dot"></i> Breads</h4>
+            <div class="menu-cols">
+                            <div class="menu-row">
+                <span class="mr-name">Turkish Bread</span>
+                <span class="mr-price">৳ 120</span>
+              </div>
+                          </div>
+          </div>
+                  </div>
+      </div>
+          </div>
+    <p class="menu-note" style="text-align:center;margin-top:2rem">Prices in ৳ (BDT). VAT &amp; service charge applied per government rules.</p>
+  </div></section>
+</section>
+
+<!-- ════════════════ MENU PARTY ════════════════ -->
+<section id="page-menu-party" class="page">
+  <section class="page-hero"><div class="container">
+    <div class="breadcrumb"><button data-nav="home">Home</button> / Menu / Party Menu</div>
+    <h1>Party &amp; Banquet Packages</h1>
+    <p>Bangladeshi, Thai &amp; Chinese event packages for weddings, holud, birthdays and corporate functions.</p>
+  </div></section>
+  <section class="section"><div class="container">
+    <div class="tabs reveal">
+      <div class="tab-buttons">
+                <button class="active" data-tab="bd">বাংলাদেশি</button>
+                <button  data-tab="holud">হলুদ সন্ধ্যা</button>
+                <button  data-tab="thai">Thai &amp; Chinese</button>
+                <button  data-tab="special">Special Order</button>
+              </div>
+            <div class="tab-panel active" data-tab="bd">
+                <div class="grid-3">
+                    <div class="package-card featured">
+            <span class="pc-badge">সিগনেচার</span>            <h4 class="bn">স্পেশাল প্যাকেজ ০১</h4>
+            <p style="font-size:.8rem;color:var(--ink-soft);margin:.2rem 0">Special Package 01</p>            <div class="pc-price">৳ ১,২৫০ / জন</div>
+            <div class="pc-cap">Min 100 guests</div>                        <details><summary>কী কী থাকবে</summary>
+              <ul class="pc-items"><li><i class="fa-solid fa-check"></i>আলু বোখারার চাটনি / আচার</li><li><i class="fa-solid fa-check"></i>কাচ্চি বিরিয়ানি</li><li><i class="fa-solid fa-check"></i>গুড় ফিরনি / ফ্রুটস জর্দা / কাপ দই</li><li><i class="fa-solid fa-check"></i>চিকেন রোস্ট</li><li><i class="fa-solid fa-check"></i>টিক্কা কাবাব / জালি কাবাব</li><li><i class="fa-solid fa-check"></i>পিস সালাদ / মিক্সড সালাদ</li><li><i class="fa-solid fa-check"></i>বোরহানি / সফট ড্রিংক্স</li><li><i class="fa-solid fa-check"></i>মিনারেল ওয়াটার</li></ul>
+            </details>
+                        <button class="btn btn-primary btn-block" data-nav="party-palace" data-anchor="event-inquiry">ইনকোয়ারি করুন</button>
+          </div>
+                    <div class="package-card ">
+                        <h4 class="bn">বাংলাদেশি প্যাকেজ ০২</h4>
+            <p style="font-size:.8rem;color:var(--ink-soft);margin:.2rem 0">Bangladeshi Package 02</p>            <div class="pc-price">৳ ১,১০০ / জন</div>
+            <div class="pc-cap">Min 80 guests</div>                        <details><summary>কী কী থাকবে</summary>
+              <ul class="pc-items"><li><i class="fa-solid fa-check"></i>আলু বোখারার চাটনি / আচার</li><li><i class="fa-solid fa-check"></i>গুড় ফিরনি / ফ্রুটস জর্দা / কাপ দই</li><li><i class="fa-solid fa-check"></i>চিকেন পোলাও</li><li><i class="fa-solid fa-check"></i>চিকেন রেজালা</li><li><i class="fa-solid fa-check"></i>টিক্কা কাবাব / শামি কাবাব / ডিম ফ্রাই</li><li><i class="fa-solid fa-check"></i>পিস সালাদ / মিক্সড সালাদ</li><li><i class="fa-solid fa-check"></i>বোরহানি / সফট ড্রিংক্স</li><li><i class="fa-solid fa-check"></i>মিনারেল ওয়াটার</li></ul>
+            </details>
+                        <button class="btn btn-outline btn-block" data-nav="party-palace" data-anchor="event-inquiry">ইনকোয়ারি করুন</button>
+          </div>
+                    <div class="package-card ">
+                        <h4 class="bn">বাংলাদেশি প্যাকেজ ০৩</h4>
+            <p style="font-size:.8rem;color:var(--ink-soft);margin:.2rem 0">Bangladeshi Package 03</p>            <div class="pc-price">৳ ১,১০০ – ১,২০০ / জন</div>
+                                    <details><summary>কী কী থাকবে</summary>
+              <ul class="pc-items"><li><i class="fa-solid fa-check"></i>গরুর রেজালা / খাসির রেজালা</li><li><i class="fa-solid fa-check"></i>চিকেন রোস্ট</li><li><i class="fa-solid fa-check"></i>টিক্কা কাবাব / শামি কাবাব / ডিম ফ্রাই</li><li><i class="fa-solid fa-check"></i>বোরহানি / সফট ড্রিংক্স</li><li><i class="fa-solid fa-check"></i>সাদা পোলাও / পিস পোলাও</li></ul>
+            </details>
+                        <button class="btn btn-outline btn-block" data-nav="party-palace" data-anchor="event-inquiry">ইনকোয়ারি করুন</button>
+          </div>
+                    <div class="package-card ">
+                        <h4 class="bn">বাংলাদেশি প্যাকেজ ০৪</h4>
+            <p style="font-size:.8rem;color:var(--ink-soft);margin:.2rem 0">Bangladeshi Package 04</p>            <div class="pc-price">৳ ১,১২০ – ১,৩৪০ / জন</div>
+                                    <details><summary>কী কী থাকবে</summary>
+              <ul class="pc-items"><li><i class="fa-solid fa-check"></i>চিকেন রেজালা / গরুর রেজালা / খাসির রেজালা</li><li><i class="fa-solid fa-check"></i>চিকেন রোস্ট / তন্দুরি মুরগি</li><li><i class="fa-solid fa-check"></i>টিক্কা কাবাব / শামি কাবাব / ডিম ফ্রাই</li><li><i class="fa-solid fa-check"></i>ফিশ ফ্রাই রুই / ফিশ দোপেঁয়াজা</li><li><i class="fa-solid fa-check"></i>সাদা পোলাও / জিরা পোলাও</li></ul>
+            </details>
+                        <button class="btn btn-outline btn-block" data-nav="party-palace" data-anchor="event-inquiry">ইনকোয়ারি করুন</button>
+          </div>
+                    <div class="package-card ">
+                        <h4 class="bn">বাংলাদেশি প্যাকেজ ০৫</h4>
+            <p style="font-size:.8rem;color:var(--ink-soft);margin:.2rem 0">Bangladeshi Package 05</p>            <div class="pc-price">৳ ১,১৪০ – ১,২৪০ / জন</div>
+                                    <details><summary>কী কী থাকবে</summary>
+              <ul class="pc-items"><li><i class="fa-solid fa-check"></i>আলু বোখারার চাটনি / আচার</li><li><i class="fa-solid fa-check"></i>গরুর রেজালা / খাসির রেজালা</li><li><i class="fa-solid fa-check"></i>গুড় ফিরনি / ফ্রুটস জর্দা / কাপ দই</li><li><i class="fa-solid fa-check"></i>চাইনিজ মিক্সড ভেজিটেবল</li><li><i class="fa-solid fa-check"></i>চিকেন বল পোলাও</li><li><i class="fa-solid fa-check"></i>চিকেন রোস্ট / চিকেন ফ্রাই</li><li><i class="fa-solid fa-check"></i>টিক্কা কাবাব / শামি কাবাব / ডিম ফ্রাই</li><li><i class="fa-solid fa-check"></i>পিস সালাদ / মিক্সড সালাদ</li><li><i class="fa-solid fa-check"></i>বোরহানি / সফট ড্রিংক্স</li><li><i class="fa-solid fa-check"></i>মিনারেল ওয়াটার</li></ul>
+            </details>
+                        <button class="btn btn-outline btn-block" data-nav="party-palace" data-anchor="event-inquiry">ইনকোয়ারি করুন</button>
+          </div>
+                  </div>
+      </div>
+            <div class="tab-panel " data-tab="holud">
+                <div class="grid-3">
+                    <div class="package-card featured">
+            <span class="pc-badge">সেরা পছন্দ</span>            <h4 class="bn">স্পেশাল প্যাকেজ ০১</h4>
+            <p style="font-size:.8rem;color:var(--ink-soft);margin:.2rem 0">Holud Special 01</p>            <div class="pc-price">৳ ১,০০০ / জন</div>
+                                    <details><summary>কী কী থাকবে</summary>
+              <ul class="pc-items"><li><i class="fa-solid fa-check"></i>কাচ্চি বিরিয়ানি</li><li><i class="fa-solid fa-check"></i>গুড় ফিরনি / কাপ দই / আইসক্রিম</li><li><i class="fa-solid fa-check"></i>গ্রিন সালাদ</li><li><i class="fa-solid fa-check"></i>টিক্কা কাবাব / ফিশ কাটলেট</li><li><i class="fa-solid fa-check"></i>মিনারেল ওয়াটার</li><li><i class="fa-solid fa-check"></i>সফট ড্রিংক্স / বোরহানি</li></ul>
+            </details>
+                        <button class="btn btn-primary btn-block" data-nav="party-palace" data-anchor="event-inquiry">ইনকোয়ারি করুন</button>
+          </div>
+                    <div class="package-card ">
+                        <h4 class="bn">স্পেশাল প্যাকেজ ০২</h4>
+            <p style="font-size:.8rem;color:var(--ink-soft);margin:.2rem 0">Holud Special 02</p>            <div class="pc-price">৳ ৯০০ / জন</div>
+                                    <details><summary>কী কী থাকবে</summary>
+              <ul class="pc-items"><li><i class="fa-solid fa-check"></i>গুড় ফিরনি / কাপ দই</li><li><i class="fa-solid fa-check"></i>গ্রিন সালাদ</li><li><i class="fa-solid fa-check"></i>টিক্কা কাবাব / ডিম ভুনা</li><li><i class="fa-solid fa-check"></i>মিনারেল ওয়াটার</li><li><i class="fa-solid fa-check"></i>মোরগ পোলাও / বিফ ভুনা খিচুড়ি</li><li><i class="fa-solid fa-check"></i>সফট ড্রিংক্স / বোরহানি</li></ul>
+            </details>
+                        <button class="btn btn-outline btn-block" data-nav="party-palace" data-anchor="event-inquiry">ইনকোয়ারি করুন</button>
+          </div>
+                    <div class="package-card ">
+                        <h4 class="bn">স্পেশাল প্যাকেজ ০৩</h4>
+            <p style="font-size:.8rem;color:var(--ink-soft);margin:.2rem 0">Holud Special 03</p>            <div class="pc-price">৳ ৮৫০ – ১,০০০ / জন</div>
+                                    <details><summary>কী কী থাকবে</summary>
+              <ul class="pc-items"><li><i class="fa-solid fa-check"></i>গুড় ফিরনি / কাপ দই / আইসক্রিম</li><li><i class="fa-solid fa-check"></i>গ্রিন সালাদ</li><li><i class="fa-solid fa-check"></i>চিকেন / বিফ / মাটন ভুনা</li><li><i class="fa-solid fa-check"></i>টিক্কা কাবাব / জালি কাবাব</li><li><i class="fa-solid fa-check"></i>পরোটা / বাসমতি চালের ভাত / পোলাও</li><li><i class="fa-solid fa-check"></i>মিনারেল ওয়াটার</li><li><i class="fa-solid fa-check"></i>সফট ড্রিংক্স / বোরহানি</li></ul>
+            </details>
+                        <button class="btn btn-outline btn-block" data-nav="party-palace" data-anchor="event-inquiry">ইনকোয়ারি করুন</button>
+          </div>
+                    <div class="package-card ">
+                        <h4 class="bn">স্পেশাল প্যাকেজ ০৪</h4>
+            <p style="font-size:.8rem;color:var(--ink-soft);margin:.2rem 0">Holud Special 04</p>            <div class="pc-price">৳ ৯০০ / জন</div>
+                                    <details><summary>কী কী থাকবে</summary>
+              <ul class="pc-items"><li><i class="fa-solid fa-check"></i>গুড় ফিরনি / কাপ দই</li><li><i class="fa-solid fa-check"></i>গ্রিন সালাদ</li><li><i class="fa-solid fa-check"></i>টিক্কা কাবাব / ডিম ভুনা</li><li><i class="fa-solid fa-check"></i>বিফ তেহারি / বিফ ভুনা খিচুড়ি</li><li><i class="fa-solid fa-check"></i>মিনারেল ওয়াটার</li><li><i class="fa-solid fa-check"></i>সফট ড্রিংক্স / বোরহানি</li></ul>
+            </details>
+                        <button class="btn btn-outline btn-block" data-nav="party-palace" data-anchor="event-inquiry">ইনকোয়ারি করুন</button>
+          </div>
+                    <div class="package-card ">
+                        <h4 class="bn">স্পেশাল প্যাকেজ ০৫</h4>
+            <p style="font-size:.8rem;color:var(--ink-soft);margin:.2rem 0">Holud Special 05</p>            <div class="pc-price">৳ ৮৫০ / জন</div>
+                                    <details><summary>কী কী থাকবে</summary>
+              <ul class="pc-items"><li><i class="fa-solid fa-check"></i>গুড় ফিরনি / কাপ দই</li><li><i class="fa-solid fa-check"></i>গ্রিন সালাদ</li><li><i class="fa-solid fa-check"></i>চিকেন রোস্ট</li><li><i class="fa-solid fa-check"></i>ডিমের কোর্মা</li><li><i class="fa-solid fa-check"></i>মিনারেল ওয়াটার</li><li><i class="fa-solid fa-check"></i>সফট ড্রিংক্স / বোরহানি</li><li><i class="fa-solid fa-check"></i>সাদা পোলাও</li></ul>
+            </details>
+                        <button class="btn btn-outline btn-block" data-nav="party-palace" data-anchor="event-inquiry">ইনকোয়ারি করুন</button>
+          </div>
+                  </div>
+      </div>
+            <div class="tab-panel " data-tab="thai">
+                <div class="grid-3">
+                    <div class="package-card featured">
+            <span class="pc-badge">Popular</span>            <h4 class="bn">Thai Package 1</h4>
+            <p style="font-size:.8rem;color:var(--ink-soft);margin:.2rem 0">Thai Package 1</p>            <div class="pc-price">৳ 1,000 / head</div>
+            <div class="pc-cap">Per table qty shown</div>                        <details><summary>কী কী থাকবে</summary>
+              <ul class="pc-items"><li><i class="fa-solid fa-check"></i>Chicken / Prawn Red Curry (×4)</li><li><i class="fa-solid fa-check"></i>Firni / Sweet Curd / Rasgulla</li><li><i class="fa-solid fa-check"></i>Fried Chicken Thai Style (×4)</li><li><i class="fa-solid fa-check"></i>Mineral Water</li><li><i class="fa-solid fa-check"></i>Prawn on Toast / Finger Rolls / Wonton (×4)</li><li><i class="fa-solid fa-check"></i>Soft Drinks (×1)</li><li><i class="fa-solid fa-check"></i>Thai Mixed Fried Rice (×3)</li><li><i class="fa-solid fa-check"></i>Tom Yum Soup (×4)</li></ul>
+            </details>
+                        <button class="btn btn-primary btn-block" data-nav="party-palace" data-anchor="event-inquiry">ইনকোয়ারি করুন</button>
+          </div>
+                    <div class="package-card ">
+                        <h4 class="bn">Thai Package 2</h4>
+            <p style="font-size:.8rem;color:var(--ink-soft);margin:.2rem 0">Thai Package 2</p>            <div class="pc-price">৳ 1,040 / head</div>
+                                    <details><summary>কী কী থাকবে</summary>
+              <ul class="pc-items"><li><i class="fa-solid fa-check"></i>Firni / Sweet Curd / Rasgulla</li><li><i class="fa-solid fa-check"></i>Fried Chicken (×4)</li><li><i class="fa-solid fa-check"></i>Mineral Water</li><li><i class="fa-solid fa-check"></i>Mixed Clear Thai Soup (×4)</li><li><i class="fa-solid fa-check"></i>Mixed Fried Rice with Chicken or Prawn (×3)</li><li><i class="fa-solid fa-check"></i>Sizzling Beef / Chicken / Foil Chicken (×4)</li><li><i class="fa-solid fa-check"></i>Soft Drinks (×1)</li><li><i class="fa-solid fa-check"></i>Spring Roll / Fish or Prawn Cake (×4)</li></ul>
+            </details>
+                        <button class="btn btn-outline btn-block" data-nav="party-palace" data-anchor="event-inquiry">ইনকোয়ারি করুন</button>
+          </div>
+                    <div class="package-card ">
+                        <h4 class="bn">Chinese Package 1</h4>
+            <p style="font-size:.8rem;color:var(--ink-soft);margin:.2rem 0">Chinese Package 1</p>            <div class="pc-price">৳ 830 / head</div>
+                                    <details><summary>কী কী থাকবে</summary>
+              <ul class="pc-items"><li><i class="fa-solid fa-check"></i>Chicken Corn Soup (×4)</li><li><i class="fa-solid fa-check"></i>Chicken Fried Rice (×3)</li><li><i class="fa-solid fa-check"></i>Firni / Sweet Curd / Rasgulla</li><li><i class="fa-solid fa-check"></i>Fried Chicken 6 pcs (×3)</li><li><i class="fa-solid fa-check"></i>Fried Wonton (×4)</li><li><i class="fa-solid fa-check"></i>Mineral Water</li><li><i class="fa-solid fa-check"></i>Mixed Vegetable with Chicken / Beef / Prawn</li><li><i class="fa-solid fa-check"></i>Soft Drinks (×1)</li></ul>
+            </details>
+                        <button class="btn btn-outline btn-block" data-nav="party-palace" data-anchor="event-inquiry">ইনকোয়ারি করুন</button>
+          </div>
+                    <div class="package-card ">
+                        <h4 class="bn">Chinese Package 2</h4>
+            <p style="font-size:.8rem;color:var(--ink-soft);margin:.2rem 0">Chinese Package 2</p>            <div class="pc-price">৳ 930 / head</div>
+                                    <details><summary>কী কী থাকবে</summary>
+              <ul class="pc-items"><li><i class="fa-solid fa-check"></i>Chicken Fried Rice (×3)</li><li><i class="fa-solid fa-check"></i>Firni / Sweet Curd / Rasgulla</li><li><i class="fa-solid fa-check"></i>Fried Chicken 12 pcs (×4)</li><li><i class="fa-solid fa-check"></i>Fried Wonton / Spring Roll (×4)</li><li><i class="fa-solid fa-check"></i>Mineral Water</li><li><i class="fa-solid fa-check"></i>Mixed Vegetable (×4)</li><li><i class="fa-solid fa-check"></i>Prawn Masala / Chicken Masala (×4)</li><li><i class="fa-solid fa-check"></i>Soft Drinks (×1)</li><li><i class="fa-solid fa-check"></i>Thai Soup / Corn Soup (×4)</li></ul>
+            </details>
+                        <button class="btn btn-outline btn-block" data-nav="party-palace" data-anchor="event-inquiry">ইনকোয়ারি করুন</button>
+          </div>
+                  </div>
+      </div>
+            <div class="tab-panel " data-tab="special">
+                <div class="grid-3">
+                    <div class="package-card ">
+                        <h4 class="bn">ভিআইপি অ্যাড-অন ০১</h4>
+            <p style="font-size:.8rem;color:var(--ink-soft);margin:.2rem 0">VIP Add-on 01</p>            <div class="pc-price">৳ ৩০০ / জন</div>
+            <div class="pc-cap">Add to any package</div>                        <details><summary>কী কী থাকবে</summary>
+              <ul class="pc-items"><li><i class="fa-solid fa-check"></i>তন্দুরি রুটি</li><li><i class="fa-solid fa-check"></i>বিফ ভুনা / বিফ কালো ভুনা</li></ul>
+            </details>
+                        <button class="btn btn-outline btn-block" data-nav="party-palace" data-anchor="event-inquiry">ইনকোয়ারি করুন</button>
+          </div>
+                    <div class="package-card ">
+                        <h4 class="bn">ভিআইপি অ্যাড-অন ০২</h4>
+            <p style="font-size:.8rem;color:var(--ink-soft);margin:.2rem 0">VIP Add-on 02</p>            <div class="pc-price">৳ ৩৫০ / জন</div>
+            <div class="pc-cap">Add to any package</div>                        <details><summary>কী কী থাকবে</summary>
+              <ul class="pc-items"><li><i class="fa-solid fa-check"></i>তন্দুরি রুটি</li><li><i class="fa-solid fa-check"></i>মাটন ভুনা</li></ul>
+            </details>
+                        <button class="btn btn-outline btn-block" data-nav="party-palace" data-anchor="event-inquiry">ইনকোয়ারি করুন</button>
+          </div>
+                    <div class="package-card ">
+                        <h4 class="bn">স্পেশাল ডিশ ০১</h4>
+            <p style="font-size:.8rem;color:var(--ink-soft);margin:.2rem 0">Special Dish 01</p>            <div class="pc-price">৳ ১৬,০০০ / order</div>
+            <div class="pc-cap">Full platter</div>                        <details><summary>কী কী থাকবে</summary>
+              <ul class="pc-items"><li><i class="fa-solid fa-check"></i>আস্ত খাসি</li><li><i class="fa-solid fa-check"></i>কাবাব</li><li><i class="fa-solid fa-check"></i>ডিম</li><li><i class="fa-solid fa-check"></i>৪টি আস্ত মুরগি রোস্ট</li></ul>
+            </details>
+                        <button class="btn btn-outline btn-block" data-nav="party-palace" data-anchor="event-inquiry">ইনকোয়ারি করুন</button>
+          </div>
+                    <div class="package-card ">
+                        <h4 class="bn">স্পেশাল ডিশ ০২</h4>
+            <p style="font-size:.8rem;color:var(--ink-soft);margin:.2rem 0">Special Dish 02</p>            <div class="pc-price">৳ ৮,০০০ / order</div>
+                                    <details><summary>কী কী থাকবে</summary>
+              <ul class="pc-items"><li><i class="fa-solid fa-check"></i>কাবাব</li><li><i class="fa-solid fa-check"></i>ডিম</li><li><i class="fa-solid fa-check"></i>ফিশ ফ্রাই</li><li><i class="fa-solid fa-check"></i>৪টি আস্ত মুরগি রোস্ট</li></ul>
+            </details>
+                        <button class="btn btn-outline btn-block" data-nav="party-palace" data-anchor="event-inquiry">ইনকোয়ারি করুন</button>
+          </div>
+                  </div>
+      </div>
+          </div>
+  </div></section>
+</section>
+
+<!-- ════════════════ DYNAMIC VENUE PAGES ════════════════ -->
+
+<!-- ════════════════ PARTY PALACE HUB ════════════════ -->
+<section id="page-party-palace" class="page">
+  <section class="page-hero"><div class="container">
+    <div class="breadcrumb"><button data-nav="home">Home</button> / Party Palace &amp; Convention Hall</div>
+    <h1>Party Palace &amp; Convention Hall</h1>
+    <p>Four distinct event venues across Uttara and Purbachal — weddings, holud, birthdays, corporate functions and outdoor picnics.</p>
+    <div class="hero-actions" style="margin-top:1.6rem">
+      <button class="btn btn-gold" data-anchor-self="event-inquiry"><i class="fa-solid fa-calendar-check"></i> Send an Inquiry</button>
+      <button class="btn btn-ghost-light" data-nav="menu-party"><i class="fa-solid fa-list"></i> View Party Packages</button>
+    </div>
+  </div></section>
+
+  <section class="section"><div class="container">
+    <div class="section-head center reveal"><span class="eyebrow">Choose Your Venue</span><h2 class="section-title">Four Event Venues</h2></div>
+    <div class="palace-card-grid reveal">
+          </div>
+  </div></section>
+
+  <section class="section section-alt"><div class="container">
+    <div class="section-head center reveal"><span class="eyebrow">What We Host</span><h2 class="section-title">Events We Specialise In</h2></div>
+    <div class="grid-4 reveal" style="text-align:center">
+            <div class="info-card center"><h4 style="justify-content:center;font-size:1.5rem">💍</h4><p style="font-weight:700;color:var(--lagoon)">Wedding &amp; Reception</p></div>
+            <div class="info-card center"><h4 style="justify-content:center;font-size:1.5rem">🌺</h4><p style="font-weight:700;color:var(--lagoon)">Holud &amp; Engagement</p></div>
+            <div class="info-card center"><h4 style="justify-content:center;font-size:1.5rem">🎂</h4><p style="font-weight:700;color:var(--lagoon)">Birthday Parties</p></div>
+            <div class="info-card center"><h4 style="justify-content:center;font-size:1.5rem">🏢</h4><p style="font-weight:700;color:var(--lagoon)">Corporate &amp; Seminar</p></div>
+            <div class="info-card center"><h4 style="justify-content:center;font-size:1.5rem">🎪</h4><p style="font-weight:700;color:var(--lagoon)">Picnic &amp; Outdoor</p></div>
+            <div class="info-card center"><h4 style="justify-content:center;font-size:1.5rem">🌙</h4><p style="font-weight:700;color:var(--lagoon)">Iftar &amp; Sehri</p></div>
+            <div class="info-card center"><h4 style="justify-content:center;font-size:1.5rem">🎓</h4><p style="font-weight:700;color:var(--lagoon)">Ceremony &amp; Alumni</p></div>
+            <div class="info-card center"><h4 style="justify-content:center;font-size:1.5rem">🤝</h4><p style="font-weight:700;color:var(--lagoon)">Get-together</p></div>
+          </div>
+  </div></section>
+
+  <section class="section" id="event-inquiry"><div class="container">
+    <div class="event-inquiry reveal">
+      <div class="container-inner">
+        <div class="section-head center">
+          <span class="eyebrow" style="color:var(--gold-light)">Event Booking</span>
+          <h2 class="section-title">Convention Hall Inquiry Form</h2>
+          <p class="section-sub" style="color:rgba(251,247,238,.78)">Tell us about your event — we'll reply within 24 hours.</p>
+        </div>
+        <form class="api-form" data-type="party">
+          <div class="bw-grid">
+            <div class="field"><label>Full Name</label><input type="text" name="name" required placeholder="Your name"></div>
+            <div class="field"><label>Phone</label><input type="tel" name="phone" required placeholder="01XXXXXXXXX"></div>
+            <div class="field"><label>Email</label><input type="email" name="email" placeholder="you@email.com"></div>
+            <div class="field"><label>Event Type</label><select name="event_type" required>
+              <option value="">Choose event type</option>
+              <option>Wedding Reception</option><option>Holud / Engagement</option><option>Birthday Party</option>
+              <option>Corporate Seminar</option><option>Picnic / Outdoor Party</option><option>Iftar / Get-together</option><option>Other</option>
+            </select></div>
+            <div class="field"><label>Preferred Venue</label><select name="venue">
+              <option>Not sure — please advise</option>
+                          </select></div>
+            <div class="field"><label>Preferred Package</label><select name="package">
+              <option>No preference</option>
+              <option>Special Package 01 (৳ ১,২৫০ / জন)</option><option>Bangladeshi Package 02 (৳ ১,১০০ / জন)</option><option>Bangladeshi Package 03 (৳ ১,১০০ – ১,২০০ / জন)</option><option>Bangladeshi Package 04 (৳ ১,১২০ – ১,৩৪০ / জন)</option><option>Bangladeshi Package 05 (৳ ১,১৪০ – ১,২৪০ / জন)</option><option>Holud Special 01 (৳ ১,০০০ / জন)</option><option>Holud Special 02 (৳ ৯০০ / জন)</option><option>Holud Special 03 (৳ ৮৫০ – ১,০০০ / জন)</option><option>Holud Special 04 (৳ ৯০০ / জন)</option><option>Holud Special 05 (৳ ৮৫০ / জন)</option><option>VIP Add-on 01 (৳ ৩০০ / জন)</option><option>VIP Add-on 02 (৳ ৩৫০ / জন)</option><option>Special Dish 01 (৳ ১৬,০০০ / order)</option><option>Special Dish 02 (৳ ৮,০০০ / order)</option><option>Thai Package 1 (৳ 1,000 / head)</option><option>Thai Package 2 (৳ 1,040 / head)</option><option>Chinese Package 1 (৳ 830 / head)</option><option>Chinese Package 2 (৳ 930 / head)</option>            </select></div>
+            <div class="field"><label>Event Date</label><input type="date" name="date" required></div>
+            <div class="field"><label>Guest Count</label><input type="number" name="guests" min="10" value="150" required></div>
+            <div class="field full"><label>Additional Details</label><textarea name="details" placeholder="Decor preferences, catering needs, budget, anything else..."></textarea></div>
+          </div>
+          <div class="bw-submit">
+            <button type="submit" class="btn btn-gold"><i class="fa-solid fa-paper-plane"></i> Submit Inquiry</button>
+            <span style="color:rgba(251,247,238,.7)">Or call 01711-282132</span>
+          </div>
+          <div class="form-success"><i class="fa-solid fa-circle-check"></i> Thank you! Our banquet team will contact you within 24 hours.</div>
+        </form>
+      </div>
+    </div>
+  </div></section>
+</section>
+
+<!-- ════════════════ GALLERY ════════════════ -->
+<section id="page-gallery" class="page">
+  <section class="page-hero"><div class="container">
+    <div class="breadcrumb"><button data-nav="home">Home</button> / Gallery</div>
+    <h1>Gallery</h1><p>Photos and videos from all Sea Shell Group venues.</p>
+  </div></section>
+  <section class="section"><div class="container">
+    <div class="gal-filters">
+      <button class="active" data-galfilter="all">All</button>
+      <button data-galfilter="food">Food</button><button data-galfilter="interior">Interior</button><button data-galfilter="events">Events</button><button data-galfilter="rooms">Rooms</button><button data-galfilter="general">General</button>    </div>
+    <div class="gallery-grid" id="mainGalleryGrid">
+            <div class="gallery-item" data-cat="interior" data-lightbox data-cap="Restaurant dining hall" data-photo="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="events" data-lightbox data-cap="Party Palace — wedding reception" data-photo="https://images.unsplash.com/photo-1524824267900-2fa9cbf7a506?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1524824267900-2fa9cbf7a506?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="food" data-lightbox data-cap="Chinese spread" data-photo="https://images.unsplash.com/photo-1585032226651-759b368d7246?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1585032226651-759b368d7246?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="food" data-lightbox data-cap="Mixed kabab platter" data-photo="https://images.unsplash.com/photo-1555939594-58d7cb561ad1?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1555939594-58d7cb561ad1?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="interior" data-lightbox data-cap="Lounge seating" data-photo="https://images.unsplash.com/photo-1667388968964-4aa652df0a9b?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1667388968964-4aa652df0a9b?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="food" data-lightbox data-cap="Kacchi biryani" data-photo="https://images.unsplash.com/photo-1589302168068-964664d93dc0?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1589302168068-964664d93dc0?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="events" data-lightbox data-cap="Convention hall — wedding" data-photo="https://images.unsplash.com/photo-1542665952-14513db15293?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1542665952-14513db15293?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="food" data-lightbox data-cap="Biryani service" data-photo="https://images.unsplash.com/photo-1705174299330-939dd03cc864?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1705174299330-939dd03cc864?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="events" data-lightbox data-cap="Grand hall — wedding reception" data-photo="https://images.unsplash.com/photo-1524824267900-2fa9cbf7a506?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1524824267900-2fa9cbf7a506?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="events" data-lightbox data-cap="Bridal stage setup" data-photo="https://images.unsplash.com/photo-1542665952-14513db15293?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1542665952-14513db15293?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="events" data-lightbox data-cap="Full banquet layout" data-photo="https://images.unsplash.com/photo-1511795409834-ef04bbd61622?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1511795409834-ef04bbd61622?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="events" data-lightbox data-cap="Evening gala lighting" data-photo="https://images.unsplash.com/photo-1677129663241-5be1f17fe6fe?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1677129663241-5be1f17fe6fe?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="events" data-lightbox data-cap="Buffet &amp; live counter" data-photo="https://images.unsplash.com/photo-1670529776258-aed0041eb4f9?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1670529776258-aed0041eb4f9?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="events" data-lightbox data-cap="Corporate seminar" data-photo="https://images.unsplash.com/photo-1549964336-96c968e00d5b?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1549964336-96c968e00d5b?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="events" data-lightbox data-cap="Wedding reception hall" data-photo="https://images.unsplash.com/photo-1542665952-14513db15293?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1542665952-14513db15293?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="events" data-lightbox data-cap="Holud decor &amp; stage" data-photo="https://images.unsplash.com/photo-1511795409834-ef04bbd61622?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1511795409834-ef04bbd61622?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="events" data-lightbox data-cap="Conference setup" data-photo="https://images.unsplash.com/photo-1568530873454-e4103a0b3c71?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1568530873454-e4103a0b3c71?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="events" data-lightbox data-cap="Hall — set for wedding" data-photo="https://images.unsplash.com/photo-1526526916890-4682dce51b0e?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1526526916890-4682dce51b0e?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="events" data-lightbox data-cap="Stage decoration" data-photo="https://images.unsplash.com/photo-1698934641149-93431f3bd4f7?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1698934641149-93431f3bd4f7?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="general" data-lightbox data-cap="Open garden lawn" data-photo="https://images.unsplash.com/photo-1668957065301-bc8cc8691c5f?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1668957065301-bc8cc8691c5f?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="events" data-lightbox data-cap="Outdoor party setup" data-photo="https://images.unsplash.com/photo-1579625462317-e1475a3906dd?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1579625462317-e1475a3906dd?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="general" data-lightbox data-cap="BBQ &amp; grill station" data-photo="https://images.unsplash.com/photo-1555667309-35d7a000ec00?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1555667309-35d7a000ec00?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="interior" data-lightbox data-cap="Hotel exterior" data-photo="https://images.unsplash.com/photo-1611892440504-42a792e24d32?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1611892440504-42a792e24d32?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="rooms" data-lightbox data-cap="Deluxe room" data-photo="https://images.unsplash.com/photo-1618773928121-c32242e63f39?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1618773928121-c32242e63f39?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="interior" data-lightbox data-cap="Resort grounds" data-photo="https://images.unsplash.com/photo-1668957065301-bc8cc8691c5f?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1668957065301-bc8cc8691c5f?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="interior" data-lightbox data-cap="Garden lawn" data-photo="https://images.unsplash.com/photo-1579625462317-e1475a3906dd?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1579625462317-e1475a3906dd?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="interior" data-lightbox data-cap="Restaurant dining" data-photo="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="events" data-lightbox data-cap="Grand party hall" data-photo="https://images.unsplash.com/photo-1524824267900-2fa9cbf7a506?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1524824267900-2fa9cbf7a506?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="food" data-lightbox data-cap="Multicuisine spread" data-photo="https://images.unsplash.com/photo-1585032226651-759b368d7246?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1585032226651-759b368d7246?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+            <div class="gallery-item" data-cat="food" data-lightbox data-cap="Turkish kabab platter" data-photo="https://images.unsplash.com/photo-1555939594-58d7cb561ad1?q=80&amp;w=900&amp;auto=format&amp;fit=crop">
+                <div class="ph-img t1 ratio-1-1 has-photo" style="background-image:url('https://images.unsplash.com/photo-1555939594-58d7cb561ad1?q=80&amp;w=900&amp;auto=format&amp;fit=crop');background-size:cover;background-position:center;"></div>
+              </div>
+          </div>
+  </div></section>
+</section>
+
+<!-- ════════════════ CONTACT ════════════════ -->
+<section id="page-contact" class="page">
+  <section class="page-hero"><div class="container">
+    <div class="breadcrumb"><button data-nav="home">Home</button> / Contact Us</div>
+    <h1>Contact Us</h1><p>Eight addresses, one phone call away.</p>
+  </div></section>
+  <section class="section"><div class="container">
+    <div class="section-head center reveal"><span class="eyebrow">Our Addresses</span><h2 class="section-title">Find Every Venue</h2></div>
+    <div class="grid-4 reveal">
+          </div>
+  </div></section>
+
+  <section class="section section-alt"><div class="container">
+    <div class="grid-2 reveal" style="align-items:start">
+      <div>
+        <span class="eyebrow">Find Us</span><h2 class="section-title" style="margin-bottom:1.2rem">Uttara, Dhaka</h2>
+                <iframe class="map-frame" src="https://maps.google.com/maps?q=Sea+Shell+Restaurant+Uttara+Dhaka&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+                <div class="footer-social" style="margin-top:1.2rem">
+          <a href="https://www.facebook.com/seashellgroupdhaka/" target="_blank" rel="noopener" style="background:var(--lagoon);color:#fff"><i class="fa-brands fa-facebook"></i></a>                    <a href="https://wa.me/8801711282132" target="_blank" rel="noopener" style="background:var(--lagoon);color:#fff"><i class="fa-brands fa-whatsapp"></i></a>        </div>
+      </div>
+      <div class="contact-form-wrap">
+        <h3 style="margin-bottom:.4rem">Send Us a Message</h3>
+        <p style="color:var(--ink-soft);font-size:.9rem;margin-bottom:1.4rem">For reservations use the Home booking form.</p>
+        <form class="api-form" data-type="general">
+          <div class="bw-grid" style="grid-template-columns:1fr 1fr">
+            <div class="field"><label>Full Name</label><input type="text" name="name" required placeholder="Your name"></div>
+            <div class="field"><label>Phone</label><input type="tel" name="phone" required placeholder="01XXXXXXXXX"></div>
+            <div class="field full"><label>Email</label><input type="email" name="email" required placeholder="you@email.com"></div>
+            <div class="field full"><label>Subject</label><select name="subject" required>
+              <option value="">Choose a topic</option>
+              <option>General Inquiry</option><option>Feedback / Complaint</option><option>Careers</option><option>Press / Media</option><option>Other</option>
+            </select></div>
+            <div class="field full"><label>Message</label><textarea name="message" required placeholder="How can we help?"></textarea></div>
+          </div>
+          <div class="bw-submit"><button type="submit" class="btn btn-primary btn-block"><i class="fa-solid fa-paper-plane"></i> Send Message</button></div>
+          <div class="form-success"><i class="fa-solid fa-circle-check"></i> Thank you! We'll respond within 1–2 business days.</div>
+        </form>
+      </div>
+    </div>
+  </div></section>
+</section>
+
+</main>
+
+<!-- FOOTER -->
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <a class="brand" data-nav="home">Sea Shell Group<small>Group</small></a>
+        <p>Dhaka's pathfinder in food &amp; hospitality since 1995 — four restaurants, four party halls, and three places to stay, all rooted in Uttara.</p>
+        <div class="footer-social">
+          <a href="https://www.facebook.com/seashellgroupdhaka/" target="_blank" rel="noopener"><i class="fa-brands fa-facebook"></i></a>                              <a href="https://wa.me/8801711282132" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i></a>        </div>
+      </div>
+      <div><h5>Dining</h5><ul>
+              </ul></div>
+      <div><h5>Stay &amp; Events</h5><ul>
+                <li><a data-nav="party-palace">All Party Venues</a></li>
+              </ul></div>
+      <div><h5>Company</h5><ul>
+        <li><a data-nav="about">About Us</a></li>
+        <li><a data-nav="menu-restaurant">Restaurant Menu</a></li>
+        <li><a data-nav="menu-party">Party Menu</a></li>
+        <li><a data-nav="gallery">Gallery</a></li>
+        <li><a data-nav="contact">Contact</a></li>
+      </ul></div>
+    </div>
+    <div class="footer-bottom">
+      <span>&copy; <span id="footYear"></span> Sea Shell Group. All rights reserved.</span>
+      <span>Uttara, Dhaka, Bangladesh · <a href="tel:01711282132">01711-282132</a></span>
+    </div>
+  </div>
+</footer>
+
+<div class="lightbox" id="lightbox"><div class="lb-content">
+  <button class="lb-close" id="lbClose"><i class="fa-solid fa-xmark"></i></button>
+  <button class="lb-arrow prev" id="lbPrev"><i class="fa-solid fa-chevron-left"></i></button>
+  <button class="lb-arrow next" id="lbNext"><i class="fa-solid fa-chevron-right"></i></button>
+  <div id="lbImage"></div><p class="lb-cap" id="lbCaption"></p>
+</div></div>
+<button class="back-top" id="backTop"><i class="fa-solid fa-arrow-up"></i></button>
+
+<script>
+// API form submissions
+document.querySelectorAll('.api-form').forEach(function(form){
+  form.addEventListener('submit',function(e){
+    e.preventDefault();
+    var data=Object.fromEntries(new FormData(form).entries());
+    data.type=form.dataset.type||'general';
+    fetch('/api.php?endpoint=inquiry',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+      .then(function(r){return r.json();}).then(function(d){
+        var s=form.querySelector('.form-success');
+        if(s){s.classList.add('show');setTimeout(function(){s.classList.remove('show');},6000);}
+        form.reset();
+      }).catch(function(){
+        var s=form.querySelector('.form-success');
+        if(s){s.classList.add('show');}
+      });
+  });
+});
+// Register venue nav IDs for routing
+window.SSG_VENUE_SLUGS=[];
+</script>
+<script>
+(function(){
+"use strict";
+
+/* ============ NAVIGATION / ROUTING ============ */
+var pages = document.querySelectorAll('.page');
+
+function closeAllDropdowns(){
+  document.querySelectorAll('.has-dropdown.open').forEach(function(d){ d.classList.remove('open'); });
+}
+function closeMobileDrawer(){
+  var drawer = document.getElementById('mobileDrawer');
+  if(drawer) drawer.classList.remove('open');
+}
+function setBookingTab(tab){
+  document.querySelectorAll('.bw-tabs button').forEach(function(b){
+    b.classList.toggle('active', b.getAttribute('data-bwtab')===tab);
+  });
+  document.querySelectorAll('.bw-panel').forEach(function(p){
+    p.classList.toggle('active', p.getAttribute('data-bwpanel')===tab);
+  });
+}
+
+function showPage(id, opts){
+  opts = opts || {};
+  if(!document.getElementById('page-'+id)){ id = 'home'; }
+  pages.forEach(function(p){ p.classList.remove('active'); });
+  var target = document.getElementById('page-'+id);
+  if(target){ target.classList.add('active'); }
+
+  document.querySelectorAll('.main-nav a[data-nav]').forEach(function(a){
+    a.classList.toggle('active', a.getAttribute('data-nav')===id);
+  });
+  document.querySelectorAll('.has-dropdown').forEach(function(dd){
+    var match = dd.querySelector('a[data-nav="'+id+'"]');
+    dd.classList.toggle('dropdown-active', !!match);
+  });
+
+  closeMobileDrawer();
+  closeAllDropdowns();
+  window.scrollTo(0,0);
+
+  if(opts.bwtab){ setBookingTab(opts.bwtab); }
+  if(opts.roomProperty){
+    var sel = document.getElementById('homeRoomProperty');
+    if(sel){ sel.value = opts.roomProperty; }
+  }
+  if(opts.anchor){
+    setTimeout(function(){
+      var el = document.getElementById(opts.anchor);
+      if(el){ el.scrollIntoView({behavior:'smooth', block:'start'}); }
+    }, 80);
+  }
+}
+
+document.querySelectorAll('[data-nav]').forEach(function(el){
+  el.addEventListener('click', function(e){
+    e.preventDefault();
+    showPage(el.getAttribute('data-nav'), {
+      anchor: el.getAttribute('data-anchor'),
+      bwtab: el.getAttribute('data-bwtab'),
+      roomProperty: el.getAttribute('data-room-property')
+    });
+  });
+});
+
+document.querySelectorAll('[data-anchor-self]').forEach(function(el){
+  el.addEventListener('click', function(){
+    var target = document.getElementById(el.getAttribute('data-anchor-self'));
+    if(target){ target.scrollIntoView({behavior:'smooth', block:'start'}); }
+  });
+});
+
+var initialId = 'home';
+try {
+  var h = (window.location.hash || '').replace('#','');
+  if(h){ initialId = h; }
+} catch(err){ /* ignore — some sandboxed previews restrict location access */ }
+showPage(initialId);
+
+/* ============ HEADER SCROLL + BACK TO TOP ============ */
+var header = document.getElementById('siteHeader');
+var backTop = document.getElementById('backTop');
+window.addEventListener('scroll', function(){
+  if(header) header.classList.toggle('scrolled', window.scrollY > 10);
+  if(backTop) backTop.classList.toggle('show', window.scrollY > 500);
+});
+if(backTop){ backTop.addEventListener('click', function(){ window.scrollTo({top:0, behavior:'smooth'}); }); }
+
+/* ============ MOBILE DRAWER ============ */
+var drawer = document.getElementById('mobileDrawer');
+var hamburgerBtn = document.getElementById('hamburgerBtn');
+var drawerClose = document.getElementById('drawerClose');
+var drawerBackdrop = document.getElementById('drawerBackdrop');
+if(hamburgerBtn){ hamburgerBtn.addEventListener('click', function(){ drawer.classList.add('open'); }); }
+if(drawerClose){ drawerClose.addEventListener('click', closeMobileDrawer); }
+if(drawerBackdrop){ drawerBackdrop.addEventListener('click', closeMobileDrawer); }
+
+/* ============ DROPDOWN TOGGLE (click, for touch + a11y) ============ */
+document.querySelectorAll('.has-dropdown > button.nav-top').forEach(function(btn){
+  btn.addEventListener('click', function(e){
+    e.stopPropagation();
+    var parent = btn.parentElement;
+    var wasOpen = parent.classList.contains('open');
+    closeAllDropdowns();
+    if(!wasOpen){ parent.classList.add('open'); }
+  });
+});
+document.addEventListener('click', function(e){
+  if(!e.target.closest('.has-dropdown')){ closeAllDropdowns(); }
+});
+
+/* ============ HOME BOOKING WIDGET TABS ============ */
+document.querySelectorAll('.bw-tabs button').forEach(function(b){
+  b.addEventListener('click', function(){ setBookingTab(b.getAttribute('data-bwtab')); });
+});
+
+/* ============ GENERIC TABS (cuisine menu, gallery, Ekushey meals) ============ */
+document.querySelectorAll('.tabs').forEach(function(tabsEl){
+  var buttons = tabsEl.querySelectorAll(':scope > .tab-buttons > button');
+  var panels = tabsEl.querySelectorAll(':scope > .tab-panel');
+  buttons.forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var key = btn.getAttribute('data-tab');
+      buttons.forEach(function(b){ b.classList.toggle('active', b===btn); });
+      panels.forEach(function(p){ p.classList.toggle('active', p.getAttribute('data-tab')===key); });
+    });
+  });
+});
+
+/* ============ GALLERY FILTERS ============ */
+document.querySelectorAll('.gal-filters').forEach(function(filterBar){
+  var grid = filterBar.nextElementSibling;
+  var buttons = filterBar.querySelectorAll('button');
+  buttons.forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var cat = btn.getAttribute('data-galfilter');
+      buttons.forEach(function(b){ b.classList.toggle('active', b===btn); });
+      grid.querySelectorAll('.gallery-item').forEach(function(item){
+        var show = (cat==='all') || (item.getAttribute('data-cat')===cat);
+        item.style.display = show ? '' : 'none';
+      });
+    });
+  });
+});
+
+/* ============ SLIDERS (crossfade, autoplay, swipe) ============ */
+document.querySelectorAll('[data-slider]:not(.venue-hero-slider)').forEach(function(sliderEl){
+  var slides = Array.prototype.slice.call(sliderEl.querySelectorAll('.slide'));
+  var dotsWrap = sliderEl.querySelector('[data-slider-dots]');
+  var idx = 0;
+  if(!slides.length) return;
+
+  slides.forEach(function(s, i){
+    var dot = document.createElement('button');
+    if(i===0) dot.classList.add('active');
+    dot.setAttribute('aria-label', 'Go to slide ' + (i+1));
+    dot.addEventListener('click', function(){ goTo(i); resetAutoplay(); });
+    dotsWrap.appendChild(dot);
+  });
+
+  function goTo(i){
+    slides[idx].classList.remove('active');
+    dotsWrap.children[idx].classList.remove('active');
+    idx = (i + slides.length) % slides.length;
+    slides[idx].classList.add('active');
+    dotsWrap.children[idx].classList.add('active');
+  }
+
+  var prevBtn = sliderEl.querySelector('[data-slider-prev]');
+  var nextBtn = sliderEl.querySelector('[data-slider-next]');
+  if(prevBtn) prevBtn.addEventListener('click', function(){ goTo(idx-1); resetAutoplay(); });
+  if(nextBtn) nextBtn.addEventListener('click', function(){ goTo(idx+1); resetAutoplay(); });
+
+  var auto = setInterval(function(){ goTo(idx+1); }, 5000);
+  function resetAutoplay(){ clearInterval(auto); auto = setInterval(function(){ goTo(idx+1); }, 5000); }
+  sliderEl.addEventListener('mouseenter', function(){ clearInterval(auto); });
+  sliderEl.addEventListener('mouseleave', resetAutoplay);
+
+  var startX = null;
+  sliderEl.addEventListener('touchstart', function(e){ startX = e.touches[0].clientX; }, {passive:true});
+  sliderEl.addEventListener('touchend', function(e){
+    if(startX===null) return;
+    var diff = e.changedTouches[0].clientX - startX;
+    if(Math.abs(diff) > 40){ diff < 0 ? goTo(idx+1) : goTo(idx-1); resetAutoplay(); }
+    startX = null;
+  }, {passive:true});
+});
+
+/* ============ FORMS (booking, event inquiry, contact) ============ */
+document.querySelectorAll('form').forEach(function(form){
+  form.addEventListener('submit', function(e){
+    e.preventDefault();
+    var successEl = form.querySelector('.form-success');
+    if(successEl){
+      successEl.classList.add('show');
+      setTimeout(function(){ successEl.classList.remove('show'); }, 6000);
+    }
+    form.reset();
+  });
+});
+
+/* ============ LIGHTBOX ============ */
+var lightbox = document.getElementById('lightbox');
+var lbImage = document.getElementById('lbImage');
+var lbCaption = document.getElementById('lbCaption');
+var lbItems = [];
+var lbIndex = 0;
+
+function renderLightbox(){
+  var item = lbItems[lbIndex];
+  if(!item) return;
+  var photoUrl = item.getAttribute('data-photo');
+  if(photoUrl){
+    lbImage.innerHTML = '<div style="width:100%;aspect-ratio:16/10;border-radius:var(--radius);background-image:url(\''+photoUrl+'\');background-size:cover;background-position:center;"></div>';
+  } else {
+    var phImg = item.querySelector('.ph-img');
+    var toneClass = phImg ? (phImg.className.split(' ').filter(function(c){ return /^t[1-5]$/.test(c); })[0] || 't1') : 't1';
+    var iconEl = phImg ? phImg.querySelector('i') : null;
+    var iconClass = iconEl ? iconEl.className : 'fa-solid fa-image';
+    lbImage.innerHTML = '<div class="ph-img '+toneClass+'" style="aspect-ratio:16/10;border-radius:var(--radius);"><i class="'+iconClass+'"></i></div>';
+  }
+  lbCaption.textContent = item.getAttribute('data-cap') || '';
+}
+document.querySelectorAll('[data-lightbox]').forEach(function(item){
+  item.addEventListener('click', function(){
+    var grid = item.closest('.gallery-grid');
+    lbItems = Array.prototype.slice.call(grid.querySelectorAll('[data-lightbox]')).filter(function(el){
+      return el.style.display !== 'none';
+    });
+    lbIndex = lbItems.indexOf(item);
+    renderLightbox();
+    lightbox.classList.add('open');
+  });
+});
+function closeLightbox(){ lightbox.classList.remove('open'); }
+var lbCloseBtn = document.getElementById('lbClose');
+if(lbCloseBtn) lbCloseBtn.addEventListener('click', closeLightbox);
+if(lightbox) lightbox.addEventListener('click', function(e){ if(e.target===lightbox) closeLightbox(); });
+var lbPrevBtn = document.getElementById('lbPrev');
+var lbNextBtn = document.getElementById('lbNext');
+if(lbPrevBtn) lbPrevBtn.addEventListener('click', function(){ lbIndex = (lbIndex-1+lbItems.length)%lbItems.length; renderLightbox(); });
+if(lbNextBtn) lbNextBtn.addEventListener('click', function(){ lbIndex = (lbIndex+1)%lbItems.length; renderLightbox(); });
+document.addEventListener('keydown', function(e){
+  if(!lightbox || !lightbox.classList.contains('open')) return;
+  if(e.key==='Escape') closeLightbox();
+  if(e.key==='ArrowRight' && lbNextBtn) lbNextBtn.click();
+  if(e.key==='ArrowLeft' && lbPrevBtn) lbPrevBtn.click();
+});
+
+/* ============ VIDEO / 360 PLACEHOLDER FEEDBACK ============ */
+document.querySelectorAll('.tour-frame, .video-frame').forEach(function(frame){
+  frame.style.cursor = 'pointer';
+  frame.addEventListener('click', function(){
+    frame.style.outline = '3px solid var(--gold)';
+    setTimeout(function(){ frame.style.outline = 'none'; }, 500);
+  });
+});
+
+/* ============ REVEAL ON SCROLL ============ */
+if('IntersectionObserver' in window){
+  var io = new IntersectionObserver(function(entries){
+    entries.forEach(function(en){
+      if(en.isIntersecting){ en.target.classList.add('in-view'); io.unobserve(en.target); }
+    });
+  }, {threshold:0.12});
+  document.querySelectorAll('.reveal').forEach(function(el){ io.observe(el); });
+
+  var counters = document.querySelectorAll('.countup');
+  var cIo = new IntersectionObserver(function(entries){
+    entries.forEach(function(en){
+      if(en.isIntersecting){ animateCount(en.target); cIo.unobserve(en.target); }
+    });
+  }, {threshold:0.4});
+  counters.forEach(function(c){ cIo.observe(c); });
+} else {
+  document.querySelectorAll('.reveal').forEach(function(el){ el.classList.add('in-view'); });
+  document.querySelectorAll('.countup').forEach(function(el){ el.textContent = el.getAttribute('data-count'); });
+}
+function animateCount(el){
+  var target = parseInt(el.getAttribute('data-count'), 10) || 0;
+  var dur = 1200, start = null;
+  function step(ts){
+    if(!start) start = ts;
+    var progress = Math.min((ts-start)/dur, 1);
+    el.textContent = Math.floor(progress*target);
+    if(progress < 1){ requestAnimationFrame(step); } else { el.textContent = target; }
+  }
+  requestAnimationFrame(step);
+}
+
+/* ============ FOOTER YEAR ============ */
+var footYear = document.getElementById('footYear');
+if(footYear) footYear.textContent = new Date().getFullYear();
+
+/* ============ HERO BACKGROUND SLIDER ============ */
+(function(){
+  var slides = document.querySelectorAll('.hero-bg-slide');
+  var dots   = document.querySelectorAll('#heroSliderDots button');
+  if(!slides.length) return;
+  var idx = 0;
+  function goHero(i){
+    slides[idx].classList.remove('active');
+    if(dots[idx]) dots[idx].classList.remove('active');
+    idx = (i + slides.length) % slides.length;
+    slides[idx].classList.add('active');
+    if(dots[idx]) dots[idx].classList.add('active');
+  }
+  dots.forEach(function(d,i){ d.addEventListener('click', function(){ goHero(i); clearInterval(heroAuto); }); });
+  var heroAuto = setInterval(function(){ goHero(idx+1); }, 5500);
+
+  // Swipe support on hero
+  var hx = null;
+  var heroSection = document.querySelector('.home-hero');
+  if(heroSection){
+    heroSection.addEventListener('touchstart', function(e){ hx = e.touches[0].clientX; }, {passive:true});
+    heroSection.addEventListener('touchend', function(e){
+      if(hx===null) return;
+      var diff = e.changedTouches[0].clientX - hx;
+      if(Math.abs(diff)>40){ diff<0 ? goHero(idx+1) : goHero(idx-1); clearInterval(heroAuto); }
+      hx=null;
+    }, {passive:true});
+  }
+})();
+
+/* ============ VENUE HERO SLIDERS (full-bleed, uses .slide-img not .fill) ============ */
+document.querySelectorAll('.venue-hero-slider[data-slider]').forEach(function(sliderEl){
+  var slides   = Array.prototype.slice.call(sliderEl.querySelectorAll('.slide'));
+  var dotsWrap = sliderEl.querySelector('[data-slider-dots]');
+  var idx = 0;
+  if(!slides.length) return;
+
+  function goTo(i){
+    slides[idx].classList.remove('active');
+    if(dotsWrap && dotsWrap.children[idx]) dotsWrap.children[idx].classList.remove('active');
+    idx = (i + slides.length) % slides.length;
+    slides[idx].classList.add('active');
+    if(dotsWrap && dotsWrap.children[idx]) dotsWrap.children[idx].classList.add('active');
+  }
+
+  // Wire arrow buttons
+  var prevBtn = sliderEl.querySelector('[data-slider-prev]');
+  var nextBtn = sliderEl.querySelector('[data-slider-next]');
+  if(prevBtn) prevBtn.addEventListener('click', function(){ goTo(idx-1); resetAuto(); });
+  if(nextBtn) nextBtn.addEventListener('click', function(){ goTo(idx+1); resetAuto(); });
+
+  // Wire dot buttons
+  if(dotsWrap){
+    Array.prototype.slice.call(dotsWrap.children).forEach(function(btn, i){
+      btn.addEventListener('click', function(){ goTo(i); resetAuto(); });
+    });
+  }
+
+  var auto = setInterval(function(){ goTo(idx+1); }, 5000);
+  function resetAuto(){ clearInterval(auto); auto = setInterval(function(){ goTo(idx+1); }, 5000); }
+
+  // Touch swipe
+  var startX = null;
+  sliderEl.addEventListener('touchstart', function(e){ startX = e.touches[0].clientX; }, {passive:true});
+  sliderEl.addEventListener('touchend', function(e){
+    if(startX===null) return;
+    var diff = e.changedTouches[0].clientX - startX;
+    if(Math.abs(diff)>40){ diff<0 ? goTo(idx+1) : goTo(idx-1); resetAuto(); }
+    startX=null;
+  }, {passive:true});
+});
+
+/* ============ RESERVATION STRIP FORMS ============ */
+document.querySelectorAll('.rs-form').forEach(function(form){
+  form.addEventListener('submit', function(e){
+    e.preventDefault();
+    var s = form.querySelector('.form-success');
+    if(s){ s.classList.add('show'); setTimeout(function(){ s.classList.remove('show'); }, 5500); }
+    form.reset();
+  });
+});
+
+})();
+</script>
+<script>
+// Hero bg slider
+(function(){
+  var slides=document.querySelectorAll('.hero-bg-slide');
+  var dots=document.querySelectorAll('#heroSliderDots button');
+  if(!slides.length)return;
+  var idx=0;
+  function go(i){
+    slides[idx].classList.remove('active');if(dots[idx])dots[idx].classList.remove('active');
+    idx=(i+slides.length)%slides.length;
+    slides[idx].classList.add('active');if(dots[idx])dots[idx].classList.add('active');
+  }
+  dots.forEach(function(d,i){d.addEventListener('click',function(){go(i);clearInterval(a);});});
+  var a=setInterval(function(){go(idx+1);},5500);
+})();
+// Venue hero sliders
+document.querySelectorAll('.venue-hero-slider[data-slider]').forEach(function(el){
+  var slides=Array.from(el.querySelectorAll('.slide')),dots=el.querySelector('[data-slider-dots]'),idx=0;
+  if(!slides.length)return;
+  function go(i){
+    slides[idx].classList.remove('active');if(dots&&dots.children[idx])dots.children[idx].classList.remove('active');
+    idx=(i+slides.length)%slides.length;
+    slides[idx].classList.add('active');if(dots&&dots.children[idx])dots.children[idx].classList.add('active');
+  }
+  var pb=el.querySelector('[data-slider-prev]'),nb=el.querySelector('[data-slider-next]');
+  if(pb)pb.addEventListener('click',function(){go(idx-1);rst();});
+  if(nb)nb.addEventListener('click',function(){go(idx+1);rst();});
+  if(dots)Array.from(dots.children).forEach(function(b,i){b.addEventListener('click',function(){go(i);rst();});});
+  var a=setInterval(function(){go(idx+1);},5000);
+  function rst(){clearInterval(a);a=setInterval(function(){go(idx+1);},5000);}
+  var sx=null;
+  el.addEventListener('touchstart',function(e){sx=e.touches[0].clientX;},{passive:true});
+  el.addEventListener('touchend',function(e){if(sx===null)return;var d=e.changedTouches[0].clientX-sx;if(Math.abs(d)>40){d<0?go(idx+1):go(idx-1);rst();}sx=null;},{passive:true});
+});
+// Venue slug routing — patch showPage to handle venue- prefix
+(function(){
+  var orig=window.showPage;
+  window.showPage=function(id,opts){
+    if(!document.getElementById('page-'+id)){
+      if(document.getElementById('page-venue-'+id)){id='venue-'+id;}
+    }
+    orig(id,opts);
+  };
+  // vib-book-btn anchors
+  document.querySelectorAll('.vib-book-btn[data-bwtab]').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      showPage(btn.getAttribute('data-nav')||'home',{anchor:btn.getAttribute('data-anchor')||'booking',bwtab:btn.getAttribute('data-bwtab')});
+    });
+  });
+})();
+</script>
+</body>
+</html>

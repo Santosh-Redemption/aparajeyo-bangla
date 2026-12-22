@@ -954,3 +954,142 @@ def test_a_herfy_branch_tagged_with_the_brand_domain_gets_the_menu(menu_db, tmp_
     run(menu_db, replay(tmp_path, "herfy"))
 
     assert links(menu_db) == {(branch, "herfy", "website_hosts")}
+
+
+# --- Wave 2 (2026-12-22) ---
+
+
+def test_alfresco_sections_and_size_options(menu_db, tmp_path):
+    report = run(menu_db, replay(tmp_path, "alfresco"))
+
+    assert (report.feeds["alfresco"].status, report.feeds["alfresco"].dropped) == ("ok", 0)
+    rows = source_items(menu_db, "alfresco")
+    assert ("Shawarma", "Chicken Wrap", None, 230) in rows
+    assert [(r[2], r[3]) for r in rows if r[1] == "Pizza Margherita"] == [
+        ("S", 290),
+        ("M", 410),
+        ("L", 520),
+    ]
+    # "1,200": the thousands separator is dropped; a whole cake keeps its four-figure price.
+    assert ("Family & Friends Platters", "FNF Platter 1", "3 Person", 1200) in rows
+    assert ("Custom Cakes", "Biscoff Cheesecake", None, 3500) in rows
+    # The same dish in two sections stays two items (a slice and a whole cake).
+    assert {r[0] for r in rows if r[1] == "Oreo Cheesecake"} == {"Desserts", "Custom Cakes"}
+
+
+def test_bread_and_beyond_category_pages_and_their_next_pages(menu_db, tmp_path):
+    report = run(menu_db, replay(tmp_path, "bread_and_beyond"))
+
+    assert (report.feeds["bread_and_beyond"].status, report.feeds["bread_and_beyond"].items) == (
+        "ok",
+        80,
+    )
+    rows = source_items(menu_db, "bread_and_beyond")
+    assert ("Bread", "Milk Bread", None, 160) in rows
+    assert ("Tart & Muffin", "Lemon Tart 75gm", None, 155) in rows
+    # Only on the second page of Savory.
+    assert ("Savory", "Pixza 75gm", None, 130) in rows
+    # A struck-through old price is never read: the current price is.
+    assert [r[3] for r in rows if r[1] == "Jumbo Medjool Dates 500gm"] == [1125]
+
+
+def test_store_variations_that_differ_only_in_extras_at_one_price_are_one_item(menu_db, tmp_path):
+    report = run(menu_db, replay(tmp_path, "cafe_zotpot"))
+
+    assert report.feeds["cafe_zotpot"].status == "ok"
+    rows = source_items(menu_db, "cafe_zotpot")
+    # "With, Cheese", "Without, Cucumber", "Extra, BBQ Sauce": all ৳149, so one item.
+    assert [(r[2], r[3]) for r in rows if r[1] == "BBQ Burger"] == [(None, 149)]
+    # Sizes at different prices stay options.
+    cakes = {(r[2], r[3]) for r in rows if r[1] == "Black Forest Cake"}
+    assert ("1 Pound", 600) in cakes
+    assert len(cakes) > 1
+
+
+def test_a_jsonld_offer_named_like_its_dish_is_no_option(menu_db, tmp_path):
+    report = run(menu_db, replay(tmp_path, "cafelytics"))
+
+    assert (report.feeds["cafelytics"].status, report.feeds["cafelytics"].items) == ("ok", 77)
+    rows = source_items(menu_db, "cafelytics")
+    assert ("Refreshers", "Virgin Mojito", None, 390) in rows
+    assert [(r[2], r[3]) for r in rows if r[1] == "Espresso"] == [("Regular", 190), ("Large", 240)]
+
+
+def test_sea_shell_cuisine_tabs_and_small_large_prices(menu_db, tmp_path):
+    report = run(menu_db, replay(tmp_path, "sea_shell"))
+
+    assert (report.feeds["sea_shell"].status, report.feeds["sea_shell"].dropped) == ("ok", 0)
+    rows = source_items(menu_db, "sea_shell")
+    assert ("Chinese: Chicken", "Chicken Manchurian", None, 730) in rows
+    assert [(r[2], r[3]) for r in rows if r[0] == "Chinese: Prawn"] == [
+        ("Small", 850),
+        ("Large", 1100),
+    ]
+    # The "Chef's Pick" strip repeats dishes of the lists below it: never read twice.
+    assert report.feeds["sea_shell"].conflicts == 0
+
+
+def test_bao_dhaka_gulshan_menu_is_its_outlets_and_links_only_gulshan(menu_db, tmp_path):
+    seed_kiva_geo(menu_db)
+    site = {"website": "https://www.baodhaka.com/"}
+    gulshan = menu_db.insert_place(
+        name_en="Bao Dhaka", name_norm="bao dhaka", district_id="BD3026",
+        upazila_id=GULSHAN_UPAZILA, tags=json.dumps(site | {"addr:full": "Gulshan 1 Circle"}),
+    )  # fmt: skip
+    menu_db.insert_place(
+        name_en="Bao Dhaka Banani", name_norm="bao dhaka banani", district_id="BD3026",
+        upazila_id=GULSHAN_UPAZILA, tags=json.dumps(site),
+    )  # fmt: skip
+
+    report = run(menu_db, replay(tmp_path, "bao_dhaka"))
+
+    assert (report.feeds["bao_dhaka"].status, report.feeds["bao_dhaka"].dropped) == ("ok", 0)
+    rows = source_items(menu_db, "bao_dhaka:gulshan_1")
+    assert ("APPETIZERS", "CHILI GARLIC MUSHROOM", None, 265) in rows
+    # "৳510 | ৳565 (Set)", the first price labelled by the name's own "Single".
+    assert [(r[2], r[3]) for r in rows if r[1] == "PHILLY STEAK BAO"] == [
+        ("Single", 510),
+        ("Set", 565),
+    ]
+    assert [(r[2], r[3]) for r in rows if r[1] == "NAGA ROJO BAO"] == [(None, 400), ("Set", 440)]
+    assert links(menu_db) == {(gulshan, "bao_dhaka:gulshan_1", "website_hosts")}
+
+
+WAVE_TWO_SITES = {
+    "alfresco": "https://alfrescobd.com/",
+    "bread_and_beyond": "http://breadandbeyondbd.com",
+    "cafe_zotpot": "https://cafezotpot.com/menu",
+    "cafelytics": "https://cafelyticscoffee.com/",
+    "sea_shell": "https://seashelldining.com/",
+    "sargaam": "https://sargaamrestaurant.com/menu.html",
+}
+
+
+def test_wave_two_brands_link_only_their_own_website_hosts(menu_db, tmp_path):
+    placed = {
+        feed: menu_db.insert_place(name_en=feed, tags=json.dumps({"website": site}))
+        for feed, site in WAVE_TWO_SITES.items()
+    }
+    # Names alone, a directory listing, and a lookalike domain link nothing.
+    menu_db.insert_place(name_en="Alfresco Banani", name_norm="alfresco banani")
+    menu_db.insert_place(
+        name_en="Alfresco Gulshan",
+        tags=json.dumps({"website": "https://findlocality.com/alfresco"}),
+    )
+    menu_db.insert_place(
+        name_en="Sea Shell Fan", tags=json.dumps({"website": "https://seashelldining.com.example/"})
+    )
+
+    run(menu_db, replay(tmp_path, ",".join(WAVE_TWO_SITES)))
+
+    assert links(menu_db) == {(placed[f], f, "website_hosts") for f in WAVE_TWO_SITES}
+
+
+def test_sargaam_menu_table_rows_with_paisa_prices(menu_db, tmp_path):
+    report = run(menu_db, replay(tmp_path, "sargaam"))
+
+    assert (report.feeds["sargaam"].status, report.feeds["sargaam"].dropped) == ("ok", 0)
+    rows = source_items(menu_db, "sargaam")
+    # "৳145.00": whole taka; the "Special Request" box of each row is not a dish.
+    assert (None, "Wonthon (6 Pcs)", None, 145) in rows
+    assert not [r for r in rows if r[1] == "Special Request"]

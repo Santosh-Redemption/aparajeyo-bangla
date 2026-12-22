@@ -20,7 +20,19 @@ from food_shared.config import FOOD_ROOT
 
 DEFAULT_ALLOWLIST = FOOD_ROOT / "workers" / "food_shared" / "menu_allowlist.yaml"
 READERS = frozenset(
-    {"woocommerce_store", "jsonld_menu", "kacchi_bhai", "herfy", "kiva_han", "food_garden"}
+    {
+        "woocommerce_store",
+        "jsonld_menu",
+        "kacchi_bhai",
+        "herfy",
+        "kiva_han",
+        "food_garden",
+        "alfresco",
+        "bread_and_beyond",
+        "sea_shell",
+        "bao_dhaka",
+        "sargaam",
+    }
 )
 
 _FEED = re.compile(r"[a-z0-9_]+")

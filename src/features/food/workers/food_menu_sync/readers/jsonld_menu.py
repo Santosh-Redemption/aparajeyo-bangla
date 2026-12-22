@@ -77,5 +77,8 @@ def read_jsonld_menu(client: ApprovedClient, source: MenuSourceConfig) -> list[M
                     continue
                 for offer in _as_list(item.get("offers")):
                     option, price = _offer(offer)
+                    # An offer that repeats the dish's name names no portion.
+                    if option is not None and option.casefold() == name.strip().casefold():
+                        option = None
                     drafts.append(MenuItemDraft(category, name, option, None, price, url))
     return drafts

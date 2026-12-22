@@ -1,0 +1,2338 @@
+<!DOCTYPE html>
+<html lang="en" class="main checkout js windows chrome desktop page--no-banner page--logo-main page--show card-fields cors svg opacity placeholder no-touchevents displaytable display-table generatedcontent cssanimations flexbox no-flexboxtweener anyflexbox no-shopemoji floating-labels gr__food-store-7_myshopify_com">
+    <head>
+		<!-- Passive Event Listeners to Improve Scroll Performance -->
+		<script>
+			(function() {
+				var supportsPassive = false;
+				try {
+					var opts = Object.defineProperty({}, 'passive', {
+						get: function() {
+							supportsPassive = true;
+						}
+					});
+					window.addEventListener("testPassive", null, opts);
+					window.removeEventListener("testPassive", null, opts);
+				} catch (e) {}
+
+				if (supportsPassive) {
+					var originalAddEventListener = EventTarget.prototype.addEventListener;
+					EventTarget.prototype.addEventListener = function(type, listener, options) {
+						var passiveEvents = ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'wheel', 'mousewheel'];
+						if (passiveEvents.indexOf(type) > -1) {
+							if (typeof options === 'boolean') {
+								options = { capture: options, passive: true };
+							} else if (typeof options === 'object') {
+								if (options.passive === undefined) {
+									options.passive = true;
+								}
+							} else {
+								options = { passive: true };
+							}
+						}
+						return originalAddEventListener.call(this, type, listener, options);
+					};
+				}
+			})();
+		</script>
+        <meta charset="UTF-8">
+        <script>
+(function () {
+    if (!('IntersectionObserver' in window) || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) { return; }
+    var root = document.documentElement;
+    root.classList.add('bb-rv-on');
+    setTimeout(function () { if (!window.bbRvReady) { root.classList.remove('bb-rv-on'); } }, 4000);
+})();
+</script>
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
+		<meta name="description" content="">
+		
+		<!-- Favicon -->
+		<link rel="icon" type="image/png" href="https://breadandbeyondbd.com/frontend/images/favicon.ico">
+		<meta name="csrf-token" content="zY1aRc4lZkQ600opTD5FUksdPvvNLssLftkpDlYy">
+		<link rel="preconnect" href="https://fonts.googleapis.com">
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+		
+		<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Playball&display=swap" media="print" onload="this.media='all'">
+		<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Playball&display=swap"></noscript>
+        <!-- header linkers -->
+		<link rel="stylesheet" type="text/css" href="https://breadandbeyondbd.com/frontend/vendor/owl-carousel/owl.carousel.min.css">
+
+	
+	<link rel="stylesheet" href="https://breadandbeyondbd.com/frontend/vendor/fontawesome-free/css/all.min.css" media="print" onload="this.media='all'">
+	<link rel="stylesheet" href="https://breadandbeyondbd.com/frontend/vendor/animate/animate.min.css" media="print" onload="this.media='all'">
+	<link rel="stylesheet" href="https://breadandbeyondbd.com/frontend/vendor/magnific-popup/magnific-popup.min.css" media="print" onload="this.media='all'">
+	<noscript>
+		<link rel="stylesheet" href="https://breadandbeyondbd.com/frontend/vendor/fontawesome-free/css/all.min.css">
+		<link rel="stylesheet" href="https://breadandbeyondbd.com/frontend/vendor/animate/animate.min.css">
+		<link rel="stylesheet" href="https://breadandbeyondbd.com/frontend/vendor/magnific-popup/magnific-popup.min.css">
+	</noscript>
+
+	<!-- Main CSS File (critical, render-blocking by design) -->
+	<link rel="stylesheet" type="text/css" href="https://breadandbeyondbd.com/frontend/css/demo-food.min.css?v=20260929">
+	<link rel="stylesheet" type="text/css" href="https://breadandbeyondbd.com/frontend/css/custom.css">
+	
+	<link rel="stylesheet" type="text/css" href="https://breadandbeyondbd.com/frontend/css/modern.css?v=1796239612">
+
+<!--	<link rel="canonical" href="https://breadandbeyondbd.com" /> -->
+	<style>
+	    .product{
+	        font-size: 1.1rem;
+	    }
+	</style>
+
+<meta name="google-site-verification" content="7DGbaLoLihRybUFdljL0sHOT3w3UUBwk0Lmw8c1KpbY" />
+
+<!-- Google Analytics 4 & Facebook Pixel -->
+<script>
+    // Calls made before the libraries load are queued and sent once they arrive.
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-FKEKXX4BMY');
+
+    if (!window.fbq) {
+        var n = window.fbq = function() {
+            n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments);
+        };
+        if (!window._fbq) window._fbq = n;
+        n.push = n;
+        n.loaded = !0;
+        n.version = '2.0';
+        n.queue = [];
+    }
+    fbq('init', '2911229589201143');
+    fbq('track', 'PageView');
+
+    // Keep ~500 KB of tracking JS off the critical path: load on first user
+    // interaction, or 4s after page load for visitors who don't interact.
+    (function() {
+        var loaded = false;
+        var events = ['scroll', 'pointerdown', 'keydown', 'touchstart', 'mousemove'];
+
+        function loadTrackers() {
+            if (loaded) return;
+            loaded = true;
+            events.forEach(function(e) { window.removeEventListener(e, loadTrackers); });
+
+            [
+                'https://www.googletagmanager.com/gtag/js?id=G-FKEKXX4BMY',
+                'https://connect.facebook.net/en_US/fbevents.js'
+            ].forEach(function(src) {
+                var s = document.createElement('script');
+                s.async = true;
+                s.src = src;
+                document.head.appendChild(s);
+            });
+        }
+
+        events.forEach(function(e) {
+            window.addEventListener(e, loadTrackers, { once: true, passive: true });
+        });
+        window.addEventListener('load', function() { setTimeout(loadTrackers, 4000); });
+    })();
+</script>
+<noscript><img height="1" width="1" style="display:none" alt=""
+src="https://www.facebook.com/tr?id=2911229589201143&ev=PageView&noscript=1"
+/></noscript>
+
+		<title>    BREAD & Beyond | Cookies
+</title>
+         <!-- custom css -->
+             <style>
+        .product-label-group {
+            align-items: flex-start;
+        }
+
+        .food-card {
+            border-radius: 10px;
+            overflow: hidden;
+            background-color: #fff;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+            transition: transform 0.2s ease, box-shadow 0.3s ease;
+            font-family: 'Poppins', sans-serif;
+            height: 100%;
+        }
+
+        .food-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+        }
+    </style>
+	</head>
+	<body class="riode-rounded-skin">
+        	    
+
+        <div class="page-wrapper">
+            <!-- main menu -->
+            <style>
+    /*.welcome-msg {*/
+    /*	transform: translateX(0);*/
+    /*	animation: 6s linear 2s 1 show_msg_first, 12s linear 8s infinite show_msg*/
+    /*}*/
+    .cakestudio-active{
+        color: #FD990B;
+    }
+    .desktop-app-bar {
+        background-image: linear-gradient(90deg, #483a25, #8a6c2b, #483a25);
+        padding: 6px 40px 4px 28px;
+        position: -webkit-static;
+        position: static;
+        top: 0;url('/corporate') }}
+        z-index: 100;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-bottom: 1px solid #666;
+    }
+
+    .desktop-app-bar-text {
+        font-size: 13px;
+    }
+
+    .desktop-app-bar-close {
+        /* padding: 0 12px; */
+        position: absolute;
+        right: 15px;
+        background-color: transparent;
+        border: 0;
+        font-size: 26px;
+        color: #fff;
+        cursor: pointer;
+    }
+
+    .mobile-app-bar-close:hover,
+    .mobile-app-bar-close:focus {
+        color: #fff;
+    }
+
+    .desktop-app-bar-hyperlink {
+        text-decoration: underline;
+    }
+
+    .desktop-app-bar-hyperlink:hover {
+        color: #fff;
+        opacity: 0.85;
+    }
+
+    .header-mobile-app-bar {
+        position: static;
+        top: 0px;
+        left: 0;
+        border-bottom: 1px solid #666;
+        width: 100%;
+        height: 78px;
+        background: #3d3d3d url(data:image/gif;base64,R0lGODlhCAAIAIABAFVVVf///yH5BAEHAAEALAAAAAAIAAgAAAINRG4XudroGJBRsYcxKAA7);
+        border-top: 5px solid #4dae67;
+        box-shadow: none;
+        -webkit-transition: all .3s ease;
+        z-index: 9998;
+        -webkit-font-smoothing: antialiased;
+        overflow: hidden;
+        -webkit-text-size-adjust: none;
+    }
+
+    .mobile-app-bar-container {
+        margin: 0 auto;
+    }
+
+    .mobile-app-bar-close {
+        position: absolute;
+        right: 3px;
+        top: 26px;
+        display: block;
+        /* the same plain white cross as .desktop-app-bar-close (owner), which is a <button>, so Arial, not Poppins */
+        font-family: Arial, sans-serif;
+        font-size: 26px;
+        letter-spacing: normal;
+        font-weight: 400;
+        text-align: center;
+        text-decoration: none;
+        border: 0;
+        width: 28px;
+        height: 28px;
+        line-height: 28px;
+        color: #fff;
+        background: transparent;
+    }
+
+    .mobile-app-bar-icon {
+        position: absolute;
+        left: 8px;
+        top: 13px;
+        display: block;
+        width: 57px;
+        height: 57px;
+        background: rgba(0, 0, 0, .6);
+        background-size: cover;
+        border-radius: 10px;
+        box-shadow: 0 1px 3px rgb(0 0 0 / 30%);
+        font-size: 36px;
+    }
+
+    .mobile-app-bar-info {
+        position: absolute;
+        left: 70px;
+        top: 22px;
+        width: 43%;
+        font-size: 11px;
+        line-height: 1.2em;
+        font-weight: 700;
+        color: #ccc;
+        text-shadow: 0 1px 2px #000;
+    }
+
+    .mobile-app-bar-info span {
+        display: block;
+    }
+
+    .mobile-app-bar-button {
+        position: absolute;
+        right: 33px;
+        top: 26px;
+        min-width: 12%;
+        height: 24px;
+        font-size: 12px;
+        line-height: 16px;
+        text-align: center;
+        font-weight: 500;
+        padding: 1px;
+        color: #fff;
+        background: 0 0;
+        border-radius: 0;
+        box-shadow: none;
+        min-height: 28px;
+        text-transform: capitalize;
+        text-decoration: none;
+        background-color: #4dae67;
+        padding: 6px 9px;
+        border-radius: 3px;
+        -webkit-box-shadow: 1px 1px 7px 2px rgb(77 174 103 / 37%);
+        box-shadow: 1px 1px 7px 2px rgb(77 174 103 / 37%);
+        /* box-shadow: 0 0 20px rgb(0 0 0 / 7%); */
+    }
+
+    .mobile-app-bar-button:hover {
+        color: #f1f1f1;
+    }
+
+    .mobile-app-bar-icon img {
+        border-radius: 11px;
+    }
+
+    .notice {
+        background-color: #00472F;
+        color: white;
+        padding: 10px;
+        text-align: center;
+        margin: 1px auto;
+        border-radius: 1px;
+        width: 100%;
+    }
+
+    .notice p {
+        font-size: 1.1rem;
+        margin: 5px 0;
+    }
+
+    .highlight {
+        font-weight: bold;
+        color: #ffd700;
+    }
+
+    .menu li {
+        font-size: 12px;
+    }
+
+    /* Pick the app bar with CSS so it is in place on first paint. Revealing it from
+       jQuery (customjsx.js) pushed the whole page down 78px after load (layout shift). */
+    .header-mobile-app-bar {
+        display: none;
+    }
+
+    @media (max-width: 991.98px) {
+        .header-mobile-app-bar {
+            display: block;
+        }
+
+        .header-desktop-app-bar {
+            display: none;
+        }
+    }
+</style>
+<header class="header">
+    <div class="header-mobile-app-bar">
+        <div class="mobile-app-bar mb-0">
+            <div class="mobile-app-bar-container">
+                <span class="mobile-app-bar-icon">
+                    <img src="https://breadandbeyondbd.com/frontend/images/app-icon.png" alt="BREAD & Beyond app" width="57" height="57">
+                    ️</span>
+                <div class="mobile-app-bar-info">
+                    <span>Ordering made simpler and easier!</span>
+                    <!--<span>10% off on app order.</span>-->
+                </div>
+                <a href="https://cutt.ly/EBnLOpM" class="mobile-app-bar-button">Install App</a>
+                <a href="#" class="mobile-app-bar-close">×</a>
+            </div>
+        </div>
+    </div>
+    <div class="header-desktop-app-bar">
+        <div class="desktop-app-bar mb-0">
+            <div class="d-flex justify-content-center align-items-center">
+                <div class="m-0 text-white desktop-app-bar-text">
+                    ️Ordering made simpler and easier. <a href="https://breadandbeyondbd.com/app/download-app"
+                        class="desktop-app-bar-hyperlink">Get Our App Now</a>
+                </div>
+            </div>
+            <button type="button" class="desktop-app-bar-close" id="desktop-app-bar-close">×</button>
+        </div>
+    </div>
+    <div class="header-top">
+        <div class="container">
+            <div class="header-left" style="overflow: hidden;padding-right:15px;">
+                <!--<p class="welcome-msg">We deliver - All Over Dhaka City - Same Day</p>-->
+                <marquee style="padding: 1.1rem 0 1rem;">We currently offer delivery to selected areas within Dhaka City.</marquee>
+            </div>
+            <div class="header-right">
+                <!-- top menu header -->
+                <span class="divider"></span>
+                <a href="https://breadandbeyondbd.com/track/order" class="contact d-lg-show"><i class="d-icon-rotate-right"></i>Track
+                    Order</a>
+                <a href="https://breadandbeyondbd.com/page/faq" class="help d-lg-show"><i class="d-icon-info"></i> Need Help
+                    ?</a>
+                                    <a class="login-link" href="/frontend/ajax/login.html" data-toggle="login-modal"><i
+                            class="d-icon-user"></i>Sign in</a>
+                    <span class="delimiter">/</span>
+                    <a class="register-link ml-0" href="/frontend/ajax/login.html" data-toggle="login-modal">Register</a>
+                                <!-- End of Login -->
+            </div>
+        </div>
+    </div>
+        <!-- End HeaderTop -->
+
+    
+    <div class="header-middle sticky-header fix-top sticky-content">
+        <div class="container">
+            <div class="header-left">
+                
+                <button type="button" class="mobile-menu-toggle bb-menu-btn" aria-label="Open menu"
+                    aria-controls="bb-menu-drawer" aria-expanded="false">
+                    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+                </button>
+                <a href="https://breadandbeyondbd.com" class="logo">
+                    <img src="https://breadandbeyondbd.com/Ecom/WebConfig/7tv71.webp" alt="food edge limited" width="153" height="72" />
+                </a>
+                <!-- End Logo -->
+            </div>
+            <div class="header-center">
+                <nav class="main-nav">
+                    <ul class="menu">
+                        <li class="home-active">
+                            <a href="https://breadandbeyondbd.com">Home</a>
+                        </li>
+                        
+                        <li class="menu-active">
+                            <a class="bb-nav-open" data-drawer-group="menus" role="button" tabindex="0"
+                                aria-controls="bb-menu-drawer" aria-expanded="false">Menus</a>
+                        </li>
+                        <li class="cake-active">
+                            <a class="bb-nav-open" data-drawer-group="flavor" role="button" tabindex="0"
+                                aria-controls="bb-menu-drawer" aria-expanded="false">Cake by Flavor</a>
+                        </li>
+                        <li class="customizecake-active">
+                            <a class="bb-nav-open" data-drawer-group="custom" role="button" tabindex="0"
+                                aria-controls="bb-menu-drawer" aria-expanded="false">Customized Cakes</a>
+                        </li>
+                        <li class="cakestudio-active">
+                            <a href="https://breadandbeyondbd.com/cake/studio">Cake Studio</a>
+                        </li>
+                        <li class="giftbox-active">
+                            <a href="https://breadandbeyondbd.com/dessert-box">Gift Box</a>
+                        </li>
+                        <li class="giftbox-active">
+                            <a href="https://breadandbeyondbd.com/build/gift/box">Custom Gift Box</a>
+                        </li>
+                        
+                        <li class="story-active">
+                            <a href="https://breadandbeyondbd.com/page/story">Our Story</a>
+                        </li>
+                        <li class="contact-active">
+                            <a href="https://breadandbeyondbd.com/page/contact">Contact Us</a>
+                        </li>
+                        
+                        <!--<li class="corporate-active bb-nav-corporate-item">-->
+                        <!--    <a href="https://breadandbeyondbd.com/corporate" class="bb-nav-corporate">Corporate</a>-->
+                        <!--</li>-->
+                    </ul>
+                </nav>
+            </div>
+            <div class="header-right">
+                                    <a class="login-link mobile-userIcon" href="/frontend/ajax/login.html" style="display:none" aria-label="Log in">
+                        <i class="d-icon-user"></i>
+                    </a>
+                
+                <div class="header-search hs-simple">
+                    <div class="input-wrapper">
+                        <input aria-label="Search products" type="text" class="form-control" id="search-item" name="search" autocomplete="off"
+                            placeholder="Search cakes, cookies…" required />
+                        <button class="btn btn-search" type="submit" aria-label="Search">
+                            <i class="d-icon-search"></i>
+                        </button>
+                    </div>
+                </div>
+                <!-- End Header Search -->
+
+                <a href="tel:#" class="icon-box icon-box-side mobile-phoneIcon" title="Call us: 01841273237" aria-label="Call us: 01841273237">
+                    <div class="icon-box-icon mr-0 mr-lg-2">
+                        <i class="d-icon-phone"></i>
+                    </div>
+                    <div class="icon-box-content d-lg-show">
+                        <h4 class="icon-box-title">Call Us Now:</h4>
+                        <p>01841273237</p>
+                    </div>
+                </a>
+                
+                <a href="https://breadandbeyondbd.com/page/location" class="icon-box bb-location" title="Our locations" aria-label="Our locations">
+                    <span class="icon-box-icon"><i class="d-icon-map" aria-hidden="true"></i></span>
+                </a>
+                <!-- <span class="divider"></span>
+    <a href="wishlist.html" class="wishlist" aria-label="Wishlist">
+     <i class="d-icon-heart"></i>
+    </a> -->
+                <span class="divider"></span>
+                <div class="dropdown cart-dropdown type2 cart-offcanvas mr-0 mr-lg-2">
+                    <a href="#" class="cart-toggle label-block link">
+                        <div class="cart-label d-lg-show">
+                            <span class="cart-name">Shopping Cart:</span>
+                            <span class="cart-price"></span>
+                        </div>
+                        <i class="d-icon-bag"><span class="cart-count"></span></i>
+                    </a>
+                    <div class="cart-overlay"></div>
+                    <!-- End Cart Toggle -->
+                    <div class="dropdown-box">
+                        <div class="cart-header">
+                            <h4 class="cart-title">Shopping Cart</h4>
+                            <a href="#" class="btn btn-dark btn-link btn-icon-right btn-close">close<i
+                                    class="d-icon-arrow-right"></i><span class="sr-only">Cart</span></a>
+                        </div>
+                        <!-- cart in data display start -->
+                        <div class="display-cart-product">
+
+                        </div>
+                        <!-- cart in data display start -->
+                    </div>
+                    <!-- End Dropdown Box -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+</header>
+
+<!--<div class="notice">-->
+<!--  <p>Dear customers, due to <span class="highlight">New Year demand</span>, we will not be offering home delivery from <strong>31st Dec to 3rd Jan</strong>. You can still pre-order cakes and products online and pick them up at your nearest outlet. For orders, call <strong>01841273237</strong>.</p>-->
+<!--</div>-->
+
+<!-- End Header -->
+            <!-- main content -->
+                
+    <main class="main shop display-search-result bb-ed">
+        
+        <input type="hidden" value="cookies" id="category_keyword">
+        <div class="page-content mb-6 pb-3 mt-1">
+                        <div class="container">
+                <div class="row main-content-wrap gutter-lg">
+                    <aside class="col-lg-3 sidebar sidebar-fixed sidebar-toggle-remain shop-sidebar sticky-sidebar-wrapper">
+                        <div class="sidebar-overlay">
+                            <a class="sidebar-close" href="#" aria-label="Close sidebar"><i class="d-icon-times"></i></a>
+                        </div>
+                        <div class="sidebar-content">
+                            <div class="sticky-sidebar" data-sticky-options="{'top': 80}">
+                                <div class="filter-actions mb-4 pt-lg-6">
+                                    <a href="#"
+                                        class="sidebar-toggle-btn toggle-remain btn btn-outline btn-primary btn-icon-right">Quick
+                                        Search<i class="d-icon-arrow-left"></i></a>
+                                </div>
+                                <div class="widget widget-collapsible">
+                                    <h3 class="widget-title">Quick Search</h3>
+                                    <ul class="widget-body ">
+                                                                                    <li class="tag"><a href="https://breadandbeyondbd.com/bread">Bread</a></li>
+                                                                                    <li class="tag"><a href="https://breadandbeyondbd.com/regular-cakes">Cakes</a></li>
+                                                                                    <li class="tag"><a href="https://breadandbeyondbd.com/cookies">Cookies</a></li>
+                                                                                    <li class="tag"><a href="https://breadandbeyondbd.com/quick-bites">Quick Bites</a></li>
+                                                                                    <li class="tag"><a href="https://breadandbeyondbd.com/tart-muffin">Tarts &amp; Muffins</a></li>
+                                                                                    <li class="tag"><a href="https://breadandbeyondbd.com/desserts">Desserts</a></li>
+                                                                                    <li class="tag"><a href="https://breadandbeyondbd.com/love-cake">Love cake</a></li>
+                                                                                    <li class="tag"><a href="https://breadandbeyondbd.com/sugar-free">Sugar-free</a></li>
+                                                                                    <li class="tag"><a href="https://breadandbeyondbd.com/custom/premium-cakes">Premium-cakes</a></li>
+                                                                                    <li class="tag"><a href="https://breadandbeyondbd.com/small-cakes">Small-Cakes</a></li>
+                                                                                    <li class="tag"><a href="https://breadandbeyondbd.com/daily-needs">Daily Needs</a></li>
+                                                                                    <li class="tag"><a href="https://breadandbeyondbd.com/custom/drip-cakes">Drip-cakes</a></li>
+                                                                                    <li class="tag"><a href="https://breadandbeyondbd.com/ramadan-items">Ramadan Items</a></li>
+                                                                                    <li class="tag"><a href="https://breadandbeyondbd.com/yogurt">Yogurt</a></li>
+                                                                                    <li class="tag"><a href="https://breadandbeyondbd.com/custom/custom-cakes">Custom Cakes</a></li>
+                                                                                    <li class="tag"><a href="https://breadandbeyondbd.com/beverage">Beverage</a></li>
+                                                                            </ul>
+                                </div>
+                            </div>
+                        </div>
+                    </aside>
+                    <div class="col-lg-12 main-content mt-2">
+                        <nav class="toolbox sticky-toolbox sticky-content fix-top">
+                            <div class="toolbox-left">
+                                <a href="#"
+                                    class="toolbox-item left-sidebar-toggle btn btn-sm btn-outline btn-primary btn-icon-right d-sm-none">Quick
+                                    Search<i class="d-icon-arrow-right"></i></a>
+                                <div>
+                                    <a style="width:100%;height:30px"
+                                        class="widget-title btn btn-outline btn-primary btn-icon-right"
+                                        id="quick_search">Quick Search<i class="d-icon-arrow-down"></i></a>
+                                </div>
+                            </div>
+                            <div class="widget tags-menu col-lg-12">
+                                <ul class="widget-body">
+                                                                            <li class="tag"><a href="https://breadandbeyondbd.com/bread">Bread</a></li>
+                                                                            <li class="tag"><a href="https://breadandbeyondbd.com/regular-cakes">Cakes</a></li>
+                                                                            <li class="tag"><a href="https://breadandbeyondbd.com/cookies">Cookies</a></li>
+                                                                            <li class="tag"><a href="https://breadandbeyondbd.com/quick-bites">Quick Bites</a></li>
+                                                                            <li class="tag"><a href="https://breadandbeyondbd.com/tart-muffin">Tarts &amp; Muffins</a></li>
+                                                                            <li class="tag"><a href="https://breadandbeyondbd.com/desserts">Desserts</a></li>
+                                                                            <li class="tag"><a href="https://breadandbeyondbd.com/love-cake">Love cake</a></li>
+                                                                            <li class="tag"><a href="https://breadandbeyondbd.com/sugar-free">Sugar-free</a></li>
+                                                                            <li class="tag"><a href="https://breadandbeyondbd.com/custom/premium-cakes">Premium-cakes</a></li>
+                                                                            <li class="tag"><a href="https://breadandbeyondbd.com/small-cakes">Small-Cakes</a></li>
+                                                                            <li class="tag"><a href="https://breadandbeyondbd.com/daily-needs">Daily Needs</a></li>
+                                                                            <li class="tag"><a href="https://breadandbeyondbd.com/custom/drip-cakes">Drip-cakes</a></li>
+                                                                            <li class="tag"><a href="https://breadandbeyondbd.com/ramadan-items">Ramadan Items</a></li>
+                                                                            <li class="tag"><a href="https://breadandbeyondbd.com/yogurt">Yogurt</a></li>
+                                                                            <li class="tag"><a href="https://breadandbeyondbd.com/custom/custom-cakes">Custom Cakes</a></li>
+                                                                            <li class="tag"><a href="https://breadandbeyondbd.com/beverage">Beverage</a></li>
+                                                                    </ul>
+                            </div>
+                        </nav>
+                                                    <div class="row cols-2 cols-sm-3 cols-md-4 g-2 g-lg-3 product-wrapper bb-ed-grid">
+                                                                    <div class="col mb-4" style="--i: 0">
+                                        <div class="product product-with-qty text-center food-card">
+    <figure class="product-media">
+        <a href="https://breadandbeyondbd.com/regular-product/chilli-toast-100gm">
+                            <img loading="lazy" src="https://breadandbeyondbd.com/Ecom/Product/thumbs/ChiliToast100gm1667794542Hj6Yk.jpg.webp" class="lozad" alt="Chilli Toast 100gm"
+                    width="300" height="338" >
+                    </a>
+        <input type="hidden" value="Ecom/Product/ChiliToast100gm1667794542Hj6Yk.jpg" id="image_path228" name="image_path">
+                    <p style="background:#4DAE67;color:white"
+                >
+                Same Day Delivery</p>
+        
+                    </figure>
+    <div class="product-details">
+        <h3 class="product-name">
+            <a href="https://breadandbeyondbd.com/regular-product/chilli-toast-100gm">Chilli Toast 100gm</a>
+        </h3>
+        <div class="product-price">
+            <ins class="new-price" >Tk.140</ins>
+            </div>
+        <div class="product-action">
+            <div class="product-quantity">
+            <button class="quantity-minus d-icon-minus" aria-label="Decrease quantity" ></button>
+            <input aria-label="Quantity" id="quantity228" class="quantity form-control" type="number"
+                min="1" max="1000" readonly>
+            <button class="quantity-plus d-icon-plus" aria-label="Increase quantity" ></button>
+        </div>
+    
+            <a style="cursor:pointer" onclick="addToCart(228, this)" class="btn-product btn-cart"
+            title="Add to cart"><i
+                class="d-icon-bag"></i><span>Add to cart</span></a>
+    </div>
+    </div>
+</div>
+                                    </div>
+                                                                    <div class="col mb-4" style="--i: 1">
+                                        <div class="product product-with-qty text-center food-card">
+    <figure class="product-media">
+        <a href="https://breadandbeyondbd.com/regular-product/garlic-toast-100gm">
+                            <img loading="lazy" src="https://breadandbeyondbd.com/Ecom/Product/thumbs/GarlicToast100gm1667794775SgYYO.jpg.webp" class="lozad" alt="Garlic Toast 100gm"
+                    width="300" height="338" >
+                    </a>
+        <input type="hidden" value="Ecom/Product/GarlicToast100gm1667794775SgYYO.jpg" id="image_path229" name="image_path">
+                    <p style="background:#4DAE67;color:white"
+                >
+                Same Day Delivery</p>
+        
+                    </figure>
+    <div class="product-details">
+        <h3 class="product-name">
+            <a href="https://breadandbeyondbd.com/regular-product/garlic-toast-100gm">Garlic Toast 100gm</a>
+        </h3>
+        <div class="product-price">
+            <ins class="new-price" >Tk.175</ins>
+            </div>
+        <div class="product-action">
+            <div class="product-quantity">
+            <button class="quantity-minus d-icon-minus" aria-label="Decrease quantity" ></button>
+            <input aria-label="Quantity" id="quantity229" class="quantity form-control" type="number"
+                min="1" max="1000" readonly>
+            <button class="quantity-plus d-icon-plus" aria-label="Increase quantity" ></button>
+        </div>
+    
+            <a style="cursor:pointer" onclick="addToCart(229, this)" class="btn-product btn-cart"
+            title="Add to cart"><i
+                class="d-icon-bag"></i><span>Add to cart</span></a>
+    </div>
+    </div>
+</div>
+                                    </div>
+                                                                    <div class="col mb-4" style="--i: 2">
+                                        <div class="product product-with-qty text-center food-card">
+    <figure class="product-media">
+        <a href="https://breadandbeyondbd.com/regular-product/assorted-cookies-mix">
+                            <img loading="lazy" src="https://breadandbeyondbd.com/Ecom/Product/thumbs/AssortedCookies-Mix1668661834DZMHq.jpg.webp" class="lozad" alt="Assorted Cookies - Mix"
+                    width="300" height="338" >
+                    </a>
+        <input type="hidden" value="Ecom/Product/AssortedCookies-Mix1668661834DZMHq.jpg" id="image_path230" name="image_path">
+                    <p style="background:#5e8167;color:white"
+                >
+                Next Day Delivery</p>
+        
+                    </figure>
+    <div class="product-details">
+        <h3 class="product-name">
+            <a href="https://breadandbeyondbd.com/regular-product/assorted-cookies-mix">Assorted Cookies - Mix</a>
+        </h3>
+        <div class="product-price">
+            <ins class="new-price" >Tk.545</ins>
+            </div>
+        <div class="product-action">
+            <div class="product-quantity">
+            <button class="quantity-minus d-icon-minus" aria-label="Decrease quantity" ></button>
+            <input aria-label="Quantity" id="quantity230" class="quantity form-control" type="number"
+                min="1" max="1000" readonly>
+            <button class="quantity-plus d-icon-plus" aria-label="Increase quantity" ></button>
+        </div>
+    
+            <a style="cursor:pointer" onclick="addToCart(230, this)" class="btn-product btn-cart"
+            title="Add to cart"><i
+                class="d-icon-bag"></i><span>Add to cart</span></a>
+    </div>
+    </div>
+</div>
+                                    </div>
+                                                                    <div class="col mb-4" style="--i: 3">
+                                        <div class="product product-with-qty text-center food-card">
+    <figure class="product-media">
+        <a href="https://breadandbeyondbd.com/regular-product/dark-chocolate-biscuit">
+                            <img loading="lazy" src="https://breadandbeyondbd.com/Ecom/Product/thumbs/1652095658EvuTE.jpg.webp" class="lozad" alt="Dark Chocolate Biscuit"
+                    width="300" height="338"  id="productWeightImage24" >
+                    </a>
+        <input type="hidden" value="Ecom/Product/1652095658EvuTE.jpg" id="image_path24" name="image_path">
+                    <p style="background:#4DAE67;color:white"
+                 id="deliveryText24" >
+                Same Day Delivery</p>
+        
+                    </figure>
+    <div class="product-details">
+        <h3 class="product-name">
+            <a href="https://breadandbeyondbd.com/regular-product/dark-chocolate-biscuit">Dark Chocolate Biscuit</a>
+        </h3>
+        <div class="product-price">
+            <ins class="new-price"  id="onlyPrice24" >Tk.335</ins>
+        <input type="hidden" id="quantity24" class="quantity form-control" value="1">
+        </div>
+        <div class="product-action">
+            <div class="product-quantity">
+            <select aria-label="Select weight" id="weight24" class="form-control product_weight_select"
+                onchange="productPriceChange(this.value,'24','0')">
+                                    <option value="200gm" selected>200gm</option>
+                                    <option value="300gm" >300gm</option>
+                            </select>
+        </div>
+    
+            <a style="cursor:pointer" onclick="addToCart(24, this)" class="btn-product btn-cart"
+            title="Add to cart"><i
+                class="d-icon-bag"></i><span>Add to cart</span></a>
+    </div>
+    </div>
+</div>
+                                    </div>
+                                                                    <div class="col mb-4" style="--i: 0">
+                                        <div class="product product-with-qty text-center food-card">
+    <figure class="product-media">
+        <a href="https://breadandbeyondbd.com/regular-product/nutty-almond-tiles-150gm">
+                            <img loading="lazy" src="https://breadandbeyondbd.com/Ecom/Product/thumbs/NuttyAlmondTiles150gm1638349881VjBRq.jpg.webp" class="lozad" alt="Nutty Almond Tiles 150gm"
+                    width="300" height="338" >
+                    </a>
+        <input type="hidden" value="Ecom/Product/NuttyAlmondTiles150gm1638349881VjBRq.jpg" id="image_path123" name="image_path">
+                    <p style="background:#4DAE67;color:white"
+                >
+                Same Day Delivery</p>
+        
+                    </figure>
+    <div class="product-details">
+        <h3 class="product-name">
+            <a href="https://breadandbeyondbd.com/regular-product/nutty-almond-tiles-150gm">Nutty Almond Tiles 150gm</a>
+        </h3>
+        <div class="product-price">
+            <ins class="new-price" >Tk.335</ins>
+            </div>
+        <div class="product-action">
+            <div class="product-quantity">
+            <button class="quantity-minus d-icon-minus" aria-label="Decrease quantity" ></button>
+            <input aria-label="Quantity" id="quantity123" class="quantity form-control" type="number"
+                min="1" max="1000" readonly>
+            <button class="quantity-plus d-icon-plus" aria-label="Increase quantity" ></button>
+        </div>
+    
+            <a style="cursor:pointer" onclick="addToCart(123, this)" class="btn-product btn-cart"
+            title="Add to cart"><i
+                class="d-icon-bag"></i><span>Add to cart</span></a>
+    </div>
+    </div>
+</div>
+                                    </div>
+                                                                    <div class="col mb-4" style="--i: 1">
+                                        <div class="product product-with-qty text-center food-card">
+    <figure class="product-media">
+        <a href="https://breadandbeyondbd.com/regular-product/butter-cookies">
+                            <img loading="lazy" src="https://breadandbeyondbd.com/Ecom/Product/thumbs/1652091388uuE9B.jpg.webp" class="lozad" alt="Butter Cookies"
+                    width="300" height="338"  id="productWeightImage79" >
+                    </a>
+        <input type="hidden" value="Ecom/Product/1652091388uuE9B.jpg" id="image_path79" name="image_path">
+                    <p style="background:#4DAE67;color:white"
+                 id="deliveryText79" >
+                Same Day Delivery</p>
+        
+                    </figure>
+    <div class="product-details">
+        <h3 class="product-name">
+            <a href="https://breadandbeyondbd.com/regular-product/butter-cookies">Butter Cookies</a>
+        </h3>
+        <div class="product-price">
+            <ins class="new-price"  id="onlyPrice79" >Tk.260</ins>
+        <input type="hidden" id="quantity79" class="quantity form-control" value="1">
+        </div>
+        <div class="product-action">
+            <div class="product-quantity">
+            <select aria-label="Select weight" id="weight79" class="form-control product_weight_select"
+                onchange="productPriceChange(this.value,'79','0')">
+                                    <option value="200gm" selected>200gm</option>
+                                    <option value="300gm" >300gm</option>
+                            </select>
+        </div>
+    
+            <a style="cursor:pointer" onclick="addToCart(79, this)" class="btn-product btn-cart"
+            title="Add to cart"><i
+                class="d-icon-bag"></i><span>Add to cart</span></a>
+    </div>
+    </div>
+</div>
+                                    </div>
+                                                                    <div class="col mb-4" style="--i: 2">
+                                        <div class="product product-with-qty text-center food-card">
+    <figure class="product-media">
+        <a href="https://breadandbeyondbd.com/regular-product/chocolate-chip-cookies">
+                            <img loading="lazy" src="https://breadandbeyondbd.com/Ecom/Product/thumbs/1652091995blwdx.jpg.webp" class="lozad" alt="Chocolate Chip Cookies"
+                    width="300" height="338"  id="productWeightImage132" >
+                    </a>
+        <input type="hidden" value="Ecom/Product/1652091995blwdx.jpg" id="image_path132" name="image_path">
+                    <p style="background:#4DAE67;color:white"
+                 id="deliveryText132" >
+                Same Day Delivery</p>
+        
+                    </figure>
+    <div class="product-details">
+        <h3 class="product-name">
+            <a href="https://breadandbeyondbd.com/regular-product/chocolate-chip-cookies">Chocolate Chip Cookies</a>
+        </h3>
+        <div class="product-price">
+            <ins class="new-price"  id="onlyPrice132" >Tk.415</ins>
+        <input type="hidden" id="quantity132" class="quantity form-control" value="1">
+        </div>
+        <div class="product-action">
+            <div class="product-quantity">
+            <select aria-label="Select weight" id="weight132" class="form-control product_weight_select"
+                onchange="productPriceChange(this.value,'132','0')">
+                                    <option value="200gm" selected>200gm</option>
+                                    <option value="400gm" >400gm</option>
+                            </select>
+        </div>
+    
+            <a style="cursor:pointer" onclick="addToCart(132, this)" class="btn-product btn-cart"
+            title="Add to cart"><i
+                class="d-icon-bag"></i><span>Add to cart</span></a>
+    </div>
+    </div>
+</div>
+                                    </div>
+                                                                    <div class="col mb-4" style="--i: 3">
+                                        <div class="product product-with-qty text-center food-card">
+    <figure class="product-media">
+        <a href="https://breadandbeyondbd.com/regular-product/crispy-cookies">
+                            <img loading="lazy" src="https://breadandbeyondbd.com/Ecom/Product/thumbs/1652092081UzkHt.jpg.webp" class="lozad" alt="Crispy Cookies"
+                    width="300" height="338"  id="productWeightImage29" >
+                    </a>
+        <input type="hidden" value="Ecom/Product/1652092081UzkHt.jpg" id="image_path29" name="image_path">
+                    <p style="background:#4DAE67;color:white"
+                 id="deliveryText29" >
+                Same Day Delivery</p>
+        
+                    </figure>
+    <div class="product-details">
+        <h3 class="product-name">
+            <a href="https://breadandbeyondbd.com/regular-product/crispy-cookies">Crispy Cookies</a>
+        </h3>
+        <div class="product-price">
+            <ins class="new-price"  id="onlyPrice29" >Tk.315</ins>
+        <input type="hidden" id="quantity29" class="quantity form-control" value="1">
+        </div>
+        <div class="product-action">
+            <div class="product-quantity">
+            <select aria-label="Select weight" id="weight29" class="form-control product_weight_select"
+                onchange="productPriceChange(this.value,'29','0')">
+                                    <option value="200gm" selected>200gm</option>
+                                    <option value="350gm" >350gm</option>
+                            </select>
+        </div>
+    
+            <a style="cursor:pointer" onclick="addToCart(29, this)" class="btn-product btn-cart"
+            title="Add to cart"><i
+                class="d-icon-bag"></i><span>Add to cart</span></a>
+    </div>
+    </div>
+</div>
+                                    </div>
+                                                                    <div class="col mb-4" style="--i: 0">
+                                        <div class="product product-with-qty text-center food-card">
+    <figure class="product-media">
+        <a href="https://breadandbeyondbd.com/regular-product/salted-cookies">
+                            <img loading="lazy" src="https://breadandbeyondbd.com/Ecom/Product/thumbs/1652092642JXshD.jpg.webp" class="lozad" alt="Salted Cookies"
+                    width="300" height="338"  id="productWeightImage30" >
+                    </a>
+        <input type="hidden" value="Ecom/Product/1652092642JXshD.jpg" id="image_path30" name="image_path">
+                    <p style="background:#4DAE67;color:white"
+                 id="deliveryText30" >
+                Same Day Delivery</p>
+        
+                    </figure>
+    <div class="product-details">
+        <h3 class="product-name">
+            <a href="https://breadandbeyondbd.com/regular-product/salted-cookies">Salted Cookies</a>
+        </h3>
+        <div class="product-price">
+            <ins class="new-price"  id="onlyPrice30" >Tk.400</ins>
+        <input type="hidden" id="quantity30" class="quantity form-control" value="1">
+        </div>
+        <div class="product-action">
+            <div class="product-quantity">
+            <select aria-label="Select weight" id="weight30" class="form-control product_weight_select"
+                onchange="productPriceChange(this.value,'30','0')">
+                                    <option value="250gm" selected>250gm</option>
+                                    <option value="400gm" >400gm</option>
+                            </select>
+        </div>
+    
+            <a style="cursor:pointer" onclick="addToCart(30, this)" class="btn-product btn-cart"
+            title="Add to cart"><i
+                class="d-icon-bag"></i><span>Add to cart</span></a>
+    </div>
+    </div>
+</div>
+                                    </div>
+                                                                    <div class="col mb-4" style="--i: 1">
+                                        <div class="product product-with-qty text-center food-card">
+    <figure class="product-media">
+        <a href="https://breadandbeyondbd.com/regular-product/double-dutch-sugar-free-150gm">
+                            <img loading="lazy" src="https://breadandbeyondbd.com/Ecom/Product/thumbs/DoubleDutch(SugarFree)-150gm1612240896orgOO.jpg.webp" class="lozad" alt="Double Dutch (Sugar Free)-150gm"
+                    width="300" height="338" >
+                    </a>
+        <input type="hidden" value="Ecom/Product/DoubleDutch(SugarFree)-150gm1612240896orgOO.jpg" id="image_path81" name="image_path">
+                    <p style="background:#4DAE67;color:white"
+                >
+                Same Day Delivery</p>
+        
+                    </figure>
+    <div class="product-details">
+        <h3 class="product-name">
+            <a href="https://breadandbeyondbd.com/regular-product/double-dutch-sugar-free-150gm">Double Dutch (Sugar Free)-150gm</a>
+        </h3>
+        <div class="product-price">
+            <ins class="new-price" >Tk.245</ins>
+            </div>
+        <div class="product-action">
+            <div class="product-quantity">
+            <button class="quantity-minus d-icon-minus" aria-label="Decrease quantity" ></button>
+            <input aria-label="Quantity" id="quantity81" class="quantity form-control" type="number"
+                min="1" max="1000" readonly>
+            <button class="quantity-plus d-icon-plus" aria-label="Increase quantity" ></button>
+        </div>
+    
+            <a style="cursor:pointer" onclick="addToCart(81, this)" class="btn-product btn-cart"
+            title="Add to cart"><i
+                class="d-icon-bag"></i><span>Add to cart</span></a>
+    </div>
+    </div>
+</div>
+                                    </div>
+                                                                    <div class="col mb-4" style="--i: 2">
+                                        <div class="product product-with-qty text-center food-card">
+    <figure class="product-media">
+        <a href="https://breadandbeyondbd.com/regular-product/cream-de-sugar-free-150gm">
+                            <img loading="lazy" src="https://breadandbeyondbd.com/Ecom/Product/thumbs/CreamDe(SugarFree)-150gm1612240905NXmNc.jpg.webp" class="lozad" alt="Cream De (Sugar Free)-150gm"
+                    width="300" height="338" >
+                    </a>
+        <input type="hidden" value="Ecom/Product/CreamDe(SugarFree)-150gm1612240905NXmNc.jpg" id="image_path82" name="image_path">
+                    <p style="background:#4DAE67;color:white"
+                >
+                Same Day Delivery</p>
+        
+                    </figure>
+    <div class="product-details">
+        <h3 class="product-name">
+            <a href="https://breadandbeyondbd.com/regular-product/cream-de-sugar-free-150gm">Cream De (Sugar Free)-150gm</a>
+        </h3>
+        <div class="product-price">
+            <ins class="new-price" >Tk.245</ins>
+            </div>
+        <div class="product-action">
+            <div class="product-quantity">
+            <button class="quantity-minus d-icon-minus" aria-label="Decrease quantity" ></button>
+            <input aria-label="Quantity" id="quantity82" class="quantity form-control" type="number"
+                min="1" max="1000" readonly>
+            <button class="quantity-plus d-icon-plus" aria-label="Increase quantity" ></button>
+        </div>
+    
+            <a style="cursor:pointer" onclick="addToCart(82, this)" class="btn-product btn-cart"
+            title="Add to cart"><i
+                class="d-icon-bag"></i><span>Add to cart</span></a>
+    </div>
+    </div>
+</div>
+                                    </div>
+                                                                    <div class="col mb-4" style="--i: 3">
+                                        <div class="product product-with-qty text-center food-card">
+    <figure class="product-media">
+        <a href="https://breadandbeyondbd.com/regular-product/oats-treat-sugar-free-150gm">
+                            <img loading="lazy" src="https://breadandbeyondbd.com/Ecom/Product/thumbs/OatsTreat(SugarFree)-150gm1612240885NRibU.jpg.webp" class="lozad" alt="Oats Treat (Sugar Free)-150gm"
+                    width="300" height="338" >
+                    </a>
+        <input type="hidden" value="Ecom/Product/OatsTreat(SugarFree)-150gm1612240885NRibU.jpg" id="image_path80" name="image_path">
+                    <p style="background:#4DAE67;color:white"
+                >
+                Same Day Delivery</p>
+        
+                    </figure>
+    <div class="product-details">
+        <h3 class="product-name">
+            <a href="https://breadandbeyondbd.com/regular-product/oats-treat-sugar-free-150gm">Oats Treat (Sugar Free)-150gm</a>
+        </h3>
+        <div class="product-price">
+            <ins class="new-price" >Tk.335</ins>
+            </div>
+        <div class="product-action">
+            <div class="product-quantity">
+            <button class="quantity-minus d-icon-minus" aria-label="Decrease quantity" ></button>
+            <input aria-label="Quantity" id="quantity80" class="quantity form-control" type="number"
+                min="1" max="1000" readonly>
+            <button class="quantity-plus d-icon-plus" aria-label="Increase quantity" ></button>
+        </div>
+    
+            <a style="cursor:pointer" onclick="addToCart(80, this)" class="btn-product btn-cart"
+            title="Add to cart"><i
+                class="d-icon-bag"></i><span>Add to cart</span></a>
+    </div>
+    </div>
+</div>
+                                    </div>
+                                                                    <div class="col mb-4" style="--i: 0">
+                                        <div class="product product-with-qty text-center food-card">
+    <figure class="product-media">
+        <a href="https://breadandbeyondbd.com/regular-product/bb-tiles-150gm">
+                            <img loading="lazy" src="https://breadandbeyondbd.com/Ecom/Product/thumbs/BBTiles150gm1638347973UAneh.jpg.webp" class="lozad" alt="BB Tiles 150gm"
+                    width="300" height="338" >
+                    </a>
+        <input type="hidden" value="Ecom/Product/BBTiles150gm1638347973UAneh.jpg" id="image_path34" name="image_path">
+                    <p style="background:#4DAE67;color:white"
+                >
+                Same Day Delivery</p>
+        
+                    </figure>
+    <div class="product-details">
+        <h3 class="product-name">
+            <a href="https://breadandbeyondbd.com/regular-product/bb-tiles-150gm">BB Tiles 150gm</a>
+        </h3>
+        <div class="product-price">
+            <ins class="new-price" >Tk.250</ins>
+            </div>
+        <div class="product-action">
+            <div class="product-quantity">
+            <button class="quantity-minus d-icon-minus" aria-label="Decrease quantity" ></button>
+            <input aria-label="Quantity" id="quantity34" class="quantity form-control" type="number"
+                min="1" max="1000" readonly>
+            <button class="quantity-plus d-icon-plus" aria-label="Increase quantity" ></button>
+        </div>
+    
+            <a style="cursor:pointer" onclick="addToCart(34, this)" class="btn-product btn-cart"
+            title="Add to cart"><i
+                class="d-icon-bag"></i><span>Add to cart</span></a>
+    </div>
+    </div>
+</div>
+                                    </div>
+                                                                    <div class="col mb-4" style="--i: 1">
+                                        <div class="product product-with-qty text-center food-card">
+    <figure class="product-media">
+        <a href="https://breadandbeyondbd.com/regular-product/biscotti-150gm">
+                            <img loading="lazy" src="https://breadandbeyondbd.com/Ecom/Product/thumbs/Biscotti150gm1638347950NQ7zv.jpg.webp" class="lozad" alt="Biscotti 150gm"
+                    width="300" height="338" >
+                            <img loading="lazy" src="https://breadandbeyondbd.com/Ecom/Product/thumbs/Biscotti150gm1638347950ajrAo.jpg.webp" class="lozad" alt="Biscotti 150gm"
+                    width="300" height="338" >
+                    </a>
+        <input type="hidden" value="Ecom/Product/Biscotti150gm1638347950ajrAo.jpg" id="image_path33" name="image_path">
+                    <p style="background:#4DAE67;color:white"
+                >
+                Same Day Delivery</p>
+        
+                    </figure>
+    <div class="product-details">
+        <h3 class="product-name">
+            <a href="https://breadandbeyondbd.com/regular-product/biscotti-150gm">Biscotti 150gm</a>
+        </h3>
+        <div class="product-price">
+            <ins class="new-price" >Tk.275</ins>
+            </div>
+        <div class="product-action">
+            <div class="product-quantity">
+            <button class="quantity-minus d-icon-minus" aria-label="Decrease quantity" ></button>
+            <input aria-label="Quantity" id="quantity33" class="quantity form-control" type="number"
+                min="1" max="1000" readonly>
+            <button class="quantity-plus d-icon-plus" aria-label="Increase quantity" ></button>
+        </div>
+    
+            <a style="cursor:pointer" onclick="addToCart(33, this)" class="btn-product btn-cart"
+            title="Add to cart"><i
+                class="d-icon-bag"></i><span>Add to cart</span></a>
+    </div>
+    </div>
+</div>
+                                    </div>
+                                                                    <div class="col mb-4" style="--i: 2">
+                                        <div class="product product-with-qty text-center food-card">
+    <figure class="product-media">
+        <a href="https://breadandbeyondbd.com/regular-product/assorted-cookies-box-1">
+                            <img loading="lazy" src="https://breadandbeyondbd.com/Ecom/Product/thumbs/Assorted-Cookies-Box--11638348045W0WFc.jpg.webp" class="lozad" alt="Assorted Cookies Box 1"
+                    width="300" height="338" >
+                            <img loading="lazy" src="https://breadandbeyondbd.com/Ecom/Product/thumbs/Assorted-Cookies-Box--1163834804513eRJ.jpg.webp" class="lozad" alt="Assorted Cookies Box 1"
+                    width="300" height="338" >
+                    </a>
+        <input type="hidden" value="Ecom/Product/Assorted-Cookies-Box--1163834804513eRJ.jpg" id="image_path37" name="image_path">
+                    <p style="background:#5e8167;color:white"
+                >
+                Next Day Delivery</p>
+        
+                    </figure>
+    <div class="product-details">
+        <h3 class="product-name">
+            <a href="https://breadandbeyondbd.com/regular-product/assorted-cookies-box-1">Assorted Cookies Box 1</a>
+        </h3>
+        <div class="product-price">
+            <ins class="new-price" >Tk.545</ins>
+            </div>
+        <div class="product-action">
+            <div class="product-quantity">
+            <button class="quantity-minus d-icon-minus" aria-label="Decrease quantity" ></button>
+            <input aria-label="Quantity" id="quantity37" class="quantity form-control" type="number"
+                min="1" max="1000" readonly>
+            <button class="quantity-plus d-icon-plus" aria-label="Increase quantity" ></button>
+        </div>
+    
+            <a style="cursor:pointer" onclick="addToCart(37, this)" class="btn-product btn-cart"
+            title="Add to cart"><i
+                class="d-icon-bag"></i><span>Add to cart</span></a>
+    </div>
+    </div>
+</div>
+                                    </div>
+                                                                    <div class="col mb-4" style="--i: 3">
+                                        <div class="product product-with-qty text-center food-card">
+    <figure class="product-media">
+        <a href="https://breadandbeyondbd.com/regular-product/salted-cookies-sugar-free">
+                            <img loading="lazy" src="https://breadandbeyondbd.com/Ecom/Product/thumbs/S250gm1652092710ykuXI.jpg.webp" class="lozad" alt="Salted Cookies (Sugar Free)"
+                    width="300" height="338"  id="productWeightImage180" >
+                    </a>
+        <input type="hidden" value="Ecom/Product/S250gm1652092710ykuXI.jpg" id="image_path180" name="image_path">
+                    <p style="background:#4DAE67;color:white"
+                 id="deliveryText180" >
+                Same Day Delivery</p>
+        
+                    </figure>
+    <div class="product-details">
+        <h3 class="product-name">
+            <a href="https://breadandbeyondbd.com/regular-product/salted-cookies-sugar-free">Salted Cookies (Sugar Free)</a>
+        </h3>
+        <div class="product-price">
+            <ins class="new-price"  id="onlyPrice180" >Tk.400</ins>
+        <input type="hidden" id="quantity180" class="quantity form-control" value="1">
+        </div>
+        <div class="product-action">
+            <div class="product-quantity">
+            <select aria-label="Select weight" id="weight180" class="form-control product_weight_select"
+                onchange="productPriceChange(this.value,'180','0')">
+                                    <option value="250gm" selected>250gm</option>
+                                    <option value="400gm" >400gm</option>
+                            </select>
+        </div>
+    
+            <a style="cursor:pointer" onclick="addToCart(180, this)" class="btn-product btn-cart"
+            title="Add to cart"><i
+                class="d-icon-bag"></i><span>Add to cart</span></a>
+    </div>
+    </div>
+</div>
+                                    </div>
+                                                            </div>
+                                                <nav class="toolbox toolbox-pagination">
+                            <ul class="pagination" role="navigation">
+        
+                    <li class="page-item disabled" aria-disabled="true" aria-label="&laquo; Previous">
+                <span class="page-link" aria-hidden="true">&lsaquo;</span>
+            </li>
+        
+        
+                    
+            
+            
+                                                                        <li class="page-item active" aria-current="page"><span class="page-link">1</span></li>
+                                                                                <li class="page-item"><a class="page-link" href="https://breadandbeyondbd.com/cookies?page=2">2</a></li>
+                                                        
+        
+                    <li class="page-item">
+                <a class="page-link" href="https://breadandbeyondbd.com/cookies?page=2" rel="next" aria-label="Next &raquo;">&rsaquo;</a>
+            </li>
+            </ul>
+
+                        </nav>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+    <!-- End of Main -->
+            <!-- site-wide reveal: right after the content, before the footer and the heavy scripts -->
+            <script>
+(function () {
+    var root = document.documentElement;
+    if (!root.classList.contains('bb-rv-on')) { return; }
+    window.bbRvReady = true;
+    try {
+        var main = document.querySelector('main.main');
+        if (!main || main.matches('.bb-ct')) { root.classList.remove('bb-rv-on'); return; }
+        var own = main.matches('.home');
+
+        // whole blocks, the innermost one wins; then loose pieces that sit in no block (keep in step with modern.css)
+        var BLOCKS = own ? '.appear-animate' : '.product, .post, .card, .co-band, .co-login, .co-card, .co-receipt, .bb-gb-panel, .bb-gb-box, .widget, .banner, .icon-box, .table, table, .alert';
+        var PIECES = own ? '' : '.page-header, .page-title, .title, h1, h2, h3, p, form, img, iframe, .btn-wrap';
+        var SKIP = '.bb-ed-grid, .bb-wall, .owl-carousel, .bb-gb-notice, .bb-gb-bar, .co-bar, .checkout-toast, .modal, .minipopup-area, .dropdown-box, [hidden], .d-none';
+
+        function usable(el) {
+            if (el.closest(SKIP)) { return false; }
+            var cs = getComputedStyle(el);
+            if (cs.position === 'fixed' || cs.position === 'sticky' || cs.display === 'none' || cs.display === 'contents') { return false; }
+            return !el.querySelector('.bb-gb-bar, .co-bar, .modal, [style*="position: fixed"], [style*="position:fixed"]');
+        }
+
+        var all = main.querySelectorAll(PIECES ? BLOCKS + ', ' + PIECES : BLOCKS);
+        var chosen = Array.prototype.filter.call(main.querySelectorAll(BLOCKS), function (el) {
+            return usable(el) && !el.querySelector(BLOCKS);
+        });
+        if (PIECES) {
+            Array.prototype.forEach.call(main.querySelectorAll(PIECES), function (el) {
+                if (!usable(el)) { return; }
+                for (var i = 0; i < chosen.length; i++) {
+                    if (chosen[i].contains(el) || el.contains(chosen[i])) { return; }
+                }
+                chosen.push(el);
+            });
+        }
+
+        function settle(el) {
+            el.classList.remove('bb-rv', 'bb-rv-in');
+            el.style.removeProperty('--rv-d');
+        }
+        function play(el, step) {
+            el.style.setProperty('--rv-d', step * 70 + 'ms');
+            el.classList.add('bb-rv-in');
+            var done = false;
+            function end(ev) {
+                if (done || (ev && ev.target !== el)) { return; }
+                done = true;
+                el.removeEventListener('animationend', end);
+                settle(el);
+            }
+            el.addEventListener('animationend', end);
+            setTimeout(end, 1800);
+        }
+
+        var io = new IntersectionObserver(function (entries) {
+            var n = 0;
+            entries.forEach(function (e) {
+                if (!e.isIntersecting) { return; }
+                io.unobserve(e.target);
+                play(e.target, Math.min(n++, 6));
+            });
+        }, { rootMargin: '0px 0px -6% 0px' });
+
+        var fold = window.innerHeight || root.clientHeight;
+        var opening = [];
+        chosen.forEach(function (el) { el.classList.add('bb-rv'); });
+        // every candidate that is not animated itself shows now (it sits inside a chosen block, or is left alone)
+        Array.prototype.forEach.call(all, function (el) { el.classList.add('bb-rv-ok'); });
+        chosen.forEach(function (el) {
+            if (el.getBoundingClientRect().top < fold) { opening.push(el); } else { io.observe(el); }
+        });
+            // top to bottom, in page order (blocks and loose pieces were picked in two passes)
+        opening.sort(function (a, b) { return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1; });
+        opening.forEach(function (el, i) { play(el, Math.min(i, 8)); });
+        // every block now has its own state, so let go of the page-wide one: anything a script adds later (the cart page,
+        // live search results) would otherwise match it and stay transparent for good
+        root.classList.remove('bb-rv-on');
+    } catch (err) {
+        root.classList.remove('bb-rv-on');
+    }
+})();
+</script>
+            <!-- footer section -->
+			<!-- End of Main -->
+<footer class="footer" style="background-color:#00472f">
+	<div class="container">
+		<div class="footer-middle">
+			<div class="row">
+				<div class="col-lg-4 col-md-12">
+					<div class="widget widget-about">
+						<a href="https://breadandbeyondbd.com" class="logo-footer">
+							<img loading="lazy" src="https://breadandbeyondbd.com/Ecom/WebConfig/logo-footer.webp" alt="logo-footer" width="154" height="43" />
+						</a>
+						<div class="widget-body">
+							<p>BREAD & Beyond is an award-winning bakery brand. We pride ourselves on making real food from natural and premium quality ingredients and say <b>"NO to Preservatives and Synthetic ingredients”</b>.
+							</p>
+							<a class="footer-app-link">
+								<img loading="lazy" src="https://breadandbeyondbd.com/frontend/images/google-play.png" class="footer-app-image" alt="Get it on Google Play">
+							</a>
+							<a class="footer-app-link">
+								<img loading="lazy" src="https://breadandbeyondbd.com/frontend/images/app-store.png" class="footer-app-image" alt="Download on the App Store">
+							</a>
+						</div>
+					</div>
+					<!-- End Widget -->
+				</div>
+				<div class="col-lg-8 col-md-12">
+					<div class="row">
+						<div class="col-md-4 col-sm-12">
+							<!-- mobile view -->
+							<div class="accordion accordion-boxed accordion-plus d-md-none d-block">
+								<div class="card border-no">
+									<div class="card-header">
+										<a href="#footer-menu1" class="expand">Customer Service</a>
+									</div>
+									<div id="footer-menu1" class="card-body collapsed">
+										<ul class="widget-body">
+											<li>
+												<a href="https://breadandbeyondbd.com/page/faq">FAQs</a>
+											</li>
+											<li>
+												<a href="https://breadandbeyondbd.com/track/order">Track Order</a>
+											</li>
+											<!-- <li>
+												<a href="https://breadandbeyondbd.com/customer/profile">My Accounts</a>
+											</li> -->
+											<li>
+												<a href="https://breadandbeyondbd.com/pages/reward-point">Reward Points</a>
+											</li>
+											<li>
+												<a href="https://breadandbeyondbd.com/pages/make-payment">Make Payments</a>
+											</li>
+										</ul>
+									</div>
+								</div>
+							</div>
+							<!-- desktop view -->
+							<div class="widget d-md-block d-none">
+								<h4 class="widget-title">Customer Service</h4>
+								<ul class="widget-body">
+									<li>
+										<a href="https://breadandbeyondbd.com/page/faq">FAQs</a>
+									</li>
+									<li>
+										<a href="https://breadandbeyondbd.com/track/order">Track Order</a>
+									</li>
+									<!-- <li>
+										<a href="https://breadandbeyondbd.com/customer/profile">My Accounts</a>
+									</li> -->
+									<li>
+										<a href="https://breadandbeyondbd.com/pages/reward-point">Reward Points</a>
+									</li>
+									<li>
+										<a href="https://breadandbeyondbd.com/pages/make-payment">Make Payments</a>
+									</li>
+								</ul>
+							</div>
+							<!-- End Widget -->
+						</div>
+						<div class="col-md-4 col-sm-12">
+							<!-- mobile view -->
+							<div class="accordion accordion-boxed accordion-plus d-md-none d-block">
+								<div class="card border-no">
+									<div class="card-header">
+										<a href="#footer-menu2" class="expand">Quick Links</a>
+									</div>
+									<div id="footer-menu2" class="card-body collapsed">
+										<ul class="widget-body">
+											<li>
+												<a href="https://breadandbeyondbd.com/create/cake">Create A Cake</a>
+											</li>
+											<li>
+												<a href="https://breadandbeyondbd.com/corporate">Corporate Cakes</a>
+											</li>
+											<li>
+												<a href="https://breadandbeyondbd.com/pages/catering">Corporate Catering</a>
+											</li>
+											<li>
+												<a href="https://breadandbeyondbd.com/page/location">Locate Us</a>
+											</li>
+											<li>
+												<a href="https://breadandbeyondbd.com/page/career">Career</a>
+											</li>
+											<!-- <li>
+												<a href="https://breadandbeyondbd.com/pages/offers">Offers</a>
+											</li> -->
+											<!--	<li>
+										<a href="#">Terms &amp; Conditions</a>
+									</li> -->
+										</ul>
+									</div>
+								</div>
+							</div>
+							<!-- desktop view -->
+							<div class="widget d-md-block d-none">
+								<h4 class="widget-title">Quick Links</h4>
+								<ul class="widget-body">
+									<li>
+										<a href="https://breadandbeyondbd.com/create/cake">Create A Cake</a>
+									</li>
+									<li>
+										<a href="https://breadandbeyondbd.com/corporate">Corporate Cakes</a>
+									</li>
+									<li>
+										<a href="https://breadandbeyondbd.com/pages/catering">Corporate Catering</a>
+									</li>
+									<li>
+										<a href="https://breadandbeyondbd.com/page/location">Locate Us</a>
+									</li>
+									<li>
+										<a href="https://breadandbeyondbd.com/page/career">Career</a>
+									</li>
+									<!-- <li>
+										<a href="https://breadandbeyondbd.com/pages/offers">Offers</a>
+									</li> -->
+									<!--	<li>
+										<a href="#">Terms &amp; Conditions</a>
+									</li> -->
+								</ul>
+							</div>
+							<!-- End Widget -->
+						</div>
+						<div class="col-md-4 col-sm-12">
+							<!-- mobile view -->
+							<div class="accordion accordion-boxed accordion-plus d-md-none d-block">
+								<div class="card border-no">
+									<div class="card-header">
+										<a href="#footer-menu3" class="expand">About Us</a>
+									</div>
+									<div id="footer-menu3" class="card-body collapsed">
+										<ul class="widget-body">
+											<li>
+												<a href="https://breadandbeyondbd.com/page/story">Our Story</a>
+											</li>
+											<li>
+												<a href="https://breadandbeyondbd.com/page/story#our-gallery">Our Gallery</a>
+											</li>
+											<li>
+												<a href="https://breadandbeyondbd.com/pages/tc">Terms &amp; Conditions</a>
+											</li>
+											<li>
+												<a href="https://breadandbeyondbd.com/pages/refundcancellation">Refund &amp; Return</a>
+											</li>
+											<li>
+												<a href="https://breadandbeyondbd.com/pages/privacy">Privacy Policy</a>
+											</li>
+										</ul>
+									</div>
+								</div>
+							</div>
+							<div class="widget d-md-block d-none">
+								<h4 class="widget-title">About Us</h4>
+								<ul class="widget-body">
+									<li>
+										<a href="https://breadandbeyondbd.com/page/story">Our Story</a>
+									</li>
+									<li>
+										<a href="https://breadandbeyondbd.com/page/story#our-gallery">Our Gallery</a>
+									</li>
+									<li>
+										<a href="https://breadandbeyondbd.com/pages/tc">Terms &amp; Conditions</a>
+									</li>
+									<li>
+										<a href="https://breadandbeyondbd.com/pages/refundcancellation">Refund &amp; Return</a>
+									</li>
+									<li>
+										<a href="https://breadandbeyondbd.com/pages/privacy">Privacy Policy</a>
+									</li>
+								</ul>
+							</div>
+							<!-- End Widget -->
+						</div>
+					</div>
+				</div>
+
+			</div>
+		</div>
+
+		<!-- End Footer Middle -->
+		<div class="footer-bottom">
+			<div class="footer-left"> 
+				<p class="copyright text-center"><i class="fas fa-shield-alt"></i> 100% Secure Payment</p>
+				<figure class="payment">
+					<img loading="lazy" src="https://breadandbeyondbd.com/Ecom/WebConfig/ssl-footer.webp" alt="payment" width="300" height="90" />
+				</figure>
+			</div>
+			<div class="footer-center">
+			    				<p class="copyright">&copy; 2026 All Rights Reserved By food edge ltd.</p>
+			</div>
+			<div class="footer-right">
+				<div class="social-links">
+										<a href="https://facebook.com/breadnbeyond.dhaka" target="_blank" class="social-link social-facebook fab fa-facebook-f" aria-label="Facebook"></a>
+					<a href="https://www.instagram.com/breadnbeyond.dhaka/" target="_blank" class="social-link social-instagram fab fa-instagram" aria-label="Instagram"></a>
+					<a href="https://www.youtube.com/channel/UC_yjsrnmz_TAJZzczXimbDA/featured" target="_blank" class="social-link social-youtube fab fa-youtube" aria-label="YouTube"></a>
+				</div>
+			</div>
+		</div>
+	</div>
+	<!-- End Footer Bottom -->
+</footer>
+<!-- End Footer -->        </div>
+        <!-- mobile menu -->
+        <!-- Sticky Footer -->
+<div class="sticky-footer sticky-content fix-bottom" style="background-color:#00472f; color:#fff;font-weight:1">
+    <a href="https://breadandbeyondbd.com" class="sticky-link active" style="color:white">
+        <i class="d-icon-home"></i>
+        <span>Home</span>
+    </a>
+    <a class="sticky-link mobile-menu-toggle" style="color:white">
+        <i class="d-icon-volume"></i>
+        <span>Menu</span>
+    </a>
+            <a href="/frontend/ajax/login.html" class="sticky-link login-link" data-toggle="login-modal">
+            <i class="d-icon-user"></i>
+            <span>Account</span>
+        </a>
+        <!-- cart menu display start -->
+    <div class="dropdown cart-dropdown type2 cart-offcanvas mr-0 mr-lg-2 sticky-link" style="margin-top:3px">
+        <a href="#" class="cart-toggle label-block link">
+            <i class="d-icon-bag"><span class="cart-count"
+                    style="margin-top:-8px;margin-right:-9px">0</span></i>
+        </a>
+        <span>Cart</span>
+        <!-- End Dropdown Box -->
+    </div>
+    <!-- end cart menu -->
+    <div class="header-search hs-toggle dir-up">
+        <a href="#" class="search-toggle sticky-link">
+            <i class="d-icon-search"></i>
+            <span>Search</span>
+        </a>
+        <!-- <form action="#" class="input-wrapper"> -->
+        <div class="input-wrapper">
+            <input aria-label="Search products" type="text" class="form-control" id="search-item" name="search" autocomplete="off"
+                placeholder="Search cakes, cookies..." required />
+            <button class="btn btn-search" type="submit" aria-label="Search">
+                <i class="d-icon-search"></i>
+            </button>
+        </div>
+        <!-- </form> -->
+    </div>
+</div>
+<!-- Scroll Top -->
+<a id="scroll-top" href="#top" title="Top" role="button" class="scroll-top"><i class="d-icon-arrow-up"></i></a>
+
+
+<div class="mobile-menu-wrapper" id="bb-menu-drawer">
+    <div class="mobile-menu-overlay">
+    </div>
+    <!-- End of Overlay -->
+    <a class="mobile-menu-close" href="#" aria-label="Close menu"><i class="d-icon-times"></i></a>
+    <!-- End of CloseButton -->
+    <div class="mobile-menu-container scrollable">
+        <div class="bb-drawer-head">
+            <a href="https://breadandbeyondbd.com">
+                <img src="https://breadandbeyondbd.com/Ecom/WebConfig/7tv71.webp" alt="food edge limited" width="102" height="48">
+            </a>
+        </div>
+        <!-- <form action="#" class="input-wrapper"> -->
+        <div class="input-wrapper bb-drawer-phone">
+            <input aria-label="Search products" type="text" class="form-control" id="search-item" name="search" autocomplete="off"
+                placeholder="Search cakes, cookies, breads" />
+            <button class="btn btn-search">
+                <a class="mobile-menu-close" href="#" aria-label="Search"><i class="d-icon-search"></i></a>
+            </button>
+        </div>
+        <!-- </form> -->
+        <!-- End of Search Form -->
+        <ul class="mobile-menu mmenu-anim">
+            <li class="bb-drawer-phone">
+                <a href="https://breadandbeyondbd.com">Home</a>
+            </li>
+            <li class="bb-drawer-phone" data-group="menus">
+                <a style="cursor:pointer">Menus</a>
+                <ul>
+                                            <li>
+                            <a style="cursor:pointer">
+                                Cakes
+                            </a>
+                            <ul>
+                                                                    <li><a href="https://breadandbeyondbd.com/chocolate-cakes">Chocolate Cakes</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/black-forest-cakes">Black Forest Cakes</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/tiramisu-cakes">Tiramisu Cakes</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/red-velvet-cream-cheese-cakes">Red Velvet Cream Cheese Cakes</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/vanilla-cakes">Vanilla Cakes</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/pandan-cakes">Pandan Cakes</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/cheese-cakes">Cheese Cakes</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/plain-cakes">Plain Cakes</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/others">Others</a></li>
+                                                            </ul>
+                        </li>
+                                            <li>
+                            <a style="cursor:pointer">
+                                Gift Box
+                            </a>
+                            <ul>
+                                                                    <li><a href="https://breadandbeyondbd.com/dessert-box">Dessert Box</a></li>
+                                                            </ul>
+                        </li>
+                                            <li>
+                            <a style="cursor:pointer">
+                                Regular Product
+                            </a>
+                            <ul>
+                                                                    <li><a href="https://breadandbeyondbd.com/bread">Bread</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/pastry">Pastry</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/cookies">Cookies</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/desserts">Desserts</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/tart-muffin">Tart &amp; Muffin</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/savory">Savory</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/beverage">Beverage</a></li>
+                                                            </ul>
+                        </li>
+                                    </ul>
+            </li>
+            <li class="bb-drawer-desktop" data-group="menus">
+                <a style="cursor:pointer">Menus</a>
+                <ul>
+                                            <li>
+                            <a style="cursor:pointer">Regular Product</a>
+                            <ul>
+                                                                    <li><a href="https://breadandbeyondbd.com/bread">Bread</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/pastry">Pastry</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/cookies">Cookies</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/desserts">Desserts</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/tart-muffin">Tart &amp; Muffin</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/savory">Savory</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/beverage">Beverage</a></li>
+                                                            </ul>
+                        </li>
+                                            <li>
+                            <a style="cursor:pointer">Cakes</a>
+                            <ul>
+                                                                    <li><a href="https://breadandbeyondbd.com/chocolate-cakes">Chocolate Cakes</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/black-forest-cakes">Black Forest Cakes</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/tiramisu-cakes">Tiramisu Cakes</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/red-velvet-cream-cheese-cakes">Red Velvet Cream Cheese Cakes</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/vanilla-cakes">Vanilla Cakes</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/pandan-cakes">Pandan Cakes</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/cheese-cakes">Cheese Cakes</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/plain-cakes">Plain Cakes</a></li>
+                                                                    <li><a href="https://breadandbeyondbd.com/others">Others</a></li>
+                                                            </ul>
+                        </li>
+                                            <li>
+                            <a style="cursor:pointer">Gift Box</a>
+                            <ul>
+                                                                    <li><a href="https://breadandbeyondbd.com/dessert-box">Dessert Box</a></li>
+                                                            </ul>
+                        </li>
+                                    </ul>
+            </li>
+            <li data-group="flavor">
+                <a style="cursor:pointer">Cake by Flavor</a>
+                <ul>
+                                            <li><a href="https://breadandbeyondbd.com/chocolate-cakes">Chocolate Cakes</a></li>
+                                            <li><a href="https://breadandbeyondbd.com/black-forest-cakes">Black Forest Cakes</a></li>
+                                            <li><a href="https://breadandbeyondbd.com/tiramisu-cakes">Tiramisu Cakes</a></li>
+                                            <li><a href="https://breadandbeyondbd.com/red-velvet-cream-cheese-cakes">Red Velvet Cream Cheese Cakes</a></li>
+                                            <li><a href="https://breadandbeyondbd.com/vanilla-cakes">Vanilla Cakes</a></li>
+                                            <li><a href="https://breadandbeyondbd.com/pandan-cakes">Pandan Cakes</a></li>
+                                            <li><a href="https://breadandbeyondbd.com/cheese-cakes">Cheese Cakes</a></li>
+                                            <li><a href="https://breadandbeyondbd.com/plain-cakes">Plain Cakes</a></li>
+                                            <li><a href="https://breadandbeyondbd.com/others">Others</a></li>
+                                    </ul>
+            </li>
+            <li data-group="custom">
+                <a style="cursor:pointer">Customized Cakes</a>
+                <ul>
+                                            <li><a href="https://breadandbeyondbd.com/custom/cakes-1-3kg">Regular Cakes 1-3 KG</a></li>
+                                            <li><a href="https://breadandbeyondbd.com/custom/heart-shape">Heart Shape Cakes</a></li>
+                                            <li><a href="https://breadandbeyondbd.com/custom/exclusive-design-cakes">Exclusive Design 1-3 KG</a></li>
+                                            <li><a href="https://breadandbeyondbd.com/custom/photo-cakes">Photo Cakes</a></li>
+                                            <li><a href="https://breadandbeyondbd.com/custom/kids-cake">Kids Cakes</a></li>
+                                    </ul>
+            </li>
+            <!--<li class="buildgiftbox-active">-->
+            <!--    <a href="https://breadandbeyondbd.com/build/gift/box">Build GiftBox</a>-->
+            <!--</li>-->
+            <li class="bb-drawer-phone">
+                <a href="https://breadandbeyondbd.com/cake/studio">Digital Cake Studio</a>
+            </li>
+            <!-- <li>
+                <a href="https://breadandbeyondbd.com/ramadan-items" style="color: #FD990B;">Ramadan Items</a>
+            </li> -->
+            <li class="bb-drawer-phone">
+                <a href="https://breadandbeyondbd.com/dessert-box">Gift Box</a>
+            </li>
+            <li class="bb-drawer-phone">
+                <a href="https://breadandbeyondbd.com/build/gift/box">Custom Gift Box</a>
+            </li>
+            <li class="bb-drawer-phone">
+                <a href="https://breadandbeyondbd.com/create/cake">Custom Cake Request</a>
+            </li>
+            <li class="bb-drawer-phone">
+                <a href="https://breadandbeyondbd.com/page/story">Our Story</a>
+            </li>
+            <li class="bb-drawer-phone">
+                <a href="https://breadandbeyondbd.com/page/location">Location</a>
+            </li>
+            <li class="bb-drawer-phone">
+                <a href="https://breadandbeyondbd.com/page/contact">Contact Us</a>
+            </li>
+            
+            <li class="bb-drawer-phone">
+                <a href="https://breadandbeyondbd.com/corporate">Corporate Cakes</a>
+            </li>
+        </ul>
+    </div>
+</div>
+
+<!-- <div class="newsletter-popup mfp-hide" id="newsletter-popup" style="background-image: url(frontend/images/newsletter-popup.jpg)">
+        <div class="newsletter-content">
+            <h4 class="text-uppercase text-dark">Up to <span class="text-primary">20% Off</span></h4>
+            <h2 class="font-weight-semi-bold">Sign up to <span>RIODE</span></h2>
+            <p class="text-grey">Subscribe to the Riode eCommerce newsletter to receive timely updates from your favorite
+                products.</p>
+            <form action="#" method="get" class="input-wrapper input-wrapper-inline input-wrapper-round">
+                <input aria-label="Email address for newsletter" type="email" class="form-control email" name="email" id="email2" placeholder="Email address here..."
+                    required="">
+                <button class="btn btn-dark" type="submit">SUBMIT</button>
+            </form>
+            <div class="form-checkbox justify-content-center">
+                <input type="checkbox" class="custom-checkbox" id="hide-newsletter-popup" name="hide-newsletter-popup"
+                    required />
+                <label for="hide-newsletter-popup">Don't show this popup again</label>
+            </div>
+        </div>
+    </div> -->
+
+<!-- Plugins JS File -->
+<script src="https://breadandbeyondbd.com/frontend/vendor/jquery/jquery.min.js"></script>
+<script src="https://breadandbeyondbd.com/frontend/vendor/imagesloaded/imagesloaded.pkgd.min.js"></script>
+<script src="https://breadandbeyondbd.com/frontend/vendor/elevatezoom/jquery.elevatezoom.min.js"></script>
+<script src="https://breadandbeyondbd.com/frontend/vendor/magnific-popup/jquery.magnific-popup.min.js"></script>
+<script src="https://breadandbeyondbd.com/frontend/vendor/owl-carousel/owl.carousel.min.js"></script>
+<script>
+    // Two Owl Carousel 2.3.4 bugs (2026-11-30: Add to cart sometimes threw the Daily Needs shelf to its last card).
+    // 1. Any movement during a click counted as a drag, and more than 3px cancelled the click, so Add to cart did
+    //    nothing. Under 10px is now a click: the slider stays where it is and the click goes through.
+    // 2. A drag that ends exactly on a slide can find no slide (-1), which Owl reads as the last one. It now takes
+    //    the nearest slide.
+    (function ($) {
+        var owl = $.fn.owlCarousel && $.fn.owlCarousel.Constructor && $.fn.owlCarousel.Constructor.prototype;
+        if (!owl) return;
+        var onDragEnd = owl.onDragEnd, closest = owl.closest;
+        owl.onDragEnd = function (e) {
+            if (Math.abs(this.difference(this._drag.pointer, this.pointer(e)).x) >= 10) return onDragEnd.call(this, e);
+            $(document).off('.owl.core');
+            this.$element.removeClass(this.options.grabClass);
+            this.speed(0);
+            this.invalidate('position');
+            this.update();
+            if (this.is('dragging')) {
+                this.leave('dragging');
+                this.trigger('dragged');
+            }
+        };
+        owl.closest = function (x, direction) {
+            var found = closest.call(this, x, direction);
+            if (found !== -1 || this.settings.loop) return found;
+            var nearest = this.minimum();
+            for (var i = nearest; i <= this.maximum(); i++) {
+                if (Math.abs(this.coordinates(i) - x) < Math.abs(this.coordinates(nearest) - x)) nearest = i;
+            }
+            return nearest;
+        };
+    })(jQuery);
+</script>
+
+<!-- Main JS File -->
+<script src="https://breadandbeyondbd.com/frontend/js/main.min.js?v=1796227202"></script>
+<script src="https://breadandbeyondbd.com/frontend/js/customjsx.js?v=1796227202"></script>
+<script src="https://breadandbeyondbd.com/frontend/js/productsmt.js?v=1796227202"></script>
+<script src="https://breadandbeyondbd.com/frontend/js/quickview.js?v=1796227202"></script>
+<script>
+    // Riode starts the carousels and adds body.loaded in window.onload, which waits
+    // for every image and font. Run that handler as soon as the DOM is ready instead.
+    (function () {
+        var riodeOnload = window.onload;
+        if (typeof riodeOnload !== 'function') return;
+        window.onload = null;
+        $(function () { riodeOnload(); });
+    })();
+</script>
+
+<script>
+    // Left drawer: the theme opens / closes it and adds the arrows (.toggle-btn). This adds keyboard use, Escape,
+    // focus in / back out, opening one group from the header, and the highlight on the current page's link.
+    (function () {
+        var groups = '.mobile-menu li > a:not([href])', opener = null;
+        var desktop = window.matchMedia('(min-width: 992px)');
+        $(groups).attr({ role: 'button', tabindex: '0' }).each(function () {
+            $(this).attr('aria-expanded', $(this).parent().hasClass('show') ? 'true' : 'false');
+        });
+        $(document).on('click', groups, function (e) {
+            if (!$(e.target).hasClass('toggle-btn')) {
+                $(this).children('.toggle-btn').trigger('click');   // comes back here with the arrow as target
+                return;
+            }
+            var $li = $(this).parent(), on = $li.hasClass('show');
+            $(this).attr('aria-expanded', on ? 'true' : 'false');
+            // one title open (and so highlighted) at a time; on phones one subtitle too
+            if (on && ($li.is('[data-group]') || !desktop.matches)) {
+                $li.siblings('.show').removeClass('show').children('ul').stop(true, true)
+                    .slideUp(300, function () {                     // a long list above closed: keep the tapped row in view
+                        var box = $('.mobile-menu-container')[0];
+                        var above = $li[0].getBoundingClientRect().top - box.getBoundingClientRect().top - 88;
+                        if (above < 0) box.scrollTop += above;
+                    })
+                    .end().children('a').attr('aria-expanded', 'false');
+            }
+        }).on('keydown', groups + ', .bb-nav-open', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                $(this).trigger('click');
+            }
+        });
+
+        function closed() {
+            $('.bb-menu-btn, .bb-nav-open').attr('aria-expanded', 'false');
+            if (opener) opener.focus({ preventScroll: true });
+            opener = null;
+        }
+        function opened(button, focusOn) {
+            opener = button;
+            $(button).filter('.bb-menu-btn, .bb-nav-open').attr('aria-expanded', 'true');
+            var box = $('.mobile-menu-container')[0], current = $('.mobile-menu [aria-current]:visible')[0];
+            if (current) {                                          // a long list: bring the current page's link into view
+                var below = current.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom;
+                if (below > -16) box.scrollTop += below + 80;
+            }
+            setTimeout(function () {                                // once the drawer is visible
+                if (opener) focusOn.focus({ preventScroll: true });
+            }, 60);
+        }
+        $('.mobile-menu-toggle').on('click', function () {
+            opened(this, $('.mobile-menu-wrapper > .mobile-menu-close')[0]);
+        });
+        function setOpen($li, on) {
+            $li.toggleClass('show', on).children('ul').stop(true, true).css('display', on ? 'block' : 'none');
+            $li.children('a').attr('aria-expanded', on ? 'true' : 'false');
+        }
+        function openOnly(group) {
+            $('.mobile-menu > li[data-group]').each(function () {
+                setOpen($(this), $(this).data('group') === group);
+            });
+        }
+        // header Menus / Cake by Flavor / Customized Cakes: open the drawer showing only that group
+        $('.bb-nav-open').on('click', function () {
+            var group = $(this).data('drawer-group');
+            openOnly(group);
+            $('.mobile-menu-container').scrollTop(0);
+            $('body').addClass('mmenu-active');
+            opened(this, $('.mobile-menu > li[data-group="' + group + '"]:visible > a')[0]);
+        });
+
+        // ---- current page: exactly one item, in the header and in the drawer ----
+        // (the page scripts no longer colour the header items themselves)
+        // A page can be listed more than once (Dessert Box: Gift Box and Menus; every flavour: Menus and Cake by
+        // Flavor). The item the customer clicked wins: the click is handed to the next page through sessionStorage,
+        // then kept in that page's history entry, so Back and reload keep it and a later visit does not reuse it.
+        // Without a click the first one in ORDER wins. "link" = a direct link, not inside one of the groups.
+        var PICK = 'bb-menu-pick', ORDER = ['flavor', 'custom', 'link', 'menus'], currentGroup = null;
+        var drawerLinks = '.mobile-menu li > a[href]', headerLinks = '.main-nav .menu > li > a[href]';
+        var SAME_AS = { '/giftbox/add/one': '/build/gift/box', '/giftbox/final/review': '/build/gift/box' };   // builder steps
+        function cleanPath(path) {
+            try { path = decodeURI(path); } catch (e) {}
+            path = path.replace(/\/+$/, '').toLowerCase() || '/';
+            return SAME_AS[path] || path;
+        }
+        function topItem(link) { return $(link).closest('.mobile-menu > li'); }
+        function groupOf(link) { return topItem(link).data('group') || 'link'; }
+        function headerLink(path) {
+            return $(headerLinks).filter(function () { return cleanPath(this.pathname) === path; });
+        }
+        function savePick(path, group) {
+            try { sessionStorage.setItem(PICK, JSON.stringify({ path: path, group: group })); } catch (e) {}
+        }
+        function pickedGroup(here) {
+            try {
+                var pick = JSON.parse(sessionStorage.getItem(PICK));
+                sessionStorage.removeItem(PICK);
+                if (pick && pick.path === here) {
+                    history.replaceState($.extend({}, history.state, { bbMenuGroup: pick.group }), '');
+                }
+            } catch (e) {}
+            return (history.state || {}).bbMenuGroup;
+        }
+        // group null: nothing is highlighted; link: the drawer's link, if this screen size has one
+        function mark(group, path, link) {
+            currentGroup = group;
+            $('.mobile-menu a, .main-nav .menu > li > a').removeAttr('aria-current');
+            $('.main-nav .menu > li').removeClass('is-current');
+            if (!group) return;
+            if (group === 'link') {
+                headerLink(path).attr('aria-current', 'page').parent().addClass('is-current');
+            } else {
+                $('.bb-nav-open[data-drawer-group="' + group + '"]').attr('aria-current', 'true').parent().addClass('is-current');
+            }
+            if (link) {
+                $(link).attr('aria-current', 'page');
+            }
+        }
+        function markCurrentPage() {
+            var here = cleanPath(location.pathname);
+            var found = $(drawerLinks).filter(function () {
+                return cleanPath(this.pathname) === here && topItem(this).is(':visible');   // only this screen size's items
+            });
+            var exact = found.filter(function () { return this.hash === location.hash; });
+            found = exact.length ? exact : found.filter(function () { return !this.hash; });
+
+            var choices = found.get().map(groupOf);
+            if (headerLink(here).is(':visible')) choices.push('link');
+            if (!choices.length && here.indexOf('/custom/') === 0) choices.push('custom');
+            var picked = pickedGroup(here);
+            var group = choices.indexOf(picked) > -1 ? picked
+                : ORDER.filter(function (g) { return choices.indexOf(g) > -1; })[0] || null;
+            var link = found.filter(function () { return groupOf(this) === group; })[0];
+
+            mark(group, here, link);
+            openOnly(group);                                        // "link" or null: all closed
+            if (!desktop.matches) $('.mobile-menu ul li.show').each(function () { setOpen($(this), false); });
+            if (link) $(link).parentsUntil('.mobile-menu', 'li').slice(1).each(function () { setOpen($(this), true); });
+        }
+        $(document).on('click', 'a[href]', function (e) {
+            if (e.ctrlKey || e.metaKey || e.shiftKey || this.host !== location.host) return;   // opens elsewhere
+            var path = cleanPath(this.pathname), inDrawer = $(this).is(drawerLinks);
+            if (inDrawer || $(this).is(headerLinks)) {
+                var group = inDrawer ? groupOf(this) : 'link';
+                savePick(path, group);
+                mark(group, path, inDrawer ? this : null);          // at once, while the next page loads
+            } else if (currentGroup && path === cleanPath(location.pathname)) {
+                savePick(path, currentGroup);                       // the same page again (page 2, sorting)
+            }
+        });
+        markCurrentPage();
+        window.addEventListener('pageshow', function (e) { if (e.persisted) markCurrentPage(); });   // Back / Forward
+        if (desktop.addEventListener) desktop.addEventListener('change', markCurrentPage);
+
+        $('.mobile-menu-close').on('click', function (e) {
+            e.preventDefault();                                     // "#" would jump to the top of the page
+            closed();
+        });
+        $('.mobile-menu-overlay').on('click', closed);
+        $(document).on('keydown', function (e) {
+            if (!opener) return;
+            if (e.key === 'Escape') {
+                $('body').removeClass('mmenu-active');
+                closed();
+            } else if (e.key === 'Tab') {                           // Tab stays inside the open drawer
+                var items = $('#bb-menu-drawer').find('a[href], button, input, [tabindex="0"]').filter(':visible');
+                var first = items[0], last = items[items.length - 1];
+                if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+                else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+            }
+        });
+    })();
+</script>
+
+<script>
+    /// search product////
+    // wait until typing pauses, skip very short terms, and cancel a search that is still running
+    var searchTimer = null, searchXhr = null;
+    $(document).on('keyup', '#search-item', function () {
+        var search_val = $.trim($(this).val());
+        clearTimeout(searchTimer);
+        if (search_val.length < 2) {
+            return;
+        }
+        searchTimer = setTimeout(function () {
+            runProductSearch(search_val);
+        }, 250);
+    });
+    function runProductSearch(search_val) {
+        var customer_id = $("#customer_id").val() == '' ? '' : $("#customer_id").val();
+        if (searchXhr) {
+            searchXhr.abort();
+        }
+        searchXhr = $.ajax({
+            url: "/product/search",
+            type: "GET",
+            headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+            data: {
+                search_val: search_val,
+            },
+            datatype: "JSON",
+            success: function (data) {
+                var html = '';
+                var josn_data = data.values;
+                var custom_cake = data.cakes;
+                html += '<div class="page-content mb-10 pb-3 mt-1">';
+                html += '<div class="container">';
+                html += '<div class="row main-content-wrap gutter-lg">';
+                html += '<div class="col-lg-12 main-content mt-2">';
+                if (josn_data.length > 0 || custom_cake.length > 0) {
+                    html += '<div class="row cols-2 cols-sm-4 product-wrapper">';
+                    var notAvailable = '';   // these cards go last, after the custom cakes (owner, 2026-12-01)
+                    for (var i = 0; i < josn_data.length; i++) {
+                        var datas = josn_data[i];
+                        var cardStart = html.length;
+                        // a product may have no picture; reading images[0] then stopped the whole list (2026-11-30)
+                        var firstImage = datas.images.length ? datas.images[0].image_path : '';
+                        html += '<div class="product product-with-qty text-center">';
+                        html += '<figure class="product-media">';
+                        html += '<a href="/regular-product/' + datas.product_slug + '"' + (firstImage ? '' : ' style="display:block;aspect-ratio:300/338" aria-label="' + datas.product_name + '"') + '>';
+                        if (datas.weight.length != 0) {
+                            if (firstImage) html += '<img src="/' + firstImage + '" id="productWeightImage' + datas.id + '" alt="' + datas.product_name + '" width="300"height="338">';
+                        }
+                        else {
+                            for (var k = 0; k < datas.images.length; k++) {
+                                html += '<img src="/' + datas.images[k].image_path + '" alt="' + datas.product_name + '" width="300"height="338">';
+                            }
+                        }
+                        html += '</a>';
+                        if (datas.weight.length != 0) {
+                            if (datas.weight[0].delivery_status == 1) {
+                                html += '<p style="background:#4DAE67;color:white" id="deliveryText' + datas.id + '">Same Day Delivery</p>';
+                            }
+                            else {
+                                html += '<p style="background:#5e8167;color:white" id="deliveryText' + datas.id + '">Next Day Delivery</p>';
+                            }
+                        }
+                        else {
+                            if (datas.delivery_status == 1) {
+                                html += '<p style="background:#4DAE67;color:white">Same Day Delivery</p>';
+                            } else {
+                                html += '<p style="background:#5e8167;color:white">Next Day Delivery</p>';
+                            }
+                        }
+                        html += '<input type="hidden" value="' + firstImage + '" id="image_path' + datas.id + '" name="image_path">';
+                        if (customer_id != null) {
+                            html += '<input type="hidden" name="customer_id" value="' + customer_id + '" id="customer_id">';
+                            html += '<div class="product-action-vertical">';
+                            html += '<a href="#" id="btn-wishlist' + datas.id + '" class="btn-product-icon btn-wishlist" onclick="productWishlist(' + datas.id + ')" title="Add to wishlist"><i class="d-icon-heart"></i></a>';
+                            html += '</div>';
+                        } else {
+                        }
+                        if (datas.discount > 0) {
+
+                        } else { }
+                        html += '</figure>';
+                        html += '<div class="product-details">';
+                        html += '<h3 class="product-name">';
+                        html += '<a href="/regular-product/' + datas.product_slug + '">' + datas.product_name + '</a>';
+                        html += '</h3>';
+                        html += '<div class="product-price">';
+                        if (datas.weight.length != 0) {
+                            html += '<ins class="new-price" id="priceWithDiscount' + datas.weight[0].product_id + '">Tk.' + Math.round((datas.weight[0].price - (datas.weight[0].price * datas.discount / 100))) + '</ins>';
+                            if (datas.discount > 0) {
+                                html += '<del class="old-price" id="onlyPrice' + datas.weight[0].product_id + '">Tk.' + datas.weight[0].price + '</del>';
+                            } else { }
+                            html += '<input id="quantity' + datas.id + '" value="1" type="hidden" min="1">';
+                        }
+                        else {
+                            html += '<ins class="new-price">Tk.' + Math.round((datas.price - (datas.price * datas.discount / 100))) + '</ins>';
+                            if (datas.discount > 0) {
+                                html += '<del class="old-price">Tk.' + datas.price + '</del>';
+                            } else { }
+                        }
+                        html += '</div>';
+                        html += '<div class="product-action">';
+
+                        if (datas.weight.length != 0) {
+                            html += '<div class="product-quantity">';
+                            html += '<select aria-label="Select weight" id="weight' + datas.id + '" class="form-control product_weight_select" onchange="productPriceChange(this.value,' + datas.id + ',' + datas.discount + ')">';
+                            for (j = 0; j < datas.weight.length; j++) {
+                                html += '<option value="' + datas.weight[j].weight + '" ' + (j == 0 ? "selected" : "") + '>' + datas.weight[j].weight + '</option>';
+                            }
+                            html += '</select>';
+                            html += '</div>';
+                        } else {
+                            html += '<div class="product-quantity">';
+                            html += '<button class="quantity-minus d-icon-minus" aria-label="Decrease quantity" onclick = "quantityDec(' + datas.id + ')"></button>';
+                            html += '<input aria-label="Quantity" id="quantity' + datas.id + '" value="1" class="quantity form-control" type="number" min="1" max="1000" readonly>';
+                            html += '<button class="quantity-plus d-icon-plus" aria-label="Increase quantity" onclick = "quantityInc(' + datas.id + ')"></button>';
+                            html += '</div>';
+                        }
+                        //html+='<div class="product-quantity">';
+                        //html+='<button class="quantity-minus d-icon-minus" aria-label="Decrease quantity" onclick = "quantityDec('+datas.id+')"></button>';
+                        //html+='<input aria-label="Quantity" id="quantity'+datas.id+'" value="1" class="quantity form-control" type="number" min="1" max="1000" readonly>';
+                        //html+='<button class="quantity-plus d-icon-plus" aria-label="Increase quantity" onclick = "quantityInc('+datas.id+')"></button>';
+                        //html+='</div>';
+                        if (datas.availability == 1) {
+                            html += '<a style="cursor:pointer;background:#bd5353" class="btn-product out-of-stock"><i class="fas fa-shopping-cart"></i><i class="stock-out d-icon-close"></i><span class="stock-span">Not Available</span></a>';
+                        } else {
+                            html += '<a style="cursor:pointer" onclick="addToCart(' + datas.id + ', this)" class="btn-product btn-cart" title="Add to cart"><i class="d-icon-bag"></i><span>Add to cart</span></a>';
+                        }
+                        html += '</div>';
+                        html += '</div>';
+                        html += '</div>';
+                        if (datas.availability == 1) {
+                            notAvailable += html.slice(cardStart);
+                            html = html.slice(0, cardStart);
+                        }
+                    }
+                    html += '</div>';
+                    //custom cake
+                    html += '<div class="row cols-2 cols-sm-4 product-wrapper">';
+                    for (var i = 0; i < custom_cake.length; i++) {
+                        var datas = custom_cake[i];
+                        var firstImage = datas.images.length ? datas.images[0].image_path : '';
+                        html += '<div class="product product-with-qty text-center">';
+                        html += '<figure class="product-media">';
+                        html += '<a href="/custom-product/' + datas.product_slug + '"' + (firstImage ? '' : ' style="display:block;aspect-ratio:300/338" aria-label="' + datas.cake_name + '"') + '>';
+                        for (var k = 0; k < datas.images.length; k++) {
+                            html += '<img src="/' + datas.images[k].image_path + '" alt="' + datas.cake_name + '" width="300"height="338">';
+                        }
+                        html += '</a>';
+                        if (datas.delivery_status == 1) {
+                            html += '<p style="background:#4DAE67;color:white">Same Day Delivery</p>';
+                        } else {
+                            html += '<p style="background:#5e8167;color:white">Next Day Delivery</p>';
+                        }
+                        html += '<input type="hidden" value="' + firstImage + '" id="image_path' + datas.id + '" name="image_path">';
+                        html += '</figure>';
+                        html += '<div class="product-details">';
+                        html += '<h3 class="product-name">';
+                        html += '<a href="/custom-product/' + datas.product_slug + '">' + datas.cake_name + '</a>';
+                        html += '</h3>';
+                        html += '<div class="product-action mt-3">';
+                        html += '<a href="/custom-product/' + datas.product_slug + '" class="btn-cart btn-order" title="Select Options"><span>Order Now</span></a>';
+                        html += '</div>';
+                        html += '</div>';
+                        html += '</div>';
+                    }
+                    html += '</div>';
+                    if (notAvailable) {
+                        html += '<div class="row cols-2 cols-sm-4 product-wrapper">' + notAvailable + '</div>';
+                    }
+
+                } else {
+                    html += '<div style="padding:100px 20px">';
+                    html += '<center><h1 class="page-title text-red" style="font-size:20px">No Product Available !</h1></center>';
+                    html += '</div>';
+                }
+                html += '</div>';
+                html += '</div>';
+                html += '</div>';
+                //display data
+                $('.display-search-result').html(html);
+            }
+        });
+    }
+    //quantity decreament
+    function quantityDec(id) {
+        var dec_val = $("#quantity" + id).val();
+        if (dec_val > 1) {
+            var decreament = parseInt(dec_val) - 1;
+            $("#quantity" + id).val(decreament);
+        }
+    }
+    //quantity increament
+    function quantityInc(id) {
+        var inc_val = $("#quantity" + id).val();
+        var increament = parseInt(inc_val) + 1;
+        $("#quantity" + id).val(increament);
+    }
+</script>        <!-- custom js -->
+            <script type="text/javascript">
+        $(document).ready(function() {
+            resize(); //call the function for screen controll
+        });
+        $(window).resize(function() {
+            resize();
+        });
+        //function for mobile view and desktop view for side menubar
+        function resize() {
+            var mobileMaxWidth = 640; //Define this to whatever size you want
+            if ($(window).width() > mobileMaxWidth) {
+                $(".sidebar-fixed").show();
+                $(".sidebar-fixed").hide();
+                $("#quick_search").show();
+                $(".tags-menu").show();
+            } else {
+                $(".sidebar-fixed").hide();
+                $(".sidebar-fixed").show();
+                $("#quick_search").hide();
+                $(".tags-menu").hide();
+            }
+        }
+        //tags menu toggle
+        $("#quick_search").click(function() {
+            $(".tags-menu").slideToggle();
+        });
+    </script>
+    <script>
+(function () {
+    var grid = document.querySelector('.bb-ed-grid');
+    if (!grid || !('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { return; }
+    var cells = grid.querySelectorAll(':scope > .col');
+    grid.classList.add('is-armed');
+    var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) {
+            if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
+        });
+    }, { rootMargin: '0px 0px -8% 0px' });
+    cells.forEach(function (c) { io.observe(c); });
+})();
+</script>
+        <script>
+    (function () {
+        var store;
+        try { store = window.sessionStorage; } catch (e) { return; }
+        if (!store) { return; }
+        var inBuilder = /^\/(build\/gift\/box|giftbox\/add\/one|giftbox\/final\/review)\/?$/.test(location.pathname);
+
+        window.addEventListener('pageshow', function (e) {
+            if (inBuilder) {
+                store.setItem('bbGiftBox', '1');
+                if (e.persisted) { location.reload(); }
+                return;
+            }
+            if (!store.getItem('bbGiftBox')) { return; }
+            store.removeItem('bbGiftBox');       // a normal visit: the server has already emptied it
+            var nav = window.performance && performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
+            if (!e.persisted && !(nav && nav.type === 'back_forward')) { return; }
+            var token = document.querySelector('meta[name="csrf-token"]');
+            var data = new FormData();
+            data.append('_token', token ? token.getAttribute('content') : '');
+            if (navigator.sendBeacon) {
+                navigator.sendBeacon('/product/clear-gift-box', data);
+            } else {
+                fetch('/product/clear-gift-box', { method: 'POST', body: data, credentials: 'same-origin', keepalive: true });
+            }
+        });
+    })();
+</script>
+        <script>
+             //for f12 button disabled
+              document.onkeydown = function(e) {
+                if(event.keyCode == 123) {
+                    return false;
+                }
+                if(e.ctrlKey && e.keyCode == 'E'.charCodeAt(0)){
+                    return false;
+                }
+                if(e.ctrlKey && e.shiftKey && e.keyCode == 'I'.charCodeAt(0)){
+                    return false;
+                }
+                if(e.ctrlKey && e.shiftKey && e.keyCode == 'J'.charCodeAt(0)){
+                    return false;
+                }
+                if(e.ctrlKey && e.keyCode == 'U'.charCodeAt(0)){
+                    return false;
+                }
+                if(e.ctrlKey && e.keyCode == 'S'.charCodeAt(0)){
+                    return false;
+                }
+                if(e.ctrlKey && e.keyCode == 'H'.charCodeAt(0)){
+                    return false;
+                }
+                if(e.ctrlKey && e.keyCode == 'A'.charCodeAt(0)){
+                    return false;
+                }
+                if(e.ctrlKey && e.keyCode == 'E'.charCodeAt(0)){
+                    return false;
+                }
+                if(e.ctrlKey && e.keyCode == 'C'.charCodeAt(0)){
+                    return false;
+                }
+                }
+        </script>
+        <script type="text/javascript">
+		// IE9 fix
+
+// 		(function () {
+//         (function a() {
+//             try {
+//                 (function b(i) {
+//                     if (('' + (i / i)).length !== 1 || i % 20 === 0) {
+//                         (function () { }).constructor('debugger')()
+//                     } else {
+//                         debugger
+//                     }
+//                     b(++i)
+//                 }
+//                 )(0)
+//             } catch (e) {
+//                 setTimeout(a, 1000)
+//             }
+//         }
+//         )()
+//     }
+//     )();
+	</script>
+        <script>
+            // Keep aria-selected in sync with the theme's class-based tab switching
+            document.addEventListener('click', function (e) {
+                var tab = e.target.closest('[role="tab"]');
+                if (!tab) return;
+                tab.closest('[role="tablist"]').querySelectorAll('[role="tab"]').forEach(function (t) {
+                    t.setAttribute('aria-selected', t === tab ? 'true' : 'false');
+                });
+            });
+
+            // Owl Carousel renders icon-only prev/next and dot buttons; give them accessible names
+            (function () {
+                function labelOwlButtons() {
+                    // Owl renders nav as <button role="presentation">, which conflicts with a focusable button
+                    document.querySelectorAll('.owl-prev[role="presentation"], .owl-next[role="presentation"]').forEach(function (b) { b.removeAttribute('role'); });
+                    document.querySelectorAll('.owl-prev:not([aria-label])').forEach(function (b) { b.setAttribute('aria-label', 'Previous slide'); });
+                    document.querySelectorAll('.owl-next:not([aria-label])').forEach(function (b) { b.setAttribute('aria-label', 'Next slide'); });
+                    document.querySelectorAll('.owl-dots').forEach(function (dots) {
+                        dots.querySelectorAll('.owl-dot').forEach(function (d, i) { d.setAttribute('aria-label', 'Go to slide ' + (i + 1)); });
+                    });
+                }
+                var pending = false;
+                new MutationObserver(function () {
+                    if (pending) return;
+                    pending = true;
+                    requestAnimationFrame(function () { pending = false; labelOwlButtons(); });
+                }).observe(document.body, { childList: true, subtree: true });
+                labelOwlButtons();
+            })();
+        </script>
+    </body>
+</html>

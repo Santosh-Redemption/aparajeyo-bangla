@@ -9,7 +9,8 @@
 #     brand: <as the site writes it>
 #     brand_bn: <optional>
 #     host: <exact host; a redirect to any other host fails the source>
-#     reader: woocommerce_store | jsonld_menu | kacchi_bhai | herfy | kiva_han | food_garden
+#     reader: woocommerce_store | jsonld_menu | kacchi_bhai | herfy | kiva_han | food_garden | alfresco
+#             | bread_and_beyond | sea_shell | bao_dhaka | sargaam
 #     menu_urls: [<https:// URLs on host>]
 #     prices_may_vary: <true when the site says prices differ by branch>
 #     reviewed: {by: <who>, on: <YYYY-MM-DD>}
@@ -79,7 +80,7 @@ sources:
         label: Sylhet
         district_ids: [BD6091]
 
-  # Wave 1 (2026-12-22). Reviewed by the Wave 1 run; a person should confirm each entry.
+  # Wave 1 (2026-12-22).
   - feed: dosa_express
     brand: Dosa Express
     host: dosaexpressbd.com
@@ -87,7 +88,7 @@ sources:
     menu_urls: [https://dosaexpressbd.com/wp-json/wc/store/v1/products]
     menu_page: https://dosaexpressbd.com/
     prices_may_vary: false
-    reviewed: {by: wave1-run, on: 2026-12-22}
+    reviewed: {by: food-owner, on: 2026-12-22}
     link:
       website_hosts: [dosaexpressbd.com]
 
@@ -98,7 +99,7 @@ sources:
     menu_urls: [https://khazanamithai.com/wp-json/wc/store/v1/products]
     menu_page: https://khazanamithai.com/
     prices_may_vary: false
-    reviewed: {by: wave1-run, on: 2026-12-22}
+    reviewed: {by: food-owner, on: 2026-12-22}
     link:
       website_hosts: [khazanamithai.com]
 
@@ -108,6 +109,94 @@ sources:
     reader: food_garden
     menu_urls: [https://www.foodgardencafe.com/]
     prices_may_vary: false
-    reviewed: {by: wave1-run, on: 2026-12-22}
+    reviewed: {by: food-owner, on: 2026-12-22}
     link:
       website_hosts: [foodgardencafe.com]
+
+  # Wave 2 (2026-12-22).
+  - feed: alfresco
+    brand: Alfresco
+    host: alfrescobd.com
+    reader: alfresco
+    menu_urls: [https://alfrescobd.com/menu-classic.php]
+    prices_may_vary: false
+    reviewed: {by: food-owner, on: 2026-12-22}
+    link:
+      website_hosts: [alfrescobd.com]
+
+  - feed: bread_and_beyond
+    brand: Bread & Beyond
+    host: breadandbeyondbd.com
+    reader: bread_and_beyond
+    # The counter categories (bread, pastry, cookies, desserts, tarts, savoury, drinks). Whole cakes
+    # are ordered from their own pages and are not read.
+    menu_urls:
+      - https://breadandbeyondbd.com/bread
+      - https://breadandbeyondbd.com/pastry
+      - https://breadandbeyondbd.com/cookies
+      - https://breadandbeyondbd.com/desserts
+      - https://breadandbeyondbd.com/tart-muffin
+      - https://breadandbeyondbd.com/savory
+      - https://breadandbeyondbd.com/beverage
+    menu_page: https://breadandbeyondbd.com/
+    prices_may_vary: false
+    reviewed: {by: food-owner, on: 2026-12-22}
+    link:
+      website_hosts: [breadandbeyondbd.com]
+
+  - feed: cafe_zotpot
+    brand: Cafe Zotpot
+    host: cafezotpot.com
+    reader: woocommerce_store
+    menu_urls: [https://cafezotpot.com/wp-json/wc/store/v1/products]
+    menu_page: https://cafezotpot.com/
+    prices_may_vary: false
+    reviewed: {by: food-owner, on: 2026-12-22}
+    link:
+      website_hosts: [cafezotpot.com]
+
+  - feed: cafelytics
+    brand: Cafelytics
+    host: cafelyticscoffee.com
+    reader: jsonld_menu
+    menu_urls: [https://cafelyticscoffee.com/menu.html]
+    prices_may_vary: false
+    reviewed: {by: food-owner, on: 2026-12-22}
+    link:
+      website_hosts: [cafelyticscoffee.com]
+
+  - feed: sea_shell
+    brand: Sea Shell
+    host: seashelldining.com
+    reader: sea_shell
+    menu_urls: [https://seashelldining.com/]
+    prices_may_vary: false
+    reviewed: {by: food-owner, on: 2026-12-22}
+    link:
+      website_hosts: [seashelldining.com]
+
+  - feed: bao_dhaka
+    brand: Bao Dhaka
+    host: www.baodhaka.com
+    reader: bao_dhaka
+    menu_urls: [https://www.baodhaka.com/bao-menu-gulshan-1/]
+    prices_may_vary: false
+    reviewed: {by: food-owner, on: 2026-12-22}
+    link:
+      website_hosts: [baodhaka.com]
+    outlets:
+      # The page is the Gulshan-1 menu ("Gulshan 1 Circle"); as for Kiva Han, the area word is needed.
+      - key: gulshan_1
+        label: Gulshan-1
+        upazila_ids: [BD30262500]
+        area_keys: [gulshan]
+
+  - feed: sargaam
+    brand: Sargaam
+    host: sargaamrestaurant.com
+    reader: sargaam
+    menu_urls: [https://sargaamrestaurant.com/menu.html]
+    prices_may_vary: false
+    reviewed: {by: food-owner, on: 2026-12-22}
+    link:
+      website_hosts: [sargaamrestaurant.com]

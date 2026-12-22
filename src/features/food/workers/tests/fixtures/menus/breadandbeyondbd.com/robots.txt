@@ -1,0 +1,4 @@
+User-agent: * 
+Disallow:/sadmin
+Disallow:/frontend/ajax/login.html
+Sitemap: https://breadandbeyondbd.com/sitemap.xml

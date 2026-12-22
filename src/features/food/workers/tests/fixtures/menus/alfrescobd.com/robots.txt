@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /admin/
+Disallow: /config/
+Disallow: /database/
+Disallow: /includes/
+
+Sitemap: https://www.yourdomain.com/sitemap.xml
