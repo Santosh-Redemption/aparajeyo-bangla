@@ -1,5 +1,5 @@
 import type { FOOD_ERROR_CODES } from "../contract/enums";
-import type { CommunityErrorCode } from "../types";
+import type { CommunityErrorCode, DishPriceErrorCode } from "../types";
 
 export type FoodErrorCode = (typeof FOOD_ERROR_CODES)[number];
 
@@ -50,3 +50,24 @@ const COMMUNITY_MESSAGES: Readonly<Record<CommunityErrorCode, string>> & Partial
 
 export const communityErrorBody = (code: CommunityErrorCode | "INVALID_ID" | "INVALID_QUERY") =>
   ({ error: { code, message: COMMUNITY_MESSAGES[code] } });
+
+// Contract v0.9 §2.9. Only the dish price routes send the first group; the second replaces messages above that
+// speak of other items.
+const DISH_PRICE_MESSAGES = {
+  INVALID_DISH_PRICE_INPUT: "The request body is not JSON, has an unknown key, or has a value that is missing or out of range.",
+  DISH_TEXT_NOT_ALLOWED: "The dish name and the option cannot have a link or a phone number.",
+  DISH_PRICE_REJECTED: "The text was not accepted.",
+  OFFICIAL_MENU_PRESENT: "This place shows its own official menu, so it takes no community prices.",
+  DISH_PRICE_NOT_FOUND: "No such dish price.",
+  COMMUNITY_MENUS_UNAVAILABLE: "Community dish prices are not available right now.",
+
+  AUTHOR_BANNED: COMMUNITY_MESSAGES.AUTHOR_BANNED,
+  NOT_ITEM_AUTHOR: COMMUNITY_MESSAGES.NOT_ITEM_AUTHOR,
+  AUTHOR_TOKEN_REQUIRED: COMMUNITY_MESSAGES.AUTHOR_TOKEN_REQUIRED,
+  OWN_ITEM_NOT_ALLOWED: "You cannot confirm or report your own price.",
+  INVALID_ID: "The ID must be a UUID.",
+  INVALID_QUERY: "Invalid query: place_id must be a UUID, and no other parameter is known.",
+} satisfies Record<DishPriceErrorCode, string> & Partial<Record<CommunityErrorCode | FoodErrorCode, string>>;
+
+export const dishPriceErrorBody = (code: keyof typeof DISH_PRICE_MESSAGES) =>
+  ({ error: { code, message: DISH_PRICE_MESSAGES[code] } });

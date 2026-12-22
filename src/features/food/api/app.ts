@@ -16,6 +16,9 @@ import { createCommunityRepository, type CommunityRepository } from "./community
 import type { Config } from "./config";
 import { cuisineNamedBy } from "./cuisine_synonyms";
 import { createPgPool } from "./db";
+import { createDishPriceModerator, type DishPriceModerator } from "./dish_price_moderation";
+import { createDishPriceRepository, type DishPriceRepository } from "./dish_price_repository";
+import { createDishPriceRoutes } from "./dish_prices";
 import { errorBody } from "./errors";
 import { healthHandler } from "./health";
 import { createImgproxySigner, type ImgproxySigner } from "./imgproxy";
@@ -59,9 +62,10 @@ const DAY_MS = 86_400_000;
 const menusServedSince = (clock: Clock) => new Date(clock.now() - MENU_SERVED_DAYS * DAY_MS);
 
 interface FoodAppDeps {
-  config: Pick<Config, "districtIds" | "upazilaDistricts" | "corsAllowedOrigins" | "reviews" | "search" | "community">;
+  config: Pick<Config, "districtIds" | "upazilaDistricts" | "corsAllowedOrigins" | "reviews" | "search" | "community" | "communityMenus">;
   repo: FoodRepository;
   community: CommunityRepository;
+  dishPrices: DishPriceRepository;
   /** Decides what has ended by now, such as the 15 minutes of an edit. */
   clock: Clock;
   cache: ValkeyCache;
@@ -73,6 +77,8 @@ interface FoodAppDeps {
   moderator: ReviewModerator;
   /** The same for posts and replies of the community. */
   itemModerator: ItemModerator;
+  /** The same for the name and the option of a community dish price. */
+  dishModerator: DishPriceModerator;
 }
 
 /** The author name of a review whose guest gave none. */
@@ -336,6 +342,8 @@ export function createFoodApp(deps: FoodAppDeps) {
     })
     // The district community (contract v0.7).
     .route("/api/v1/food/community", createCommunityRoutes(deps))
+    // Community dish prices (contract v0.9).
+    .route("/api/v1", createDishPriceRoutes(deps))
     .get("/api/v1/food/health", (c) => healthHandler(c, deps));
 
   routes.notFound((c) => c.json(errorBody("NOT_FOUND"), 404));
@@ -359,6 +367,7 @@ export function buildDeps(config: Config): FoodAppDeps {
     config,
     repo: createFoodRepository(sql),
     community: createCommunityRepository(sql),
+    dishPrices: createDishPriceRepository(sql),
     clock: systemClock,
     cache,
     rateLimiter: createRateLimiter({ cache, clock: systemClock }),
@@ -371,5 +380,6 @@ export function buildDeps(config: Config): FoodAppDeps {
       cache: createVerdictCache(cache),
     }),
     itemModerator: createItemModerator({ judges }),
+    dishModerator: createDishPriceModerator({ judges }),
   };
 }

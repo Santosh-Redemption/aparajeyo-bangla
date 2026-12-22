@@ -26,6 +26,9 @@ services:
   valkey:
     image: valkey/valkey:8.1-alpine
     container_name: aparajeyo-food-test-valkey
+    # One logical database for each test file that needs Valkey, and more such files than the default 16
+    # (api/tests/support/valkey.ts). Equal to the command in global-setup.ts.
+    command: ["valkey-server", "--databases", "32"]
     ports:
       - "127.0.0.1:56379:6379"
     healthcheck:

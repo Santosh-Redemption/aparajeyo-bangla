@@ -9,7 +9,7 @@ import {
 } from "../contract/enums";
 import { SubmitFoodReviewInputSchema } from "../contract/schemas";
 import type { FoodSearchEcho } from "../types";
-import { type communityErrorBody, errorBody, type FoodErrorCode } from "./errors";
+import { type communityErrorBody, type dishPriceErrorBody, errorBody, type FoodErrorCode } from "./errors";
 import { normalizeQueryText } from "./search_text";
 
 const lng = z.number().gte(87.5).lte(93.5);
@@ -159,7 +159,7 @@ export const reviewsQueryValidator = zValidator(
  * Answers a body that is not JSON with `problem`. Hono's json validator would throw a 400 HTTPException
  * that onError turns into a 500. Hono caches the parsed body, so the validator does not read it again.
  */
-export const jsonGuard = (problem: ReturnType<typeof communityErrorBody> | ReturnType<typeof errorBody>) =>
+export const jsonGuard = (problem: ReturnType<typeof communityErrorBody | typeof dishPriceErrorBody | typeof errorBody>) =>
   createMiddleware(async (c, next) => {
     try {
       await c.req.json();

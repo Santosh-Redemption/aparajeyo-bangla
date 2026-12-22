@@ -47,6 +47,7 @@ export default async function setup(project: TestProject) {
   } else {
     const pg = await new PostgreSqlContainer(POSTGIS_IMAGE).start();
     const valkey = await new GenericContainer(VALKEY_IMAGE)
+      .withCommand(["valkey-server", "--databases", "32"]) // as in docker-compose.test.yml
       .withExposedPorts(6379)
       .withWaitStrategy(Wait.forLogMessage("Ready to accept connections"))
       .start();

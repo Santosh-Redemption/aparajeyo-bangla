@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import { COMMUNITY_MODES } from "../contract/enums";
+import { COMMUNITY_MENUS_MODES, COMMUNITY_MODES } from "../contract/enums";
 import { parseJson } from "./json";
 
 export class ConfigError extends Error {
@@ -115,6 +115,11 @@ const ConfigSchema = z
       (value) => (value === "" ? undefined : value),
       z.enum(COMMUNITY_MODES, { error: `must be one of ${COMMUNITY_MODES.join(", ")}` }).default("off"),
     ),
+    // The same for community dish prices (contract v0.9).
+    FOOD_COMMUNITY_MENUS_MODE: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z.enum(COMMUNITY_MENUS_MODES, { error: `must be one of ${COMMUNITY_MENUS_MODES.join(", ")}` }).default("off"),
+    ),
     OTEL_EXPORTER_OTLP_ENDPOINT: OptionalUrl,
     SENTRY_DSN: OptionalUrl,
     // OpenTelemetry's own variable and default.
@@ -168,6 +173,7 @@ export function loadConfig(env: Record<string, string | undefined>) {
     ...loadGeoCodes(c.GEO_CODES_PATH),
     search: { wordSimilarity: c.FOOD_SEARCH_WORD_SIMILARITY },
     community: { mode: c.FOOD_COMMUNITY_MODE },
+    communityMenus: { mode: c.FOOD_COMMUNITY_MENUS_MODE },
     telemetry: {
       otlpEndpoint: c.OTEL_EXPORTER_OTLP_ENDPOINT,
       exportIntervalMs: c.OTEL_METRIC_EXPORT_INTERVAL,

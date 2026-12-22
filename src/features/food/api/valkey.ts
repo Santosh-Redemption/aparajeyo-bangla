@@ -9,6 +9,8 @@ import type { FoodSearchEcho } from "../types";
 import type { PinFilters, PinScope } from "./repository";
 
 const EPOCH_KEY = "food:epoch";
+/** v0.9 (spec §9.4): the epoch of community dish prices alone, so that a guest's price never empties the other caches. */
+const COMMUNITY_MENU_EPOCH_KEY = "food:cmenu:epoch";
 const EPOCH_MEMO_MS = 5000;
 
 const OPEN_BRACE = 0x7b;
@@ -238,6 +240,17 @@ export function createValkeyCache(url: string, deps: { logger: Logger; metrics: 
         return epoch;
       } catch (err) {
         report("incr", new Error(`epoch bump failed (${reason})`, { cause: err }));
+        throw err;
+      }
+    },
+
+    /** As bumpEpoch, for community dish prices. */
+    async bumpCommunityMenuEpoch(reason: string): Promise<number> {
+      try {
+        await ready();
+        return await redis.incr(COMMUNITY_MENU_EPOCH_KEY);
+      } catch (err) {
+        report("incr", new Error(`community menu epoch bump failed (${reason})`, { cause: err }));
         throw err;
       }
     },

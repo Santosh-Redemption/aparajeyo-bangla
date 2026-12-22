@@ -1,11 +1,12 @@
 // Pure row-to-DTO mapping.
 import type {
   CommunityPlaceCard, FoodMenu, FoodMenuItem, FoodPhoto, FoodPinDetail, FoodPinFeature, FoodPinsFeatureCollection,
-  FoodPlaceMenuResponse, FoodReview, FoodReviewsResponse, FoodSearchEcho, FoodSearchItem, FoodSearchResponse,
+  FoodPlaceMenuResponse, FoodReview, FoodReviewsResponse, FoodSearchEcho, FoodSearchItem, FoodSearchResponse, OwnDishPrice,
 } from "../types";
 import { PLACE_SOURCES } from "../contract/enums";
 import { attributionText, chainOf, toAttribution } from "./attribution";
 import type { PlaceCardRow } from "./community_repository";
+import type { OwnDishPriceRow } from "./dish_price_repository";
 import type { ImgproxySigner } from "./imgproxy";
 import {
   type MenuRow, pinLimit, type PhotoRow, type PinRow, type PinScope, type PlaceRow, type ReviewRow, type ReviewStatsRow,
@@ -266,4 +267,22 @@ export function toPlaceMenu(placeId: string, rows: MenuRow[], mergedFrom?: strin
     for (const section of menu.sections) section.items.sort((a, b) => a.price_bdt - b.price_bdt);
   }
   return { place_id: placeId, ...(mergedFrom === undefined ? {} : { merged_from: mergedFrom }), menus: [...menus.values()] };
+}
+
+/** v0.9: an author's own price. The text of a removed one is never sent, even if its row still holds it. */
+export function toOwnDishPrice(row: OwnDishPriceRow): OwnDishPrice {
+  const hasText = row.state !== "removed";
+  return {
+    id: row.id,
+    place_id: row.place_id,
+    category: row.category,
+    name_en: hasText ? row.name_en : null,
+    name_bn: hasText ? row.name_bn : null,
+    option: hasText ? row.option : null,
+    servings: row.servings,
+    price_bdt: row.price_bdt,
+    observed_on: row.observed_on,
+    state: row.state,
+    created_at: row.created_at,
+  };
 }

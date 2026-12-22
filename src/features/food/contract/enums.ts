@@ -127,5 +127,9 @@ export const DISH_NAME_MIN = 2;
 export const DISH_NAME_MAX = 60;
 export const DISH_OPTION_MAX = 30;
 export const DISH_SERVINGS_MAX = 20;
+/** v0.9 (spec §5.1): the oldest day a guest may report a price for, in days before today in Dhaka. */
+export const DISH_PRICE_OBSERVED_DAYS = 30;
+/** v0.9 (ADR-F16, spec §9.1): days a community price is served after it was seen, or last confirmed. */
+export const DISH_PRICE_FRESH_DAYS = 90;
 /** v0.9 (spec §7.2): the most community dishes a search result carries. */
 export const COMMUNITY_DISHES_MAX = 3;

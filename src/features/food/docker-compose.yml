@@ -104,6 +104,8 @@ services:
       AI_MODERATION_ENABLED: ${AI_MODERATION_ENABLED:-}
       # The launch mode of the district community: off (also when empty), read_only or on.
       FOOD_COMMUNITY_MODE: ${FOOD_COMMUNITY_MODE:-}
+      # The same for community dish prices (contract v0.9).
+      FOOD_COMMUNITY_MENUS_MODE: ${FOOD_COMMUNITY_MENUS_MODE:-}
       GEO_CODES_PATH: data/geo_codes.v03.json
       # Required when NODE_ENV is production; empty counts as unset.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}

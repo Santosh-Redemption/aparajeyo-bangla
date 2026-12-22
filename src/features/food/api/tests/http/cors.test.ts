@@ -60,3 +60,33 @@ test("c4 a community write with an author token passes the preflight, and its er
   expect(res.status).toBe(503); // off, the default
   expect(res.headers.get("Access-Control-Allow-Origin")).toBe(ALLOWED);
 });
+
+test("Task 8 c5 the preflights of the dish price routes pass (v0.9)", async () => {
+  const id = crypto.randomUUID();
+  for (const [method, path] of [
+    ["POST", `/api/v1/pins/food/${id}/dish-prices`],
+    ["PUT", `/api/v1/food/dish-prices/${id}/confirmation`],
+    ["POST", `/api/v1/food/dish-prices/${id}/reports`],
+    ["DELETE", `/api/v1/food/dish-prices/${id}`],
+    ["GET", `/api/v1/food/dish-prices/mine?place_id=${id}`],
+  ] as const) {
+    const asked = await t.app.request(path, {
+      method: "OPTIONS",
+      headers: {
+        Origin: ALLOWED,
+        "Access-Control-Request-Method": method,
+        "Access-Control-Request-Headers": "content-type,x-author-token",
+      },
+    });
+    expect(asked.status).toBe(204);
+    expect(asked.headers.get("Access-Control-Allow-Origin")).toBe(ALLOWED);
+    expect(asked.headers.get("Access-Control-Allow-Methods")).toContain(method);
+    expect(asked.headers.get("Access-Control-Allow-Headers")).toContain("X-Author-Token");
+
+    // Off, the default: every route but the author's own delete answers without the database.
+    if (method === "DELETE") continue;
+    const res = await t.app.request(path, { method, headers: { Origin: ALLOWED } });
+    expect(res.status).toBe(method === "GET" ? 200 : 503);
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe(ALLOWED);
+  }
+});

@@ -180,6 +180,17 @@ export interface VideoRow {
   start_seconds: number | null;
 }
 
+/**
+ * v0.8 (spec §9.1): the menu items a place `p` serves, aliased l, s and i: linked, of a source confirmed
+ * since `servedSince` (the API clock minus 60 days, never SQL now()) and not retired, and still on its
+ * page. The menu route, has_menu, dish search and rule P1 (v0.9) all read this one fragment, so they cannot
+ * disagree.
+ */
+export const servedMenuItemsOf = (sql: PgPool, servedSince: Date) => sql`
+  place_menu_links l
+  JOIN menu_sources s ON s.id = l.menu_source_id AND s.last_ok_at >= ${servedSince} AND s.status <> 'retired'
+  JOIN menu_items i ON i.menu_source_id = s.id AND i.is_active`;
+
 export function createFoodRepository(sql: PgPool) {
   let datasetMemo: { epoch: number; value: string } | null = null;
 
@@ -213,16 +224,7 @@ export function createFoodRepository(sql: PgPool) {
   /** The ReviewStatsRow columns of `ps`; 0 and null without a row. */
   const reviewStatsColumns = () => sql`ps.rating::float8 AS review_avg, coalesce(ps.review_count, 0) AS review_count`;
 
-  /**
-   * v0.8 (spec §9.1): the menu items a place `p` serves, aliased l, s and i: linked, of a source confirmed
-   * since `servedSince` (the API clock minus 60 days, never SQL now()) and not retired, and still on its
-   * page. The menu
-   * route, has_menu and dish search all read this one fragment, so they cannot disagree.
-   */
-  const servedMenuItems = (servedSince: Date) => sql`
-    place_menu_links l
-    JOIN menu_sources s ON s.id = l.menu_source_id AND s.last_ok_at >= ${servedSince} AND s.status <> 'retired'
-    JOIN menu_items i ON i.menu_source_id = s.id AND i.is_active`;
+  const servedMenuItems = (servedSince: Date) => servedMenuItemsOf(sql, servedSince);
 
   /** The tie-breakers every order ends in (contract §2.1): names, missing ones last, then id. */
   const byName = () => sql`p.eff_name_en NULLS LAST, p.eff_name_bn NULLS LAST, p.id`;

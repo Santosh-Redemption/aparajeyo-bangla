@@ -1,12 +1,14 @@
 // Composes the real application the way server.ts does, against a test database.
 import { fileURLToPath } from "node:url";
-import type { CommunityMode } from "../../../types";
+import type { CommunityMenusMode, CommunityMode } from "../../../types";
 import { createFoodApp } from "../../app";
 import { systemClock, type Clock } from "../../clock";
 import { createItemModerator, type ItemModerator } from "../../community_moderation";
 import { createCommunityRepository } from "../../community_repository";
 import { loadGeoCodes } from "../../config";
 import { createPgPool } from "../../db";
+import { createDishPriceModerator, type DishPriceModerator } from "../../dish_price_moderation";
+import { createDishPriceRepository } from "../../dish_price_repository";
 import type { ImgproxySigner } from "../../imgproxy";
 import type { Logger } from "../../logger";
 import { createMetrics } from "../../metrics";
@@ -40,10 +42,14 @@ export interface TestAppOptions {
   wordSimilarity?: number;
   /** FOOD_COMMUNITY_MODE. Default: its default, "off". */
   communityMode?: CommunityMode;
+  /** FOOD_COMMUNITY_MENUS_MODE. Default: its default, "off". */
+  communityMenusMode?: CommunityMenusMode;
   /** Default: Layer 1 only, as without AI keys. Review tests pass Judges built with customJudge. */
   moderator?: ReviewModerator;
   /** The same for posts and replies. Default: the rules only. */
   itemModerator?: ItemModerator;
+  /** The same for community dish prices. Default: the rules only. */
+  dishModerator?: DishPriceModerator;
 }
 
 const FAKE_SIGNER: ImgproxySigner = { sign: (s3Key, width) => `https://img.example.test/${width}/${s3Key}` };
@@ -55,8 +61,10 @@ export function createTestApp({
   signer = FAKE_SIGNER,
   moderator = createReviewModerator({ judges: [] }),
   itemModerator = createItemModerator({ judges: [] }),
+  dishModerator = createDishPriceModerator({ judges: [] }),
   wordSimilarity = 0.3,
   communityMode = "off",
+  communityMenusMode = "off",
 }: TestAppOptions) {
   const sql = createPgPool(databaseUrl);
   const logs: LogEntry[] = [];
@@ -77,9 +85,11 @@ export function createTestApp({
       reviews: { hashSecretHex: "03".repeat(32), clientIpHeader: "x-forwarded-for" },
       search: { wordSimilarity },
       community: { mode: communityMode },
+      communityMenus: { mode: communityMenusMode },
     },
     repo: createFoodRepository(sql),
     community: createCommunityRepository(sql),
+    dishPrices: createDishPriceRepository(sql),
     clock,
     cache,
     rateLimiter: createRateLimiter({ cache, clock }),
@@ -88,6 +98,7 @@ export function createTestApp({
     metrics,
     moderator,
     itemModerator,
+    dishModerator,
   });
 
   async function close(): Promise<void> {

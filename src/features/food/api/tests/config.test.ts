@@ -79,6 +79,19 @@ describe("loadConfig", () => {
     }
   });
 
+  test("community dish prices are off unless FOOD_COMMUNITY_MENUS_MODE says otherwise, and a typo stops the start (v0.9)", () => {
+    expect(loadConfig(validEnv()).communityMenus).toEqual({ mode: "off" });
+    expect(loadConfig(validEnv({ FOOD_COMMUNITY_MENUS_MODE: "" })).communityMenus.mode).toBe("off");
+    for (const mode of ["off", "read_only", "on"]) {
+      expect(loadConfig(validEnv({ FOOD_COMMUNITY_MENUS_MODE: mode })).communityMenus.mode).toBe(mode);
+    }
+    // Each feature has its own switch.
+    expect(loadConfig(validEnv({ FOOD_COMMUNITY_MODE: "on" })).communityMenus.mode).toBe("off");
+    for (const bad of ["maybe", "ON", "true", " "]) {
+      expect(() => loadConfig(validEnv({ FOOD_COMMUNITY_MENUS_MODE: bad }))).toThrow(/FOOD_COMMUNITY_MENUS_MODE/);
+    }
+  });
+
   test("trusts no client IP header unless FOOD_CLIENT_IP_HEADER names one", () => {
     expect(loadConfig(validEnv()).reviews.clientIpHeader).toBeNull();
     expect(loadConfig(validEnv({ FOOD_CLIENT_IP_HEADER: "" })).reviews.clientIpHeader).toBeNull();

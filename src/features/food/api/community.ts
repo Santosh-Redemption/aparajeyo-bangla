@@ -1,5 +1,4 @@
 // The district food community (contract v0.7 §2.7), mounted at /api/v1/food/community.
-import { createHash } from "node:crypto";
 import { zValidator } from "@hono/zod-validator";
 import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -8,13 +7,14 @@ import { COMMUNITY_POST_SORTS, COMMUNITY_POST_TYPES } from "../contract/enums";
 import {
   CommunityPostDetailSchema, CommunityPostResponseSchema, CommunityPostsResponseSchema, CommunityRepliesResponseSchema,
   CommunityReplyResponseSchema, CommunityVoteResponseSchema, CreateCommunityPostInputSchema, CreateCommunityReplyInputSchema,
-  ReportCommunityItemInputSchema, REVIEWER_TOKEN,
+  ReportCommunityItemInputSchema,
   UpdateCommunityPostInputSchema, UpdateCommunityReplyInputSchema,
 } from "../contract/schemas";
 import type {
   CommunityItemState, CommunityPost, CommunityPostSort, CommunityPostsResponse, CommunityRepliesResponse, CommunityReply,
   CommunityReportReason,
 } from "../types";
+import { type AttemptWindow, authorHashOf, ONE_DAY, privateRead, requireAuthor as requireAuthorWith, takeAttempt as takeAttemptOf, TEN_MINUTES } from "./author";
 import type { Clock } from "./clock";
 import { checkContact, type ItemModerator } from "./community_moderation";
 import {
@@ -26,7 +26,7 @@ import { communityErrorBody, errorBody } from "./errors";
 import type { ImgproxySigner } from "./imgproxy";
 import { parseJson } from "./json";
 import { toPlaceCard } from "./mappers";
-import type { RateDecision, RateLimiter } from "./ratelimit";
+import type { RateLimiter } from "./ratelimit";
 import { rateLimited, requestIp } from "./request";
 import { authorTag, reviewerHash } from "./reviewer";
 import { jsonGuard, plainLimit } from "./validation";
@@ -139,20 +139,11 @@ const reportValidator = zValidator("json", ReportCommunityItemInputSchema, (resu
   if (!result.success) return c.json(INVALID_INPUT, 400);
 });
 
-interface Window {
-  name: string;
-  seconds: number;
-  perToken: number;
-  perIp: number;
-}
-
-const TEN_MINUTES = { name: "10m", seconds: 600 };
-const ONE_DAY = { name: "1d", seconds: 86_400 };
 /**
  * Contract §2.7. The limits per IP are looser, because many phones share one carrier address. Creating and
  * editing share one allowance, and so do voting, resolving, reopening and deleting ("vote").
  */
-const RATE_LIMITS: Readonly<Record<"post" | "reply" | "vote" | "report", readonly Window[]>> = {
+const RATE_LIMITS: Readonly<Record<"post" | "reply" | "vote" | "report", readonly AttemptWindow[]>> = {
   post: [{ ...TEN_MINUTES, perToken: 3, perIp: 15 }, { ...ONE_DAY, perToken: 10, perIp: 60 }],
   reply: [{ ...TEN_MINUTES, perToken: 10, perIp: 50 }, { ...ONE_DAY, perToken: 50, perIp: 250 }],
   vote: [{ ...TEN_MINUTES, perToken: 60, perIp: 300 }],
@@ -257,8 +248,10 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, s
   const viewerOf = (hash: string | null): Viewer =>
     ({ hash, now: clock.now(), secretHex: config.reviews.hashSecretHex, signer });
 
-  /** ip: null, because an author is never recognized by an IP address. */
-  const hashOf = (token: string) => reviewerHash(config.reviews.hashSecretHex, { token, ip: null });
+  const requireAuthor = requireAuthorWith(config.reviews.hashSecretHex);
+
+  const takeAttempt = (c: Context, action: keyof typeof RATE_LIMITS, authorHash: string) =>
+    takeAttemptOf(c, { rateLimiter, reviews: config.reviews }, `community-${action}`, RATE_LIMITS[action], authorHash);
 
   /** First of all, so that a community that is off says nothing else. */
   const unlessOff = createMiddleware(async (c, next) => {
@@ -274,34 +267,10 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, s
   /** Reads X-Author-Token. Without one the request has no author; a malformed one is an error (ADR-F11). */
   const author = createMiddleware<{ Variables: { authorHash: string | null } }>(async (c, next) => {
     const token = c.req.header("x-author-token");
-    if (token !== undefined && !REVIEWER_TOKEN.test(token)) {
-      return c.json(communityErrorBody("AUTHOR_TOKEN_REQUIRED"), 400);
-    }
-    c.set("authorHash", token === undefined ? null : hashOf(token));
+    const authorHash = authorHashOf(config.reviews.hashSecretHex, token);
+    if (token !== undefined && authorHash === null) return c.json(communityErrorBody("AUTHOR_TOKEN_REQUIRED"), 400);
+    c.set("authorHash", authorHash);
     await next();
-  });
-
-  /** For every write: the token is the only proof of authorship, so there is no write without one. */
-  const requireAuthor = createMiddleware<{ Variables: { authorHash: string } }>(async (c, next) => {
-    const token = c.req.header("x-author-token");
-    if (token === undefined || !REVIEWER_TOKEN.test(token)) {
-      return c.json(communityErrorBody("AUTHOR_TOKEN_REQUIRED"), 400);
-    }
-    c.set("authorHash", hashOf(token));
-    await next();
-  });
-
-  /**
-   * What one reader gets is not for another (ADR-F14), not even a 404. The ETag covers the author as well
-   * as the body, so a browser that changes its token never revalidates the old token's answer.
-   */
-  const privateRead = createMiddleware<{ Variables: { authorHash: string | null } }>(async (c, next) => {
-    await next();
-    c.header("Cache-Control", "private, no-cache");
-    c.header("Vary", "Origin, X-Author-Token");
-    if (c.res.status !== 200) return;
-    const hash = createHash("sha256").update(`${c.get("authorHash") ?? ""}\n`).update(await c.res.clone().text());
-    c.header("ETag", `W/"${hash.digest("base64url")}"`);
   });
 
   async function findThread(id: string, viewerHash: string | null, page: ReplyPage) {
@@ -315,26 +284,6 @@ export function createCommunityRoutes({ config, community, rateLimiter, clock, s
       next_cursor: hasMore && last !== undefined ? encodeCursor(["replies", last.position, last.id]) : null,
     };
     return { post: toCommunityPost(post, viewer), replies };
-  }
-
-  /**
-   * Counts one attempt, window by window, and stops at the first that is full: what the 10 minutes refuse
-   * does not use up the day, and what the token's limit refuses does not use up its network's.
-   */
-  async function takeAttempt(c: Context, action: keyof typeof RATE_LIMITS, authorHash: string): Promise<RateDecision> {
-    const { hashSecretHex, clientIpHeader } = config.reviews;
-    const ipHash = reviewerHash(hashSecretHex, { ip: requestIp(c, clientIpHeader) });
-    for (const { name, seconds: windowSeconds, perToken, perIp } of RATE_LIMITS[action]) {
-      const key = `community-${action}:${name}`;
-      for (const rule of [
-        { key: `${key}:token:${authorHash}`, limit: perToken, windowSeconds },
-        { key: `${key}:ip:${ipHash}`, limit: perIp, windowSeconds },
-      ]) {
-        const decision = await rateLimiter.hit([rule]);
-        if (!decision.allowed) return decision;
-      }
-    }
-    return { allowed: true };
   }
 
   const postBody = (row: CommunityPostRow, authorHash: string) =>

@@ -34,38 +34,51 @@ const JUDGE_POLICY = {
   ],
 };
 
+interface TextModeratorOptions {
+  judges: readonly Judge[];
+  /** Both are ours, never user text: they go into the Judge's system prompt. */
+  context: string;
+  policy: { allow: string[]; block: string[] };
+}
+
 /**
- * Builds the moderator of posts and replies once, at startup, with the Judges and the fail-open rule of
- * reviews. Verdicts are cached in memory only: nothing about community text is written to Valkey.
+ * Decides about one text of the community, with the Judges and the fail-open rule of reviews. Verdicts are
+ * cached in memory only: nothing about community text is written to Valkey.
  */
-export function createItemModerator({ judges }: { judges: readonly Judge[] }): ItemModerator {
+export function createTextModerator({ judges, context, policy }: TextModeratorOptions) {
   const hybrid: HybridFilter | null = judges.length === 0 ? null : createHybridFilter({
     filter: createFilter({ minSeverity: "mild", extraWords: EXTRA_WORDS }),
     judge: judges,
-    context: JUDGE_CONTEXT,
-    policy: JUDGE_POLICY,
+    context,
+    policy,
     timeoutMs: JUDGE_TIMEOUT_MS,
     onJudgeError: "allow",
   });
 
-  return {
-    async moderateItem({ title, body, authorName }) {
-      // The labels keep the fields apart, for the Judge and for the rules.
-      const text = [["Title", title], ["Text", body], ["Author name", authorName]]
-        .flatMap(([label, value]) => (value ? [`${label}: ${readContact(value).redacted}`] : []))
-        .join("\n");
-      const byRules = (): ItemModeration =>
-        ({ action: profanity.check(text) ? "block" : "allow", audit: NO_FINDINGS });
+  return async (text: string): Promise<ItemModeration> => {
+    const byRules = (): ItemModeration =>
+      ({ action: profanity.check(text) ? "block" : "allow", audit: NO_FINDINGS });
 
-      if (hybrid === null) return byRules();
-      try {
-        const { action, audit } = fromVerdict(await hybrid.check(text));
-        return { action, audit };
-      } catch {
-        // As for reviews: check() is not expected to reject, and the rules still hold if it does.
-        const { action } = byRules();
-        return { action, audit: { ...NO_FINDINGS, confidence: 0, degraded: "error" } };
-      }
-    },
+    if (hybrid === null) return byRules();
+    try {
+      const { action, audit } = fromVerdict(await hybrid.check(text));
+      return { action, audit };
+    } catch {
+      // As for reviews: check() is not expected to reject, and the rules still hold if it does.
+      const { action } = byRules();
+      return { action, audit: { ...NO_FINDINGS, confidence: 0, degraded: "error" } };
+    }
+  };
+}
+
+/** Builds the moderator of posts and replies once, at startup. */
+export function createItemModerator({ judges }: { judges: readonly Judge[] }): ItemModerator {
+  const moderate = createTextModerator({ judges, context: JUDGE_CONTEXT, policy: JUDGE_POLICY });
+  return {
+    moderateItem: ({ title, body, authorName }) =>
+      // The labels keep the fields apart, for the Judge and for the rules.
+      moderate([["Title", title], ["Text", body], ["Author name", authorName]]
+        .flatMap(([label, value]) => (value ? [`${label}: ${readContact(value).redacted}`] : []))
+        .join("\n")),
   };
 }
