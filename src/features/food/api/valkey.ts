@@ -5,7 +5,7 @@ import type { z } from "zod";
 import type { Clock } from "./clock";
 import type { Logger } from "./logger";
 import type { Metrics } from "./metrics";
-import type { FoodSearchEcho } from "../types";
+import type { CommunityMenusMode, FoodSearchEcho } from "../types";
 import type { PinFilters, PinScope } from "./repository";
 
 const EPOCH_KEY = "food:epoch";
@@ -62,21 +62,42 @@ export function pinsKey(parts: {
 }
 
 /**
+ * v0.9 (spec §9.4): what a response that may hold community prices depends on besides food:epoch. The mode
+ * is part of the key, so that switching it takes effect at the restart.
+ */
+export interface CommunityKey {
+  epoch: number;
+  mode: CommunityMenusMode;
+}
+
+/**
  * A search (contract v0.5): its own namespace, so it never meets a pins key. The hash covers the whole
  * normalized request, the echo, so the raw q never appears in a key.
  */
-export function searchKey(parts: { datasetVersion: string; epoch: number; query: FoodSearchEcho }): string {
+export function searchKey(parts: {
+  datasetVersion: string;
+  epoch: number;
+  query: FoodSearchEcho;
+  community?: CommunityKey;
+}): string {
   const { q, district_id, upazila_id, category, cuisine, sort, limit, dish, max_price_bdt } = parts.query;
   // v0.8: the dish filters join the array only when sent, so every v0.5 key stays byte-identical.
-  const dishes = dish === undefined && max_price_bdt === undefined ? [] : [dish ?? null, max_price_bdt ?? null];
-  const canonical = JSON.stringify([q, district_id, upazila_id, category, cuisine, sort, limit, ...dishes]);
+  const { community } = parts;
+  const dishes = dish === undefined && max_price_bdt === undefined && community === undefined
+    ? [] : [dish ?? null, max_price_bdt ?? null];
+  // v0.9: likewise only with include_community, so every v0.8 key stays byte-identical.
+  const optIn = community === undefined ? [] : ["c", community.epoch, community.mode];
+  const canonical = JSON.stringify([q, district_id, upazila_id, category, cuisine, sort, limit, ...dishes, ...optIn]);
   const hash = crypto.createHash("sha1").update(canonical).digest("hex").slice(0, 16);
   return `food:v2:search:${parts.datasetVersion}:${parts.epoch}:${hash}`;
 }
 
 export const detailKey = (epoch: number, id: string) => `food:v2:detail:${epoch}:${id}`;
-/** v0.8 (spec §9.1): a place's menus. */
-export const menuKey = (epoch: number, id: string) => `food:v2:menu:${epoch}:${id}`;
+/** v0.8 (spec §9.1): a place's menus; v0.9: with its community part, under a key of its own. */
+export const menuKey = (epoch: number, id: string, community?: CommunityKey) =>
+  community === undefined
+    ? `food:v2:menu:${epoch}:${id}`
+    : `food:v2:menu:${epoch}:c${community.epoch}:${community.mode}:${id}`;
 export const reviewsKey = (epoch: number, id: string, page: { limit: number; offset: number }) =>
   `food:v2:reviews:${epoch}:${id}:${page.limit}:${page.offset}`;
 
@@ -135,26 +156,28 @@ export function createValkeyCache(url: string, deps: { logger: Logger; metrics: 
 
   /**
    * The JSON body of `schema.parse` output, as stored, so a hit and a miss are byte-identical. A null is
-   * not stored, and only a producer that can yield null makes the entry nullable.
+   * not stored, and only a producer that can yield null makes the entry nullable. A null key is produced
+   * and not stored.
    */
   function cached<T extends z.ZodType>(
-    key: string,
+    key: string | null,
     ttlSeconds: number,
     schema: T,
     produce: () => Promise<NonNullable<unknown>>,
   ): Cached<StoredJson<z.output<T>>>;
   function cached<T extends z.ZodType>(
-    key: string,
+    key: string | null,
     ttlSeconds: number,
     schema: T,
     produce: () => Promise<unknown>,
   ): Cached<StoredJson<z.output<T>> | null>;
   function cached<T extends z.ZodType>(
-    key: string,
+    key: string | null,
     ttlSeconds: number,
     schema: T,
     produce: () => Promise<unknown>,
   ): Cached<StoredJson<z.output<T>> | null> {
+    if (key === null) return lookup(null, ttlSeconds, schema, produce);
     // Requests for an entry that is being read or produced wait for that one: under load, every queued
     // request for the same pins would otherwise run its own query and write.
     let pending = inFlight.get(key);
@@ -168,23 +191,24 @@ export function createValkeyCache(url: string, deps: { logger: Logger; metrics: 
   const inFlight = new Map<string, Cached<StoredJson<unknown> | null>>();
 
   async function lookup<T extends z.ZodType>(
-    key: string,
+    key: string | null,
     ttlSeconds: number,
     schema: T,
     produce: () => Promise<unknown>,
   ): Cached<StoredJson<z.output<T>> | null> {
-    const raw = await attempt("get", () => redis.getBuffer(key));
-    const stored = raw ? readEntry<z.output<T>>(key, raw) : null;
+    const raw = key === null ? null : await attempt("get", () => redis.getBuffer(key));
+    const stored = key !== null && raw ? readEntry<z.output<T>>(key, raw) : null;
     if (stored) return { entry: stored, hit: true };
 
     const produced = await produce();
     if (produced === null) return { entry: null, hit: false };
     const body = Buffer.from(JSON.stringify(schema.parse(produced)));
-    await attempt("set", () => redis.set(key, body, "EX", ttlSeconds));
+    if (key !== null) await attempt("set", () => redis.set(key, body, "EX", ttlSeconds));
     return { entry: storedJson(body), hit: false };
   }
 
   let memo: { epoch: number; readAt: number } | null = null;
+  let communityMemo: { epoch: number; readAt: number } | null = null;
 
   /**
    * Counts one hit in a fixed window: the first hit starts the window's expiry. Returns the count and
@@ -244,11 +268,26 @@ export function createValkeyCache(url: string, deps: { logger: Logger; metrics: 
       }
     },
 
+    /**
+     * food:cmenu:epoch, memoized like `epoch`. Null when it cannot be read: unlike food:epoch, an old value
+     * is never assumed, so that community content is then produced uncached (spec §9.4).
+     */
+    async communityMenuEpoch(): Promise<number | null> {
+      const now = deps.clock.now();
+      if (communityMemo && now - communityMemo.readAt < EPOCH_MEMO_MS) return communityMemo.epoch;
+      const raw = await attempt("get", () => redis.get(COMMUNITY_MENU_EPOCH_KEY));
+      if (raw === undefined) return null;
+      communityMemo = { epoch: Number(raw ?? 0), readAt: now };
+      return communityMemo.epoch;
+    },
+
     /** As bumpEpoch, for community dish prices. */
     async bumpCommunityMenuEpoch(reason: string): Promise<number> {
       try {
         await ready();
-        return await redis.incr(COMMUNITY_MENU_EPOCH_KEY);
+        const epoch = await redis.incr(COMMUNITY_MENU_EPOCH_KEY);
+        communityMemo = { epoch, readAt: deps.clock.now() };
+        return epoch;
       } catch (err) {
         report("incr", new Error(`community menu epoch bump failed (${reason})`, { cause: err }));
         throw err;

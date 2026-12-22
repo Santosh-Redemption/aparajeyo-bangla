@@ -1,16 +1,17 @@
 // Pure row-to-DTO mapping.
 import type {
-  CommunityPlaceCard, FoodMenu, FoodMenuItem, FoodPhoto, FoodPinDetail, FoodPinFeature, FoodPinsFeatureCollection,
-  FoodPlaceMenuResponse, FoodReview, FoodReviewsResponse, FoodSearchEcho, FoodSearchItem, FoodSearchResponse, OwnDishPrice,
+  CommunityMenusMode, CommunityPlaceCard, FoodCommunityDish, FoodCommunityMatchedDish, FoodCommunityMenu, FoodMenu,
+  FoodMenuItem, FoodPhoto, FoodPinDetail, FoodPinFeature, FoodPinsFeatureCollection, FoodPlaceMenuResponse, FoodReview,
+  FoodReviewsResponse, FoodSearchEcho, FoodSearchItem, FoodSearchResponse, OwnDishPrice,
 } from "../types";
-import { PLACE_SOURCES } from "../contract/enums";
+import { DISH_CATEGORIES, PLACE_SOURCES } from "../contract/enums";
 import { attributionText, chainOf, toAttribution } from "./attribution";
 import type { PlaceCardRow } from "./community_repository";
 import type { OwnDishPriceRow } from "./dish_price_repository";
 import type { ImgproxySigner } from "./imgproxy";
 import {
-  type MenuRow, pinLimit, type PhotoRow, type PinRow, type PinScope, type PlaceRow, type ReviewRow, type ReviewStatsRow,
-  type SearchRow, type VideoRow,
+  type CommunityDishRow, type MenuRow, pinLimit, type PhotoRow, type PinRow, type PinScope, type PlaceRow, type ReviewRow,
+  type ReviewStatsRow, type SearchRow, type VideoRow,
 } from "./repository";
 
 
@@ -221,7 +222,11 @@ export function toSearchResponse(
       ...properties, coordinates: geometry.coordinates, cuisines: row.cuisines, score: row.score,
     };
     // v0.8: only when a dish filter was sent, so a v0.5 response is unchanged.
-    return dishFilter ? { ...item, matched_dishes: row.matched_dishes ?? [] } : item;
+    const official: FoodSearchItem = dishFilter ? { ...item, matched_dishes: row.matched_dishes ?? [] } : item;
+    // v0.9: the column is selected only for include_community. Its prices stay out of matched_dishes (D3).
+    if (row.community_dishes === undefined) return official;
+    const community = (row.community_dishes ?? []).map((dish): FoodCommunityMatchedDish => ({ tier: "community", ...dish }));
+    return { ...official, community_dishes: community };
   });
   return {
     query: context.query,
@@ -267,6 +272,32 @@ export function toPlaceMenu(placeId: string, rows: MenuRow[], mergedFrom?: strin
     for (const section of menu.sections) section.items.sort((a, b) => a.price_bdt - b.price_bdt);
   }
   return { place_id: placeId, ...(mergedFrom === undefined ? {} : { merged_from: mergedFrom }), menus: [...menus.values()] };
+}
+
+/**
+ * v0.9 (spec §7.1): the community part of a place's menu. `rows` come cheapest first; sections keep
+ * DishCategory order. An official menu closes the tier (rule P1), and mode "off" shows nothing.
+ */
+export function toCommunityMenu(
+  rows: CommunityDishRow[],
+  context: { mode: CommunityMenusMode; hasOfficialMenu: boolean },
+): FoodCommunityMenu {
+  const { mode, hasOfficialMenu } = context;
+  const closedByOfficial = mode !== "off" && hasOfficialMenu;
+  const closedReason = closedByOfficial ? "official_menu" : mode === "on" ? null : "mode";
+  const shown = mode === "off" || closedByOfficial ? [] : rows;
+  return {
+    mode,
+    accepts_submissions: closedReason === null,
+    closed_reason: closedReason,
+    sections: DISH_CATEGORIES.flatMap((category) => {
+      const items = shown
+        .filter((row) => row.category === category)
+        .map((row): FoodCommunityDish => ({ tier: "community", ...row }));
+      return items.length === 0 ? [] : [{ category, items }];
+    }),
+    attribution: { text: "Community-reported prices", text_bn: "ব্যবহারকারীর দেওয়া দাম", license: "community-ugc" },
+  };
 }
 
 /** v0.9: an author's own price. The text of a removed one is never sent, even if its row still holds it. */

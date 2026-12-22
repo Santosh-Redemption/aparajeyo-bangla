@@ -96,8 +96,15 @@ async function seedPlans(sql: postgres.Sql): Promise<void> {
     SELECT id, 'plan' || (row_number() OVER (ORDER BY id) % 50 + 1), 'website_hosts'
     FROM places ORDER BY id LIMIT 5000;
 
+    -- v0.9: 20,000 community prices, one each at the first places; 1 in 2,000 is a "zarda".
+    INSERT INTO ugc.community_dish_prices (client_id, place_id, category, dish_name_en, dish_key, dish_name_norm,
+                                           dish_name_roman, price_bdt, observed_on, author_token_hash, moderation_status)
+    SELECT gen_random_uuid(), id, 'other', name, name, name, name, 100, current_date, 'plan-author', 'approved'
+    FROM (SELECT id, CASE WHEN n % 2000 = 0 THEN 'zarda ' ELSE 'dish ' END || n AS name
+          FROM (SELECT id, row_number() OVER (ORDER BY id) AS n FROM places) AS numbered) AS prices;
+
     ANALYZE geo_districts, geo_upazilas, places, place_photos, ugc.community_posts, menu_sources, menu_items,
-            place_menu_links;
+            place_menu_links, ugc.community_dish_prices;
   `);
 }
 
@@ -207,6 +214,22 @@ test("c9 a nationwide dish search can use the menu items' trigram indexes", asyn
   );
 
   expect(used).toEqual(expect.arrayContaining(["menu_items_norm_trgm", "menu_items_roman_trgm"]));
+});
+
+// v0.9 (spec §9.3): the same for the community prices, and still one statement, with no query per place.
+test("c9b a dish search with community prices can use their trigram indexes, in one statement", async () => {
+  const used = await indexesUsedBy(
+    () => repo.findSearch(
+      { ...searchQuery(null), dish: "zarda", include_community: true },
+      { wordSimilarity: 0.6, namedCuisine: null, servedSince: new Date(Date.now() - 86_400_000), communitySince: new Date(0) },
+    ),
+    { indexable: true },
+  );
+
+  expect(used).toEqual(expect.arrayContaining([
+    "menu_items_norm_trgm", "community_dish_prices_norm_trgm", "community_dish_prices_roman_trgm",
+  ]));
+  expect(sent.filter((s) => s.text.includes("FROM places p"))).toHaveLength(1);
 });
 
 // The district community (contract v0.7, C-08).

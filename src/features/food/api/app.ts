@@ -17,14 +17,15 @@ import type { Config } from "./config";
 import { cuisineNamedBy } from "./cuisine_synonyms";
 import { createPgPool } from "./db";
 import { createDishPriceModerator, type DishPriceModerator } from "./dish_price_moderation";
-import { createDishPriceRepository, type DishPriceRepository } from "./dish_price_repository";
+import { createDishPriceRepository, servedSinceAt, type DishPriceRepository } from "./dish_price_repository";
 import { createDishPriceRoutes } from "./dish_prices";
 import { errorBody } from "./errors";
 import { healthHandler } from "./health";
 import { createImgproxySigner, type ImgproxySigner } from "./imgproxy";
 import { consoleLogger, type Logger } from "./logger";
 import {
-  toCollection, toFoodReview, toPinDetail, toPlaceMenu, toReviewsResponse, toReviewStats, toSearchResponse,
+  toCollection, toCommunityMenu, toFoodReview, toPinDetail, toPlaceMenu, toReviewsResponse, toReviewStats,
+  toSearchResponse,
 } from "./mappers";
 import type { Metrics } from "./metrics";
 import { createReviewModerator, createVerdictCache, judgesFromConfig, type ReviewModerator } from "./moderation";
@@ -36,11 +37,12 @@ import { reviewerHash } from "./reviewer";
 import { createTelemetry } from "./telemetry";
 import { snapToZ12TileRange } from "./tiles";
 import {
-  detailParamValidator, makePinsQuerySchema, makeSearchQuerySchema, pinsQueryValidator, reviewBodyValidator,
-  reviewJsonGuard, reviewsQueryValidator, searchQueryValidator,
+  detailParamValidator, makePinsQuerySchema, makeSearchQuerySchema, menuQueryValidator, pinsQueryValidator,
+  reviewBodyValidator, reviewJsonGuard, reviewsQueryValidator, searchQueryValidator,
 } from "./validation";
 import {
-  createValkeyCache, detailKey, filterHash, menuKey, pinsKey, reviewsKey, searchKey, type StoredJson, type ValkeyCache,
+  type CommunityKey, createValkeyCache, detailKey, filterHash, menuKey, pinsKey, reviewsKey, searchKey, type StoredJson,
+  type ValkeyCache,
 } from "./valkey";
 
 const CORS_304_HEADERS = ["access-control-allow-origin", "access-control-expose-headers"];
@@ -53,6 +55,9 @@ const REVIEWS_TTL_SECONDS = 3600;
 const SEARCH_TTL_SECONDS = 3600;
 // Like the detail, so a detail's has_menu and the menu route agree within the hour after day 60.
 const MENU_TTL_SECONDS = 3600;
+// v0.9 (spec §9.4): a response that may hold community prices is short-lived, because a moderator's
+// decision in Studio cannot reach Valkey.
+const COMMUNITY_TTL_SECONDS = 300;
 const DAY_MS = 86_400_000;
 
 /**
@@ -123,6 +128,15 @@ function toScope(q: { district_id?: string; bbox?: [number, number, number, numb
   if (q.district_id !== undefined) return { kind: "district", id: q.district_id };
   if (q.bbox !== undefined) return { kind: "bbox", tiles: snapToZ12TileRange(q.bbox) };
   return { kind: "featured" };
+}
+
+/**
+ * v0.9: the parts of the key of a response that may hold community prices, or null when food:cmenu:epoch
+ * cannot be read: such a response is then not cached.
+ */
+async function communityKey(deps: FoodAppDeps): Promise<CommunityKey | null> {
+  const epoch = await deps.cache.communityMenuEpoch();
+  return epoch === null ? null : { epoch, mode: deps.config.communityMenus.mode };
 }
 
 export function createFoodApp(deps: FoodAppDeps) {
@@ -198,12 +212,16 @@ export function createFoodApp(deps: FoodAppDeps) {
       return sendStored(c, entry);
     })
     // v0.8 (spec §9.1, ADR-F15): a place's menus, from approved first-party sites.
-    .get("/api/v1/pins/food/:id/menu", detailParamValidator, async (c) => {
+    .get("/api/v1/pins/food/:id/menu", detailParamValidator, menuQueryValidator, async (c) => {
       const { id } = c.req.valid("param");
+      // v0.9 (spec §7.1): include=community adds the community part. Without it, all of this is v0.8's.
+      const isWithCommunity = c.req.valid("query")?.include !== undefined;
+      const { mode } = deps.config.communityMenus;
       const epoch = await deps.cache.epoch();
+      const community = isWithCommunity ? await communityKey(deps) : null;
       const { entry, hit } = await deps.cache.cached(
-        menuKey(epoch, id),
-        MENU_TTL_SECONDS,
+        !isWithCommunity ? menuKey(epoch, id) : community === null ? null : menuKey(epoch, id, community),
+        isWithCommunity ? COMMUNITY_TTL_SECONDS : MENU_TTL_SECONDS,
         FoodPlaceMenuResponseSchema,
         async () => {
           // Like the detail: a merged ID answers for its survivor (contract §11 M2).
@@ -211,12 +229,17 @@ export function createFoodApp(deps: FoodAppDeps) {
           const placeId = survivor ?? id;
           const rows = await deps.repo.findMenu(placeId, menusServedSince(deps.clock));
           if (rows === null) return null;
-          return toPlaceMenu(placeId, rows, survivor === null ? undefined : id);
+          const menu = toPlaceMenu(placeId, rows, survivor === null ? undefined : id);
+          if (!isWithCommunity) return menu;
+          const hasOfficialMenu = menu.menus.length > 0;
+          const prices = mode === "off" || hasOfficialMenu
+            ? [] : await deps.repo.findCommunityMenu(placeId, servedSinceAt(deps.clock));
+          return { ...menu, community: toCommunityMenu(prices, { mode, hasOfficialMenu }) };
         },
       );
       deps.metrics.cacheResult("menu", hit);
       if (entry === null) return c.json(errorBody("FOOD_PLACE_NOT_FOUND"), 404);
-      c.header("Cache-Control", "public, max-age=300");
+      c.header("Cache-Control", isWithCommunity ? "public, max-age=60" : "public, max-age=300");
       c.header("Vary", "Origin");
       c.header("X-Cache", hit ? "HIT" : "MISS");
       return sendStored(c, entry);
@@ -320,17 +343,23 @@ export function createFoodApp(deps: FoodAppDeps) {
         deps.logger.error({ request_id: c.req.header("x-request-id") }, "no successful food_poi_import in sync_runs");
         return c.json(errorBody("INTERNAL_ERROR"), 500);
       }
+      // v0.9 (spec §9.3, §9.4): with include_community the key and the TTL are those of community content.
+      const isOptIn = query.include_community === true;
+      const community = isOptIn ? await communityKey(deps) : null;
       const produce = async () => {
+        const since = servedSinceAt(deps.clock);
         const rows = await deps.repo.findSearch(query, {
           wordSimilarity: deps.config.search.wordSimilarity,
           namedCuisine: query.q === null ? null : cuisineNamedBy(query.q),
-          servedSince: menusServedSince(deps.clock),
+          servedSince: since.menus,
+          ...(isOptIn && deps.config.communityMenus.mode !== "off" ? { communitySince: since.prices } : {}),
         });
         return toSearchResponse(rows, { query, datasetVersion, signer: deps.signer });
       };
       const { entry, hit } = await deps.cache.cached(
-        searchKey({ datasetVersion, epoch, query }),
-        SEARCH_TTL_SECONDS,
+        !isOptIn ? searchKey({ datasetVersion, epoch, query })
+          : community === null ? null : searchKey({ datasetVersion, epoch, query, community }),
+        isOptIn ? COMMUNITY_TTL_SECONDS : SEARCH_TTL_SECONDS,
         FoodSearchResponseSchema,
         produce,
       );

@@ -274,3 +274,15 @@ test("a deleted price is no longer in its author's list", async () => {
 
   expect((await listed(await api.mine(place, { token }))).items).toEqual([]);
 });
+
+// M3: a banned author's prices are not served, so nobody can confirm or report them either.
+test("m3 a price of a banned author cannot be confirmed or reported", async () => {
+  const author = newToken();
+  const id = await insertDishPrice(db.sql, placeId, { dish_key: "bb|", author_token_hash: hashOf(author) });
+  expect(await counted(await api.confirm(id))).toBe(true);
+
+  await ban(author);
+
+  expect(await problem(await api.confirm(id))).toEqual(NOT_FOUND);
+  expect(await problem(await api.report(id))).toEqual(NOT_FOUND);
+});

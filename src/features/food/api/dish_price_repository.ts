@@ -1,9 +1,11 @@
 // All SQL of the community dish prices' write routes and of "mine" (spec v0.9 §5). Rows are mapped to DTOs in
 // mappers.ts. Nothing here writes public.*, and the menu tables are only read.
 import type { DishCategory, DishPriceReportReason, DishPriceState } from "../types";
+import { DISH_PRICE_FRESH_DAYS, MENU_SERVED_DAYS } from "../contract/enums";
+import type { Clock } from "./clock";
 import type { PgPool } from "./db";
 import type { ModerationAudit } from "./moderation";
-import { servedMenuItemsOf } from "./repository";
+import { isFreshPriceOf, isNotBannedOf, servedMenuItemsOf } from "./repository";
 
 /** Since when something must have been confirmed to be served, by the API's clock, never SQL now(). */
 export interface ServedSince {
@@ -11,6 +13,11 @@ export interface ServedSince {
   menus: Date;
   /** Community prices: 90 days. */
   prices: Date;
+}
+
+export function servedSinceAt(clock: Clock): ServedSince {
+  const daysAgo = (days: number) => new Date(clock.now() - days * 86_400_000);
+  return { menus: daysAgo(MENU_SERVED_DAYS), prices: daysAgo(DISH_PRICE_FRESH_DAYS) };
 }
 
 /** A row of ugc.community_dish_prices as its author sees it. The CHECK constraints of 0028 enforce the types. */
@@ -66,8 +73,7 @@ export function createDishPriceRepository(sql: PgPool) {
 
   const isVisiblePlace = () => sql`p.overlay_type = 'food' AND p.is_active AND NOT p.is_hidden`;
 
-  const isFresh = (since: ServedSince) => sql`
-    greatest(d.observed_on::timestamp AT TIME ZONE 'Asia/Dhaka', d.last_confirmed_at) >= ${since.prices}`;
+  const isFresh = (since: ServedSince) => isFreshPriceOf(sql, since.prices);
 
   /** The first reason why others do not see the price decides its state. */
   const ownColumns = (since: ServedSince) => sql`
@@ -160,7 +166,8 @@ export function createDishPriceRepository(sql: PgPool) {
         FROM ugc.community_dish_prices d
         JOIN places p ON p.id = d.place_id AND ${isVisiblePlace()}
         WHERE d.id = ${id} AND d.moderation_status = 'approved' AND d.deleted_at IS NULL AND d.purged_at IS NULL
-          AND d.superseded_at IS NULL AND ${isFresh(since)} AND NOT ${hasOfficialMenu(sql`d.place_id`, since)}`;
+          AND d.superseded_at IS NULL AND ${isFresh(since)} AND ${isNotBannedOf(sql)}
+          AND NOT ${hasOfficialMenu(sql`d.place_id`, since)}`;
       return row?.author_token_hash ?? null;
     },
 

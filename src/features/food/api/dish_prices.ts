@@ -6,7 +6,7 @@ import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import { normalizeText } from "../contract/contact";
 import {
-  DISH_NAME_MAX, DISH_NAME_MIN, DISH_OPTION_MAX, DISH_PRICE_FRESH_DAYS, DISH_PRICE_OBSERVED_DAYS, MENU_SERVED_DAYS,
+  DISH_NAME_MAX, DISH_NAME_MIN, DISH_OPTION_MAX, DISH_PRICE_OBSERVED_DAYS,
 } from "../contract/enums";
 import { hasContactDetails } from "../contract/dish_text";
 import {
@@ -19,7 +19,7 @@ import type { Clock } from "./clock";
 import type { CommunityRepository } from "./community_repository";
 import type { Config } from "./config";
 import type { DishPriceModerator } from "./dish_price_moderation";
-import type { DishPriceRepository, OwnDishPriceRow, ServedSince } from "./dish_price_repository";
+import { type DishPriceRepository, type OwnDishPriceRow, type ServedSince, servedSinceAt } from "./dish_price_repository";
 import { dishPriceErrorBody, errorBody } from "./errors";
 import type { Logger } from "./logger";
 import { toOwnDishPrice } from "./mappers";
@@ -143,10 +143,7 @@ export function createDishPriceRoutes(deps: DishPriceDeps) {
   const takeAttempt = (c: Context, action: keyof typeof RATE_LIMITS, authorHash: string) =>
     takeAttemptOf(c, { rateLimiter, reviews: config.reviews }, `dish-price-${action}`, RATE_LIMITS[action], authorHash);
 
-  const servedSince = (): ServedSince => ({
-    menus: new Date(clock.now() - MENU_SERVED_DAYS * DAY_MS),
-    prices: new Date(clock.now() - DISH_PRICE_FRESH_DAYS * DAY_MS),
-  });
+  const servedSince = (): ServedSince => servedSinceAt(clock);
 
   /**
    * After a committed write that changed what others see. A failure is logged, not thrown: the write is

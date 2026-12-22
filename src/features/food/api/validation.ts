@@ -89,6 +89,8 @@ export const makeSearchQuerySchema = (
         .transform((v) => (v === "" ? undefined : v))
         .optional(),
       max_price_bdt: plainLimit(MENU_PRICE_MIN, MENU_PRICE_MAX).optional(),
+      // v0.9 (spec §7.2): only "true". It is not a filter of its own.
+      include_community: z.literal("true").optional(),
     })
     // Browsing the whole country is the job of GET /api/v1/pins.
     .refine((q) => [q.q, q.district_id, q.upazila_id, q.category, q.cuisine, q.dish, q.max_price_bdt]
@@ -116,6 +118,7 @@ export const makeSearchQuerySchema = (
       // Only when sent: a request without them is a v0.5 request, echo and cache key included.
       ...(q.dish === undefined ? {} : { dish: q.dish }),
       ...(q.max_price_bdt === undefined ? {} : { max_price_bdt: q.max_price_bdt }),
+      ...(q.include_community === undefined ? {} : { include_community: true }),
     }));
 
 export const searchQueryValidator = (schema: ReturnType<typeof makeSearchQuerySchema>) =>
@@ -133,6 +136,15 @@ const CODE_BY_FIELD: Readonly<Record<string, FoodErrorCode>> = {
   upazila_id: "INVALID_UPAZILA",
   cuisine: "INVALID_CUISINE",
 };
+
+/**
+ * GET /api/v1/pins/food/:id/menu (contract v0.9). Lenient, as v0.8 was: only `include` is read, and every
+ * other key is still ignored. The query is optional as a whole, so that a typed client may leave it out.
+ */
+const menuQuery = z.object({ include: z.literal("community").optional() }).optional();
+export const menuQueryValidator = zValidator("query", menuQuery, (result, c) => {
+  if (!result.success) return c.json(errorBody("INVALID_QUERY"), 400);
+});
 
 // One spelling per place: Postgres reads any letter case as the same uuid, so cache and dedupe keys must too.
 const placeId = z.uuidv4().transform((id) => id.toLowerCase());
