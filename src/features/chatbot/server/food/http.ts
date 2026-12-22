@@ -8,6 +8,8 @@ export function foodHttp(options: UpstreamOptions): FoodSearchPort {
     async search(params) {
       const { body } = await getJson("food", options, "api/v1/food/search", {
         q: params.q,
+        dish: params.dish,
+        max_price_bdt: params.max_price_bdt === undefined ? undefined : String(params.max_price_bdt),
         district_id: params.district_id,
         upazila_id: params.upazila_id,
         category: commaList(params.category),

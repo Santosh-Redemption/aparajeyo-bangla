@@ -14,7 +14,14 @@ export interface LlmFixture {
     is_banglish?: boolean;
     clarify?: { reason: string; options: { label_en: string; label_bn: string }[] } | null;
     alerts?: { categories?: string[]; min_severity?: string | null } | null;
-    food?: { query_en?: string | null; query_bn?: string | null; cuisines?: string[]; categories?: string[] } | null;
+    food?: {
+      query_en?: string | null;
+      query_bn?: string | null;
+      cuisines?: string[];
+      categories?: string[];
+      dish?: string | null;
+      max_price_bdt?: number | null;
+    } | null;
     news?: {
       query_en?: string | null;
       query_bn?: string | null;

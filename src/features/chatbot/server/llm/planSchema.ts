@@ -62,6 +62,9 @@ export const PlanWireSchema = z.strictObject({
       query_bn: text.nullable(),
       cuisines: z.array(z.enum(FOOD_CUISINES)),
       categories: z.array(z.enum(FOOD_CATEGORIES)),
+      // v0.8 menu search. No min/max here (providers' strict mode): code clamps them (food/source.ts).
+      dish: text.nullable(),
+      max_price_bdt: z.number().nullable(),
     })
     .nullable(),
   news: z
@@ -98,7 +101,8 @@ export const PlanWireSchema = z.strictObject({
 
 /** The JSON Schema both providers are given. */
 export const PLAN_JSON_SCHEMA: Record<string, unknown> = (() => {
-  const { $schema: _, ...schema } = z.toJSONSchema(PlanWireSchema) as Record<string, unknown>;
+  const schema = { ...(z.toJSONSchema(PlanWireSchema) as Record<string, unknown>) };
+  delete schema.$schema;
   return schema;
 })();
 
