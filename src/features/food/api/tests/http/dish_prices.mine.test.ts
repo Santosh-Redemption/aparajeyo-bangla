@@ -1,6 +1,7 @@
 // GET /api/v1/food/dish-prices/mine: what became of an author's own prices (spec v0.9 §5.2).
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { dhakaDay, dishPriceClient, type DishPriceClient, draft, hashOf, listed, newToken, problem, saved } from "../support/dish_prices";
+import { fixedClock } from "../support/clock";
 import { brandMenuOf, insertDishPrice, insertMenu, insertPlace } from "../support/fixtures";
 import { connectFileDb, type FileDb } from "../support/pg";
 
@@ -49,6 +50,24 @@ test("c4 every state, newest first, without the text of a removed price and with
     id: published, place_id: place, category: "biryani_polao", name_en: "Tehari", name_bn: null, option: "Half", servings: null,
     price_bdt: 160, observed_on: dhakaDay(NOW), state: "published", created_at: expect.stringMatching(/\+06:00$/),
   });
+});
+
+// 18:00-23:59 UTC is already the next day in Dhaka. The clock is pinned there, so that this cannot pass at noon only.
+test("c4 a price stored without a day gets the Dhaka day, also when the UTC day is the one before", async () => {
+  const instant = "2026-12-22T21:40:00Z"; // 03:40 on 23 December in Dhaka
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(instant) });
+  try {
+    const place = await insertPlace(db.sql);
+    const token = newToken();
+    await insertDishPrice(db.sql, place, { author_token_hash: hashOf(token), created_at: instant });
+    const app = api.appWith({ clock: fixedClock(Date.parse(instant)) });
+
+    const body = await listed(await api.mine(place, { token, app }));
+
+    expect(body.items).toMatchObject([{ observed_on: "2026-12-23", created_at: "2026-12-23T03:40:00+06:00" }]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("c4 an official menu hides a published price, also a stale one, and no other state", async () => {

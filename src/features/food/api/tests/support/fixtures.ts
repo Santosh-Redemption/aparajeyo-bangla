@@ -12,6 +12,10 @@ export const DHANMONDI = "BD30260014";
 
 const GEO_SEED = new URL("../../../db/seeds/test_geo.sql", import.meta.url);
 
+/** Today in Dhaka, or `days` later (negative: earlier). */
+export const dhakaDay = (now: number, days = 0) =>
+  new Date(now + 6 * 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);
+
 /** Two districts with one upazila each. The Vitest template database already holds them. */
 export async function seedGeo(sql: postgres.Sql): Promise<void> {
   await sql.unsafe(readFileSync(GEO_SEED, "utf8"));
@@ -259,7 +263,7 @@ export async function insertDishPrice(
     dish_name_norm: "tehari",
     option: "Half",
     price_bdt: 160,
-    observed_on: new Date().toISOString().slice(0, 10),
+    observed_on: dhakaDay(Date.now()), // as the API: the UTC day is the one before from 18:00 UTC
     author_token_hash: `test-${crypto.randomUUID()}`,
     moderation_status: "approved",
     ...overrides,

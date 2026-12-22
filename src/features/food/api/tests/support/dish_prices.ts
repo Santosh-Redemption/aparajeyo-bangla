@@ -16,9 +16,7 @@ let hosts = 0;
 /** Another phone on another network, so that no test uses up the rate limit of the next one. */
 export const newIp = () => `10.9.${Math.floor(++hosts / 250)}.${(hosts % 250) + 1}`;
 
-/** Today in Dhaka, or `days` later (negative: earlier). */
-export const dhakaDay = (now: number, days = 0) =>
-  new Date(now + 6 * 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);
+export { dhakaDay } from "./fixtures";
 
 export const draft = (overrides: Record<string, unknown> = {}) => ({
   client_id: crypto.randomUUID(), category: "biryani_polao", dish_name: "Kacchi Biryani", price_bdt: 320, ...overrides,

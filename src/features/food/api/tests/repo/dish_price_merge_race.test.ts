@@ -6,7 +6,7 @@ import { createPgPool } from "../../db";
 import { createDishPriceRepository, servedSinceAt } from "../../dish_price_repository";
 import { createTestDb, type TestDb } from "../support/db";
 import { asFoodApi } from "../support/dish_prices";
-import { insertPlace, seedGeo } from "../support/fixtures";
+import { dhakaDay, insertPlace, seedGeo } from "../support/fixtures";
 
 setDefaultTimeout(180_000);
 
@@ -38,7 +38,7 @@ test("a price sent during a merge of its place is not stored on the merged place
   const price = {
     clientId: crypto.randomUUID(), authorHash: "racer", placeId: loser, category: "biryani_polao" as const,
     nameEn: "Tehari", nameBn: null, dishKey: "tehari|", dishNameNorm: "tehari", option: null, servings: null,
-    priceBdt: 160, observedOn: new Date().toISOString().slice(0, 10), status: "approved" as const,
+    priceBdt: 160, observedOn: dhakaDay(Date.now()), status: "approved" as const,
     moderation: { source: "rules" as const, category: null, confidence: null, reason: null, judge: null, degraded: null },
   };
 
