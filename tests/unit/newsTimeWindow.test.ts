@@ -1559,6 +1559,28 @@ describe('prepareAdaptiveDensityNewsFeatures (Unified 3-Tier Orbit & Neighbor Sp
     );
   });
 
+  it('Tier 3a Neighbor Spread: keeps N === 2 co-located pins minimal with spread_halo_radius 0 on both pins', () => {
+    const coord: [number, number] = [90.3912, 23.7465];
+    const fc = makeFc([
+      { id: 'pair-a', lng: coord[0], lat: coord[1], precision: 'Exact', category: 'crime' },
+      { id: 'pair-b', lng: coord[0], lat: coord[1], precision: 'Exact', category: 'economy' },
+    ]);
+    const out = prepareAdaptiveDensityNewsFeatures(fc);
+    assert.equal(out.features.length, 2);
+
+    const offsets = new Set<string>();
+    for (const f of out.features) {
+      assert.deepEqual(f.geometry.coordinates, coord);
+      const p = f.properties as unknown as Record<string, unknown>;
+      assert.equal(p.news_node_kind, 'pin');
+      assert.equal(p.colocated_count, 1);
+      assert.equal(p.spread_group_size, 2);
+      assert.equal(p.spread_halo_radius, 0);
+      offsets.add((p.icon_offset as [number, number]).join(','));
+    }
+    assert.equal(offsets.size, 2);
+  });
+
   it('Tier 3b Mini Beat Orbit: groups 8 Mohammadpur Upazila stories across 4 beats into 1 center (colocated_count: 0) + 4 beat diamonds summing to 8', () => {
     const beats = ['crime', 'crime', 'crime', 'civic', 'civic', 'transport', 'transport', 'economy'];
     const fc = makeFc(

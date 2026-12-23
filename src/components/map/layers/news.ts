@@ -540,7 +540,8 @@ function buildAlertPipOffsetExpression(): unknown[] {
  *   with adaptive `density_scale` (`0.58 / 0.72 / 0.86 / 1`) against distinct group anchors.
  * - Tier 3a (`2 <= N <= 6` co-located non-District-wide): keeps all `N` individual
  *   clickable `pin` features at their **original unchanged `[lng, lat]`**, spread via
- *   screen-pixel `icon_offset` with a single Soft Halo (`spread_halo_radius > 0` on slot 0).
+ *   screen-pixel `icon_offset`; stays minimal when `N === 2` (`spread_halo_radius: 0`)
+ *   and adds a single Soft Halo (`spread_halo_radius > 0` on slot 0) when `3 <= N <= 6`.
  * - Tier 3b (`N > 6` co-located non-District-wide): groups into a Mini Beat Orbit with
  *   `mini_orbit_center` (`colocated_count: 0`) + `mini_orbit_beat` diamonds summing to `N`.
  */
@@ -801,7 +802,7 @@ export function prepareAdaptiveDensityNewsFeatures(
             colocated_member_ids: storyId ? [storyId] : [],
             has_travel_alert: Boolean(props.has_travel_alert || item.properties.is_travel_alert),
             spread_group_size: count,
-            spread_halo_radius: k === 0 ? radiusPx + 17 : 0,
+            spread_halo_radius: k === 0 && count > 2 ? radiusPx + 17 : 0,
             offset_key: `${isExact ? 'exact' : 'upazila'}:${count}:${k}`,
             icon_offset: isExact
               ? [dx, normalizeZero(29 + dy)]
