@@ -6,7 +6,6 @@ import {
   ArrowRight,
   Check,
   CloudRain,
-  Compass,
   Newspaper,
   Sparkles,
   Utensils,
@@ -447,7 +446,7 @@ export function OraSpotlightTour({
               primaryBtn
             )}
           >
-            <Compass size={16} aria-hidden="true" />
+            <Sparkles size={16} aria-hidden="true" />
             <span>{t('onboarding.startTourCta', language)}</span>
             <ArrowRight size={15} aria-hidden="true" />
           </button>

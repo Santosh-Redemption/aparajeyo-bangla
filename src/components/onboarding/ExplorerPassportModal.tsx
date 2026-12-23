@@ -6,7 +6,6 @@ import {
   Award,
   Check,
   CheckCircle2,
-  Compass,
   Copy,
   Download,
   Flame,
@@ -14,6 +13,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Sparkles,
+  Stamp,
   Volume2,
   VolumeX,
   X,
@@ -411,7 +411,7 @@ export function ExplorerPassportModal() {
             <div className="flex items-center justify-between gap-3 border-b border-[var(--hud-border)] px-4 py-3">
               <div className="flex min-w-0 items-center gap-2.5">
                 <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-600/12 text-[var(--map-brand)]">
-                  <Compass size={18} aria-hidden="true" />
+                  <Stamp size={18} aria-hidden="true" />
                 </span>
                 <div className="min-w-0">
                   <h2

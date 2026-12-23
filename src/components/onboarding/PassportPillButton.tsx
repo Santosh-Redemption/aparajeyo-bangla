@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Compass, Flame } from 'lucide-react';
+import { Flame, Stamp } from 'lucide-react';
 import { useMapStore } from '@/store/useMapStore';
 import { TOTAL_DISTRICTS, useProgressionStore } from '@/store/useProgressionStore';
 import { formatNumber, t } from '@/i18n/map';
@@ -43,7 +43,7 @@ export function PassportPillButton({ compact = false }: PassportPillButtonProps)
         passportOpen && 'bg-emerald-700/12 text-[var(--map-brand)] dark:bg-emerald-500/15'
       )}
     >
-      <Compass
+      <Stamp
         size={16}
         className="shrink-0 text-[var(--map-brand)]"
         aria-hidden="true"

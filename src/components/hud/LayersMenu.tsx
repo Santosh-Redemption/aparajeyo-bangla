@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CloudRain, Compass, Layers, MapPin } from 'lucide-react';
+import { AlertTriangle, CloudRain, Layers, MapPin, Stamp } from 'lucide-react';
 import { getDataStatus, type DataSourceStatus } from '@/config/dataStatus';
 import {
   MAP_REGISTRY,
@@ -240,7 +240,7 @@ export default function LayersMenu({
           className="w-full px-1 hover:bg-slate-900/5 dark:hover:bg-white/8"
           label={
             <>
-              <Compass
+              <Stamp
                 size={16}
                 className="shrink-0 text-[var(--map-brand)]"
                 aria-hidden="true"
