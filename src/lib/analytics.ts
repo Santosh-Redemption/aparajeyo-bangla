@@ -11,7 +11,9 @@ export interface AnalyticsEventMap {
   alert_banner_shown: { severity: 'Critical' };
   alert_banner_clicked: { severity: 'Critical' };
   onboarding_goal_picked: { goal: 'food' | 'weather' | 'news' | 'explore' };
-  onboarding_step_completed: { step: 'district' | 'lens' | 'weather_or_time' | 'ora' };
+  onboarding_step_completed: {
+    step: 'district' | 'food' | 'news' | 'travel' | 'weather' | 'passport';
+  };
   onboarding_completed: { steps: number };
   onboarding_skipped: { atStep: number };
   district_stamped: { total: number };

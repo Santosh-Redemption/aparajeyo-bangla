@@ -494,12 +494,12 @@ export const MAP_COPY = {
 
   // Onboarding, Ora Guide, 64-District Passport & Daily Quests
   'onboarding.greeting': {
-    en: "Hi, I'm Ora! What would you like to explore first?",
-    bn: 'স্বাগতম! আমি অরা। আজ মানচিত্রে কী দেখতে চান?',
+    en: "Welcome! I'm Ora — let's explore Aparajeyo Bangla together!",
+    bn: 'স্বাগতম! আমি অরা — চলো একসাথে অপরাজেয় বাংলা ঘুরে দেখি!',
   },
   'onboarding.subtitle': {
-    en: 'Pick one to jump straight in — no sign-up needed.',
-    bn: 'যেকোনো একটি বেছে নিন — কোনো লগইন লাগবে না।',
+    en: 'No sign-up needed — follow me around the map.',
+    bn: 'কোনো লগইন লাগবে না — আমার সাথে মানচিত্রটি চিনে নাও।',
   },
   'onboarding.goal.food': { en: 'Food & hangouts', bn: 'খাবার ও আড্ডা' },
   'onboarding.goal.foodSub': { en: '840+ local spots & vlogs', bn: '৮৪০+ খাবারের জায়গা ও ভিডিও' },
@@ -508,54 +508,72 @@ export const MAP_COPY = {
   'onboarding.goal.news': { en: 'Live news', bn: 'আজকের খবর' },
   'onboarding.goal.newsSub': { en: 'District headlines & timeline', bn: 'জেলাভিত্তিক খবর ও সময়রেখা' },
   'onboarding.goal.explore': { en: 'Explore 64 districts', bn: '৬৪ জেলা ঘুরে দেখুন' },
-  'onboarding.goal.exploreSub': { en: '4-step interactive tour', bn: '৪ ধাপের সহজ গাইড' },
+  'onboarding.goal.exploreSub': { en: '6-step interactive tour', bn: '৬ ধাপের সহজ গাইড' },
   'onboarding.skip': { en: 'Skip for now', bn: 'এখন না' },
   'onboarding.starterHeading': {
-    en: 'Starter guide · {done}/{total}',
-    bn: 'শুরুর গাইড · {done}/{total}',
+    en: 'Tour · {done}/{total}',
+    bn: 'ট্যুর · {done}/{total}',
   },
   'onboarding.step.district': {
     en: 'Tap any district on the map to stamp it',
     bn: 'যেকোনো জেলায় ট্যাপ করে স্ট্যাম্প নিন',
   },
-  'onboarding.step.lens': {
-    en: 'Switch a lens below (Food, News, or Travel)',
-    bn: 'নিচের যেকোনো লেন্স বদলে দেখুন (খাবার, খবর বা ভ্রমণ)',
+  'onboarding.step.food': {
+    en: 'Try the Food lens for 840+ spots & reviews',
+    bn: '৮৪০+ খাবারের জায়গা ও রিভিউ দেখতে খাবার লেন্সে ট্যাপ করুন',
   },
-  'onboarding.step.weather_or_time': {
-    en: 'Toggle Weather or drag the 24h time bar',
-    bn: 'আবহাওয়া চালু করুন বা ২৪ ঘণ্টার স্লাইডার ঘোরান',
+  'onboarding.step.news': {
+    en: 'Try the News lens for live district headlines',
+    bn: 'জেলাভিত্তিক আজকের খবর দেখতে খবর লেন্সে ট্যাপ করুন',
   },
-  'onboarding.step.ora': {
-    en: 'Tap Ora in the corner to ask anything',
-    bn: 'কোনায় থাকা অরা-তে ট্যাপ করে কিছু জিজ্ঞাসা করুন',
+  'onboarding.step.travel': {
+    en: 'Try the Travel lens for destinations & vlogs',
+    bn: 'দর্শনীয় স্থান ও ভ্লগ দেখতে ভ্রমণ লেন্সে ট্যাপ করুন',
+  },
+  'onboarding.step.weather': {
+    en: 'Turn on Weather for 24h rain & feels-like forecasts',
+    bn: '২৪ ঘণ্টার বৃষ্টি ও তাপমাত্রা দেখতে আবহাওয়া চালু করুন',
+  },
+  'onboarding.step.passport': {
+    en: 'Open your 64-District Passport or ask Ora anything',
+    bn: 'আপনার ৬৪ জেলার পাসপোর্ট খুলুন বা অরাকে প্রশ্ন করুন',
   },
   'onboarding.openPassport': { en: 'Open Passport', bn: 'পাসপোর্ট দেখুন' },
-  'onboarding.replayTour': { en: 'Replay 4-step guide', bn: '৪ ধাপের গাইড আবার দেখুন' },
+  'onboarding.replayTour': { en: 'Replay guided tour', bn: 'গাইড ট্যুর আবার দেখুন' },
   'onboarding.startTourCta': {
-    en: 'Start 30s guided tour with Ora',
-    bn: 'অরার সাথে ৩০ সেকেন্ডের ট্যুর শুরু করুন',
+    en: "Let's explore together",
+    bn: 'চলো একসাথে ঘুরে দেখি',
   },
   'onboarding.cta.district': { en: 'Try Dhaka', bn: 'ঢাকা দেখুন' },
-  'onboarding.cta.lens': { en: 'Try Food lens', bn: 'খাবার লেন্স দেখুন' },
-  'onboarding.cta.weather_or_time': { en: 'Turn on Weather', bn: 'আবহাওয়া চালু করুন' },
-  'onboarding.cta.ora': { en: 'Open Passport', bn: 'পাসপোর্ট খুলুন' },
+  'onboarding.cta.food': { en: 'Open Food', bn: 'খাবার দেখুন' },
+  'onboarding.cta.news': { en: 'Open News', bn: 'খবর দেখুন' },
+  'onboarding.cta.travel': { en: 'Open Travel', bn: 'ভ্রমণ দেখুন' },
+  'onboarding.cta.weather': { en: 'Turn on Weather', bn: 'আবহাওয়া চালু করুন' },
+  'onboarding.cta.passport': { en: 'Open Passport', bn: 'পাসপোর্ট খুলুন' },
   'onboarding.cta.askOra': { en: 'Ask Ora', bn: 'অরাকে জিজ্ঞাসা করুন' },
   'onboarding.tourTip.district': {
-    en: 'Tap any district on the map to explore live info and stamp it in your passport.',
-    bn: 'যেকোনো জেলায় ট্যাপ করে বিস্তারিত দেখুন এবং আপনার পাসপোর্টে স্ট্যাম্প নিন।',
+    en: 'First, tap any district on the map to see its live overview and collect your first stamp!',
+    bn: 'প্রথমে মানচিত্রের যেকোনো জেলায় ট্যাপ করে বিস্তারিত দেখো আর প্রথম স্ট্যাম্প নাও!',
   },
-  'onboarding.tourTip.lens': {
-    en: 'Switch lenses down here to explore 840+ food spots, live news, or travel destinations.',
-    bn: 'নিচের এই বার থেকে ৮৪০+ খাবারের জায়গা, আজকের খবর বা ভ্রমণস্থানে যান।',
+  'onboarding.tourTip.food': {
+    en: 'Hungry? Tap Food down here to explore 840+ local spots, dish reviews, and food vlogs!',
+    bn: 'খাবারের খোঁজে? নিচের খাবার লেন্সে ট্যাপ করে ৮৪০+ রেস্তোরাঁ, রিভিউ ও ভিডিও দেখো!',
   },
-  'onboarding.tourTip.weather_or_time': {
-    en: 'Turn on Weather to see live rain & feels-like forecasts across all 64 districts.',
-    bn: 'আবহাওয়া চালু করে ৬৪ জেলার ২৪ ঘণ্টার বৃষ্টি ও তাপমাত্রার পূর্বাভাস দেখুন।',
+  'onboarding.tourTip.news': {
+    en: 'Tap News to follow live district headlines across Bangladesh with the 24-hour timeline!',
+    bn: 'খবর লেন্সে ট্যাপ করে ২৪ ঘণ্টার সময়রেখায় সারাদেশের জেলাভিত্তিক খবর দেখো!',
   },
-  'onboarding.tourTip.ora': {
-    en: 'Every district you visit stamps here in your 64-District Passport — open it or ask me anything!',
-    bn: 'আপনার ঘোরা প্রতিটি জেলা এখানে ৬৪ জেলার পাসপোর্টে জমা থাকবে — খুলে দেখুন অথবা আমাকে প্রশ্ন করুন!',
+  'onboarding.tourTip.travel': {
+    en: 'Planning a trip? Tap Travel to discover scenic destinations, best seasons, and vlogs!',
+    bn: 'ঘুরতে যেতে চাও? ভ্রমণ লেন্সে ট্যাপ করে দর্শনীয় স্থান, সেরা মৌসুম ও ভ্লগ দেখে নাও!',
+  },
+  'onboarding.tourTip.weather': {
+    en: 'Tap Weather to check live 24-hour rain probability and feels-like temperature for all 64 districts!',
+    bn: 'আবহাওয়া চালু করে ৬৪ জেলার ২৪ ঘণ্টার বৃষ্টির সম্ভাবনা ও অনুভূত তাপমাত্রা দেখো!',
+  },
+  'onboarding.tourTip.passport': {
+    en: 'Last stop! Every district you visit stamps here in your 64-District Passport — open it or ask me anything!',
+    bn: 'শেষ ধাপ! তোমার ঘোরা সব জেলা এখানে ৬৪ জেলার পাসপোর্টে জমা থাকবে — খুলে দেখো অথবা আমাকে প্রশ্ন করো!',
   },
   'onboarding.completeTitle': {
     en: 'First Explorer Unlocked!',

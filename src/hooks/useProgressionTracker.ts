@@ -65,9 +65,9 @@ export function useProgressionTracker(chatOpen: boolean): void {
 
       if (event === 'lens_changed') {
         const to = (props as { to: string }).to;
-        if (to !== 'map') {
-          prog.completeStarterStep('lens');
-        }
+        if (to === 'food') prog.completeStarterStep('food');
+        else if (to === 'news') prog.completeStarterStep('news');
+        else if (to === 'travel') prog.completeStarterStep('travel');
         return;
       }
 
@@ -98,7 +98,7 @@ export function useProgressionTracker(chatOpen: boolean): void {
   useEffect(() => {
     const prev = prevScrubRef.current;
     if (newsScrubberMinute !== prev.news && newsScrubberMinute !== null) {
-      useProgressionStore.getState().completeStarterStep('weather_or_time');
+      useProgressionStore.getState().completeStarterStep('news');
     }
     if (weatherHour !== prev.weather && weatherHour !== null && weatherOverlayOn) {
       useProgressionStore.getState().recordWeatherInteraction();
@@ -110,7 +110,7 @@ export function useProgressionTracker(chatOpen: boolean): void {
   const prevChatOpenRef = useRef(chatOpen);
   useEffect(() => {
     if (chatOpen && !prevChatOpenRef.current) {
-      useProgressionStore.getState().completeStarterStep('ora');
+      useProgressionStore.getState().completeStarterStep('passport');
     }
     prevChatOpenRef.current = chatOpen;
   }, [chatOpen]);

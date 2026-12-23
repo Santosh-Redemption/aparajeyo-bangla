@@ -104,17 +104,19 @@ describe('useProgressionStore & 64-District Passport', () => {
     assert.equal(resolveExplorerRank(4).current.level, EXPLORER_RANKS[1].level);
   });
 
-  it('supports non-linear starter path completion and awards First Explorer badge', () => {
-    useProgressionStore.getState().pickOnboardingGoal('food');
-    useProgressionStore.getState().completeStarterStep('lens');
-    useProgressionStore.getState().completeStarterStep('ora');
-    useProgressionStore.getState().completeStarterStep('weather_or_time');
+  it('supports non-linear 6-step feature tour completion and awards First Explorer badge', () => {
+    useProgressionStore.getState().startGuidedTour();
+    useProgressionStore.getState().completeStarterStep('food');
+    useProgressionStore.getState().completeStarterStep('news');
+    useProgressionStore.getState().completeStarterStep('travel');
+    useProgressionStore.getState().completeStarterStep('weather');
+    useProgressionStore.getState().completeStarterStep('passport');
     assert.equal(useProgressionStore.getState().onboardingStatus, 'in_progress');
 
     useProgressionStore.getState().completeStarterStep('district');
     const finalState = useProgressionStore.getState();
     assert.equal(finalState.onboardingStatus, 'completed');
-    assert.equal(finalState.completedStarterSteps.length, 4);
+    assert.equal(finalState.completedStarterSteps.length, 6);
     assert.equal(finalState.celebrationNotice?.kind, 'starter_complete');
   });
 

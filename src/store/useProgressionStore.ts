@@ -18,13 +18,21 @@ export const TOTAL_DISTRICTS = districts.length; // 64
 
 export type OnboardingStatus = 'new' | 'in_progress' | 'completed' | 'skipped';
 export type OnboardingGoal = 'food' | 'weather' | 'news' | 'explore';
-export type StarterStepId = 'district' | 'lens' | 'weather_or_time' | 'ora';
+export type StarterStepId =
+  | 'district'
+  | 'food'
+  | 'news'
+  | 'travel'
+  | 'weather'
+  | 'passport';
 
 export const STARTER_STEPS: readonly StarterStepId[] = [
   'district',
-  'lens',
-  'weather_or_time',
-  'ora',
+  'food',
+  'news',
+  'travel',
+  'weather',
+  'passport',
 ] as const;
 
 export interface DivisionMeta {
@@ -341,8 +349,8 @@ export function advanceStreak(prev: StreakState, todayBstDate: string): StreakSt
 function createInitialPersisted(today: string): PersistedProgressV1 {
   return {
     version: 1,
-    onboardingStatus: 'new',
-    onboardingGoal: null,
+    onboardingStatus: 'in_progress',
+    onboardingGoal: 'explore',
     completedStarterSteps: [],
     homeDistrictSlug: null,
     visitedDistricts: {},
@@ -493,9 +501,19 @@ export const useProgressionStore = create<ProgressionState>((set, get) => {
             }
           : createInitialPersisted(todayBst).streak;
 
+        const validSteps = Array.isArray(stored.completedStarterSteps)
+          ? stored.completedStarterSteps.filter((id): id is StarterStepId =>
+              (STARTER_STEPS as readonly string[]).includes(id)
+            )
+          : [];
+        const normalizedStatus: OnboardingStatus =
+          stored.onboardingStatus === 'new' ? 'in_progress' : (stored.onboardingStatus ?? 'in_progress');
+
         set({
           ...createInitialPersisted(todayBst),
           ...stored,
+          onboardingStatus: normalizedStatus,
+          completedStarterSteps: validSteps,
           dailyQuests: mergedDaily,
           streak,
           hydrated: true,
@@ -505,11 +523,10 @@ export const useProgressionStore = create<ProgressionState>((set, get) => {
         return;
       }
 
-      // First visit under v1 progression: always welcome with Ora's new interactive guide
-      // (only ab.progress.v1 records completion/skip for this experience, not the legacy hint).
+      // First visit under v1 progression: auto-start Ora's interactive tour right away
       set({
         ...createInitialPersisted(todayBst),
-        onboardingStatus: 'new',
+        onboardingStatus: 'in_progress',
         hydrated: true,
         arrivedViaDeepLink: hasDeepLink,
       });
@@ -521,7 +538,7 @@ export const useProgressionStore = create<ProgressionState>((set, get) => {
         const count = Object.keys(state.visitedDistricts).length;
         track('passport_opened', { stampedCount: count });
         if (state.onboardingStatus === 'in_progress') {
-          state.completeStarterStep('ora');
+          state.completeStarterStep('passport');
         }
       }
       set((s) => ({
@@ -743,7 +760,7 @@ export const useProgressionStore = create<ProgressionState>((set, get) => {
         xp: state.xp + (justCompleted ? 20 : 0),
       });
       persistCurrent();
-      get().completeStarterStep('weather_or_time');
+      get().completeStarterStep('weather');
     },
 
     recordSpotDiscovery: () => {

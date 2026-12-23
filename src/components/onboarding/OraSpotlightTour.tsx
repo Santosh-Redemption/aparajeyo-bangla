@@ -2,21 +2,13 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import {
-  ArrowRight,
-  Check,
-  CloudRain,
-  Newspaper,
-  Sparkles,
-  Utensils,
-} from 'lucide-react';
+import { ArrowRight, Check, Sparkles } from 'lucide-react';
 import { TigerCompanion } from '@/components/companion';
 import { playOraGlide } from '@/lib/soundFx';
 import { useMapStore } from '@/store/useMapStore';
 import {
   STARTER_STEPS,
   useProgressionStore,
-  type OnboardingGoal,
   type StarterStepId,
 } from '@/store/useProgressionStore';
 import { formatNumber, t, type MapCopyKey } from '@/i18n/map';
@@ -64,16 +56,28 @@ const CONFETTI_DOTS = [
 
 const STEP_TIP_KEY: Record<StarterStepId, MapCopyKey> = {
   district: 'onboarding.tourTip.district',
-  lens: 'onboarding.tourTip.lens',
-  weather_or_time: 'onboarding.tourTip.weather_or_time',
-  ora: 'onboarding.tourTip.ora',
+  food: 'onboarding.tourTip.food',
+  news: 'onboarding.tourTip.news',
+  travel: 'onboarding.tourTip.travel',
+  weather: 'onboarding.tourTip.weather',
+  passport: 'onboarding.tourTip.passport',
 };
 
 const STEP_CTA_KEY: Record<StarterStepId, MapCopyKey> = {
   district: 'onboarding.cta.district',
-  lens: 'onboarding.cta.lens',
-  weather_or_time: 'onboarding.cta.weather_or_time',
-  ora: 'onboarding.cta.ora',
+  food: 'onboarding.cta.food',
+  news: 'onboarding.cta.news',
+  travel: 'onboarding.cta.travel',
+  weather: 'onboarding.cta.weather',
+  passport: 'onboarding.cta.passport',
+};
+
+const STEP_SELECTOR: Partial<Record<StarterStepId, string>> = {
+  food: '[data-testid="lens-option-food"]',
+  news: '[data-testid="lens-option-news"]',
+  travel: '[data-testid="lens-option-travel"]',
+  weather: '[data-testid="overlay-option-weather"]',
+  passport: '[data-testid="passport-pill"]',
 };
 
 const DISPLAY_FONT =
@@ -86,44 +90,15 @@ function measureTargetRect(step: StarterStepId): SpotlightRect {
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
 
   if (typeof document !== 'undefined') {
-    if (step === 'lens') {
-      const dock = document.querySelector<HTMLElement>('[data-testid="lens-dock"]');
-      if (dock) {
-        const r = dock.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0) {
-          return {
-            x: r.left - 6,
-            y: r.top - 6,
-            width: r.width + 12,
-            height: r.height + 12,
-            radius: 28,
-          };
-        }
-      }
-    }
-
-    if (step === 'weather_or_time') {
-      const weatherBtn =
-        document.querySelector<HTMLElement>('[data-testid="overlay-option-weather"]') ??
-        document.querySelector<HTMLElement>('[data-testid="lens-dock"]');
-      if (weatherBtn) {
-        const r = weatherBtn.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0) {
-          return {
-            x: r.left - 6,
-            y: r.top - 6,
-            width: r.width + 12,
-            height: r.height + 12,
-            radius: 24,
-          };
-        }
-      }
-    }
-
-    if (step === 'ora') {
-      const passportBtn = document.querySelector<HTMLElement>('[data-testid="passport-pill"]');
-      if (passportBtn) {
-        const r = passportBtn.getBoundingClientRect();
+    const selector = STEP_SELECTOR[step];
+    if (selector) {
+      const el =
+        document.querySelector<HTMLElement>(selector) ??
+        (step !== 'passport'
+          ? document.querySelector<HTMLElement>('[data-testid="lens-dock"]')
+          : null);
+      if (el) {
+        const r = el.getBoundingClientRect();
         if (r.width > 0 && r.height > 0) {
           return {
             x: r.left - 6,
@@ -137,7 +112,7 @@ function measureTargetRect(step: StarterStepId): SpotlightRect {
     }
   }
 
-  // Default / Step 1 (`district`): pulsing beacon near center of the visible Bangladesh map
+  // Step 1 (`district`): pulsing beacon near center of the visible Bangladesh map
   const panelEl =
     typeof document !== 'undefined'
       ? document.querySelector<HTMLElement>('[data-hud-zone="panel"]')
@@ -211,10 +186,9 @@ function computeCoachCoords(
 
 /**
  * 60fps Flying Ora Interactive Guide & Spotlight Coach.
- * - Stage 1 (`new`): Vibrant warm-cream/emerald Welcome Card with lively bouncing Ora + 3D pressable CTA.
- * - Stage 2 (`in_progress`): Ora physically glides across the screen from target to target
- *   (Map -> LensDock -> Weather -> Passport Pill) with live pulsing spotlight rings and 1-tap actions.
- * - Stage 3 (just completed): Celebratory burst card with direct Passport launch.
+ * Automatically starts for new users with a warm welcome ("Let's explore Aparajeyo Bangla together!"),
+ * then guides through all 6 core map features:
+ * Districts -> Food -> News -> Travel -> Weather -> 64-District Passport & Ora AI.
  */
 export function OraSpotlightTour({
   onOpenChat,
@@ -233,8 +207,6 @@ export function OraSpotlightTour({
   const arrivedViaDeepLink = useProgressionStore((s) => s.arrivedViaDeepLink);
   const completedSteps = useProgressionStore((s) => s.completedStarterSteps);
   const soundEnabled = useProgressionStore((s) => s.soundEnabled);
-  const pickOnboardingGoal = useProgressionStore((s) => s.pickOnboardingGoal);
-  const startGuidedTour = useProgressionStore((s) => s.startGuidedTour);
   const skipOnboarding = useProgressionStore((s) => s.skipOnboarding);
   const setPassportOpen = useProgressionStore((s) => s.setPassportOpen);
   const oraCelebrateNonce = useProgressionStore((s) => s.oraCelebrateNonce);
@@ -242,10 +214,12 @@ export function OraSpotlightTour({
   const prefersReduced = useReducedMotion() ?? false;
   const isDark = theme === 'dark';
 
-  const activeStep: StarterStepId | null =
-    onboardingStatus === 'in_progress'
-      ? STARTER_STEPS.find((s) => !completedSteps.includes(s)) ?? null
-      : null;
+  const isTourActive =
+    onboardingStatus === 'in_progress' || onboardingStatus === 'new';
+
+  const activeStep: StarterStepId | null = isTourActive
+    ? STARTER_STEPS.find((s) => !completedSteps.includes(s)) ?? null
+    : null;
 
   const [targetRect, setTargetRect] = useState<SpotlightRect | null>(null);
   const [burstKey, setBurstKey] = useState(0);
@@ -255,7 +229,10 @@ export function OraSpotlightTour({
   // Track completion burst when moving from in_progress -> completed
   const prevStatusRef = React.useRef(onboardingStatus);
   useEffect(() => {
-    if (prevStatusRef.current === 'in_progress' && onboardingStatus === 'completed') {
+    if (
+      (prevStatusRef.current === 'in_progress' || prevStatusRef.current === 'new') &&
+      onboardingStatus === 'completed'
+    ) {
       queueMicrotask(() => setShowCompleteCard(true));
     }
     prevStatusRef.current = onboardingStatus;
@@ -275,7 +252,7 @@ export function OraSpotlightTour({
   useEffect(() => {
     if (oraCelebrateNonce === prevNonceRef.current) return;
     prevNonceRef.current = oraCelebrateNonce;
-    if (onboardingStatus !== 'in_progress' && onboardingStatus !== 'completed') return;
+    if (!isTourActive && onboardingStatus !== 'completed') return;
     const startId = window.setTimeout(() => {
       setCelebratingStep(true);
       setBurstKey((k) => k + 1);
@@ -285,7 +262,7 @@ export function OraSpotlightTour({
       window.clearTimeout(startId);
       window.clearTimeout(endId);
     };
-  }, [oraCelebrateNonce, onboardingStatus]);
+  }, [oraCelebrateNonce, isTourActive, onboardingStatus]);
 
   // Keep target rect locked onto the real DOM element across resize / layout shifts
   const syncRect = useCallback(() => {
@@ -310,30 +287,23 @@ export function OraSpotlightTour({
     return null;
   }
 
-  const handleGoal = (goal: OnboardingGoal) => {
-    pickOnboardingGoal(goal);
-    if (goal === 'food') {
-      setLens('food');
-    } else if (goal === 'weather') {
-      setOverlay('weather', true);
-    } else if (goal === 'news') {
-      setLens('news');
-    }
-  };
-
   const handleStepHelperAction = (step: StarterStepId) => {
     if (step === 'district') {
       selectDistrict('dhaka', 'map');
-    } else if (step === 'lens') {
+    } else if (step === 'food') {
       setLens('food');
-    } else if (step === 'weather_or_time') {
+    } else if (step === 'news') {
+      setLens('news');
+    } else if (step === 'travel') {
+      setLens('travel');
+    } else if (step === 'weather') {
       setOverlay('weather', true);
-    } else if (step === 'ora') {
+    } else if (step === 'passport') {
       setPassportOpen(true, 'passport');
     }
   };
 
-  // Shared vibrant warm-tiger & emerald surface classes
+  // Vibrant warm-tiger & emerald surface classes
   const cardSurface = isDark
     ? 'border-amber-400/45 bg-gradient-to-br from-[#141E1D] via-[#10181C] to-[#0C221B] text-[#FFFDF7] shadow-[0_14px_34px_rgba(0,0,0,0.55)]'
     : 'border-amber-400/70 bg-gradient-to-br from-[#FFFBF0] via-[#FFFDF8] to-[#ECFDF5] text-[#0F2A22] shadow-[0_12px_30px_rgba(15,42,34,0.14)]';
@@ -345,157 +315,7 @@ export function OraSpotlightTour({
     ? 'bg-[#10B981] text-[#04241B] border-b-[3px] border-[#047857] hover:bg-[#34D399] active:border-b-0 active:translate-y-[2px]'
     : 'bg-[#00875A] text-white border-b-[3px] border-[#00573A] hover:bg-[#009966] active:border-b-0 active:translate-y-[2px]';
 
-  // ── STAGE 1: Expressive Welcome Card (`onboardingStatus === 'new'`) ─────
-  if (onboardingStatus === 'new') {
-    const quickGoals: {
-      id: OnboardingGoal;
-      label: string;
-      icon: React.ReactNode;
-      tileClass: string;
-      badgeClass: string;
-    }[] = [
-      {
-        id: 'food',
-        label: t('onboarding.goal.food', language),
-        icon: <Utensils size={16} aria-hidden="true" />,
-        tileClass: isDark
-          ? 'border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/18'
-          : 'border-emerald-200 bg-emerald-50/90 hover:bg-emerald-100/80',
-        badgeClass: isDark
-          ? 'bg-emerald-500/20 text-emerald-300'
-          : 'bg-emerald-600/15 text-emerald-800',
-      },
-      {
-        id: 'weather',
-        label: t('onboarding.goal.weather', language),
-        icon: <CloudRain size={16} aria-hidden="true" />,
-        tileClass: isDark
-          ? 'border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/18'
-          : 'border-sky-200 bg-sky-50/90 hover:bg-sky-100/80',
-        badgeClass: isDark
-          ? 'bg-sky-500/20 text-sky-300'
-          : 'bg-sky-600/15 text-sky-800',
-      },
-      {
-        id: 'news',
-        label: t('onboarding.goal.news', language),
-        icon: <Newspaper size={16} aria-hidden="true" />,
-        tileClass: isDark
-          ? 'border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/18'
-          : 'border-amber-200 bg-amber-50/90 hover:bg-amber-100/80',
-        badgeClass: isDark
-          ? 'bg-amber-500/20 text-amber-300'
-          : 'bg-amber-600/15 text-amber-800',
-      },
-    ];
-
-    return (
-      <div
-        className="pointer-events-none fixed inset-x-0 z-[45] flex justify-center px-3"
-        style={{
-          bottom: 'calc(var(--hud-bottom-stack-top, 84px) + 14px)',
-        }}
-      >
-        <motion.section
-          data-testid="onboarding-intent-card"
-          aria-label={t('onboarding.greeting', language)}
-          initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 18, scale: 0.95 }}
-          animate={prefersReduced ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-          exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.97 }}
-          transition={prefersReduced ? { duration: 0.14 } : POP_SPRING}
-          className={cn(
-            'pointer-events-auto w-full max-w-[448px] rounded-2xl border-[1.5px] p-4',
-            BODY_FONT,
-            cardSurface
-          )}
-        >
-          <div className="flex items-center gap-3.5">
-            <div
-              className={cn(
-                'flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border',
-                isDark
-                  ? 'border-amber-400/30 bg-amber-500/12'
-                  : 'border-amber-300/80 bg-amber-100/70'
-              )}
-            >
-              <TigerCompanion state="guide" theme={theme} size={54} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <h2
-                className={cn(
-                  'text-[15px] font-bold leading-snug tracking-[-0.01em]',
-                  DISPLAY_FONT
-                )}
-              >
-                {t('onboarding.greeting', language)}
-              </h2>
-              <p className={cn('mt-1 text-xs leading-relaxed', mutedText)}>
-                {t('onboarding.subtitle', language)}
-              </p>
-            </div>
-          </div>
-
-          {/* Primary 3D Pressable Flying Tour CTA */}
-          <button
-            type="button"
-            data-testid="onboarding-goal-explore"
-            onClick={startGuidedTour}
-            className={cn(
-              'mt-3.5 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-bold transition-all duration-100 cursor-pointer',
-              DISPLAY_FONT,
-              primaryBtn
-            )}
-          >
-            <Sparkles size={16} aria-hidden="true" />
-            <span>{t('onboarding.startTourCta', language)}</span>
-            <ArrowRight size={15} aria-hidden="true" />
-          </button>
-
-          {/* 3 Vibrant Quick-Jump Lens Pills */}
-          <div className="mt-2.5 grid grid-cols-3 gap-2">
-            {quickGoals.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                data-testid={`onboarding-goal-${g.id}`}
-                onClick={() => handleGoal(g.id)}
-                className={cn(
-                  'flex flex-col items-center gap-1.5 rounded-xl border px-2 py-2.5 text-center transition-colors cursor-pointer',
-                  g.tileClass
-                )}
-              >
-                <span
-                  className={cn(
-                    'inline-flex h-8 w-8 items-center justify-center rounded-lg',
-                    g.badgeClass
-                  )}
-                >
-                  {g.icon}
-                </span>
-                <span className="truncate text-[11.5px] font-bold">{g.label}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="mt-3 flex justify-center">
-            <button
-              type="button"
-              data-testid="onboarding-skip"
-              onClick={skipOnboarding}
-              className={cn(
-                'rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer hover:underline',
-                mutedText
-              )}
-            >
-              {t('onboarding.skip', language)}
-            </button>
-          </div>
-        </motion.section>
-      </div>
-    );
-  }
-
-  // ── STAGE 3: Tour Completion Celebration Card ───────────────────────────
+  // ── Tour Completion Celebration Card ────────────────────────────────────
   if (showCompleteCard && onboardingStatus === 'completed') {
     return (
       <div
@@ -568,14 +388,17 @@ export function OraSpotlightTour({
     );
   }
 
-  // ── STAGE 2: Flying Ora + Live Spotlight Ring (`in_progress`) ───────────
-  if (onboardingStatus !== 'in_progress' || !activeStep || !targetRect) {
+  // ── Auto-Started Flying Ora + Live Spotlight Ring (6 Feature Steps) ─────
+  if (!isTourActive || !activeStep || !targetRect) {
     return null;
   }
 
+  const isFirstWelcomeStep = completedSteps.length === 0 && activeStep === 'district';
   const cardWidth =
-    typeof window !== 'undefined' ? Math.min(352, window.innerWidth - 24) : 352;
-  const cardHeight = 176;
+    typeof window !== 'undefined'
+      ? Math.min(isFirstWelcomeStep ? 388 : 356, window.innerWidth - 24)
+      : 360;
+  const cardHeight = isFirstWelcomeStep ? 210 : 178;
   const coachPos = computeCoachCoords(targetRect, cardWidth, cardHeight);
   const doneCount = completedSteps.length;
   const stepIndex = STARTER_STEPS.indexOf(activeStep) + 1;
@@ -585,7 +408,7 @@ export function OraSpotlightTour({
       data-testid="ora-spotlight-tour"
       className="pointer-events-none fixed inset-0 z-[45] overflow-hidden"
     >
-      {/* Pulsing Live Target Spotlight Ring (strictly pointer-events-none so real UI stays clickable!) */}
+      {/* Pulsing Live Target Spotlight Ring (pointer-events-none so real UI stays clickable!) */}
       <motion.div
         aria-hidden="true"
         data-testid="ora-spotlight-ring"
@@ -605,7 +428,7 @@ export function OraSpotlightTour({
             prefersReduced
               ? undefined
               : {
-                  scale: targetRect.isMapBeacon ? [1, 1.24, 1] : [1, 1.035, 1],
+                  scale: targetRect.isMapBeacon ? [1, 1.24, 1] : [1, 1.04, 1],
                   opacity: [0.95, 0.55, 0.95],
                 }
           }
@@ -657,11 +480,11 @@ export function OraSpotlightTour({
           )}
         </AnimatePresence>
 
-        {/* Top row: Step pill + 4 tactile dots + clean Skip text (no redundant X icon) */}
+        {/* Top row: Step pill + 6 tactile dots + clean Skip text */}
         <div className="flex items-center justify-between gap-2">
           <span
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums',
+              'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums',
               DISPLAY_FONT,
               isDark
                 ? 'bg-amber-500/18 text-amber-300'
@@ -685,7 +508,7 @@ export function OraSpotlightTour({
                 <span
                   key={step}
                   className={cn(
-                    'inline-flex h-4 w-4 items-center justify-center rounded-full border text-[10px] transition-colors',
+                    'inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border text-[9px] transition-colors',
                     done
                       ? 'border-emerald-600 bg-emerald-600 text-white'
                       : isCurrent
@@ -696,7 +519,7 @@ export function OraSpotlightTour({
                   )}
                 >
                   {done ? (
-                    <Check size={10} strokeWidth={3} />
+                    <Check size={9} strokeWidth={3} />
                   ) : isCurrent ? (
                     <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                   ) : null}
@@ -717,6 +540,18 @@ export function OraSpotlightTour({
             {t('onboarding.skip', language)}
           </button>
         </div>
+
+        {/* Warm Welcome Lead Banner on Step 1 (auto-starts without asking what to explore!) */}
+        {isFirstWelcomeStep && (
+          <h2
+            className={cn(
+              'mt-2 text-[14.5px] font-bold leading-snug tracking-[-0.01em]',
+              DISPLAY_FONT
+            )}
+          >
+            {t('onboarding.greeting', language)}
+          </h2>
+        )}
 
         {/* Flying Ora + Live Step Instruction */}
         <div className="mt-2.5 flex items-start gap-3">
@@ -752,7 +587,7 @@ export function OraSpotlightTour({
                 <span>{t(STEP_CTA_KEY[activeStep], language)}</span>
                 <ArrowRight size={13} aria-hidden="true" />
               </button>
-              {activeStep === 'ora' && (
+              {activeStep === 'passport' && (
                 <button
                   type="button"
                   onClick={onOpenChat}
@@ -788,7 +623,7 @@ export function OraSpotlightTour({
           <motion.div
             className="h-full w-full origin-left rounded-full bg-gradient-to-r from-[#00875A] via-[#10B981] to-[#F59E0B]"
             initial={false}
-            animate={{ scaleX: Math.max(0.14, doneCount / STARTER_STEPS.length) }}
+            animate={{ scaleX: Math.max(0.1, doneCount / STARTER_STEPS.length) }}
             transition={
               prefersReduced
                 ? { duration: 0.1 }

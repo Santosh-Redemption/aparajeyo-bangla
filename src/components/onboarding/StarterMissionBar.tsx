@@ -19,9 +19,11 @@ interface StarterMissionBarProps {
 
 const STEP_COPY: Record<StarterStepId, MapCopyKey> = {
   district: 'onboarding.step.district',
-  lens: 'onboarding.step.lens',
-  weather_or_time: 'onboarding.step.weather_or_time',
-  ora: 'onboarding.step.ora',
+  food: 'onboarding.step.food',
+  news: 'onboarding.step.news',
+  travel: 'onboarding.step.travel',
+  weather: 'onboarding.step.weather',
+  passport: 'onboarding.step.passport',
 };
 
 /**
@@ -58,12 +60,12 @@ export function StarterMissionBar({
   const progressRatio = Math.max(0.08, doneCount / totalCount);
 
   const handleQuickAction = () => {
-    if (nextStep === 'ora') {
+    if (nextStep === 'passport') {
       onOpenChat();
-    } else if (nextStep === 'weather_or_time') {
+    } else if (nextStep === 'weather') {
       setOverlay('weather', true);
-    } else if (nextStep === 'lens') {
-      setLens('food');
+    } else if (nextStep === 'food' || nextStep === 'news' || nextStep === 'travel') {
+      setLens(nextStep);
     }
   };
 
