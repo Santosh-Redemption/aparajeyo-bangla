@@ -333,6 +333,40 @@ function groupTravelFeatures(fc: TravelPinsFeatureCollection): {
   return { features: output, bloomGroups };
 }
 
+export function prepareTravelPinsAndBlooms(
+  fc: TravelPinsFeatureCollection
+): {
+  collection: TravelPinsFeatureCollection;
+  bloomGroups: Map<string, TravelBloomGroup>;
+} {
+  const valid = getValidPointFeatures(fc);
+  if (
+    valid.every((f) =>
+      Object.prototype.hasOwnProperty.call(
+        f.properties as unknown as Record<string, unknown>,
+        'travel_node_kind'
+      )
+    )
+  ) {
+    return {
+      collection: {
+        ...fc,
+        features: valid,
+      },
+      bloomGroups: new Map<string, TravelBloomGroup>(),
+    };
+  }
+
+  const { features, bloomGroups } = groupTravelFeatures(fc);
+  return {
+    collection: {
+      ...fc,
+      features,
+    },
+    bloomGroups,
+  };
+}
+
 /**
  * Pure & idempotent preprocessor producing resting Direction 3 Travel features:
  * - Drops non-Point and non-finite coordinate features.

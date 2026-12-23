@@ -17,6 +17,7 @@ import {
   buildNewsLayers,
   getNewsLayerFilters,
   prepareAdaptiveDensityNewsFeatures,
+  prepareNewsPinsAndBlooms,
 } from '@/components/map/layers/news';
 import type {
   NewsCategory,
@@ -106,6 +107,17 @@ describe('newsBloomGeometry', () => {
       const dist = Math.hypot(p.x, p.y) + ORBIT_BLOOM_BEAT_SIZE / 2;
       assert.ok(dist <= haloR);
     }
+  });
+
+  it('scales orbital bloom radius for beatCount > 6 while preserving radii for beatCount <= 6', () => {
+    assert.equal(computeOrbitalBloomRadius(1), 38);
+    assert.equal(computeOrbitalBloomRadius(2), 40);
+    assert.equal(computeOrbitalBloomRadius(4), 46);
+    assert.equal(computeOrbitalBloomRadius(6), 52);
+
+    const r12 = computeOrbitalBloomRadius(12);
+    assert.ok(r12 >= 82, `expected r12 >= 82, got ${r12}`);
+    assert.ok(2 * r12 * Math.sin(Math.PI / 12) >= 42);
   });
 });
 
@@ -216,5 +228,36 @@ describe('buildNewsBloomGroups & 14-layer resting model', () => {
       (dcLayer?.paint as Record<string, unknown>)?.['icon-opacity'],
       0.95 * NEWS_BLOOM_DIM_OPACITY
     );
+  });
+
+  it('prepareNewsPinsAndBlooms normalizes unknown category to "other" on pin, dc_office, street_stack, and mini_orbit_center', () => {
+    const unknownSlice = makeSlice([
+      // Solo pin
+      makePin('solo-u', [90.2, 23.6], { category: 'sports' as NewsCategory }),
+      // DC office
+      makePin('dc-u1', [90.41, 23.71], {
+        location_precision: 'District-wide',
+        category: 'sports' as NewsCategory,
+      }),
+      // Street stack (2)
+      makePin('st-u1', [90.37, 23.75], { category: 'sports' as NewsCategory }),
+      makePin('st-u2', [90.37, 23.75], { category: 'sports' as NewsCategory }),
+      // Mini-orbit center (7)
+      ...Array.from({ length: 7 }, (_, i) =>
+        makePin(`mo-u${i + 1}`, [90.36, 23.81], { category: 'sports' as NewsCategory })
+      ),
+    ]);
+
+    const { collection, bloomGroups } = prepareNewsPinsAndBlooms(unknownSlice);
+    assert.equal(collection.features.length, 4);
+    assert.equal(bloomGroups.size, 3);
+
+    for (const feature of collection.features) {
+      assert.equal(
+        feature.properties.category,
+        'other',
+        `expected ${(feature.properties as unknown as Record<string, unknown>).news_node_kind} category normalized to 'other'`
+      );
+    }
   });
 });

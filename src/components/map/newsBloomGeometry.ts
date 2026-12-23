@@ -58,7 +58,7 @@ export function computeOrbitalBloomRadius(beatCount: number): number {
   if (beatCount <= 2) return 40;
   if (beatCount <= 4) return 46;
   if (beatCount <= 6) return 52;
-  return 58;
+  return Math.max(58, Math.ceil(21 / Math.sin(Math.PI / beatCount)));
 }
 
 /**

@@ -206,6 +206,10 @@ export const MAP_COPY = {
     en: 'Click to bloom district beats',
     bn: 'বিভাগীয় সংবাদ খুলতে ক্লিক করুন',
   },
+  'tooltip.miniOrbitHint': {
+    en: 'Click to bloom local beats',
+    bn: 'এই এলাকার বিভাগীয় সংবাদ খুলতে ক্লিক করুন',
+  },
   'tooltip.orbitBeatHint': {
     en: 'Click to view this beat',
     bn: 'এই ক্যাটাগরির সংবাদ দেখতে ক্লিক করুন',

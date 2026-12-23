@@ -75,6 +75,27 @@ describe('pinGrouping shared spatial-grid utilities', () => {
     );
   });
 
+  it('re-indexes group cell keys when the running centroid crosses a cell boundary', () => {
+    const items: SamplePoint[] = [
+      { id: 'p1', bucket: 'BD3026', coords: [0.00049, 23.7] },
+      { id: 'p2', bucket: 'BD3026', coords: [0.00095, 23.7] },
+      { id: 'p3', bucket: 'BD3026', coords: [0.00110, 23.7] },
+    ];
+
+    const groups = groupColocatedPoints(
+      items,
+      (item) => item.coords,
+      (item) => item.bucket,
+      0.0005
+    );
+
+    assert.equal(groups.length, 1);
+    assert.deepEqual(
+      groups[0].items.map((i) => i.id),
+      ['p1', 'p2', 'p3']
+    );
+  });
+
   it('drops items with null or non-finite coordinates without throwing', () => {
     const items: SamplePoint[] = [
       { id: 'valid', bucket: 'B1', coords: [90.4, 23.7] },

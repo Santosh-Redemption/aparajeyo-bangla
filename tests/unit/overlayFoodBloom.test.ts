@@ -15,6 +15,7 @@ import {
   buildFoodStreetStackIconImageExpression,
   getFoodLayerFilters,
   prepareAdaptiveDensityFoodFeatures,
+  prepareFoodPinsAndBlooms,
 } from '../../src/components/map/layers/food';
 import { OVERLAY_BLOOM_DIM_OPACITY } from '../../src/components/map/layers/pinGrouping';
 import {
@@ -255,6 +256,34 @@ describe('Food Direction 3 layer model & bloom grouping', () => {
     assert.equal(props.food_node_kind, 'street_stack');
     assert.equal(props.category, 'other');
     assert.equal(props.colocated_count, 2);
+  });
+
+  it('normalizes solo unprepared Food pins to colocated_count: 1 and consistent id/properties.id, matching prepareFoodPinsAndBlooms', () => {
+    const rawSolo = makeFoodFeature('raw-solo', 90.35, 23.72, {
+      colocated_count: 3,
+      id: undefined as unknown as string,
+    } as Partial<FoodPinFeature['properties']>);
+    const fc = makeFoodCollection([
+      rawSolo,
+      makeFoodFeature('s-1', 90.40, 23.75, { category: 'cafe', has_video: true }),
+      makeFoodFeature('s-2', 90.4001, 23.7501, { category: 'restaurant' }),
+    ]);
+
+    const prepared = prepareAdaptiveDensityFoodFeatures(fc);
+    const groups = buildFoodBloomGroups(fc);
+    const singlePass = prepareFoodPinsAndBlooms(fc);
+
+    assert.deepEqual(singlePass.collection, prepared);
+    assert.deepEqual(singlePass.bloomGroups, groups);
+
+    const solo = singlePass.collection.features.find((f) => f.id === 'raw-solo');
+    assert.ok(solo);
+    assert.equal(solo.id, 'raw-solo');
+    assert.equal(solo.properties.id, 'raw-solo');
+    const soloProps = solo.properties as unknown as Record<string, unknown>;
+    assert.equal(soloProps.food_node_kind, 'pin');
+    assert.equal(soloProps.colocated_count, 1);
+    assert.deepEqual(soloProps.colocated_member_ids, ['raw-solo']);
   });
 
   it('applies Soft Dim and excludes the active bloom node in filters without nested "all"', () => {

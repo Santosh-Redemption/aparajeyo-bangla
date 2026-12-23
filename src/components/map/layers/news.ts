@@ -509,6 +509,7 @@ function groupLocalizedNewsFeatures(fc: NewsDaySliceFeatureCollection): {
       properties: {
         ...rep.properties,
         id: dcId,
+        category: stats.beats[0]?.category ?? 'other',
         location_precision: 'District-wide',
         news_node_kind: 'dc_office',
         colocated_count: stats.totalCount,
@@ -635,6 +636,7 @@ function groupLocalizedNewsFeatures(fc: NewsDaySliceFeatureCollection): {
         ...f,
         properties: {
           ...f.properties,
+          category: normalizeNewsCategory(f.properties.category),
           news_node_kind: 'pin',
           colocated_count: 1,
           colocated_member_ids: storyId ? [storyId] : [],
@@ -724,6 +726,7 @@ function groupLocalizedNewsFeatures(fc: NewsDaySliceFeatureCollection): {
         properties: {
           ...rep.properties,
           id: centerId,
+          category: stats.beats[0]?.category ?? 'other',
           news_node_kind: 'mini_orbit_center',
           colocated_count: stats.totalCount,
           orbit_total_count: stats.totalCount,
@@ -761,6 +764,48 @@ function groupLocalizedNewsFeatures(fc: NewsDaySliceFeatureCollection): {
   }
 
   return { localized, features: output, bloomGroups };
+}
+
+export function prepareNewsPinsAndBlooms(
+  fc: NewsDaySliceFeatureCollection
+): {
+  collection: NewsDaySliceFeatureCollection;
+  bloomGroups: Map<string, NewsBloomGroup>;
+} {
+  const localized: NewsDaySliceFeatureCollection['features'] = [];
+  for (const f of fc.features) {
+    if ((f.properties.location_precision as string) === 'National') continue;
+    if (f.geometry?.type !== 'Point') continue;
+    const [lng, lat] = f.geometry.coordinates;
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
+    localized.push(f);
+  }
+
+  if (
+    localized.every((f) =>
+      Object.prototype.hasOwnProperty.call(
+        f.properties as unknown as Record<string, unknown>,
+        'news_node_kind'
+      )
+    )
+  ) {
+    return {
+      collection: {
+        ...fc,
+        features: localized,
+      },
+      bloomGroups: new Map<string, NewsBloomGroup>(),
+    };
+  }
+
+  const { features, bloomGroups } = groupLocalizedNewsFeatures(fc);
+  return {
+    collection: {
+      ...fc,
+      features,
+    },
+    bloomGroups,
+  };
 }
 
 /**

@@ -139,12 +139,30 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
       fakeDoc
     );
     const nodesBn = collectNodes(rootBn);
-    const badgeBn = nodesBn.find((n) => n.textContent === 'সহ-প্রতিবেদন 76/100');
-    assert.ok(badgeBn, 'must show localized Corroboration Index in Bangla');
+    const badgeBn = nodesBn.find((n) => n.textContent === 'সহ-প্রতিবেদন ৭৬/১০০');
+    assert.ok(badgeBn, 'must show localized Corroboration Index in Bangla digits');
     assert.ok(badgeBn.className.includes('text-emerald-300'));
     const alertBn = nodesBn.find((n) => n.textContent?.includes('ভ্রমণ সতর্কতা'));
     assert.ok(alertBn?.className.includes('text-red-300'), 'must use calm terracotta/red-300');
     assert.equal(alertBn?.className.includes('amber'), false, 'must not use amber');
+
+    const rootBn82 = new FakeElement('div');
+    renderNewsPinTooltip(
+      rootBn82,
+      {
+        headline: 'সেতু সংস্কার',
+        categoryLabel: 'পরিবহন',
+        precisionLabel: 'সুনির্দিষ্ট স্থান',
+        corroborationIndex: 82,
+        isTravelAlert: false,
+        language: 'bn',
+      },
+      fakeDoc
+    );
+    assert.ok(
+      collectNodes(rootBn82).some((n) => n.textContent === 'সহ-প্রতিবেদন ৮২/১০০'),
+      'must render Bengali digits ৮২/১০০'
+    );
   });
 
   it('uses crisp monochrome slate-100 (no sky-300) for news cluster and district news count tooltips', () => {
@@ -297,6 +315,28 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
       fakeDoc
     );
     assert.ok(collectNodes(beatSingular).some((n) => n.textContent === '1 news story'));
+
+    const miniOrbitEn = new FakeElement('div');
+    renderNewsClusterTooltip(
+      miniOrbitEn,
+      { count: 9, language: 'en', kind: 'mini_orbit', title: 'Mirpur' },
+      fakeDoc
+    );
+    assert.ok(
+      collectNodes(miniOrbitEn).some((n) => n.textContent === 'Click to bloom local beats')
+    );
+
+    const miniOrbitBn = new FakeElement('div');
+    renderNewsClusterTooltip(
+      miniOrbitBn,
+      { count: 9, language: 'bn', kind: 'mini_orbit', title: 'মিরপুর' },
+      fakeDoc
+    );
+    assert.ok(
+      collectNodes(miniOrbitBn).some(
+        (n) => n.textContent === 'এই এলাকার বিভাগীয় সংবাদ খুলতে ক্লিক করুন'
+      )
+    );
   });
 
   it('parses colocated_member_ids from arrays, JSON strings, and invalid values safely', () => {

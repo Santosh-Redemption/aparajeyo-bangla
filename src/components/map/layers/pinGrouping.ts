@@ -13,6 +13,8 @@ export interface ColocatedGroup<T> {
 
 interface InternalGroup<T> {
   bucketKey: string;
+  cellX: number;
+  cellY: number;
   sumLng: number;
   sumLat: number;
   lng: number;
@@ -85,9 +87,31 @@ export function groupColocatedPoints<T>(
       const len = matched.items.length;
       matched.lng = matched.sumLng / len;
       matched.lat = matched.sumLat / len;
+      const nextX = Math.floor(matched.lng / cellSize);
+      const nextY = Math.floor(matched.lat / cellSize);
+      if (nextX !== matched.cellX || nextY !== matched.cellY) {
+        const oldKey = `${matched.bucketKey}:${matched.cellX}:${matched.cellY}`;
+        const oldList = grid.get(oldKey);
+        if (oldList) {
+          const idx = oldList.indexOf(matched);
+          if (idx !== -1) oldList.splice(idx, 1);
+          if (oldList.length === 0) grid.delete(oldKey);
+        }
+        matched.cellX = nextX;
+        matched.cellY = nextY;
+        const newKey = `${matched.bucketKey}:${nextX}:${nextY}`;
+        const newList = grid.get(newKey);
+        if (newList) {
+          newList.push(matched);
+        } else {
+          grid.set(newKey, [matched]);
+        }
+      }
     } else {
       const grp: InternalGroup<T> = {
         bucketKey,
+        cellX,
+        cellY,
         sumLng: lng,
         sumLat: lat,
         lng,

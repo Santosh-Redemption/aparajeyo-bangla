@@ -368,19 +368,19 @@ function groupFoodFeatures(fc: FoodPinsFeatureCollection): {
     if (count === 1) {
       const f = grp.items[0];
       const id = getFeatureId(f);
-      const props = f.properties as unknown as Record<string, unknown>;
       const category = resolveFoodCategory(f.properties.category);
       const hasVideo = Boolean(f.properties.has_video);
-      const colocatedCount = readColocatedCount(props);
 
       output.push({
         ...f,
+        id,
         properties: {
           ...f.properties,
+          id,
           category,
           has_video: hasVideo,
           food_node_kind: 'pin',
-          colocated_count: colocatedCount,
+          colocated_count: 1,
           colocated_member_ids: id ? [id] : [],
           density_scale: densityScales[i],
         } as FoodPinFeature['properties'],
@@ -472,6 +472,40 @@ function groupFoodFeatures(fc: FoodPinsFeatureCollection): {
   }
 
   return { features: output, bloomGroups };
+}
+
+export function prepareFoodPinsAndBlooms(
+  fc: FoodPinsFeatureCollection
+): {
+  collection: FoodPinsFeatureCollection;
+  bloomGroups: Map<string, FoodBloomGroup>;
+} {
+  const valid = filterValidFoodPoints(fc);
+  if (
+    valid.every((f) =>
+      Object.prototype.hasOwnProperty.call(
+        f.properties as unknown as Record<string, unknown>,
+        'food_node_kind'
+      )
+    )
+  ) {
+    return {
+      collection: {
+        ...fc,
+        features: valid,
+      },
+      bloomGroups: new Map<string, FoodBloomGroup>(),
+    };
+  }
+
+  const { features, bloomGroups } = groupFoodFeatures(fc);
+  return {
+    collection: {
+      ...fc,
+      features,
+    },
+    bloomGroups,
+  };
 }
 
 /**

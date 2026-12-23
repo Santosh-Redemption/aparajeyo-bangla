@@ -585,6 +585,45 @@ function groupAlertFeatures(fc: AlertOverlayFeatureCollection): {
   return { features: output, bloomGroups };
 }
 
+export function prepareAlertPinsAndBlooms(
+  fc: AlertOverlayFeatureCollection
+): {
+  collection: AlertOverlayFeatureCollection;
+  bloomGroups: Map<string, AlertBloomGroup>;
+} {
+  const valid: AlertPinFeature[] = [];
+  for (const feature of fc.features) {
+    if (!getFeatureCoords(feature)) continue;
+    valid.push(feature);
+  }
+
+  if (
+    valid.every((f) =>
+      Object.prototype.hasOwnProperty.call(
+        f.properties as unknown as Record<string, unknown>,
+        'alert_node_kind'
+      )
+    )
+  ) {
+    return {
+      collection: {
+        ...fc,
+        features: valid,
+      },
+      bloomGroups: new Map<string, AlertBloomGroup>(),
+    };
+  }
+
+  const { features, bloomGroups } = groupAlertFeatures(fc);
+  return {
+    collection: {
+      ...fc,
+      features,
+    },
+    bloomGroups,
+  };
+}
+
 /**
  * Pure, idempotent preprocessor producing Direction 3 resting WebGL Alert features.
  * - Drops non-Point and non-finite coordinate features.

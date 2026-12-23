@@ -77,7 +77,7 @@ export interface AlertClusterTooltipData {
 export interface NewsClusterTooltipData {
   count: number;
   language: Language;
-  kind?: 'cluster' | 'colocated' | 'street_stack' | 'dc_office' | 'orbit_beat';
+  kind?: 'cluster' | 'colocated' | 'street_stack' | 'dc_office' | 'mini_orbit' | 'orbit_beat';
   title?: string;
 }
 
@@ -401,13 +401,15 @@ export function renderNewsClusterTooltip<TNode extends TooltipElementLike<TNode>
   const hintKey =
     kind === 'dc_office'
       ? 'tooltip.dcOfficeHint'
-      : kind === 'street_stack'
-        ? 'tooltip.streetStackHint'
-        : kind === 'orbit_beat'
-          ? 'tooltip.orbitBeatHint'
-          : kind === 'colocated'
-            ? 'tooltip.colocatedStories'
-            : 'tooltip.expandCluster';
+      : kind === 'mini_orbit'
+        ? 'tooltip.miniOrbitHint'
+        : kind === 'street_stack'
+          ? 'tooltip.streetStackHint'
+          : kind === 'orbit_beat'
+            ? 'tooltip.orbitBeatHint'
+            : kind === 'colocated'
+              ? 'tooltip.colocatedStories'
+              : 'tooltip.expandCluster';
 
   rows.push(makeEl(doc, 'div', 'text-[11px] text-slate-400 mt-0.5', t(hintKey, data.language)));
   container.replaceChildren(...rows);
@@ -440,7 +442,7 @@ export function renderNewsPinTooltip<TNode extends TooltipElementLike<TNode> = H
       'span',
       `text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-800 ${toneClass} tabular-nums`,
       isBn
-        ? `সহ-প্রতিবেদন ${data.corroborationIndex}/100`
+        ? `সহ-প্রতিবেদন ${formatNumber(data.corroborationIndex, 'bn')}/${formatNumber(100, 'bn')}`
         : `Corroboration ${data.corroborationIndex}/100`
     )
   );
