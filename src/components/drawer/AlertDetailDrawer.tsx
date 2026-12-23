@@ -17,7 +17,6 @@ import {
 import {
   ALERT_CATEGORY_STYLE,
   ALERT_SEVERITY_STYLE,
-  formatBstDateTime,
   getAlertsDeepLink,
   type AlertCertainty,
   type AlertDetail,
@@ -30,6 +29,7 @@ import {
   isNewsApiError,
 } from '@/services/newsClient';
 import { districtPcodeToSlug } from '@/lib/districtPcodes';
+import { formatStoryTime } from '@/components/map/banglaTime';
 import { getDistrictName } from '@/lib/geo/districtCodes';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
@@ -535,14 +535,14 @@ export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
                       <span>{isBangla ? 'প্রকাশিত:' : 'Issued:'}</span>
                     </span>
                     <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums">
-                      {formatBstDateTime(detail.issued_at, language)} BST
+                      {formatStoryTime(detail.issued_at, language)}
                     </span>
                   </div>
                   {detail.expires_at && (
                     <div className="flex items-center justify-between gap-2">
                       <span>{isBangla ? 'মেয়াদ:' : 'Expires:'}</span>
                       <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums">
-                        {formatBstDateTime(detail.expires_at, language)} BST
+                        {formatStoryTime(detail.expires_at, language)}
                       </span>
                     </div>
                   )}

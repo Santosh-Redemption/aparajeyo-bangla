@@ -57,27 +57,29 @@ export default function MaskedEditorialText({
   }, [isActive, playCount, delay, maskPos]);
 
   return (
-    <motion.div
-      ref={ref}
-      initial="hidden"
-      animate={isActive ? 'visible' : 'hidden'}
-      variants={maskVariants}
-      transition={{
-        duration: isActive ? 0.85 : 0.15,
-        delay: isActive ? delay : 0,
-        ease: [0.22, 1, 0.36, 1],
-      }}
-      style={{
-        maskImage: 'linear-gradient(105deg, black 45%, transparent 55%)',
-        WebkitMaskImage: 'linear-gradient(105deg, black 45%, transparent 55%)',
-        maskSize: '220% 100%',
-        WebkitMaskSize: '220% 100%',
-        maskPosition: maskPos,
-        WebkitMaskPosition: maskPos,
-      }}
-      className={cn(className)}
-    >
-      {children}
-    </motion.div>
+    // The observer watches this wrapper: the hidden text is clipped to zero area, which would never
+    // count as in view.
+    <div ref={ref} className={cn(className)}>
+      <motion.div
+        initial="hidden"
+        animate={isActive ? 'visible' : 'hidden'}
+        variants={maskVariants}
+        transition={{
+          duration: isActive ? 0.85 : 0.15,
+          delay: isActive ? delay : 0,
+          ease: [0.22, 1, 0.36, 1],
+        }}
+        style={{
+          maskImage: 'linear-gradient(105deg, black 45%, transparent 55%)',
+          WebkitMaskImage: 'linear-gradient(105deg, black 45%, transparent 55%)',
+          maskSize: '220% 100%',
+          WebkitMaskSize: '220% 100%',
+          maskPosition: maskPos,
+          WebkitMaskPosition: maskPos,
+        }}
+      >
+        {children}
+      </motion.div>
+    </div>
   );
 }

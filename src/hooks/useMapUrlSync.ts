@@ -21,6 +21,9 @@ import { useMapStore, type MapState } from '@/store/useMapStore';
 
 const VIEWPORT_SYNC_DEBOUNCE_MS = 500;
 
+/** Event data for camera moves a button makes for the user, so the view they chose reaches the URL. */
+export const USER_MOVE = { userMove: true };
+
 function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
@@ -137,7 +140,7 @@ function buildFullV2RelativeUrl(
  * Two-way Map UI v2 URL & browser-history synchronization on `/`:
  * - Pushes a history entry when opening a selection/panel/drawer from closed state
  * - Replaces current entry when switching selections or changing lens, overlay, filter, section, or closing without a pushed entry
- * - Debounces viewport (`ll`, `z`) updates by 500ms on map `moveend`
+ * - Debounces viewport (`ll`, `z`) updates by 500ms on map `moveend`, once the user has moved the map
  * - Listens to `popstate` to restore panel/drawer/lens/filter/camera state without remounting MapLibre
  */
 export function useMapUrlSync(enabled: boolean): void {
@@ -258,7 +261,11 @@ export function useMapUrlSync(enabled: boolean): void {
       readyForMoveSyncRef.current = true;
     }, 600);
 
-    const scheduleViewportSync = () => {
+    const scheduleViewportSync = (e: { originalEvent?: unknown; userMove?: boolean }) => {
+      // The app's own flights follow from what is selected, and a shared link repeats them. Only a
+      // view the user chose goes into the URL; from then on it is kept up to date.
+      const byUser = Boolean(e.originalEvent) || e.userMove === true;
+      if (!byUser && getV2TrackedCamera() === null) return;
       if (!readyForMoveSyncRef.current || isApplyingV2Popstate()) return;
       if (moveTimerRef.current) clearTimeout(moveTimerRef.current);
 

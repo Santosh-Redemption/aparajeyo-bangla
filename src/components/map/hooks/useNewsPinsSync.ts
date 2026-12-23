@@ -8,7 +8,7 @@ import {
   type NewsDaySliceFeatureCollection,
 } from '@/features/news';
 import { getNewsService, isNewsApiError } from '@/services/newsClient';
-import { computeV2MapPadding } from '@/lib/mapPadding';
+import { computeV2MapPadding, resolveV2PanelCamera } from '@/lib/mapPadding';
 import { useMapStore } from '@/store/useMapStore';
 import { EMPTY_GEOJSON, applyNewsCountsToCentroids } from '../layers';
 
@@ -49,7 +49,6 @@ export function useNewsPinsSync({
   const travelNewsAlertsSlice = useMapStore((s) => s.travelNewsAlertsSlice);
   const panelOpen = useMapStore((s) => s.panel.open);
   const panelSection = useMapStore((s) => s.panel.section);
-  const panelDetent = useMapStore((s) => s.panel.detent);
 
   const setNewsDaySlice = useMapStore((s) => s.setNewsDaySlice);
   const setTravelNewsAlertsSlice = useMapStore((s) => s.setTravelNewsAlertsSlice);
@@ -60,12 +59,10 @@ export function useNewsPinsSync({
   const setNewsStatus = useMapStore((s) => s.setNewsStatus);
 
   const languageRef = useRef(language);
-  const panelDetentRef = useRef(panelDetent);
 
   useLayoutEffect(() => {
     languageRef.current = language;
-    panelDetentRef.current = panelDetent;
-  }, [language, panelDetent]);
+  }, [language]);
 
   const newsTimeWindow = useMemo(
     () => getNewsTimeWindow(newsDate, newsScrubberMinute),
@@ -104,10 +101,9 @@ export function useNewsPinsSync({
         (typeof window !== 'undefined' ? window.innerHeight : 800);
 
       const padding = computeV2MapPadding({
-        panelOpen: true,
+        ...resolveV2PanelCamera(useMapStore.getState()),
         viewportWidth: containerWidth,
         viewportHeight: containerHeight,
-        detent: panelDetentRef.current,
       });
 
       map.flyTo({

@@ -108,7 +108,7 @@ export default function TravelFilterStripV2({
               ·
             </span>
             {travelPinsStatus.loading ? (
-              <Loader2 size={13} className="animate-spin text-[var(--hud-text-muted)]" />
+              <Loader2 size={13} className="animate-spin motion-reduce:animate-none text-[var(--hud-text-muted)]" />
             ) : (
               <span
                 data-testid="travel-filter-count"

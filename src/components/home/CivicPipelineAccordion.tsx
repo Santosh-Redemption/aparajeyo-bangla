@@ -211,7 +211,7 @@ export default function CivicPipelineAccordion({
                 )}
 
                 {/* ── Top Row: Step Title & Circular Toggle Badge ── */}
-                <div className="flex items-center justify-between relative z-20">
+                <div className="flex items-center justify-between relative z-30">
                   <span
                     className={cn(
                       'text-sm font-medium transition-colors duration-300',
@@ -232,7 +232,8 @@ export default function CivicPipelineAccordion({
                     }}
                     aria-label={isBangla ? step.titleBn : step.titleEn}
                     className={cn(
-                      'h-7 w-7 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0',
+                      // 28px circle that responds over 44px
+                      "relative h-7 w-7 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 after:absolute after:-inset-2 after:content-['']",
                       isActive
                         ? 'bg-neutral-950 dark:bg-white text-white dark:text-neutral-950'
                         : 'bg-black/[0.06] dark:bg-white/10 text-neutral-700 dark:text-neutral-300 group-hover:bg-neutral-950 group-hover:text-white dark:group-hover:bg-white dark:group-hover:text-neutral-950'

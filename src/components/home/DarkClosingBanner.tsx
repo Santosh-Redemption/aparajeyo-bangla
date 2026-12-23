@@ -125,6 +125,9 @@ function BangladeshOrbitalWireframe({ isCtaHovered }: { isCtaHovered: boolean })
   );
 }
 
+const FOOTER_LINK_CLASS =
+  'inline-flex min-h-11 min-w-11 items-center justify-center hover:text-white transition-colors';
+
 export default function DarkClosingBanner({ language }: DarkClosingBannerProps) {
   const isBangla = language === 'bn';
   const [isCtaHovered, setIsCtaHovered] = useState(false);
@@ -184,48 +187,48 @@ export default function DarkClosingBanner({ language }: DarkClosingBannerProps) 
           {/* Center: Clean Horizontal Links */}
           <nav
             aria-label="Footer navigation"
-            className="text-xs text-neutral-400 flex flex-wrap items-center justify-center gap-6"
+            className="text-xs text-neutral-400 flex flex-wrap items-center justify-center gap-x-4 gap-y-0"
           >
             <Link
               href="/"
-              className={cn('hover:text-white transition-colors', isBangla && 'font-bangla')}
+              className={cn(FOOTER_LINK_CLASS, isBangla && 'font-bangla')}
             >
               {isBangla ? 'লাইভ মানচিত্র' : 'Live Map'}
             </Link>
             <a
               href="#divisions"
               onClick={handleScrollToDivisions}
-              className={cn('hover:text-white transition-colors', isBangla && 'font-bangla')}
+              className={cn(FOOTER_LINK_CLASS, isBangla && 'font-bangla')}
             >
               {isBangla ? '৮টি বিভাগ' : '8 Divisions'}
             </a>
             <Link
               href="/?lens=food"
-              className={cn('hover:text-white transition-colors', isBangla && 'font-bangla')}
+              className={cn(FOOTER_LINK_CLASS, isBangla && 'font-bangla')}
             >
               {isBangla ? 'খাবারের ম্যাপ' : 'Food Map'}
             </Link>
             <Link
               href="/?overlay=weather"
-              className={cn('hover:text-white transition-colors', isBangla && 'font-bangla')}
+              className={cn(FOOTER_LINK_CLASS, isBangla && 'font-bangla')}
             >
               {isBangla ? 'আবহাওয়া' : 'Weather'}
             </Link>
             <Link
               href="/?view=priority"
-              className={cn('hover:text-white transition-colors', isBangla && 'font-bangla')}
+              className={cn(FOOTER_LINK_CLASS, isBangla && 'font-bangla')}
             >
               {isBangla ? 'জরুরি সতর্কতা' : 'Safety Alerts'}
             </Link>
             <a
               href="#pipeline"
-              className={cn('hover:text-white transition-colors', isBangla && 'font-bangla')}
+              className={cn(FOOTER_LINK_CLASS, isBangla && 'font-bangla')}
             >
               {isBangla ? 'পদ্ধতি' : 'Methodology'}
             </a>
             <a
               href="https://news.aparajeyobangla.live"
-              className={cn('hover:text-white transition-colors', isBangla && 'font-bangla')}
+              className={cn(FOOTER_LINK_CLASS, isBangla && 'font-bangla')}
             >
               {isBangla ? 'সংবাদ পোর্টাল' : 'News Portal'}
             </a>
@@ -240,7 +243,7 @@ export default function DarkClosingBanner({ language }: DarkClosingBannerProps) 
               href="#divisions"
               onClick={handleScrollToDivisions}
               className={cn(
-                'rounded-full px-5 py-2.5 text-xs font-medium bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-neutral-200 transition cursor-pointer',
+                'inline-flex min-h-11 items-center rounded-full px-5 py-2.5 text-xs font-medium bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-neutral-200 transition cursor-pointer',
                 isBangla && 'font-bangla'
               )}
             >
@@ -254,7 +257,7 @@ export default function DarkClosingBanner({ language }: DarkClosingBannerProps) 
               onFocus={() => setIsCtaHovered(true)}
               onBlur={() => setIsCtaHovered(false)}
               className={cn(
-                'rounded-full px-6 py-2.5 text-xs font-medium shadow-sm transition-all duration-300 cursor-pointer',
+                'inline-flex min-h-11 items-center rounded-full px-6 py-2.5 text-xs font-medium shadow-sm transition-all duration-300 cursor-pointer',
                 isCtaHovered
                   ? 'bg-[#E7F874] text-neutral-950 shadow-[0_0_32px_rgba(231,248,116,0.35)] scale-[1.03]'
                   : 'bg-white text-neutral-950',

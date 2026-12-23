@@ -17,7 +17,6 @@ import {
   NEWS_CATEGORIES,
   NEWS_CATEGORY_STYLE,
   NEWS_LOCATION_PRECISION_META,
-  formatBstDateTime,
   getCorroborationMeta,
   getNewsTimeWindow,
   isEpochInNewsWindow,
@@ -33,6 +32,7 @@ import {
   t,
 } from '@/i18n/map';
 import { Popover } from '@/components/hud/primitives';
+import { formatStoryTime } from '@/components/map/banglaTime';
 import { cn } from '@/lib/utils';
 import { NewsDatePicker } from './NewsDatePicker';
 import type { NewsCluster, Language, NewsCategory } from '@/types';
@@ -305,8 +305,11 @@ function LiveNewsDistrictView({
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span
-                      className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded"
-                      style={{ backgroundColor: `${catMeta.color}18`, color: catMeta.color }}
+                      className={cn(
+                        'inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded text-[var(--hud-text)]',
+                        latinCaps(language)
+                      )}
+                      style={{ backgroundColor: `${catMeta.color}18` }}
                     >
                       <span
                         className="h-1.5 w-1.5 rounded-full"
@@ -355,7 +358,7 @@ function LiveNewsDistrictView({
                 <div className="flex items-center justify-between pt-1 text-[11px] text-slate-500 dark:text-slate-400 border-t border-slate-200/70 dark:border-slate-800/60">
                   <span className="flex items-center gap-1">
                     <Clock className="h-3 w-3" />
-                    {formatBstDateTime(props.event_time, language)} BST
+                    {formatStoryTime(props.event_time, language)}
                   </span>
                   <span className="inline-flex items-center gap-0.5 font-semibold text-sky-600 dark:text-sky-400">
                     {isBn ? 'বিস্তারিত' : 'Open briefing'}

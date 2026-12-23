@@ -31,7 +31,12 @@ describe('src/i18n/map dictionary & formatting', () => {
     assert.equal(formatDecimal(4.5, 'en', 1), '4.5');
     assert.equal(formatDecimal(4.5, 'bn', 1), '৪.৫');
     assert.equal(formatCompactNumber(3_800_000, 'en'), '3.8M');
-    assert.equal(formatCompactNumber(3_800_000, 'bn'), '৩.৮M');
+    // Bangla counts in thousands, lakhs and crores
+    assert.equal(formatCompactNumber(15_400, 'bn'), '১৫.৪ হাজার');
+    assert.equal(formatCompactNumber(99_990, 'bn'), '১ লাখ');
+    assert.equal(formatCompactNumber(3_800_000, 'bn'), '৩৮ লাখ');
+    assert.equal(formatCompactNumber(12_000_000, 'bn'), '১.২ কোটি');
+    assert.equal(formatCompactNumber(999_960, 'en'), '1M');
   });
 
   it('interpolates placeholders and localizes numeric variables', () => {

@@ -29,6 +29,7 @@ import {
 } from '@/features/news';
 import { formatCompactNumber, formatDecimal, t } from '@/i18n/map';
 import { getDataStatus } from '@/config/dataStatus';
+import { USER_MOVE } from '@/hooks/useMapUrlSync';
 import { computeV2MapPadding, resolveV2PanelCamera } from '@/lib/mapPadding';
 import { parseV2UrlState } from '@/lib/mapUrlState';
 import { TRAVEL_CATEGORY_COLOR, getTravelCategoryLabel } from '@/lib/travelMeta';
@@ -855,8 +856,8 @@ export function useDistrictInteractions({
 
           if (weatherSnap) {
             renderWeatherDistrictTooltip(tooltipRef.current, {
-              nameEn: weatherSnap.nameEn || nameEn,
-              nameBn: weatherSnap.nameBn || nameBn,
+              nameEn: nameEn || weatherSnap.nameEn,
+              nameBn: nameBn || weatherSnap.nameBn,
               bstHour: weatherSnap.bstHour,
               metric: weatherMetricRef.current,
               precipMm: weatherSnap.precipMm,
@@ -924,7 +925,7 @@ export function useDistrictInteractions({
                 src
                   .getClusterExpansionZoom(clusterId)
                   .then((zoom) => {
-                    map.easeTo({ center: geomCoords, zoom: Math.min(zoom + 0.5, 16.5) });
+                    map.easeTo({ center: geomCoords, zoom: Math.min(zoom + 0.5, 16.5) }, USER_MOVE);
                   })
                   .catch(() => {});
               }
@@ -975,7 +976,7 @@ export function useDistrictInteractions({
                 src
                   .getClusterExpansionZoom(clusterId)
                   .then((zoom) => {
-                    map.easeTo({ center: geomCoords, zoom: Math.min(zoom + 0.5, 16.5) });
+                    map.easeTo({ center: geomCoords, zoom: Math.min(zoom + 0.5, 16.5) }, USER_MOVE);
                   })
                   .catch(() => {});
               }
@@ -1053,7 +1054,7 @@ export function useDistrictInteractions({
                 src
                   .getClusterExpansionZoom(clusterId)
                   .then((zoom) => {
-                    map.easeTo({ center: geomCoords, zoom: Math.min(zoom + 0.5, 16.5) });
+                    map.easeTo({ center: geomCoords, zoom: Math.min(zoom + 0.5, 16.5) }, USER_MOVE);
                   })
                   .catch(() => {});
               }

@@ -630,9 +630,10 @@ test.describe('Map UX district tabs and peek (slice 2)', () => {
             .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
           expect(fontSize).toBeGreaterThanOrEqual(13);
           expect(fontSize).toBeLessThanOrEqual(14);
-          await expectTouchTarget(page, testId);
           await page.getByTestId(testId).scrollIntoViewIfNeeded();
           await expect.poll(() => isInsideRail(page, testId)).toBe(true);
+          // Drawn 38px tall; an invisible area brings the target to 44px
+          expect(await hitAreaFailures(page, 'body', `[data-testid="${testId}"]`)).toEqual([]);
         }
         // Overview shows its icon only, and keeps its name for screen readers and as a tooltip
         const overview = page.getByTestId('district-tab-overview');
@@ -3763,19 +3764,27 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
         expect(look.height).toBe(36);
         expect({ ...(await bannerLook(page, 'national-news')), width: 0 }).toEqual({ ...look, width: 0 });
 
-        for (const [testId, label, count] of [
-          ['critical-alert-view', lang === 'bn' ? 'সতর্কতা' : 'Alert', lang === 'bn' ? '১' : '1'],
-          ['national-news-toggle', lang === 'bn' ? 'জাতীয়' : 'National', lang === 'bn' ? '১' : '1'],
-        ]) {
-          const pill = page.getByTestId(testId);
-          await expect(pill.locator('> span:not(.sr-only)').filter({ hasText: label })).toBeVisible();
-          await expect(page.getByTestId(`${testId}-count`)).toHaveText(count);
-          const cut = await pill
+        // The alert pill says the hazard and its grade, then the district. A single alert has no count.
+        const alertPill = page.getByTestId('critical-alert-view');
+        await expect(alertPill.locator('> span:not(.sr-only)').nth(1)).toHaveText(
+          // The part before the colon is read out only
+          lang === 'bn' ? 'সতর্কতা: মহাবিপদ সংকেত ১০ · ভোলা' : 'Alert: Great danger signal 10 · Bhola'
+        );
+        await expect(page.getByTestId('critical-alert-view-count')).toHaveCount(0);
+
+        const nationalPill = page.getByTestId('national-news-toggle');
+        await expect(
+          nationalPill
             .locator('> span:not(.sr-only)')
-            .evaluateAll((els) => els.filter((el) => el.scrollWidth - el.clientWidth > 1).length);
-          expect(cut, `${testId} clipped`).toBe(0);
-          expect(await badgeContrast(page.getByTestId(`${testId}-count`))).toBeGreaterThanOrEqual(4.5);
-        }
+            .filter({ hasText: lang === 'bn' ? 'জাতীয়' : 'National' })
+        ).toBeVisible();
+        const nationalCount = page.getByTestId('national-news-toggle-count');
+        await expect(nationalCount).toHaveText(lang === 'bn' ? '১' : '1');
+        const cut = await nationalPill
+          .locator('> span:not(.sr-only)')
+          .evaluateAll((els) => els.filter((el) => el.scrollWidth - el.clientWidth > 1).length);
+        expect(cut, 'national-news-toggle clipped').toBe(0);
+        expect(await badgeContrast(nationalCount)).toBeGreaterThanOrEqual(4.5);
         for (const id of ['critical-alert-view', 'critical-alert-dismiss', 'national-news-toggle']) {
           await expectTouchTarget(page, id);
         }
@@ -3828,8 +3837,8 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
     );
     expect(settled).toBeGreaterThanOrEqual(0.8);
     expect(withoutPills).toBeGreaterThanOrEqual(0.8);
-    // The pill costs at most 2% of the screen
-    expect(withoutPills - firstVisit).toBeLessThanOrEqual(0.02);
+    // The pill, which names the hazard and the district, costs at most 3.1% of the screen: 280x36px
+    expect(withoutPills - firstVisit).toBeLessThanOrEqual(0.031);
   });
 
   for (const theme of ['light', 'dark']) {

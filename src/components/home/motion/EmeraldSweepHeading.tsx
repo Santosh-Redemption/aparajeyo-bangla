@@ -31,7 +31,11 @@ type LineItem =
       glyphs: { char: string; pos: number }[];
     };
 
+const BANGLA_SCRIPT = /[\u0980-\u09FF]/;
+
+/** The pieces of a word that sweep one by one. Bangla letters join up, so a Bangla word stays whole. */
 function segmentGraphemes(text: string): string[] {
+  if (BANGLA_SCRIPT.test(text)) return [text];
   if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
     const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
     return Array.from(segmenter.segment(text), (seg) => seg.segment);

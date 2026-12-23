@@ -19,7 +19,6 @@ import {
   NEWS_CATEGORY_STYLE,
   NEWS_LOCATION_PRECISION_META,
   OUTLET_SCOPE_META,
-  formatBstDateTime,
   getCorroborationMeta,
   getNewsDeepLink,
   type ArticleSource,
@@ -28,6 +27,7 @@ import {
 import { getNewsService, getPortalClusterUrl, isNewsApiError } from '@/services/newsClient';
 import { renderSummaryWithCitations, safeHttpUrl } from '@/lib/newsCitations';
 import { useMapStore } from '@/store/useMapStore';
+import { formatStoryTime } from '@/components/map/banglaTime';
 import { cn } from '@/lib/utils';
 import {
   DRAWER_BACKDROP_CLASS,
@@ -499,7 +499,7 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
 
                   <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                     <Clock size={12} className="shrink-0" />
-                    <span>{formatBstDateTime(detail.event_time, language)} BST</span>
+                    <span>{formatStoryTime(detail.event_time, language)}</span>
                   </div>
                 </div>
 
@@ -682,7 +682,7 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
                               )}
                             </div>
                             <span className="text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
-                              {formatBstDateTime(src.published_time, language)}
+                              {formatStoryTime(src.published_time, language, { zone: false })}
                             </span>
                           </div>
 

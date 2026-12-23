@@ -119,7 +119,7 @@ export default function AlertsFilterStripV2({
             ·
           </span>
           {alertsStatus.loading ? (
-            <Loader2 size={13} className="animate-spin text-[var(--hud-text-muted)]" />
+            <Loader2 size={13} className="animate-spin motion-reduce:animate-none text-[var(--hud-text-muted)]" />
           ) : (
             <span
               data-testid="alerts-filter-count"

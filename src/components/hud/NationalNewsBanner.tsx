@@ -4,13 +4,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Globe2, Info, ShieldCheck } from 'lucide-react';
 import {
   NEWS_CATEGORY_STYLE,
-  formatBstDateTime,
   getCorroborationMeta,
   getNewsTimeWindow,
   isEpochInNewsWindow,
   type NewsPinDetail,
 } from '@/features/news';
 import { formatShortBstDate } from '@/components/map/DevelopingEventStepper';
+import { formatStoryTime } from '@/components/map/banglaTime';
 import { formatNumber } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
@@ -88,7 +88,7 @@ export function NationalNewsBanner({ layout = 'card', touch = false }: NationalN
       data-hud-zone="national-news"
       className={cn(
         'pointer-events-auto',
-        layout === 'card' && cn('relative', BANNER_CARD_WIDTH),
+        layout === 'card' ? cn('relative', BANNER_CARD_WIDTH) : 'shrink-0',
         anyRightDrawerOpen && 'max-md:hidden'
       )}
     >
@@ -204,7 +204,7 @@ export function NationalNewsBanner({ layout = 'card', touch = false }: NationalN
                       : item.headline_en || item.headline_bn}
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {formatBstDateTime(item.event_time, language)} BST
+                    {formatStoryTime(item.event_time, language)}
                   </p>
                 </button>
               );

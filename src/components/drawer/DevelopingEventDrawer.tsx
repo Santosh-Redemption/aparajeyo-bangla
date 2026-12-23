@@ -17,7 +17,6 @@ import {
   NEWS_CATEGORY_STYLE,
   NEWS_LOCATION_PRECISION_META,
   OUTLET_SCOPE_META,
-  formatBstDateTime,
   getCorroborationMeta,
   type ArticleSource,
   type DevelopingEventDevelopmentItem,
@@ -27,6 +26,7 @@ import { getPortalClusterUrl, getPortalEventUrl } from '@/services/newsClient';
 import { renderSummaryWithCitations, safeHttpUrl } from '@/lib/newsCitations';
 import { formatNumber } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
+import { formatStoryTime } from '@/components/map/banglaTime';
 import { cn } from '@/lib/utils';
 import {
   drawerCloseButtonClass,
@@ -546,7 +546,7 @@ export function DevelopingEventDrawer({ onRequestClose }: DevelopingEventDrawerP
                           <span aria-hidden="true">·</span>
                           <span className="inline-flex items-center gap-1">
                             <Clock size={11} aria-hidden="true" />
-                            {formatBstDateTime(cluster.event_time, language)}
+                            {formatStoryTime(cluster.event_time, language, { zone: false })}
                           </span>
                         </div>
 

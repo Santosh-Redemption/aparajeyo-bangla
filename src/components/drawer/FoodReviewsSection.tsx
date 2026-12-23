@@ -344,14 +344,14 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
           onSubmit={handleSubmit}
           className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3.5 space-y-2.5"
         >
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-2">
             <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
               {t('reviews.yourRating', lang)}
             </span>
             <div
               role="radiogroup"
               aria-label={t('reviews.chooseRating', lang)}
-              className="flex items-center gap-0.5"
+              className="-mr-2.5 flex items-center"
               onMouseLeave={() => setHoverRating(0)}
             >
               {RATINGS.map((n) => (
@@ -363,7 +363,7 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
                   aria-label={t(n === 1 ? 'reviews.starOne' : 'reviews.starMany', lang, { n })}
                   onClick={() => setRating(n)}
                   onMouseEnter={() => setHoverRating(n)}
-                  className="p-0.5 rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-400"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-amber-400"
                 >
                   <Star
                     size={20}
@@ -387,7 +387,7 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
               maxLength={MAX_NAME}
               placeholder={t('reviews.namePlaceholder', lang)}
               aria-label={t('reviews.nameLabel', lang)}
-              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+              className="min-h-11 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
             />
             <div className="mt-0.5 text-right text-[10px] tabular-nums text-slate-400">
               {formatNumber(authorName.length, lang)}/{formatNumber(MAX_NAME, lang)}
@@ -432,13 +432,13 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
             type="submit"
             disabled={!canSubmit}
             className={cn(
-              'inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors',
+              'inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors',
               canSubmit
                 ? 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer'
                 : 'bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-500 cursor-not-allowed'
             )}
           >
-            {submitting && <Loader2 size={13} className="animate-spin" />}
+            {submitting && <Loader2 size={13} className="animate-spin motion-reduce:animate-none" />}
             <span>{t(submitting ? 'reviews.sending' : 'reviews.submit', lang)}</span>
           </button>
         </form>
@@ -447,7 +447,7 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
       {/* Approved reviews, newest first */}
       {listLoading && !list && (
         <div className="flex items-center gap-2 py-2 text-xs text-slate-500 dark:text-slate-400">
-          <Loader2 size={13} className="animate-spin" />
+          <Loader2 size={13} className="animate-spin motion-reduce:animate-none" />
           <span>{t('reviews.loading', lang)}</span>
         </div>
       )}
@@ -458,7 +458,7 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
           <button
             type="button"
             onClick={() => setReloadSeq((n) => n + 1)}
-            className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
           >
             {t('food.retry', lang)}
           </button>
@@ -483,9 +483,9 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
               type="button"
               onClick={handleShowMore}
               disabled={loadingMore}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 cursor-pointer disabled:cursor-wait"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 cursor-pointer disabled:cursor-wait"
             >
-              {loadingMore && <Loader2 size={12} className="animate-spin" />}
+              {loadingMore && <Loader2 size={12} className="animate-spin motion-reduce:animate-none" />}
               <span>{t('reviews.showMore', lang)}</span>
             </button>
           )}

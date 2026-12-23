@@ -245,6 +245,11 @@ export const MAP_COPY = {
   'news.category.Local': { en: 'Local', bn: 'স্থানীয়' },
   'news.filterOutlet': { en: 'Outlet:', bn: 'গণমাধ্যম:' },
   'news.allOutlets': { en: 'All outlets', bn: 'সব গণমাধ্যম' },
+  'news.loading': { en: 'Loading news', bn: 'খবর আসছে' },
+  'news.loadFailed': {
+    en: "News didn't load. Check your connection and open this again.",
+    bn: 'খবর আনা যায়নি। ইন্টারনেট সংযোগ দেখে আবার খুলুন।',
+  },
   'news.emptyTitle': { en: 'No news in this view', bn: 'কোনো খবর পাওয়া যায়নি' },
   'news.emptyBody': {
     en: 'No reports match the selected category or outlet.',
@@ -706,23 +711,32 @@ export function formatDecimal(n: number, lang: Language, digits = 1): string {
   }).format(safe);
 }
 
-/** Formats a compact count (e.g. 1.2K / ১.২K, 3.8M / ৩.৮M) with localized numerals. */
+const COMPACT_UNITS: Readonly<Record<Language, readonly (readonly [number, string])[]>> = {
+  en: [
+    [1_000_000_000, 'B'],
+    [1_000_000, 'M'],
+    [1_000, 'K'],
+  ],
+  bn: [
+    [10_000_000, ' কোটি'],
+    [100_000, ' লাখ'],
+    [1_000, ' হাজার'],
+  ],
+};
+
+/** Formats a compact count (e.g. 1.2K / ১.২ হাজার, 3.8M / ৩৮ লাখ) with localized numerals. */
 export function formatCompactNumber(count: number, lang: Language): string {
   const safe = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
   if (safe < 1_000) return formatNumber(safe, lang);
 
-  const units: readonly [number, string][] = [
-    [1_000_000_000, 'B'],
-    [1_000_000, 'M'],
-    [1_000, 'K'],
-  ];
+  const units = COMPACT_UNITS[lang];
 
   for (let i = 0; i < units.length; i++) {
     const [threshold, suffix] = units[i];
     if (safe >= threshold) {
       const scaled = Math.round((safe / threshold) * 10) / 10;
-      if (scaled >= 1000 && i > 0) {
-        const [, nextSuffix] = units[i - 1];
+      const [nextThreshold, nextSuffix] = units[i - 1] ?? [Infinity, ''];
+      if (scaled * threshold >= nextThreshold) {
         return `${formatNumber(1, lang)}${nextSuffix}`;
       }
       const digits = Number.isInteger(scaled) ? 0 : 1;

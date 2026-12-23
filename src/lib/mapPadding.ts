@@ -10,7 +10,21 @@ export interface V2PanelInsetsInput {
   viewportWidth: number;
   viewportHeight: number;
   detent: PanelDetent;
+  /** The drawer on show, if any. On phones a drawer keeps one height, whatever the panel's detent. */
+  drawer?: V2Drawer | null;
 }
+
+/** News stories and alerts open a tall drawer, developing events a short one (`drawerShell.ts`). */
+export type V2Drawer = 'tall' | 'short';
+
+/** Phones: share of the height each drawer covers, and where the HUD rows above it end. */
+const V2_PHONE_DRAWER: Record<V2Drawer, { dvh: number; top: number }> = {
+  tall: { dvh: 78, top: 108 },
+  // The event's day filter hangs under the banner
+  short: { dvh: 68, top: 182 },
+};
+/** Room a pin needs between the HUD above and the drawer below. */
+const V2_PHONE_PIN_ROOM = 36;
 
 export interface V2PanelInsets {
   /** Right inset in pixels occupied by the desktop/tablet panel (0 on mobile or when closed). */
@@ -92,6 +106,17 @@ export function computeV2MapPadding(input: V2PanelInsetsInput): PaddingOptions {
     };
   }
 
+  if (input.panelOpen && input.drawer) {
+    const { dvh, top } = V2_PHONE_DRAWER[input.drawer];
+    const bottom = Math.round((viewportHeight * dvh) / 100);
+    return {
+      top: Math.max(0, Math.min(top, viewportHeight - bottom - V2_PHONE_PIN_ROOM)),
+      bottom,
+      left: 24,
+      right: 24,
+    };
+  }
+
   const maxBottom = Math.max(76, Math.floor(viewportHeight * 0.65));
   const bottom =
     insets.sheetInsetBottomPx > 0
@@ -123,6 +148,7 @@ export interface V2PanelCamera {
   /** A panel or drawer covers part of the map. A minimized district panel does not count. */
   panelOpen: boolean;
   detent: PanelDetent;
+  drawer: V2Drawer | null;
 }
 
 /**
@@ -131,16 +157,20 @@ export interface V2PanelCamera {
  */
 export function resolveV2PanelCamera(state: V2PanelCameraState): V2PanelCamera {
   const placeOpen = state.selectedFoodPinId !== null || state.selectedTravelPinId !== null;
-  const drawerOpen =
-    state.selectedNewsPinId !== null ||
-    state.selectedAlertId !== null ||
-    state.activeDevelopingEventId !== null;
+  const drawer: V2Drawer | null =
+    state.selectedNewsPinId !== null || state.selectedAlertId !== null
+      ? 'tall'
+      : state.activeDevelopingEventId !== null
+        ? 'short'
+        : null;
+  const drawerOpen = drawer !== null;
   const districtOpen =
     state.panel.open && state.selectedDistrictCode !== null && !placeOpen && !drawerOpen;
   return {
     districtOpen,
     panelOpen: placeOpen || drawerOpen || (districtOpen && !state.panel.minimized),
     detent: drawerOpen ? 'full' : state.panel.detent,
+    drawer,
   };
 }
 

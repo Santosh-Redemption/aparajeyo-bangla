@@ -80,7 +80,7 @@ export default function DivisionExplorer({ language }: DivisionExplorerProps) {
                 key={div.division}
                 onClick={() => setSelectedDivisionName(div.division)}
                 className={cn(
-                  'px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all duration-200 cursor-pointer flex items-center gap-2 select-none border',
+                  'min-h-11 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all duration-200 cursor-pointer flex items-center gap-2 select-none border',
                   isSelected
                     ? 'bg-[#005A43] dark:bg-emerald-600 text-white border-[#005A43] dark:border-emerald-500 shadow-md scale-102'
                     : 'bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-300'
@@ -165,7 +165,7 @@ export default function DivisionExplorer({ language }: DivisionExplorerProps) {
                   {/* Explore Division CTA Button */}
                   <Link
                     href={`/?district=${selectedDivision.keyDistrictCode}`}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-white transition-all duration-150 active:scale-95 bg-[#D93829] hover:bg-[#B6281B] shadow-sm shrink-0"
+                    className="inline-flex min-h-11 items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-white transition-all duration-150 active:scale-95 bg-[#D93829] hover:bg-[#B6281B] shadow-sm shrink-0"
                   >
                     <span>
                       {isBangla
@@ -250,7 +250,7 @@ export default function DivisionExplorer({ language }: DivisionExplorerProps) {
                   </div>
                   <Link
                     href={`/?lens=food&d=${selectedDivision.keyDistrictCode}`}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline pt-1"
+                    className="inline-flex min-h-11 items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
                   >
                     <span>{isBangla ? 'খাবারের ম্যাপ খুলুন' : 'Open Food Lens'}</span>
                     <ArrowRight size={12} className="stroke-[2.4]" />
@@ -272,7 +272,7 @@ export default function DivisionExplorer({ language }: DivisionExplorerProps) {
                   </div>
                   <Link
                     href={`/?overlay=weather&d=${selectedDivision.keyDistrictCode}`}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-[#C24E0A] dark:text-amber-400 hover:underline pt-1"
+                    className="inline-flex min-h-11 items-center gap-1 text-xs font-bold text-[#C24E0A] dark:text-amber-400 hover:underline"
                   >
                     <span>{isBangla ? 'আবহাওয়া ও অরা খুলুন' : 'Open Weather & Ora'}</span>
                     <ArrowRight size={12} className="stroke-[2.4]" />

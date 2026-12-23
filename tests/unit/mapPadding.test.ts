@@ -86,6 +86,38 @@ describe('Map panel insets and map padding', () => {
     });
     assert.ok((padMobile.bottom ?? 0) <= Math.floor(812 * 0.65));
   });
+
+  it('keeps a pin in the strip a phone drawer leaves above it', () => {
+    for (const [viewportWidth, viewportHeight] of [[320, 640], [360, 740], [390, 844]]) {
+      for (const [drawer, share] of [['tall', 0.78], ['short', 0.68]] as const) {
+        const { top = 0, bottom = 0 } = computeV2MapPadding({
+          panelOpen: true,
+          detent: 'full',
+          drawer,
+          viewportWidth,
+          viewportHeight,
+        });
+        const drawerTop = viewportHeight * (1 - share);
+        const pinY = (top + viewportHeight - bottom) / 2;
+        assert.ok(pinY + 16 <= drawerTop, `${drawer} at ${viewportHeight}: pin ${pinY}`);
+      }
+    }
+  });
+
+  it('leaves the desktop, the closed phone map and the district sheet as they were', () => {
+    const phone = { viewportWidth: 390, viewportHeight: 844 };
+    assert.deepEqual(computeV2MapPadding({ ...phone, panelOpen: false, detent: 'peek' }), {
+      top: 72,
+      bottom: 84,
+      left: 24,
+      right: 68,
+    });
+    const desktop = { viewportWidth: 1440, viewportHeight: 900, panelOpen: true, detent: 'full' } as const;
+    assert.deepEqual(
+      computeV2MapPadding({ ...desktop, drawer: 'tall' }),
+      computeV2MapPadding(desktop)
+    );
+  });
 });
 
 describe('resolveV2PanelCamera', () => {
@@ -109,15 +141,17 @@ describe('resolveV2PanelCamera', () => {
       districtOpen: false,
       panelOpen: false,
       detent: 'peek',
+      drawer: null,
     });
     assert.deepEqual(resolveV2PanelCamera(district), {
       districtOpen: true,
       panelOpen: true,
       detent: 'half',
+      drawer: null,
     });
     assert.deepEqual(
       resolveV2PanelCamera({ ...district, panel: { ...district.panel, minimized: true } }),
-      { districtOpen: true, panelOpen: false, detent: 'half' }
+      { districtOpen: true, panelOpen: false, detent: 'half', drawer: null }
     );
   });
 
@@ -126,12 +160,16 @@ describe('resolveV2PanelCamera', () => {
       districtOpen: false,
       panelOpen: true,
       detent: 'half',
+      drawer: null,
     });
     assert.deepEqual(resolveV2PanelCamera({ ...district, selectedNewsPinId: 'n1' }), {
       districtOpen: false,
       panelOpen: true,
       detent: 'full',
+      drawer: 'tall',
     });
+    assert.equal(resolveV2PanelCamera({ ...closed, selectedAlertId: 'a1' }).drawer, 'tall');
+    assert.equal(resolveV2PanelCamera({ ...closed, activeDevelopingEventId: 'e1' }).drawer, 'short');
   });
 });
 

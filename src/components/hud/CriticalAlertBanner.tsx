@@ -14,11 +14,29 @@ import {
   readDismissedAlertIds,
   sortOfficialAlerts,
 } from '@/lib/alerts';
+import { getDistrictName } from '@/lib/geo/districtCodes';
 import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { HudSurface } from '@/components/hud/primitives';
-import type { PriorityIssue } from '@/types';
+import type { Language, PriorityIssue } from '@/types';
 import { cn } from '@/lib/utils';
+
+/** Grade and number of a signal in a headline: "১০ নম্বর মহাবিপদ সংকেত", "Great danger signal 10". */
+const SIGNAL_PATTERNS: Record<Language, RegExp> = {
+  bn: /([০-৯0-9]+)\s*(?:নম্বর|নং)\s+(\S+(?:\s+\S+)?\s+সংকেত)/u,
+  en: /((?:(?:great|local|distant)\s+)?(?:danger|warning|cautionary)\s+signal)\s+(?:no\.?\s*)?(\d+)/i,
+};
+
+/**
+ * One line for the phone pill: the hazard with its danger grade first, then where. A headline
+ * without a recognisable signal is shown as it is.
+ */
+export function getPhoneAlertLine(title: string, area: string, language: Language): string {
+  const match = SIGNAL_PATTERNS[language].exec(title);
+  const [grade, number] = language === 'bn' ? [match?.[2], match?.[1]] : [match?.[1], match?.[2]];
+  const hazard = grade ? `${grade.charAt(0).toUpperCase()}${grade.slice(1)} ${number}` : title;
+  return hazard.includes(area) ? hazard : `${hazard} · ${area}`;
+}
 
 /** The alert and national news cards share one width, so the column has a single right edge. */
 export const BANNER_CARD_WIDTH = 'w-[280px] max-w-full';
@@ -133,7 +151,10 @@ export const BANNER_PILL_BUTTON_CLASS =
 
 export interface BannerPillProps {
   icon: React.ReactNode;
+  /** What the banner is, such as Alert or National. */
   label: string;
+  /** Shown in place of `label`, which is then read out before it. Cut with an ellipsis if too long. */
+  headline?: string;
   /** Localized count in the badge, or `null` for none. */
   count: string | null;
   /** Read after the label: the headline that the pill has no room to show. */
@@ -150,6 +171,7 @@ export interface BannerPillProps {
 export function BannerPill({
   icon,
   label,
+  headline,
   count,
   description,
   viewTestId,
@@ -159,13 +181,13 @@ export function BannerPill({
 }: BannerPillProps) {
   return (
     // The surface and the controls share one grid cell
-    <div className="grid">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
       <HudSurface
         aria-hidden="true"
         className="[grid-area:1/1] my-1"
         style={{ borderRadius: 'var(--radius-hud-chip)' }}
       />
-      <div className="z-[1] flex items-center [grid-area:1/1]">
+      <div className="z-[1] flex min-w-0 items-center [grid-area:1/1]">
         <button
           type="button"
           data-testid={viewTestId}
@@ -174,11 +196,19 @@ export function BannerPill({
           className={cn(
             BANNER_PILL_BUTTON_CLASS,
             'relative gap-1.5 pl-3 text-[var(--hud-text)]',
-            !action && 'pr-3'
+            !action && 'pr-3',
+            headline && 'min-w-0 shrink'
           )}
         >
           {icon}
-          <span className="text-[13px] leading-5 font-semibold whitespace-nowrap">{label}</span>
+          {headline ? (
+            <span className="min-w-0 truncate text-[13px] leading-5 font-semibold">
+              <span className="sr-only">{label}: </span>
+              {headline}
+            </span>
+          ) : (
+            <span className="text-[13px] leading-5 font-semibold whitespace-nowrap">{label}</span>
+          )}
           {count !== null && (
             <span
               aria-hidden="true"
@@ -217,7 +247,7 @@ export interface CriticalAlertBannerProps {
 /**
  * Static critical escalation card (a pill on phones) placed under search (SPEC.md §2.4, §2.6).
  * Only renders when `alertsStatus === 'live'` and an active Critical alert exists.
- * Dismissible per alert id for the tab session (`sessionStorage`) and announced once via `aria-live="polite"`.
+ * Dismissible per alert id and severity for the tab session (`sessionStorage`) and announced once via `aria-live="polite"`.
  */
 export default function CriticalAlertBanner({
   issues,
@@ -254,12 +284,13 @@ export default function CriticalAlertBanner({
   );
 
   const lastShownAlertIdRef = useRef<string | null>(null);
-  const leadId = hasLiveNewsApi
-    ? escalatedOfficial?.leadAlert.id ?? null
-    : escalatedLegacy?.leadAlert.id ?? null;
+  const lead = hasLiveNewsApi ? escalatedOfficial?.leadAlert : escalatedLegacy?.leadAlert;
+  const leadId = lead?.id ?? null;
+  // A dismissed alert comes back when its severity changes
+  const dismissKey = lead ? `${lead.id}:${lead.severity}` : null;
   // The Alerts lens already lists every alert in its filter bar and pins. An alert that repeats the
   // developing spotlight still shows: that event lives in the Layers menu, not on the canvas.
-  const isVisible = Boolean(leadId && !dismissedIds.has(leadId) && !alertsOverlayOn);
+  const isVisible = Boolean(dismissKey && !dismissedIds.has(dismissKey) && !alertsOverlayOn);
 
   useEffect(() => {
     if (!isVisible || !leadId) return;
@@ -268,7 +299,7 @@ export default function CriticalAlertBanner({
     track('alert_banner_shown', { severity: 'Critical' });
   }, [isVisible, leadId]);
 
-  if (!leadId || !isVisible) return null;
+  if (!leadId || !dismissKey || !isVisible) return null;
 
   const isBn = language === 'bn';
   const title = escalatedOfficial
@@ -293,6 +324,12 @@ export default function CriticalAlertBanner({
       : districtCount === 1
         ? t('alerts.bannerDistrictSingular', language, { n: districtCount })
         : t('alerts.bannerDistricts', language, { n: districtCount });
+
+  // The pill names the lead alert's own district; the count beside it stands for the others
+  const leadDistrict = escalatedOfficial
+    ? escalatedOfficial.leadAlert.primary_district_id &&
+      getDistrictName(escalatedOfficial.leadAlert.primary_district_id, language)
+    : escalatedLegacy && getDistrictName(escalatedLegacy.leadAlert.districtCode, language);
 
   // Every alert that qualifies for this banner, not only the one it names
   const alertCount = escalatedOfficial
@@ -325,7 +362,7 @@ export default function CriticalAlertBanner({
   };
 
   const handleDismiss = () => {
-    const next = dismissAlertId(leadId);
+    const next = dismissAlertId(dismissKey);
     setDismissedIds(next);
   };
 
@@ -357,13 +394,14 @@ export default function CriticalAlertBanner({
       role="status"
       aria-live="polite"
       aria-atomic="true"
-      className={cn('pointer-events-auto', layout === 'card' && BANNER_CARD_WIDTH)}
+      className={cn('pointer-events-auto', layout === 'card' ? BANNER_CARD_WIDTH : 'min-w-0 max-w-[280px]')}
     >
       {layout === 'pill' ? (
         <BannerPill
           icon={severityIcon}
           label={label}
-          count={formatNumber(alertCount, language)}
+          headline={getPhoneAlertLine(title, leadDistrict || districtText, language)}
+          count={alertCount > 1 ? formatNumber(alertCount, language) : null}
           description={`${title} (${districtText})`}
           viewTestId="critical-alert-view"
           onView={handleView}

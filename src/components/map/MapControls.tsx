@@ -5,10 +5,11 @@ import { ZoomIn, ZoomOut, Maximize2, LocateFixed, Loader2 } from 'lucide-react';
 import { useMapStore } from '@/store/useMapStore';
 import { t } from '@/i18n/map';
 import { HudSurface, IconButton } from '@/components/hud/primitives';
+import { USER_MOVE } from '@/hooks/useMapUrlSync';
+import { computeV2MapPadding, resolveV2PanelCamera } from '@/lib/mapPadding';
 import { useMapInstance } from './MapContext';
+import { BANGLADESH_BOUNDS } from './layers';
 
-const BANGLADESH_CENTER: [number, number] = [90.356, 23.685];
-const DEFAULT_ZOOM = 6.8;
 
 export interface MapControlsProps {
   /** Optional slot rendered at the top of the map-controls stack (LayersMenu). */
@@ -26,15 +27,29 @@ export default function MapControls({
   const [locating, setLocating] = useState(false);
 
   const handleZoomIn = () => {
-    map?.zoomIn({ duration: 300 });
+    map?.zoomIn({ duration: 300 }, USER_MOVE);
   };
 
   const handleZoomOut = () => {
-    map?.zoomOut({ duration: 300 });
+    map?.zoomOut({ duration: 300 }, USER_MOVE);
   };
 
   const handleReset = () => {
-    map?.flyTo({ center: BANGLADESH_CENTER, zoom: DEFAULT_ZOOM, duration: 1000 });
+    if (!map) return;
+    const { clientWidth, clientHeight } = map.getContainer();
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // The whole country, inside the canvas that the HUD and any open panel leave free
+    map.fitBounds(BANGLADESH_BOUNDS, {
+      padding: computeV2MapPadding({
+        ...resolveV2PanelCamera(useMapStore.getState()),
+        viewportWidth: clientWidth || window.innerWidth,
+        viewportHeight: clientHeight || window.innerHeight,
+      }),
+      absolutePadding: true,
+      bearing: 0,
+      pitch: 0,
+      duration: reducedMotion ? 0 : 1000,
+    });
   };
 
   const handleLocate = () => {
@@ -44,11 +59,14 @@ export default function MapControls({
       (pos) => {
         setLocating(false);
         const targetZoom = map ? Math.max(map.getZoom(), 14) : 14;
-        map?.flyTo({
-          center: [pos.coords.longitude, pos.coords.latitude],
-          zoom: targetZoom,
-          duration: 1000,
-        });
+        map?.flyTo(
+          {
+            center: [pos.coords.longitude, pos.coords.latitude],
+            zoom: targetZoom,
+            duration: 1000,
+          },
+          USER_MOVE
+        );
       },
       () => {
         setLocating(false);
@@ -108,7 +126,7 @@ export default function MapControls({
         aria-label={t('controls.currentLocation', language)}
         tooltipSide="right"
       >
-        {locating ? <Loader2 size={17} className="animate-spin" /> : <LocateFixed size={17} />}
+        {locating ? <Loader2 size={17} className="animate-spin motion-reduce:animate-none" /> : <LocateFixed size={17} />}
       </IconButton>
     </HudSurface>
   );

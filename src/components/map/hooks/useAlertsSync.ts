@@ -17,7 +17,7 @@ import {
   mergeAlertsOverlayWithNational,
 } from '@/lib/alerts';
 import { districtPcodeToSlug } from '@/lib/districtPcodes';
-import { computeV2MapPadding } from '@/lib/mapPadding';
+import { computeV2MapPadding, resolveV2PanelCamera } from '@/lib/mapPadding';
 import { formatNumber } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import type { SeverityLevel } from '@/types';
@@ -124,7 +124,6 @@ export function useAlertsSync({
   const [sseReady, setSseReady] = useState(false);
 
   const language = useMapStore((s) => s.language);
-  const panelDetent = useMapStore((s) => s.panel.detent);
   const alertsOverlay = useMapStore((s) => s.alertsOverlay);
   const alertsList = useMapStore((s) => s.alertsList);
   const alertsStatus = useMapStore((s) => s.alertsStatus);
@@ -152,12 +151,10 @@ export function useAlertsSync({
   const setAlertsStatus = useMapStore((s) => s.setAlertsStatus);
 
   const languageRef = useRef(language);
-  const panelDetentRef = useRef(panelDetent);
 
   useLayoutEffect(() => {
     languageRef.current = language;
-    panelDetentRef.current = panelDetent;
-  }, [language, panelDetent]);
+  }, [language]);
 
   const liveAlertsStatus = getDataStatus('alerts');
   const hasLiveNewsApi = getNewsService() !== null && liveAlertsStatus === 'live';
@@ -262,10 +259,9 @@ export function useAlertsSync({
         (typeof window !== 'undefined' ? window.innerHeight : 800);
 
       const padding = computeV2MapPadding({
-        panelOpen: true,
+        ...resolveV2PanelCamera(useMapStore.getState()),
         viewportWidth: containerWidth,
         viewportHeight: containerHeight,
-        detent: panelDetentRef.current,
       });
 
       map.flyTo({

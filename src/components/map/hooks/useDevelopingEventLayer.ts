@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { LngLatBounds, type GeoJSONSource, type Map as MapLibreMap } from 'maplibre-gl';
-import { computeV2MapPadding } from '@/lib/mapPadding';
+import { computeV2MapPadding, resolveV2PanelCamera } from '@/lib/mapPadding';
 import { useMapStore } from '@/store/useMapStore';
 import {
   DEVELOPING_EVENT_PINS_SOURCE_ID,
@@ -38,15 +38,9 @@ export function useDevelopingEventLayer({
   const activeDevelopingEventDetail = useMapStore((s) => s.activeDevelopingEventDetail);
   const selectedEventBstDate = useMapStore((s) => s.selectedEventBstDate);
   const selectedEventStepId = useMapStore((s) => s.selectedEventStepId);
-  const panelDetent = useMapStore((s) => s.panel.detent);
 
   const lastFittedKeyRef = useRef<string | null>(null);
   const lastFlownStepKeyRef = useRef<string | null>(null);
-  const panelDetentRef = useRef(panelDetent);
-
-  useLayoutEffect(() => {
-    panelDetentRef.current = panelDetent;
-  }, [panelDetent]);
 
   // Push GeoJSON data & auto-fitBounds on event entry or day filter change
   useEffect(() => {
@@ -130,15 +124,16 @@ export function useDevelopingEventLayer({
         containerRef.current?.clientHeight ||
         (typeof window !== 'undefined' ? window.innerHeight : 800);
       const padding = computeV2MapPadding({
-        panelOpen: true,
+        ...resolveV2PanelCamera(useMapStore.getState()),
         viewportWidth,
         viewportHeight,
-        detent: 'full',
       });
 
       try {
+        // Without `absolutePadding` the fit adds `padding` to what the open drawer already set
         map.fitBounds(bounds, {
           padding,
+          absolutePadding: true,
           maxZoom: 11.5,
           duration: 700,
         });
@@ -206,10 +201,9 @@ export function useDevelopingEventLayer({
       containerRef.current?.clientHeight ||
       (typeof window !== 'undefined' ? window.innerHeight : 800);
     const padding = computeV2MapPadding({
-      panelOpen: true,
+      ...resolveV2PanelCamera(useMapStore.getState()),
       viewportWidth,
       viewportHeight,
-      detent: panelDetentRef.current,
     });
 
     try {

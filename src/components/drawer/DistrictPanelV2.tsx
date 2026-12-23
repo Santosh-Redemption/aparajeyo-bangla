@@ -241,6 +241,7 @@ export function DistrictPanelV2({
   const hasLiveNewsApi = getNewsService() !== null;
   const alertsStatus = getDataStatus('alerts');
   const newsStatus = getDataStatus('news');
+  const newsFetchFailed = useMapStore((s) => s.newsStatus.error !== null);
   const foodStatus = getDataStatus('food');
   const travelStatus = getDataStatus('travel');
   const weatherStatus = getDataStatus('weather');
@@ -914,9 +915,11 @@ export function DistrictPanelV2({
                       data-testid={`district-tab-${tab.id}`}
                       onClick={() => selectSection(tab.id)}
                       className={cn(
+                        // 38px tall, and responds over 44px
+                        "before:absolute before:inset-x-0 before:-inset-y-[5px] before:content-['']",
                         'relative flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg text-[13px] font-bold transition-all cursor-pointer select-none',
                         DISPLAY_FONT,
-                        isOverview ? 'w-10 flex-none' : 'flex-auto px-2.5',
+                        isOverview ? 'w-11 flex-none' : 'flex-auto px-2.5',
                         'focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
                         selected
                           ? 'border-2 border-[#111827] bg-[#D9F93D] text-[#111827] shadow-[2px_2px_0px_#111827] dark:border-slate-100 dark:shadow-[2px_2px_0px_#000000]'
@@ -1276,7 +1279,26 @@ export function DistrictPanelV2({
                   {t('hud.sampleData', language)}
                 </span>
               )}
-              <NewsAggregatorTab news={detail.news} language={language} />
+              {hasLiveNewsApi && newsDaySlice === null ? (
+                // Never fall back to the built-in stories here: they would pass for live news
+                newsFetchFailed ? (
+                  <p
+                    role="status"
+                    data-testid="district-news-error"
+                    className="rounded-xl border-2 border-dashed border-[#111827]/20 px-4 py-8 text-center text-sm font-semibold text-[var(--hud-text-muted)] dark:border-slate-200/20"
+                  >
+                    {t('news.loadFailed', language)}
+                  </p>
+                ) : (
+                  <div role="status" data-testid="district-news-loading" className="space-y-2.5">
+                    <span className="sr-only">{t('news.loading', language)}</span>
+                    <div className="h-24 rounded-xl bg-slate-200/80 dark:bg-slate-800/80 animate-pulse motion-reduce:animate-none" />
+                    <div className="h-24 rounded-xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse motion-reduce:animate-none" />
+                  </div>
+                )
+              ) : (
+                <NewsAggregatorTab news={detail.news} language={language} />
+              )}
             </div>
           )}
 

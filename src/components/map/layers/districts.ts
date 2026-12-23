@@ -94,10 +94,49 @@ export function colorizeDistrictFeatures(
   }
 }
 
+/** Where the land border leaves the coast: the Raimangal mouth in the west, the Naf mouth in the east. */
+const LAND_BORDER_WEST: [number, number] = [89.04, 22.22];
+const LAND_BORDER_EAST: [number, number] = [92.33, 20.75];
+
+/** The part of the mainland outline shared with India and Myanmar, west to east. */
+function findLandBorder(outline: number[][]): number[][] | null {
+  const ring = outline.slice(0, -1);
+  if (ring.length < 4) return null;
+  const nearest = ([x, y]: [number, number]) => {
+    let best = 0;
+    let bestDistance = Infinity;
+    ring.forEach((p, i) => {
+      const d = (p[0] - x) ** 2 + (p[1] - y) ** 2;
+      if (d < bestDistance) {
+        bestDistance = d;
+        best = i;
+      }
+    });
+    return best;
+  };
+  const west = nearest(LAND_BORDER_WEST);
+  const east = nearest(LAND_BORDER_EAST);
+  if (west === east) return null;
+  const walk = (from: number, to: number) => {
+    const path = [ring[from]];
+    for (let i = from; i !== to; ) {
+      i = (i + 1) % ring.length;
+      path.push(ring[i]);
+    }
+    return path;
+  };
+  // Of the two ways round, the land border is the one that reaches the north
+  const north = (path: number[][]) => path.reduce((max, p) => Math.max(max, p[1]), -Infinity);
+  const forward = walk(west, east);
+  const backward = walk(east, west).reverse();
+  return north(forward) >= north(backward) ? forward : backward;
+}
+
 /**
- * Extracts the outer country border (land + coastline) from adjacent district polygons
- * by keeping edges that appear only once across all district rings, then chaining
- * connected segments into continuous LineString features for clean MapLibre tiling.
+ * Extracts the country's land border from adjacent district polygons: keeps the edges that appear
+ * only once across all district rings, chains them into continuous outlines, and takes the part of
+ * the mainland outline that borders India and Myanmar. The coast is left out: a bold line around
+ * every creek and island of the Sundarbans and the estuary reads as a scribble.
  */
 export function buildCountryBorderCollection(
   geojson: GeoJSON.FeatureCollection
@@ -156,8 +195,7 @@ export function buildCountryBorderCollection(
     adj.get(kb)!.push({ nextKey: ka, pt: a, edgeKey });
   }
 
-  const features: GeoJSON.Feature[] = [];
-  let lineIdx = 0;
+  let mainland: number[][] = [];
 
   for (const startEdgeKey of unvisited) {
     const seg = segments.get(startEdgeKey);
@@ -188,20 +226,22 @@ export function buildCountryBorderCollection(
       headKey = prev.nextKey;
     }
 
-    features.push({
-      type: 'Feature',
-      id: `country-border-${lineIdx++}`,
-      properties: {},
-      geometry: {
-        type: 'LineString',
-        coordinates: chain,
-      },
-    });
+    if (chain.length > mainland.length) mainland = chain;
   }
 
+  const landBorder = findLandBorder(mainland);
   return {
     type: 'FeatureCollection',
-    features,
+    features: landBorder
+      ? [
+          {
+            type: 'Feature',
+            id: 'country-border-land',
+            properties: {},
+            geometry: { type: 'LineString', coordinates: landBorder },
+          },
+        ]
+      : [],
   };
 }
 
@@ -314,7 +354,7 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
       },
     } as LayerSpecification,
 
-    // 1.5 Bold Country Border Layer (outer Bangladesh boundary)
+    // 1.5 Bold Country Border Layer (land border only, the coast keeps its thin district outline)
     {
       id: 'bangladesh-country-border',
       type: 'line',

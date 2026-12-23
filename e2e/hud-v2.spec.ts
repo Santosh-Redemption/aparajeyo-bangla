@@ -659,12 +659,18 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     // The alert flew the map to its own district, so bring Dhaka back on screen first.
     await page.getByTestId('map-controls').getByRole('button', { name: /reset/i }).click();
     await waitForMapReady(page);
-    await expect.poll(mapZoom, { timeout: 10_000 }).toBeCloseTo(6.8, 2);
-    // The zoom can match while the map still pans, which would put the click on a neighbour.
-    await page.waitForFunction(
-      () =>
-        !(window as unknown as { __aparajeyo_map: { isMoving: () => boolean } }).__aparajeyo_map.isMoving()
-    );
+    // Reset fits the whole country in the canvas the HUD leaves free, once the map stops moving.
+    await page.waitForFunction(() => {
+      const map = (window as unknown as {
+        __aparajeyo_map: {
+          isMoving: () => boolean;
+          getBounds: () => { getWest(): number; getSouth(): number; getEast(): number; getNorth(): number };
+        };
+      }).__aparajeyo_map;
+      if (map.isMoving()) return false;
+      const b = map.getBounds();
+      return b.getWest() <= 88 && b.getSouth() <= 20.55 && b.getEast() >= 92.7 && b.getNorth() >= 26.65;
+    });
     await clickDhaka();
     await expect(page.getByTestId('district-tab-food')).toHaveAttribute(
       'aria-selected',

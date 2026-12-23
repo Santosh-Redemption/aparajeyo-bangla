@@ -103,7 +103,7 @@ export function TravelRankedList() {
       <div className="flex-1 overflow-y-auto custom-scrollbar divide-y divide-slate-200/70 dark:divide-slate-800/70">
         {travelPinsStatus.loading && travelPins.length === 0 ? (
           <div className="flex items-center justify-center gap-2 py-10 text-xs text-slate-500 dark:text-slate-400">
-            <Loader2 size={14} className="animate-spin" />
+            <Loader2 size={14} className="animate-spin motion-reduce:animate-none" />
             <span>{t('travel.loadingPlaces', language)}</span>
           </div>
         ) : travelPins.length === 0 ? (

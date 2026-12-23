@@ -619,7 +619,11 @@ export default function MapHudV2({
     onClosePanel: isMobileChatOpen ? closeChat : handleCloseActiveDrawer,
   });
 
-  const { panelOpen: effectiveDrawerOpen, detent: cameraDetent } = resolveV2PanelCamera({
+  const {
+    panelOpen: effectiveDrawerOpen,
+    detent: cameraDetent,
+    drawer: cameraDrawer,
+  } = resolveV2PanelCamera({
     panel: { open: panelOpen, detent: panelDetent, minimized: panelMinimized },
     selectedDistrictCode,
     selectedFoodPinId,
@@ -660,6 +664,7 @@ export default function MapHudV2({
       viewportWidth: viewport.width,
       viewportHeight: viewport.height,
       detent: cameraDetent,
+      drawer: cameraDrawer,
     });
 
     const closingOrDetentShift =
@@ -669,7 +674,15 @@ export default function MapHudV2({
       animate: closingOrDetentShift,
       reducedMotion: prefersReducedMotion(),
     });
-  }, [map, effectiveDrawerOpen, cameraDetent, panelDetent, viewport.width, viewport.height]);
+  }, [
+    map,
+    effectiveDrawerOpen,
+    cameraDetent,
+    cameraDrawer,
+    panelDetent,
+    viewport.width,
+    viewport.height,
+  ]);
 
   const isSheetMinimized = isMobile && isDistrictOpen && panelMinimized;
   const showDock = !(isMobile && isAnyDrawerOpen);
