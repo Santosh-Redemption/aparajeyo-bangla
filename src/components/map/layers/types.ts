@@ -61,34 +61,10 @@ export const NEWS_CLUSTER_SOURCE_OPTIONS = {
   type: 'geojson' as const,
   promoteId: NEWS_OVERLAY_SPEC.promote_id,
   cluster: true,
-  clusterMaxZoom: 11,
-  clusterRadius: 34,
+  clusterMaxZoom: 10,
+  clusterRadius: 42,
   clusterProperties: {
-    leadRank: [
-      'min',
-      [
-        'match',
-        ['get', 'category'],
-        'crime',
-        1,
-        'weather_disaster',
-        2,
-        'transport',
-        3,
-        'politics',
-        4,
-        'civic',
-        5,
-        'economy',
-        6,
-        'health',
-        7,
-        'education',
-        8,
-        9,
-      ],
-    ],
-    sumStack: ['+', ['coalesce', ['get', 'stack_count'], 1]],
+    sumCount: ['+', ['coalesce', ['get', 'colocated_count'], 1]],
   },
 };
 
@@ -133,7 +109,6 @@ export interface MapDataSnapshot {
   foodPins: FoodPinsFeatureCollection | null;
   travelPins?: TravelPinsFeatureCollection | null;
   newsPins?: NewsDaySliceFeatureCollection | null;
-  newsSpiderLines?: GeoJSON.FeatureCollection | null;
   alertPins?: AlertOverlayFeatureCollection | null;
   developingEventPins?: GeoJSON.FeatureCollection | null;
   developingEventTrajectory?: GeoJSON.FeatureCollection | null;

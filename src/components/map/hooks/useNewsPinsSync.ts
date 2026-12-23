@@ -12,9 +12,8 @@ import { computeV2MapPadding } from '@/lib/mapPadding';
 import { useMapStore } from '@/store/useMapStore';
 import {
   EMPTY_GEOJSON,
-  NEWS_SPIDER_LINES_SOURCE_ID,
   applyNewsCountsToCentroids,
-  prepareHybridNewsFeatures,
+  prepareAdaptiveDensityNewsFeatures,
 } from '../layers';
 
 export interface UseNewsPinsSyncParams {
@@ -22,10 +21,7 @@ export interface UseNewsPinsSyncParams {
   containerRef: React.RefObject<HTMLDivElement | null>;
   districtCentroidsGeoJsonRef: React.MutableRefObject<GeoJSON.FeatureCollection | null>;
   newsGeoJsonRef: React.MutableRefObject<NewsDaySliceFeatureCollection | null>;
-  newsSpiderLinesRef: React.MutableRefObject<GeoJSON.FeatureCollection | null>;
   selectedNewsIdRef: React.MutableRefObject<string | null>;
-  expandedNewsStackKey: string | null;
-  setExpandedNewsStackKey: React.Dispatch<React.SetStateAction<string | null>>;
 }
 
 /**
@@ -39,10 +35,7 @@ export function useNewsPinsSync({
   containerRef,
   districtCentroidsGeoJsonRef,
   newsGeoJsonRef,
-  newsSpiderLinesRef,
   selectedNewsIdRef,
-  expandedNewsStackKey,
-  setExpandedNewsStackKey,
 }: UseNewsPinsSyncParams) {
   const newsFetchSeqRef = useRef(0);
 
@@ -223,11 +216,6 @@ export function useNewsPinsSync({
     setNewsStatus,
   ]);
 
-  // Collapse any spiderfied news stack when lens or filters change
-  useEffect(() => {
-    setExpandedNewsStackKey(null);
-  }, [effectiveLens, newsDate, newsScrubberMinute, newsCategories, setExpandedNewsStackKey]);
-
   // Sync News Day Slice -> 'news-pins' & Per-District Counts
   useEffect(() => {
     const hasLiveNewsApi = getNewsService() !== null;
@@ -236,12 +224,8 @@ export function useNewsPinsSync({
 
     if (isTravelMode && !travelShowNewsAlerts) {
       newsGeoJsonRef.current = null;
-      newsSpiderLinesRef.current = null;
       if (map) {
         (map.getSource('news-pins') as GeoJSONSource | undefined)?.setData(EMPTY_GEOJSON);
-        (map.getSource(NEWS_SPIDER_LINES_SOURCE_ID) as GeoJSONSource | undefined)?.setData(
-          EMPTY_GEOJSON
-        );
       }
       return;
     }
@@ -252,12 +236,8 @@ export function useNewsPinsSync({
 
     if (!activeBaseSlice) {
       newsGeoJsonRef.current = null;
-      newsSpiderLinesRef.current = null;
       if (map) {
         (map.getSource('news-pins') as GeoJSONSource | undefined)?.setData(EMPTY_GEOJSON);
-        (map.getSource(NEWS_SPIDER_LINES_SOURCE_ID) as GeoJSONSource | undefined)?.setData(
-          EMPTY_GEOJSON
-        );
       }
       if (!isTravelMode && hasLiveNewsApi && districtCentroidsGeoJsonRef.current) {
         const clearedCentroids = applyNewsCountsToCentroids(
@@ -298,15 +278,8 @@ export function useNewsPinsSync({
       }),
     };
 
-    const { collection: displaySlice, spiderLines } = prepareHybridNewsFeatures(
-      visibleSlice,
-      {
-        expandedStackKey: expandedNewsStackKey,
-        zoom: map?.getZoom() ?? 12,
-      }
-    );
+    const displaySlice = prepareAdaptiveDensityNewsFeatures(visibleSlice);
     newsGeoJsonRef.current = displaySlice;
-    newsSpiderLinesRef.current = spiderLines;
     if (map) {
       const newsSrc = map.getSource('news-pins') as GeoJSONSource | undefined;
       if (newsSrc) {
@@ -321,10 +294,6 @@ export function useNewsPinsSync({
             // Ignore if inside cluster
           }
         }
-      }
-      const spiderSrc = map.getSource(NEWS_SPIDER_LINES_SOURCE_ID) as GeoJSONSource | undefined;
-      if (spiderSrc) {
-        spiderSrc.setData(spiderLines);
       }
     }
 
@@ -351,8 +320,6 @@ export function useNewsPinsSync({
     newsTimeWindow,
     districtCentroidsGeoJsonRef,
     newsGeoJsonRef,
-    newsSpiderLinesRef,
     selectedNewsIdRef,
-    expandedNewsStackKey,
   ]);
 }

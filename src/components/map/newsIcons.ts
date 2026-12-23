@@ -4,8 +4,6 @@ import type { Theme } from '@/types';
 
 export type NewsPinPrecision = 'Exact' | 'Upazila' | 'District-wide';
 
-export type NewsStackPillSize = 'sm' | 'md' | 'lg';
-
 export interface NewsPinPalette {
   readonly ink: string;
   readonly paper: string;
@@ -15,8 +13,6 @@ export interface NewsPinPalette {
   readonly clusterFill: string;
   readonly clusterRing: string;
   readonly clusterText: string;
-  readonly pillBg: string;
-  readonly pillText: string;
   readonly glyphOnInk: string;
   readonly glyphOnPaper: string;
 }
@@ -31,8 +27,6 @@ export const NEWS_PIN_PALETTE: Record<Theme, NewsPinPalette> = {
     clusterFill: '#f8fafc',
     clusterRing: '#1e293b',
     clusterText: '#0f172a',
-    pillBg: '#0f172a',
-    pillText: '#f8fafc',
     glyphOnInk: '#ffffff',
     glyphOnPaper: '#172026',
   },
@@ -45,8 +39,6 @@ export const NEWS_PIN_PALETTE: Record<Theme, NewsPinPalette> = {
     clusterFill: '#161e27',
     clusterRing: '#cbd5e1',
     clusterText: '#f8fafc',
-    pillBg: '#f8fafc',
-    pillText: '#0f172a',
     glyphOnInk: '#172026',
     glyphOnPaper: '#f4f1ea',
   },
@@ -252,13 +244,6 @@ export function getNewsDistrictPinImageId(theme: Theme): string {
 
 export function getNewsAlertPipImageId(theme: Theme): string {
   return `news-alert-pip-${theme}`;
-}
-
-export function getNewsStackPillImageId(
-  size: NewsStackPillSize,
-  theme: Theme
-): string {
-  return `news-stack-pill-${size}-${theme}`;
 }
 
 function drawRoundedRectPath(
@@ -565,52 +550,11 @@ function drawAlertPip(theme: Theme): ImageData | null {
   return ctx.getImageData(0, 0, PIP_CANVAS_SIZE, PIP_CANVAS_SIZE);
 }
 
-const STACK_PILL_SPECS: Readonly<
-  Record<NewsStackPillSize, { readonly canvasW: number; readonly pillW: number }>
-> = {
-  sm: { canvasW: 48, pillW: 38 },
-  md: { canvasW: 62, pillW: 52 },
-  lg: { canvasW: 76, pillW: 66 },
-};
-
-function drawStackPill(size: NewsStackPillSize, theme: Theme): ImageData | null {
-  if (typeof document === 'undefined') return null;
-  const spec = STACK_PILL_SPECS[size];
-  const canvasH = 36;
-  const pillH = 26;
-  const canvas = document.createElement('canvas');
-  canvas.width = spec.canvasW;
-  canvas.height = canvasH;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-
-  const palette = NEWS_PIN_PALETTE[theme];
-  ctx.clearRect(0, 0, spec.canvasW, canvasH);
-
-  ctx.save();
-  ctx.shadowColor = theme === 'dark' ? 'rgba(0, 0, 0, 0.5)' : 'rgba(15, 23, 42, 0.25)';
-  ctx.shadowBlur = 4;
-  ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 2;
-  drawRoundedRectPath(ctx, 5, 5, spec.pillW, pillH, 13);
-  ctx.fillStyle = palette.pillBg;
-  ctx.fill();
-  ctx.restore();
-
-  drawRoundedRectPath(ctx, 5, 5, spec.pillW, pillH, 13);
-  ctx.strokeStyle = palette.rim;
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
-  return ctx.getImageData(0, 0, spec.canvasW, canvasH);
-}
-
 /**
  * Idempotently registers Direction 3 Signal Hierarchy News composite pin icons
  * (Exact teardrop, Upazila squircle, District-wide diamond — solid high-contrast print
- * inks with pure-white glyphs and soft halos on high-signal beats — plus travel-alert pip
- * and Hybrid `+N` stack capsule pills) for the given theme.
- * Safe no-op in Node/SSR environments without `document` or `Path2D`.
+ * inks with pure-white glyphs and soft halos on high-signal beats — plus travel-alert pip)
+ * for the given theme. Safe no-op in Node/SSR environments without `document` or `Path2D`.
  */
 export function registerNewsMapIcons(map: MapLibreMap, theme: Theme): void {
   if (typeof document === 'undefined' || typeof Path2D === 'undefined') return;
@@ -643,18 +587,6 @@ export function registerNewsMapIcons(map: MapLibreMap, theme: Theme): void {
       } catch {
         // Ignore concurrent registration
       }
-    }
-  }
-
-  for (const pillSize of ['sm', 'md', 'lg'] as const) {
-    const pillId = getNewsStackPillImageId(pillSize, theme);
-    if (map.hasImage(pillId)) continue;
-    const data = drawStackPill(pillSize, theme);
-    if (!data) continue;
-    try {
-      map.addImage(pillId, data, { pixelRatio: 2 });
-    } catch {
-      // Ignore concurrent registration
     }
   }
 }

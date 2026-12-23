@@ -334,24 +334,15 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
                 </KeyRow>
                 <KeyRow
                   icon={
-                    <span className="relative inline-flex h-5 w-6 items-center justify-start">
-                      <span
-                        className="inline-block h-3.5 w-3.5 rounded-[4px] shadow-xs"
-                        style={{
-                          backgroundColor: pinFills.crime,
-                          border: `1.5px solid ${newsPalette.rim}`,
-                        }}
-                      />
-                      <span
-                        className="absolute -top-0.5 right-0 inline-flex h-3.5 min-w-[16px] items-center justify-center rounded-full px-1 text-[8px] font-bold leading-none tabular-nums"
-                        style={{
-                          backgroundColor: newsPalette.pillBg,
-                          color: newsPalette.pillText,
-                          border: `1px solid ${newsPalette.rim}`,
-                        }}
-                      >
-                        +{formatNumber(12, language)}
-                      </span>
+                    <span
+                      className="inline-flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold tabular-nums"
+                      style={{
+                        backgroundColor: newsPalette.clusterFill,
+                        color: newsPalette.clusterText,
+                        border: `2px solid ${newsPalette.clusterRing}`,
+                      }}
+                    >
+                      {formatNumber(12, language)}
                     </span>
                   }
                 >

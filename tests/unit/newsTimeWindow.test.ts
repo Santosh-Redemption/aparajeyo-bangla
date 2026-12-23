@@ -8,15 +8,13 @@ import {
 } from '../../src/features/news';
 import {
   NEWS_PIN_LAYER_IDS,
-  NEWS_SPIDER_LINES_SOURCE_ID,
   applyNewsCountsToCentroids,
-  buildNewsClusterIconImageExpression,
   buildNewsLayers,
   buildNewsPinIconImageExpression,
   buildNewsPinIconSizeExpression,
   getNewsLayerFilters,
   getNewsPinOpacity,
-  prepareHybridNewsFeatures,
+  prepareAdaptiveDensityNewsFeatures,
 } from '../../src/components/map/layers/news';
 import { NEWS_CLUSTER_SOURCE_OPTIONS } from '../../src/components/map/layers/types';
 import { NEWS_PIN_PALETTE } from '../../src/components/map/newsIcons';
@@ -192,6 +190,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       'all',
       ['!', ['has', 'point_count']],
       ['==', ['get', 'location_precision'], 'Exact'],
+      ['==', ['coalesce', ['get', 'colocated_count'], 1], 1],
       ['>=', ['get', 'event_time_epoch'], win.startEpoch],
       ['<=', ['get', 'event_time_epoch'], win.endEpoch],
     ]);
@@ -202,6 +201,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       'all',
       ['!', ['has', 'point_count']],
       ['==', ['get', 'location_precision'], 'Exact'],
+      ['==', ['coalesce', ['get', 'colocated_count'], 1], 1],
       ['>=', ['get', 'event_time_epoch'], liveWin.startEpoch],
     ]);
 
@@ -236,7 +236,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     assert.equal(count2200.features[0]?.properties?.newsCount, 2);
   });
 
-  it('omits legacy density/ring layers and exposes Hybrid layers for News and Travel overlays', () => {
+  it('omits legacy density/ring layers and exposes Option 1 adaptive layers for News and Travel overlays', () => {
     const newsLayers = buildNewsLayers({
       theme: 'light',
       language: 'en',
@@ -251,15 +251,14 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     assert.deepEqual(ids, [...NEWS_PIN_LAYER_IDS]);
 
     const byId = new Map(newsLayers.map((l) => [l.id, l]));
-    assert.equal(byId.get('news-spider-lines')?.type, 'line');
-    assert.equal((byId.get('news-spider-lines') as { source?: string })?.source, NEWS_SPIDER_LINES_SOURCE_ID);
-    assert.equal(byId.get('news-clusters')?.type, 'symbol');
+    assert.equal(byId.get('news-clusters')?.type, 'circle');
     assert.equal(byId.get('news-cluster-count')?.type, 'symbol');
     assert.equal(byId.get('news-pins-selected-halo')?.type, 'circle');
     assert.equal(byId.get('news-pins-district')?.type, 'symbol');
     assert.equal(byId.get('news-pins-upazila')?.type, 'symbol');
     assert.equal(byId.get('news-pins-exact')?.type, 'symbol');
-    assert.equal(byId.get('news-pins-stack-badge')?.type, 'symbol');
+    assert.equal(byId.get('news-pins-colocated')?.type, 'circle');
+    assert.equal(byId.get('news-pins-colocated-count')?.type, 'symbol');
     assert.equal(byId.get('news-pins-alert-pip')?.type, 'symbol');
     assert.equal(byId.get('news-pins-label')?.type, 'symbol');
 
@@ -325,23 +324,19 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       selectedDistrictCode: null,
     });
     const lightCluster = lightLayers.find((l) => l.id === 'news-clusters') as {
-      layout?: Record<string, unknown>;
+      paint?: Record<string, unknown>;
     };
     const darkCluster = darkLayers.find((l) => l.id === 'news-clusters') as {
-      layout?: Record<string, unknown>;
+      paint?: Record<string, unknown>;
     };
     const darkCount = darkLayers.find((l) => l.id === 'news-cluster-count') as {
       paint?: Record<string, unknown>;
     };
-    assert.deepEqual(
-      lightCluster.layout?.['icon-image'],
-      buildNewsClusterIconImageExpression('light')
-    );
-    assert.deepEqual(
-      darkCluster.layout?.['icon-image'],
-      buildNewsClusterIconImageExpression('dark')
-    );
-    assert.equal(darkCount.paint?.['text-color'], NEWS_PIN_PALETTE.dark.pillText);
+    assert.equal(lightCluster.paint?.['circle-color'], NEWS_PIN_PALETTE.light.clusterFill);
+    assert.equal(lightCluster.paint?.['circle-stroke-color'], NEWS_PIN_PALETTE.light.clusterRing);
+    assert.equal(darkCluster.paint?.['circle-color'], NEWS_PIN_PALETTE.dark.clusterFill);
+    assert.equal(darkCluster.paint?.['circle-stroke-color'], NEWS_PIN_PALETTE.dark.clusterRing);
+    assert.equal(darkCount.paint?.['text-color'], NEWS_PIN_PALETTE.dark.clusterText);
 
     const iconSizeExpr = buildNewsPinIconSizeExpression();
     assert.equal(iconSizeExpr[0], 'interpolate');
@@ -392,11 +387,9 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     });
 
     const symbolIds = [
-      'news-clusters',
       'news-pins-exact',
       'news-pins-upazila',
       'news-pins-district',
-      'news-pins-stack-badge',
       'news-pins-alert-pip',
     ];
     for (const id of symbolIds) {
@@ -409,20 +402,45 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       assert.equal(circleOpacityCall, undefined, `${id} must not set circle-opacity`);
     }
 
-    const spiderOpacityCall = paintCalls.find(
-      (c) => c[0] === 'news-spider-lines' && c[1] === 'line-opacity'
+    const clusterColorCall = paintCalls.find(
+      (c) => c[0] === 'news-clusters' && c[1] === 'circle-color'
     );
-    assert.ok(spiderOpacityCall, 'news-spider-lines must set line-opacity');
+    assert.equal(clusterColorCall?.[2], NEWS_PIN_PALETTE.dark.clusterFill);
+
+    const clusterRingCall = paintCalls.find(
+      (c) => c[0] === 'news-clusters' && c[1] === 'circle-stroke-color'
+    );
+    assert.equal(clusterRingCall?.[2], NEWS_PIN_PALETTE.dark.clusterRing);
 
     const clusterTextCall = paintCalls.find(
       (c) => c[0] === 'news-cluster-count' && c[1] === 'text-color'
     );
-    assert.equal(clusterTextCall?.[2], NEWS_PIN_PALETTE.dark.pillText);
+    assert.equal(clusterTextCall?.[2], NEWS_PIN_PALETTE.dark.clusterText);
 
-    const stackTextOpacityCall = paintCalls.find(
-      (c) => c[0] === 'news-pins-stack-badge' && c[1] === 'text-opacity'
+    const colocatedColorCall = paintCalls.find(
+      (c) => c[0] === 'news-pins-colocated' && c[1] === 'circle-color'
     );
-    assert.ok(stackTextOpacityCall, 'news-pins-stack-badge must set text-opacity');
+    assert.equal(colocatedColorCall?.[2], NEWS_PIN_PALETTE.dark.clusterFill);
+
+    const colocatedRingCall = paintCalls.find(
+      (c) => c[0] === 'news-pins-colocated' && c[1] === 'circle-stroke-color'
+    );
+    assert.equal(colocatedRingCall?.[2], NEWS_PIN_PALETTE.dark.clusterRing);
+
+    const colocatedOpacityCall = paintCalls.find(
+      (c) => c[0] === 'news-pins-colocated' && c[1] === 'circle-opacity'
+    );
+    assert.ok(colocatedOpacityCall, 'news-pins-colocated must set circle-opacity');
+
+    const colocatedTextColorCall = paintCalls.find(
+      (c) => c[0] === 'news-pins-colocated-count' && c[1] === 'text-color'
+    );
+    assert.equal(colocatedTextColorCall?.[2], NEWS_PIN_PALETTE.dark.clusterText);
+
+    const colocatedTextOpacityCall = paintCalls.find(
+      (c) => c[0] === 'news-pins-colocated-count' && c[1] === 'text-opacity'
+    );
+    assert.ok(colocatedTextOpacityCall, 'news-pins-colocated-count must set text-opacity');
 
     const pipIconCall = layoutCalls.find(
       (c) => c[0] === 'news-pins-alert-pip' && c[1] === 'icon-image'
@@ -467,10 +485,6 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
             type: 'geojson' as const,
             data: { type: 'FeatureCollection' as const, features: [] },
           },
-          [NEWS_SPIDER_LINES_SOURCE_ID]: {
-            type: 'geojson' as const,
-            data: { type: 'FeatureCollection' as const, features: [] },
-          },
         },
         layers,
       };
@@ -485,34 +499,32 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
         layout?: Record<string, unknown>;
       };
       const pipOffset = pipLayer.layout?.['icon-offset'];
-      const pipOffsetJson = JSON.stringify(pipOffset);
       assert.ok(
         Array.isArray(pipOffset) &&
-          pipOffset[0] === 'case' &&
-          pipOffsetJson.includes('"Exact"') &&
-          pipOffsetJson.includes('"District-wide"'),
-        'news-pins-alert-pip icon-offset must shift per stack_extra and match Exact and District-wide shapes'
+          pipOffset[0] === 'match' &&
+          pipOffset.includes('Exact') &&
+          pipOffset.includes('District-wide'),
+        'news-pins-alert-pip icon-offset must match Exact and District-wide pin shapes explicitly'
       );
     }
   });
 
-  it('configures NEWS_CLUSTER_SOURCE_OPTIONS for Hybrid Lead Icon +N stacks', () => {
-    assert.equal(NEWS_CLUSTER_SOURCE_OPTIONS.clusterMaxZoom, 11);
-    assert.equal(NEWS_CLUSTER_SOURCE_OPTIONS.clusterRadius, 34);
-    const props = (NEWS_CLUSTER_SOURCE_OPTIONS as { clusterProperties?: Record<string, unknown> }).clusterProperties;
-    assert.ok(props?.leadRank, 'clusterProperties must define leadRank');
-    assert.ok(props?.sumStack, 'clusterProperties must define sumStack');
+  it('keeps clusterMaxZoom 10, clusterRadius 42, and sums colocated counts in clusters', () => {
+    assert.equal(NEWS_CLUSTER_SOURCE_OPTIONS.clusterMaxZoom, 10);
+    assert.equal(NEWS_CLUSTER_SOURCE_OPTIONS.clusterRadius, 42);
+    const props = (NEWS_CLUSTER_SOURCE_OPTIONS as { clusterProperties?: Record<string, unknown> })
+      .clusterProperties;
+    assert.ok(props?.sumCount, 'clusterProperties must define sumCount');
   });
 });
 
-describe('prepareHybridNewsFeatures (Option 4: Lead +N stacks, spiderfy, adaptive density)', () => {
+describe('prepareAdaptiveDensityNewsFeatures (Option 1: Adaptive Neighbor Sizing)', () => {
   function makeFc(
     items: Array<{
       id: string;
       lng: number;
       lat: number;
-      category?: NewsDaySliceFeatureCollection['features'][number]['properties']['category'];
-      isTravelAlert?: boolean;
+      districtId?: string;
       precision?: 'Exact' | 'Upazila' | 'District-wide' | 'National';
     }>
   ): NewsDaySliceFeatureCollection {
@@ -533,13 +545,13 @@ describe('prepareHybridNewsFeatures (Option 4: Lead +N stacks, spiderfy, adaptiv
         properties: {
           id: item.id,
           pin_type: 'news',
-          district_id: 'BD3026',
+          district_id: item.districtId ?? 'BD3026',
           upazila_id: null,
           location_precision: (item.precision ??
             'Upazila') as NewsDaySliceFeatureCollection['features'][number]['properties']['location_precision'],
           corroboration_index: 60,
-          category: item.category ?? 'civic',
-          is_travel_alert: Boolean(item.isTravelAlert),
+          category: 'civic',
+          is_travel_alert: false,
           event_time: '2026-12-08T10:00:00+06:00',
           event_time_epoch: epochBst(DATE, 10, 0),
           headline_en: `Headline ${item.id}`,
@@ -549,101 +561,93 @@ describe('prepareHybridNewsFeatures (Option 4: Lead +N stacks, spiderfy, adaptiv
     };
   }
 
-  function dist(a: [number, number], b: [number, number]): number {
-    return Math.hypot(a[0] - b[0], a[1] - b[1]);
+  function propOf(
+    fc: NewsDaySliceFeatureCollection,
+    id: string
+  ): Record<string, unknown> {
+    const found = fc.features.find((f) => f.properties.id === id);
+    assert.ok(found, `missing feature ${id}`);
+    return found.properties as unknown as Record<string, unknown>;
   }
 
-  it('keeps isolated and National features untouched with density_scale 1 and stack_count 1', () => {
+  it('keeps isolated and National features untouched with density_scale 1 and colocated_count 1', () => {
     const fc = makeFc([
       { id: 'solo', lng: 90.41, lat: 23.81, precision: 'Exact' },
       { id: 'nat-1', lng: 90.41, lat: 23.81, precision: 'National' },
       { id: 'nat-2', lng: 90.41, lat: 23.81, precision: 'National' },
     ]);
-    const { collection, spiderLines } = prepareHybridNewsFeatures(fc);
-    assert.equal(spiderLines.features.length, 0);
-    const solo = collection.features.find((f) => f.properties.id === 'solo')!;
-    const soloProps = solo.properties as unknown as Record<string, unknown>;
+    const out = prepareAdaptiveDensityNewsFeatures(fc);
+    const solo = out.features.find((f) => f.properties.id === 'solo')!;
     assert.deepEqual(solo.geometry.coordinates, [90.41, 23.81]);
-    assert.equal(soloProps.density_scale, 1);
-    assert.equal(soloProps.stack_count, 1);
-    assert.equal(soloProps.stack_extra, 0);
+    assert.equal(propOf(out, 'solo').density_scale, 1);
+    assert.equal(propOf(out, 'solo').colocated_count, 1);
+    assert.equal(out.features.length, 3);
   });
 
-  it('collapses 4 co-located pins into 1 Lead Stack using highest-priority category without mutating input', () => {
-    const fc = makeFc([
-      { id: 'p-eco', lng: 90.41, lat: 23.81, category: 'economy' },
-      { id: 'p-pol', lng: 90.4101, lat: 23.81, category: 'politics' },
-      { id: 'p-crm', lng: 90.41, lat: 23.8101, category: 'crime', isTravelAlert: true },
-      { id: 'p-edu', lng: 90.4102, lat: 23.8101, category: 'education' },
-    ]);
-    const { collection, spiderLines } = prepareHybridNewsFeatures(fc);
-    assert.equal(collection.features.length, 1);
-    assert.equal(spiderLines.features.length, 0);
-    const lead = collection.features[0];
-    const props = lead.properties as unknown as Record<string, unknown>;
-    assert.equal(lead.properties.category, 'crime');
-    assert.equal(lead.properties.is_travel_alert, true);
-    assert.equal(props.stack_count, 4);
-    assert.equal(props.stack_extra, 3);
-    assert.ok(typeof props.stack_key === 'string' && props.stack_key.length > 0);
-    // Input untouched
-    assert.equal(fc.features.length, 4);
+  it('scales neighbor pins across 0.86 / 0.72 / 0.58 tiers based on proximity and count', () => {
+    // 1 neighbor within 0.018 (outside 0.006) -> 0.86
+    const pair = prepareAdaptiveDensityNewsFeatures(
+      makeFc([
+        { id: 'p1', lng: 90.1, lat: 23.1 },
+        { id: 'p2', lng: 90.11, lat: 23.1 },
+      ])
+    );
+    assert.equal(propOf(pair, 'p1').density_scale, 0.86);
+    assert.equal(propOf(pair, 'p2').density_scale, 0.86);
+
+    // 2 neighbors within 0.018 (outside 0.006) -> 0.72 for center pin
+    const trio = prepareAdaptiveDensityNewsFeatures(
+      makeFc([
+        { id: 't-center', lng: 90.2, lat: 23.2 },
+        { id: 't-left', lng: 90.19, lat: 23.2 },
+        { id: 't-right', lng: 90.21, lat: 23.2 },
+      ])
+    );
+    assert.equal(propOf(trio, 't-center').density_scale, 0.72);
+    assert.equal(propOf(trio, 't-left').density_scale, 0.86);
+
+    // 4+ neighbors within 0.018 -> 0.58 for center pin
+    const crowd = prepareAdaptiveDensityNewsFeatures(
+      makeFc([
+        { id: 'c0', lng: 90.3, lat: 23.3 },
+        { id: 'c1', lng: 90.31, lat: 23.3 },
+        { id: 'c2', lng: 90.29, lat: 23.3 },
+        { id: 'c3', lng: 90.3, lat: 23.31 },
+        { id: 'c4', lng: 90.3, lat: 23.29 },
+      ])
+    );
+    assert.equal(propOf(crowd, 'c0').density_scale, 0.58);
+
+    // Distinct nearby landmarks 0.003 (~330m) apart stay separate with 0.58
+    const closeDistinct = prepareAdaptiveDensityNewsFeatures(
+      makeFc([
+        { id: 'l1', lng: 90.4, lat: 23.75 },
+        { id: 'l2', lng: 90.403, lat: 23.75 },
+      ])
+    );
+    assert.equal(closeDistinct.features.length, 2);
+    assert.equal(propOf(closeDistinct, 'l1').colocated_count, 1);
+    assert.equal(propOf(closeDistinct, 'l2').colocated_count, 1);
+    assert.equal(propOf(closeDistinct, 'l1').density_scale, 0.58);
+    assert.equal(propOf(closeDistinct, 'l2').density_scale, 0.58);
   });
 
-  it('fans out <=6 stack stories radially with spider lines when expandedStackKey matches, and keeps >6 collapsed', () => {
-    const smallFc = makeFc([
-      { id: 's1', lng: 90.41, lat: 23.81, category: 'crime' },
-      { id: 's2', lng: 90.41, lat: 23.81, category: 'politics' },
-      { id: 's3', lng: 90.41, lat: 23.81, category: 'transport' },
-      { id: 's4', lng: 90.41, lat: 23.81, category: 'economy' },
-    ]);
-    const collapsed = prepareHybridNewsFeatures(smallFc);
-    const stackKey = String((collapsed.collection.features[0].properties as unknown as Record<string, unknown>).stack_key);
-
-    const expanded = prepareHybridNewsFeatures(smallFc, { expandedStackKey: stackKey, zoom: 12 });
-    assert.equal(expanded.collection.features.length, 4);
-    assert.equal(expanded.spiderLines.features.length, 4);
-    const coords = expanded.collection.features.map((f) => f.geometry.coordinates as [number, number]);
-    for (let i = 0; i < coords.length; i++) {
-      const p = expanded.collection.features[i].properties as unknown as Record<string, unknown>;
-      assert.equal(p.is_spiderfied, true);
-      for (let j = i + 1; j < coords.length; j++) {
-        assert.ok(dist(coords[i], coords[j]) > 0.0005, 'spiderfied pins must separate cleanly');
-      }
-    }
-
-    const largeFc = makeFc(
-      Array.from({ length: 10 }, (_, idx) => ({
-        id: `big-${idx}`,
-        lng: 90.41,
+  it('collapses 11 exact same-centroid stories into 1 frosted count pill without mutating input', () => {
+    const fc = makeFc(
+      Array.from({ length: 11 }, (_, i) => ({
+        id: `same-${String(i).padStart(2, '0')}`,
+        lng: 90.41 + (i % 2) * 0.0001,
         lat: 23.81,
-        category: 'politics' as const,
+        districtId: 'BD3026',
       }))
     );
-    const largeCollapsed = prepareHybridNewsFeatures(largeFc);
-    const largeKey = String((largeCollapsed.collection.features[0].properties as unknown as Record<string, unknown>).stack_key);
-    const largeTryExpand = prepareHybridNewsFeatures(largeFc, { expandedStackKey: largeKey, zoom: 12 });
-    assert.equal(largeTryExpand.collection.features.length, 1);
-    assert.equal(largeTryExpand.spiderLines.features.length, 0);
-  });
-
-  it('applies adaptive neighbor density_scale (0.74 for 4 nearby landmarks vs 1.0 for isolated pin)', () => {
-    const fc = makeFc([
-      { id: 'n1', lng: 90.38, lat: 23.75 },
-      { id: 'n2', lng: 90.388, lat: 23.75 },
-      { id: 'n3', lng: 90.38, lat: 23.758 },
-      { id: 'n4', lng: 90.388, lat: 23.758 },
-      { id: 'far', lng: 90.6, lat: 23.9 },
-    ]);
-    const { collection } = prepareHybridNewsFeatures(fc);
-    assert.equal(collection.features.length, 5);
-    const byId = new Map(
-      collection.features.map((f) => [f.properties.id, f.properties as unknown as Record<string, unknown>])
-    );
-    assert.equal(byId.get('n1')?.density_scale, 0.74);
-    assert.equal(byId.get('n2')?.density_scale, 0.74);
-    assert.equal(byId.get('n3')?.density_scale, 0.74);
-    assert.equal(byId.get('n4')?.density_scale, 0.74);
-    assert.equal(byId.get('far')?.density_scale, 1);
+    const out = prepareAdaptiveDensityNewsFeatures(fc);
+    assert.equal(out.features.length, 1);
+    const props = out.features[0].properties as unknown as Record<string, unknown>;
+    assert.equal(props.colocated_count, 11);
+    assert.equal(props.density_scale, 1);
+    assert.equal(out.features[0].properties.district_id, 'BD3026');
+    // Original input untouched
+    assert.equal(fc.features.length, 11);
   });
 });

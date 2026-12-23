@@ -37,7 +37,6 @@ import { useMapStore } from '@/store/useMapStore';
 import { useRegisterFitDistrictBounds } from '../MapContext';
 import {
   DEVELOPING_EVENT_PINS_SOURCE_ID,
-  MAX_SPIDERFY_STACK_SIZE,
   computeFeatureBounds,
   getAffectedDistrictSlugs,
   getDevelopingEventAccentColor,
@@ -74,7 +73,6 @@ export interface UseDistrictInteractionsParams {
   selectedAlertIdRef: React.MutableRefObject<string | null>;
   hoveredEventStepIdRef: React.MutableRefObject<string | null>;
   weatherSnapshotsRef?: React.MutableRefObject<Map<string, ActiveDistrictWeatherSnapshot>>;
-  setExpandedNewsStackKey?: React.Dispatch<React.SetStateAction<string | null>>;
 }
 
 /**
@@ -98,7 +96,6 @@ export function useDistrictInteractions({
   selectedAlertIdRef,
   hoveredEventStepIdRef,
   weatherSnapshotsRef,
-  setExpandedNewsStackKey,
 }: UseDistrictInteractionsParams) {
   const theme = useMapStore((s) => s.theme);
   const language = useMapStore((s) => s.language);
@@ -646,7 +643,7 @@ export function useDistrictInteractions({
 
       setEventStepHoverState(null);
 
-      // 2b. Check active News pin / stack / cluster layers (News lens or co-rendered Travel news alerts)
+      // 2b. Check active News pin / colocated pill / cluster layers (News lens or co-rendered Travel news alerts)
       if (
         (lensRef.current === 'news' ||
           (lensRef.current === 'travel' && travelShowNewsAlertsRef.current)) &&
@@ -654,11 +651,11 @@ export function useDistrictInteractions({
       ) {
         const newsLayers = [
           'news-pins-alert-pip',
-          'news-pins-stack-badge',
           'news-pins-exact',
           'news-pins-upazila',
           'news-pins-district',
-          'news-cluster-count',
+          'news-pins-colocated-count',
+          'news-pins-colocated',
           'news-clusters',
         ].filter((id) => map.getLayer(id));
 
@@ -674,9 +671,18 @@ export function useDistrictInteractions({
             clearDistrictHover();
             canvas.style.cursor = 'pointer';
 
-            if (hit.layer.id === 'news-clusters' || hit.layer.id === 'news-cluster-count') {
+            if (
+              hit.layer.id === 'news-clusters' ||
+              hit.layer.id === 'news-pins-colocated' ||
+              hit.layer.id === 'news-pins-colocated-count'
+            ) {
               setNewsHoverState(null);
-              const count = Number(hit.properties?.sumStack ?? hit.properties?.point_count ?? 0);
+              const count = Number(
+                hit.properties?.sumCount ??
+                  hit.properties?.colocated_count ??
+                  hit.properties?.point_count ??
+                  0
+              );
               if (tooltipRef.current) {
                 renderNewsClusterTooltip(tooltipRef.current, {
                   count,
@@ -709,7 +715,6 @@ export function useDistrictInteractions({
               const rawScore = Number(hit.properties?.corroboration_index ?? 0);
               const corroborationIndex = Number.isFinite(rawScore) ? Math.round(rawScore) : 0;
               const isTravelAlert = Boolean(hit.properties?.is_travel_alert);
-              const stackCount = Number(hit.properties?.stack_count ?? 1);
 
               renderNewsPinTooltip(tooltipRef.current, {
                 headline,
@@ -718,13 +723,6 @@ export function useDistrictInteractions({
                 corroborationIndex,
                 isTravelAlert,
                 language: currentLang,
-                stackCount: stackCount >= 2 ? stackCount : undefined,
-                stackAction:
-                  stackCount >= 2
-                    ? stackCount <= MAX_SPIDERFY_STACK_SIZE
-                      ? 'fanout'
-                      : 'drawer'
-                    : undefined,
               });
               showClampedTooltip(tooltipRef.current, e.point);
             }
@@ -846,7 +844,6 @@ export function useDistrictInteractions({
       }
 
       const features = map.queryRenderedFeatures(e.point, { layers: interactiveLayers });
-      setExpandedNewsStackKey?.(null);
       if (features.length > 0) {
         canvas.style.cursor = 'pointer';
         const feat = features[0];
@@ -1041,7 +1038,7 @@ export function useDistrictInteractions({
         }
       }
 
-      // 2b. Check News clusters, Lead +N stacks & individual News pins (News lens or co-rendered Travel news alerts)
+      // 2b. Check News clusters, exact-centroid count pills & News pins (News lens or co-rendered Travel news alerts)
       if (
         (lensRef.current === 'news' ||
           (lensRef.current === 'travel' && travelShowNewsAlertsRef.current)) &&
@@ -1049,11 +1046,11 @@ export function useDistrictInteractions({
       ) {
         const newsInteractiveLayers = [
           'news-pins-alert-pip',
-          'news-pins-stack-badge',
           'news-pins-exact',
           'news-pins-upazila',
           'news-pins-district',
-          'news-cluster-count',
+          'news-pins-colocated-count',
+          'news-pins-colocated',
           'news-clusters',
         ].filter((id) => map.getLayer(id));
 
@@ -1068,8 +1065,7 @@ export function useDistrictInteractions({
           }
           if (newsHits.length > 0) {
             const hit = newsHits[0];
-            if (hit.layer.id === 'news-clusters' || hit.layer.id === 'news-cluster-count') {
-              setExpandedNewsStackKey?.(null);
+            if (hit.layer.id === 'news-clusters') {
               const clusterId = Number(hit.properties?.cluster_id);
               const src = map.getSource('news-pins') as GeoJSONSource | undefined;
               const geomCoords =
@@ -1080,38 +1076,31 @@ export function useDistrictInteractions({
                 src
                   .getClusterExpansionZoom(clusterId)
                   .then((zoom) => {
-                    map.easeTo({ center: geomCoords, zoom: Math.min(zoom + 0.5, 13.5) });
+                    map.easeTo({ center: geomCoords, zoom: Math.min(zoom + 0.5, 16.5) });
                   })
                   .catch(() => {});
               }
               return;
             }
 
+            if (
+              hit.layer.id === 'news-pins-colocated' ||
+              hit.layer.id === 'news-pins-colocated-count'
+            ) {
+              const slug = districtPcodeToSlug(String(hit.properties?.district_id ?? ''));
+              if (slug) {
+                selectDistrict(slug, 'news');
+              }
+              return;
+            }
+
             if (hit.properties?.pin_type === NEWS_OVERLAY_SPEC.pin_type) {
-              const stackCount = Number(hit.properties?.stack_count ?? 1);
-              const stackKey = String(hit.properties?.stack_key ?? '');
+              const pinId = String(hit.properties.id ?? hit.id ?? '');
+              if (!pinId) return;
               const coords: [number, number] =
                 hit.geometry.type === 'Point'
                   ? (hit.geometry.coordinates as [number, number])
                   : [e.lngLat.lng, e.lngLat.lat];
-
-              if (stackCount >= 2 && stackKey) {
-                if (stackCount <= MAX_SPIDERFY_STACK_SIZE && setExpandedNewsStackKey) {
-                  setExpandedNewsStackKey((prev) => (prev === stackKey ? null : stackKey));
-                  return;
-                }
-                setExpandedNewsStackKey?.(null);
-                const slug = districtPcodeToSlug(String(hit.properties?.district_id ?? ''));
-                if (slug) {
-                  selectDistrict(slug, 'news');
-                } else {
-                  map.easeTo({ center: coords, zoom: Math.min(map.getZoom() + 2, 16) });
-                }
-                return;
-              }
-
-              const pinId = String(hit.properties.id ?? hit.id ?? '');
-              if (!pinId) return;
               if (lensRef.current === 'travel') {
                 openCoRenderedTravelAlertPin(pinId, coords);
               } else {
@@ -1163,7 +1152,6 @@ export function useDistrictInteractions({
       if (interactiveLayers.length === 0) return;
 
       const features = map.queryRenderedFeatures(e.point, { layers: interactiveLayers });
-      setExpandedNewsStackKey?.(null);
       if (features.length > 0) {
         const feat = features[0];
         const code = feat.properties?.district_code as string;
@@ -1210,7 +1198,6 @@ export function useDistrictInteractions({
     hoveredAlertIdRef,
     hoveredEventStepIdRef,
     weatherSnapshotsRef,
-    setExpandedNewsStackKey,
     selectDistrict,
     setOverlay,
     openFoodPin,

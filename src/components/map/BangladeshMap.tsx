@@ -76,9 +76,7 @@ export default function BangladeshMap() {
   const foodGeoJsonRef = useRef<FoodPinsFeatureCollection | null>(null);
   const travelGeoJsonRef = useRef<TravelPinsFeatureCollection | null>(null);
   const newsGeoJsonRef = useRef<NewsDaySliceFeatureCollection | null>(null);
-  const newsSpiderLinesRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const alertGeoJsonRef = useRef<AlertOverlayFeatureCollection | null>(null);
-  const [expandedNewsStackKey, setExpandedNewsStackKey] = useState<string | null>(null);
   const developingEventPinsRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const developingEventTrajectoryRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const summariesRef = useRef<Map<string, DistrictSummary>>(new Map());
@@ -212,7 +210,6 @@ export default function BangladeshMap() {
       foodPins: foodGeoJsonRef.current,
       travelPins: travelGeoJsonRef.current,
       newsPins: newsGeoJsonRef.current,
-      newsSpiderLines: newsSpiderLinesRef.current,
       alertPins: alertGeoJsonRef.current,
       developingEventPins: developingEventPinsRef.current,
       developingEventTrajectory: developingEventTrajectoryRef.current,
@@ -236,7 +233,6 @@ export default function BangladeshMap() {
     selectedAlertIdRef,
     hoveredEventStepIdRef,
     weatherSnapshotsRef,
-    setExpandedNewsStackKey,
   });
   const flyToDistrictRef = useRef(flyToDistrict);
   useLayoutEffect(() => {
@@ -262,10 +258,7 @@ export default function BangladeshMap() {
     containerRef,
     districtCentroidsGeoJsonRef,
     newsGeoJsonRef,
-    newsSpiderLinesRef,
     selectedNewsIdRef,
-    expandedNewsStackKey,
-    setExpandedNewsStackKey,
   });
 
   useAlertsSync({
