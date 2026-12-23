@@ -75,10 +75,14 @@ function getPreparedNewsPinsData(
   newsPins: MapDataSnapshot['newsPins']
 ): GeoJSON.FeatureCollection {
   if (!newsPins) return EMPTY_GEOJSON;
-  const firstProps = newsPins.features[0]?.properties as unknown as
-    | Record<string, unknown>
-    | undefined;
-  if (firstProps && 'density_scale' in firstProps) {
+  const allPrepared = newsPins.features.every((f) => {
+    const props = f.properties as unknown as Record<string, unknown>;
+    return (
+      (f.properties.location_precision as string) !== 'National' &&
+      'density_scale' in props
+    );
+  });
+  if (allPrepared) {
     return newsPins;
   }
   return prepareAdaptiveDensityNewsFeatures(newsPins);

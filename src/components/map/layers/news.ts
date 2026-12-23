@@ -160,40 +160,57 @@ const NEIGHBOR_RADIUS_DEG = 0.018; // ~2km neighborhood density radius
 
 /**
  * Option 1 (Adaptive Neighbor Sizing) preprocessor (pure & immutable):
- * - Passes `'National'` and non-Point features through untouched.
- * - Collapses exact same-centroid stories (`<= 0.0005°` / ~55m) into ONE frosted count pill
- *   feature (`colocated_count: n`, `density_scale: 1`).
+ * - Strips `'National'` and non-Point features (and non-finite coordinates).
+ * - Deterministically sorts localized features by `id` before grouping.
+ * - Collapses exact same-centroid stories (`<= 0.0005°` / ~55m) sharing the same
+ *   `district_id` (case-insensitive) into ONE frosted count pill feature
+ *   (`colocated_count`, `has_travel_alert`, `colocated_member_ids`, `density_scale: 1`).
+ * - Idempotent across repeated passes (preserves/sums existing `colocated_count`,
+ *   ORs `has_travel_alert`, and unions deduplicated sorted `colocated_member_ids`).
  * - Leaves distinct nearby landmarks separate and computes `density_scale` from neighbors:
  *   - `closeNeighbors >= 1` (`<= 0.006°`) OR `neighbors >= 4` (`<= 0.018°`) -> `0.58`
  *   - `neighbors >= 2` -> `0.72`
  *   - `neighbors === 1` -> `0.86`
  *   - Isolated (`0` neighbors) -> `1`
  */
+function compareLex(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 export function prepareAdaptiveDensityNewsFeatures(
   fc: NewsDaySliceFeatureCollection
 ): NewsDaySliceFeatureCollection {
-  const nationalFeatures: NewsDaySliceFeatureCollection['features'] = [];
+  const localized: NewsDaySliceFeatureCollection['features'] = [];
+  for (const f of fc.features) {
+    if ((f.properties.location_precision as string) === 'National') continue;
+    if (f.geometry?.type !== 'Point') continue;
+    const [lng, lat] = f.geometry.coordinates;
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
+    localized.push(f);
+  }
+
+  localized.sort((a, b) =>
+    compareLex(
+      String(a.properties.id ?? a.id ?? ''),
+      String(b.properties.id ?? b.id ?? '')
+    )
+  );
+
   const localizedGroups: Array<{
     lng: number;
     lat: number;
+    districtId: string;
     items: NewsDaySliceFeatureCollection['features'];
   }> = [];
 
-  for (const f of fc.features) {
-    if ((f.properties.location_precision as string) === 'National') {
-      nationalFeatures.push(f);
-      continue;
-    }
-    if (f.geometry?.type !== 'Point') {
-      nationalFeatures.push(f);
-      continue;
-    }
+  for (const f of localized) {
     const [lng, lat] = f.geometry.coordinates;
-    if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
+    const districtId = (f.properties.district_id ?? '').toUpperCase();
 
     let matched = false;
     for (const grp of localizedGroups) {
       if (
+        districtId === grp.districtId &&
         Math.abs(lng - grp.lng) <= EXACT_COLLISION_DEG &&
         Math.abs(lat - grp.lat) <= EXACT_COLLISION_DEG &&
         Math.hypot(lng - grp.lng, lat - grp.lat) <= EXACT_COLLISION_DEG
@@ -204,43 +221,54 @@ export function prepareAdaptiveDensityNewsFeatures(
       }
     }
     if (!matched) {
-      localizedGroups.push({ lng, lat, items: [f] });
+      localizedGroups.push({ lng, lat, districtId, items: [f] });
     }
   }
 
   const collapsed: NewsDaySliceFeatureCollection['features'] = localizedGroups.map((grp) => {
-    if (grp.items.length === 1) {
-      const only = grp.items[0];
-      return {
-        ...only,
-        properties: {
-          ...only.properties,
-          colocated_count: 1,
-        } as typeof only.properties,
-      };
-    }
-
-    const sorted = grp.items.slice().sort((a, b) => {
-      const idA = String(a.properties.id ?? a.id ?? '');
-      const idB = String(b.properties.id ?? b.id ?? '');
-      return idA < idB ? -1 : idA > idB ? 1 : 0;
-    });
+    let totalCount = 0;
+    let hasTravelAlert = false;
+    const memberIdSet = new Set<string>();
     let sumLng = 0;
     let sumLat = 0;
-    for (const item of sorted) {
+
+    for (const item of grp.items) {
+      const props = item.properties as unknown as Record<string, unknown>;
+      const rawCount = Number(props.colocated_count ?? 1);
+      totalCount += Number.isFinite(rawCount) ? Math.max(1, rawCount) : 1;
+      if (props.has_travel_alert || item.properties.is_travel_alert) {
+        hasTravelAlert = true;
+      }
+      const existingIds = props.colocated_member_ids;
+      if (Array.isArray(existingIds) && existingIds.length > 0) {
+        for (const rawId of existingIds) {
+          const id = String(rawId ?? '');
+          if (id) memberIdSet.add(id);
+        }
+      } else {
+        const id = String(item.properties.id ?? item.id ?? '');
+        if (id) memberIdSet.add(id);
+      }
       sumLng += item.geometry.coordinates[0];
       sumLat += item.geometry.coordinates[1];
     }
-    const rep = sorted[0];
+
+    const rep = grp.items[0];
+    const memberIds = Array.from(memberIdSet).sort(compareLex);
     return {
       ...rep,
-      geometry: {
-        ...rep.geometry,
-        coordinates: [sumLng / sorted.length, sumLat / sorted.length],
-      },
+      geometry:
+        grp.items.length === 1
+          ? rep.geometry
+          : {
+              ...rep.geometry,
+              coordinates: [sumLng / grp.items.length, sumLat / grp.items.length],
+            },
       properties: {
         ...rep.properties,
-        colocated_count: sorted.length,
+        colocated_count: totalCount,
+        has_travel_alert: hasTravelAlert,
+        colocated_member_ids: memberIds,
       } as typeof rep.properties,
     };
   });
@@ -296,33 +324,68 @@ export function prepareAdaptiveDensityNewsFeatures(
 
   return {
     ...fc,
-    features: [...nationalFeatures, ...finalLocalized],
+    features: finalLocalized,
   };
 }
 
-export function applyNewsCountsToCentroids(
-  centroids: GeoJSON.FeatureCollection,
-  newsFc: NewsDaySliceFeatureCollection | null,
-  timeWindow: NewsTimeWindow | null
-): GeoJSON.FeatureCollection {
-  const countsBySlug = new Map<string, number>();
-  if (newsFc) {
-    for (const feature of newsFc.features) {
-      if ((feature.properties.location_precision as string) === 'National' || !feature.properties.district_id) {
-        continue;
+/**
+ * Maps every member ID in `colocated_member_ids` (or feature `id`) to its
+ * displayed representative feature `id`.
+ */
+export function buildColocatedMemberRepMap(
+  fc: NewsDaySliceFeatureCollection | null
+): Map<string, string> {
+  const repMap = new Map<string, string>();
+  if (!fc) return repMap;
+  for (const feature of fc.features) {
+    const repId = String(feature.properties.id ?? feature.id ?? '');
+    if (!repId) continue;
+    repMap.set(repId, repId);
+    const props = feature.properties as unknown as Record<string, unknown>;
+    const memberIds = props.colocated_member_ids;
+    if (Array.isArray(memberIds)) {
+      for (const rawId of memberIds) {
+        const memberId = String(rawId ?? '');
+        if (memberId) repMap.set(memberId, repId);
       }
-      if (!isEpochInNewsWindow(feature.properties.event_time_epoch, timeWindow)) {
-        continue;
-      }
-      const slug = districtPcodeToSlug(feature.properties.district_id);
-      if (!slug) continue;
-      countsBySlug.set(slug, (countsBySlug.get(slug) ?? 0) + 1);
     }
   }
+  return repMap;
+}
 
+function computeNewsCountsByDistrictSlug(
+  newsFc: NewsDaySliceFeatureCollection | null,
+  timeWindow: NewsTimeWindow | null
+): Map<string, number> {
+  const countsBySlug = new Map<string, number>();
+  if (!newsFc) return countsBySlug;
+  for (const feature of newsFc.features) {
+    if (
+      (feature.properties.location_precision as string) === 'National' ||
+      !feature.properties.district_id
+    ) {
+      continue;
+    }
+    if (!isEpochInNewsWindow(feature.properties.event_time_epoch, timeWindow)) {
+      continue;
+    }
+    const slug = districtPcodeToSlug(feature.properties.district_id);
+    if (!slug) continue;
+    const props = feature.properties as unknown as Record<string, unknown>;
+    const rawCount = Number(props.colocated_count ?? 1);
+    const increment = Number.isFinite(rawCount) ? Math.max(1, rawCount) : 1;
+    countsBySlug.set(slug, (countsBySlug.get(slug) ?? 0) + increment);
+  }
+  return countsBySlug;
+}
+
+function stampNewsCounts(
+  fc: GeoJSON.FeatureCollection,
+  countsBySlug: Map<string, number>
+): GeoJSON.FeatureCollection {
   return {
-    ...centroids,
-    features: centroids.features.map((f) => {
+    ...fc,
+    features: fc.features.map((f) => {
       const slug = String(f.properties?.district_code ?? '');
       return {
         ...f,
@@ -333,6 +396,22 @@ export function applyNewsCountsToCentroids(
       };
     }),
   };
+}
+
+export function applyNewsCountsToCentroids(
+  centroids: GeoJSON.FeatureCollection,
+  newsFc: NewsDaySliceFeatureCollection | null,
+  timeWindow: NewsTimeWindow | null
+): GeoJSON.FeatureCollection {
+  return stampNewsCounts(centroids, computeNewsCountsByDistrictSlug(newsFc, timeWindow));
+}
+
+export function applyNewsCountsToDistricts(
+  districts: GeoJSON.FeatureCollection,
+  newsFc: NewsDaySliceFeatureCollection | null,
+  timeWindow: NewsTimeWindow | null
+): GeoJSON.FeatureCollection {
+  return stampNewsCounts(districts, computeNewsCountsByDistrictSlug(newsFc, timeWindow));
 }
 
 /**
