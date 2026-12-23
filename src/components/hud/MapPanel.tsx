@@ -309,6 +309,8 @@ export default function MapPanel({
       ? 400
       : 360;
 
+  const isDistrictCard = testId === 'district-drawer';
+
   return (
     <>
       {/* Modal backdrop ONLY for mobile full-height sheet */}
@@ -333,20 +335,31 @@ export default function MapPanel({
         aria-labelledby={headingId}
         tabIndex={-1}
         className={cn(
-          'pointer-events-auto fixed z-40 flex flex-col border focus:outline-none',
+          'pointer-events-auto fixed z-40 flex flex-col focus:outline-none',
           // The minimized bar's buttons respond past its edges, so nothing may clip them
           isMobile || !panelMinimized ? 'overflow-hidden' : 'overflow-visible',
-          // Solid, with no backdrop blur over the map canvas (PRD decision 23)
-          isDark ? 'bg-slate-950 text-slate-100' : 'bg-white text-slate-900',
+          // Neo-brutalist collector-card frame for District Cards; calm editorial shell for Place Cards
+          isDistrictCard
+            ? isDark
+              ? 'border-2 border-slate-200/80 bg-[#121722] text-slate-100 shadow-[4px_4px_0px_#000000]'
+              : 'border-2 border-[#111827] bg-[#FFFDF7] text-[#111827] shadow-[4px_4px_0px_#111827]'
+            : cn(
+                'border',
+                isDark ? 'bg-slate-950 text-slate-100' : 'bg-white text-slate-900'
+              ),
           isMobile
-            ? 'inset-x-0 bottom-0 rounded-t-[20px] border-b-0 transition-[height,transform] duration-[var(--motion-base)] ease-[var(--motion-ease)]'
+            ? 'inset-x-0 bottom-0 rounded-t-[22px] border-b-0 transition-[height,transform] duration-[var(--motion-base)] ease-[var(--motion-ease)]'
             : panelMinimized
-              ? 'rounded-[var(--radius-hud-control)]'
-              : 'rounded-[var(--radius-hud-container)]'
+              ? 'rounded-xl'
+              : 'rounded-[20px]'
         )}
         style={{
-          borderColor: 'var(--hud-border)',
-          boxShadow: 'var(--hud-shadow)',
+          ...(!isDistrictCard
+            ? {
+                borderColor: 'var(--hud-border)',
+                boxShadow: 'var(--hud-shadow)',
+              }
+            : {}),
           ...(isMobile
             ? {
                 height: sheetHeight,

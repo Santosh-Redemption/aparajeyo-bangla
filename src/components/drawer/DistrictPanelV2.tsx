@@ -4,6 +4,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowRight,
+  Check,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -12,9 +14,11 @@ import {
   Compass,
   ExternalLink,
   Info,
+  MapPin,
   Newspaper,
   Phone,
   Shield,
+  Stamp,
   Utensils,
   X,
 } from 'lucide-react';
@@ -67,7 +71,9 @@ import {
 } from '@/i18n/map';
 import { useFitDistrictBounds } from '@/components/map/MapContext';
 import { useMapStore, type PanelSection } from '@/store/useMapStore';
+import { useProgressionStore } from '@/store/useProgressionStore';
 import type { DistrictDetail, SeverityLevel } from '@/types';
+import { DistrictBannerArt } from './DistrictBannerArt';
 import { NewsAggregatorTab } from './NewsAggregatorTab';
 import { WeatherTab } from './WeatherTab';
 import { cn } from '@/lib/utils';
@@ -95,7 +101,22 @@ function severityBadgeStyle(sev: SeverityLevel): React.CSSProperties {
 }
 
 const CARD_SURFACE_CLASS =
-  'rounded-xl border border-[var(--hud-border)] bg-slate-50/75 dark:bg-slate-900/55';
+  'rounded-xl border-2 border-[#111827] bg-white shadow-[3px_3px_0px_#111827] dark:border-slate-200/70 dark:bg-[#1A2233] dark:shadow-[3px_3px_0px_#000000]';
+
+const DISPLAY_FONT =
+  'font-[family-name:var(--font-display),var(--font-bn-sans),system-ui,sans-serif]';
+
+const BODY_FONT =
+  'font-[family-name:var(--font-bn-sans),var(--font-display),system-ui,sans-serif]';
+
+const STAT_BOX_CLASS =
+  'flex flex-col items-center justify-center rounded-xl border-2 border-[#111827] bg-white px-2 py-2.5 text-center shadow-[2px_2px_0px_#111827] transition-transform duration-100 hover:-translate-y-0.5 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none cursor-pointer dark:border-slate-200/75 dark:bg-[#1A2233] dark:shadow-[2px_2px_0px_#000000]';
+
+const LIME_CTA_CLASS =
+  'inline-flex items-center justify-center gap-2 rounded-xl border-2 border-[#111827] bg-[#D9F93D] px-4 py-2.5 text-xs font-extrabold text-[#111827] shadow-[3px_3px_0px_#111827] transition-transform duration-100 hover:bg-[#E2FF54] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none cursor-pointer dark:border-slate-100 dark:shadow-[3px_3px_0px_#000000]';
+
+const SQUARE_ICON_BTN_CLASS =
+  'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#111827] bg-white text-[#111827] shadow-[2px_2px_0px_#111827] transition-transform duration-100 hover:bg-[#FEFCE8] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none cursor-pointer dark:border-slate-200/80 dark:bg-[#1A2233] dark:text-slate-100 dark:shadow-[2px_2px_0px_#000000]';
 
 /** True when two district names read the same, whatever their case, spacing or apostrophe style. */
 function isSameName(a: string, b: string): boolean {
@@ -111,11 +132,11 @@ const LONG_NAME_LENGTH = 10;
 const MAX_BADGE_COUNT = 999;
 
 const HEADER_BUTTON_CLASS =
-  'relative flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-hud-control)] text-[var(--hud-text-muted)] hover:bg-slate-900/8 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]';
+  'relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-[#111827] bg-white text-[#111827] shadow-[2px_2px_0px_#111827] transition-transform duration-100 hover:bg-[#D9F93D] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)] dark:border-slate-200/80 dark:bg-[#121722] dark:text-slate-100 dark:shadow-[2px_2px_0px_#000000] dark:hover:bg-[#D9F93D] dark:hover:text-[#111827]';
 // Minimized desktop bar: 32px buttons that respond over 44px. The two areas meet between the
 // buttons, so one reaches left over the title and the other right past the bar.
 const MINIMIZED_BUTTON_CLASS =
-  'md:h-8 md:w-8 md:rounded-[8px] md:before:absolute md:before:-inset-y-1.5 md:before:content-[""]';
+  'md:h-7 md:w-7 md:rounded-lg md:border-[1.5px] md:shadow-none md:before:absolute md:before:-inset-y-1.5 md:before:content-[""]';
 
 function CardSectionHeader({
   icon: Icon,
@@ -127,7 +148,12 @@ function CardSectionHeader({
   title: string;
 }) {
   return (
-    <h3 className="flex items-center gap-2 border-b border-[var(--hud-border)] pb-2.5 text-xs font-semibold tracking-[0.01em] text-[var(--hud-text-muted)]">
+    <h3
+      className={cn(
+        'flex items-center gap-2 border-b-2 border-[#111827]/15 dark:border-slate-200/15 pb-2 text-xs font-extrabold tracking-[0.01em] text-[#111827] dark:text-slate-100',
+        DISPLAY_FONT
+      )}
+    >
       <Icon
         size={14}
         className={cn('shrink-0', iconClassName)}
@@ -194,6 +220,10 @@ export function DistrictPanelV2({
   const newsDate = useMapStore((s) => s.newsDate);
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
+  const isStamped = useProgressionStore((s) =>
+    selectedDistrictCode ? Boolean(s.visitedDistricts[selectedDistrictCode.toLowerCase()]) : false
+  );
+  const setPassportOpen = useProgressionStore((s) => s.setPassportOpen);
 
   // Ensure heading receives focus when DistrictPanelV2 finishes lazy-mounting
   useEffect(() => {
@@ -541,124 +571,328 @@ export function DistrictPanelV2({
     <div
       className={cn(
         'flex min-h-0 flex-1 flex-col',
+        BODY_FONT,
         // Lets the peek rows below drop themselves when the sheet is too short for them.
         isPeek && !panelMinimized && 'max-md:[container-type:size]'
       )}
     >
-      {/* Header */}
-      <div
-        className={cn(
-          'flex items-center justify-between gap-3 shrink-0',
-          // 36px plus the panel's border: a 38px bar on the desktop column
-          panelMinimized
-            ? 'px-4 py-3 md:h-9 md:gap-1 md:py-0 md:pr-0.5 md:pl-3'
-            : 'border-b px-5 py-3',
-          isPeek && !panelMinimized && 'max-md:[@container(max-height:170px)]:py-1'
-        )}
-        style={{ borderColor: 'var(--hud-border)' }}
-      >
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-baseline gap-2">
-            <h2
-              id={headingId}
-              tabIndex={-1}
-              data-testid="district-panel-title"
-              translate="no"
-              className={cn(
-                'notranslate truncate text-xl font-bold leading-snug text-[var(--hud-text)] focus:outline-none',
-                panelMinimized
-                  ? cn(
-                      'min-w-0 md:leading-relaxed',
-                      primaryName.length > LONG_NAME_LENGTH ? 'md:text-xs' : 'md:text-[13px]'
-                    )
-                  : 'max-w-full shrink-0'
-              )}
-            >
-              {primaryName}
-            </h2>
-            {!panelMinimized && secondaryName && (
-              // Not translated: a browser would turn the second name into a copy of the first
-              <p
-                data-testid="district-panel-secondary-name"
-                translate="no"
-                className="notranslate min-w-0 truncate text-sm font-medium text-[var(--hud-text-muted)]"
-              >
-                {secondaryName}
-              </p>
+      {/* Minimized compact header bar */}
+      {panelMinimized ? (
+        <div className="flex items-center justify-between gap-2 shrink-0 px-4 py-2.5 md:h-9 md:gap-1 md:py-0 md:pr-1 md:pl-3">
+          <h2
+            id={headingId}
+            tabIndex={-1}
+            data-testid="district-panel-title"
+            translate="no"
+            className={cn(
+              'notranslate min-w-0 flex-1 truncate font-extrabold text-[#111827] dark:text-slate-100 focus:outline-none md:leading-relaxed',
+              DISPLAY_FONT,
+              primaryName.length > LONG_NAME_LENGTH ? 'text-xs' : 'text-[13px]'
             )}
-          </div>
-          {!panelMinimized && isPresentValue(divisionName) && (
-            <p
-              className={cn(
-                'mt-0.5 text-xs font-medium text-[var(--hud-text-muted)]',
-                isPeek && 'max-md:[@container(max-height:170px)]:hidden'
-              )}
-            >
-              {t('panel.divisionLine', language, { division: divisionName })}
-            </p>
-          )}
-        </div>
-
-          <div className={cn('flex shrink-0 items-center gap-1', panelMinimized && 'md:gap-0')}>
+          >
+            {primaryName}
+          </h2>
+          <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
               data-testid="district-panel-minimize"
-              onClick={() => setPanelMinimized(!panelMinimized)}
-              aria-label={
-                panelMinimized
-                  ? t('panel.sheet.expand', language)
-                  : t('panel.sheet.collapse', language)
-              }
-              aria-expanded={!panelMinimized}
+              onClick={() => setPanelMinimized(false)}
+              aria-label={t('panel.sheet.expand', language)}
+              aria-expanded={false}
               className={cn(
                 HEADER_BUTTON_CLASS,
-                panelMinimized && cn(MINIMIZED_BUTTON_CLASS, 'md:before:right-0 md:before:-left-3')
+                MINIMIZED_BUTTON_CLASS,
+                'md:before:right-0 md:before:-left-3'
               )}
             >
-              {panelMinimized ? (
-                <ChevronDown size={18} aria-hidden="true" />
-              ) : (
-                <ChevronUp size={18} aria-hidden="true" />
-              )}
+              <ChevronDown size={16} aria-hidden="true" />
             </button>
-
             <button
               type="button"
               onClick={onRequestClose ?? closePanel}
               aria-label={t('panel.close', language)}
               className={cn(
                 HEADER_BUTTON_CLASS,
-                panelMinimized && cn(MINIMIZED_BUTTON_CLASS, 'md:before:left-0 md:before:-right-3')
+                MINIMIZED_BUTTON_CLASS,
+                'md:before:left-0 md:before:-right-3'
               )}
             >
-              <X size={18} aria-hidden="true" />
+              <X size={16} aria-hidden="true" />
             </button>
           </div>
         </div>
+      ) : (
+        /* Neo-Brutalist Illustrated Hero Header + Overlapping Stamp Emblem */
+        <div className="shrink-0">
+          {/* Pastel-pop illustrated landscape banner (hidden at compact mobile peek) */}
+          <div
+            className={cn(
+              'relative h-[86px] w-full overflow-hidden border-b-2 border-[#111827] dark:border-slate-200/75',
+              isPeek && 'max-md:hidden'
+            )}
+          >
+            <DistrictBannerArt
+              division={detail?.district.division ?? ''}
+              isDark={isDark}
+            />
 
-        {/* Section tabs: Overview is icon only, the rest carry a label and, where there is one, a count */}
+            {/* Floating neo-brutalist minimize & close buttons */}
+            <div className="absolute right-2.5 top-2.5 flex items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="district-panel-minimize"
+                onClick={() => setPanelMinimized(true)}
+                aria-label={t('panel.sheet.collapse', language)}
+                aria-expanded={true}
+                className={HEADER_BUTTON_CLASS}
+              >
+                <ChevronUp size={17} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={onRequestClose ?? closePanel}
+                aria-label={t('panel.close', language)}
+                className={HEADER_BUTTON_CLASS}
+              >
+                <X size={17} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {/* District identity block with overlapping square collector emblem */}
+          <div
+            className={cn(
+              'relative px-4 pt-2.5 pb-3',
+              isPeek && 'max-md:flex max-md:items-center max-md:justify-between max-md:gap-2 max-md:py-2'
+            )}
+          >
+            {/* Overlapping square badge sitting across the banner seam (hidden at peek) */}
+            <div
+              className={cn(
+                'mb-2 -mt-9 flex items-end justify-between',
+                isPeek && 'max-md:hidden'
+              )}
+            >
+              <button
+                type="button"
+                onClick={() => setPassportOpen(true, 'passport')}
+                title={t('passport.title', language)}
+                className={cn(
+                  'flex h-[52px] w-[52px] items-center justify-center rounded-2xl border-2 border-[#111827] shadow-[3px_3px_0px_#111827] transition-transform duration-100 hover:-translate-y-0.5 cursor-pointer dark:border-slate-100 dark:shadow-[3px_3px_0px_#000000]',
+                  isStamped
+                    ? 'bg-[#D9F93D] text-[#111827]'
+                    : isDark
+                      ? 'bg-[#1E293B] text-slate-100'
+                      : 'bg-white text-[#111827]'
+                )}
+              >
+                {isStamped ? (
+                  <Stamp size={24} strokeWidth={2.2} aria-hidden="true" />
+                ) : (
+                  <MapPin size={24} strokeWidth={2.2} aria-hidden="true" />
+                )}
+              </button>
+
+              {isPresentValue(divisionName) && (
+                <span
+                  className={cn(
+                    'inline-flex items-center rounded-full border-[1.5px] border-[#111827] bg-[#FEF9C3] px-2.5 py-0.5 text-[11px] font-bold text-[#111827] dark:border-slate-200/70 dark:bg-[#1E293B] dark:text-amber-200',
+                    DISPLAY_FONT
+                  )}
+                >
+                  {t('panel.divisionLine', language, { division: divisionName })}
+                </span>
+              )}
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <h2
+                  id={headingId}
+                  tabIndex={-1}
+                  data-testid="district-panel-title"
+                  translate="no"
+                  className={cn(
+                    'notranslate max-w-full truncate text-[22px] font-extrabold leading-tight tracking-[-0.02em] text-[#111827] dark:text-white focus:outline-none',
+                    DISPLAY_FONT
+                  )}
+                >
+                  {primaryName}
+                </h2>
+                {isStamped && (
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-[1.5px] border-[#111827] bg-[#D9F93D] text-[#111827]"
+                  >
+                    <Check size={12} strokeWidth={3} />
+                  </span>
+                )}
+                {secondaryName && (
+                  <p
+                    data-testid="district-panel-secondary-name"
+                    translate="no"
+                    className="notranslate min-w-0 truncate text-xs font-semibold text-[#4B5563] dark:text-slate-400"
+                  >
+                    {secondaryName}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Mobile peek fallback action buttons (since banner is hidden at peek) */}
+            {isPeek && (
+              <div className="hidden max-md:flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid="district-panel-minimize"
+                  onClick={() => setPanelMinimized(true)}
+                  aria-label={t('panel.sheet.collapse', language)}
+                  aria-expanded={true}
+                  className={HEADER_BUTTON_CLASS}
+                >
+                  <ChevronUp size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onRequestClose ?? closePanel}
+                  aria-label={t('panel.close', language)}
+                  className={HEADER_BUTTON_CLASS}
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
+            {/* 3-Column Neo-Brutalist Stat Grid (Food · News · Alerts) */}
+            <div
+              className={cn(
+                'mt-3 grid grid-cols-3 gap-2',
+                isPeek && 'max-md:hidden'
+              )}
+            >
+              <button
+                type="button"
+                onClick={() => selectSection('food')}
+                className={STAT_BOX_CLASS}
+              >
+                <span
+                  className={cn(
+                    'text-[17px] font-extrabold leading-tight tabular-nums text-[#111827] dark:text-white',
+                    DISPLAY_FONT
+                  )}
+                >
+                  {foodSummary && !foodSummary.failed
+                    ? formatNumber(foodSummary.totalCount, language)
+                    : '—'}
+                </span>
+                <span className="mt-0.5 text-[11px] font-semibold text-[#4B5563] dark:text-slate-400">
+                  {t('lens.food', language)}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => selectSection('news')}
+                className={STAT_BOX_CLASS}
+              >
+                <span
+                  className={cn(
+                    'text-[17px] font-extrabold leading-tight tabular-nums text-[#111827] dark:text-white',
+                    DISPLAY_FONT
+                  )}
+                >
+                  {newsTabCount !== null
+                    ? formatNumber(newsTabCount, language)
+                    : '—'}
+                </span>
+                <span className="mt-0.5 text-[11px] font-semibold text-[#4B5563] dark:text-slate-400">
+                  {t('lens.news', language)}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => selectSection('alerts')}
+                className={cn(
+                  STAT_BOX_CLASS,
+                  alertsTabCount !== null &&
+                    alertsTabCount > 0 &&
+                    'bg-[#FEF2F2] dark:bg-rose-950/40'
+                )}
+              >
+                <span
+                  className={cn(
+                    'text-[17px] font-extrabold leading-tight tabular-nums',
+                    DISPLAY_FONT,
+                    alertsTabCount !== null && alertsTabCount > 0
+                      ? 'text-[#DC2626] dark:text-rose-400'
+                      : 'text-[#111827] dark:text-white'
+                  )}
+                >
+                  {alertsTabCount !== null
+                    ? formatNumber(alertsTabCount, language)
+                    : '—'}
+                </span>
+                <span className="mt-0.5 text-[11px] font-semibold text-[#4B5563] dark:text-slate-400">
+                  {t('overlay.alerts', language)}
+                </span>
+              </button>
+            </div>
+
+            {/* Bold Electric-Lime Primary Action Row */}
+            <div
+              className={cn(
+                'mt-2.5 flex items-center gap-2',
+                isPeek && 'max-md:hidden'
+              )}
+            >
+              <button
+                type="button"
+                onClick={() =>
+                  selectSection(activeSection === 'food' ? 'weather' : 'food')
+                }
+                className={cn('flex-1', DISPLAY_FONT, LIME_CTA_CLASS)}
+              >
+                <span>
+                  {activeSection === 'food'
+                    ? isBangla
+                      ? '২৪ ঘণ্টার আবহাওয়া দেখুন'
+                      : 'Check 24h Weather'
+                    : t('panel.showFoodInDistrict', language, {
+                        district: primaryName,
+                      })}
+                </span>
+                <ArrowRight size={15} strokeWidth={2.5} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setPassportOpen(true, 'passport')}
+                aria-label={t('passport.title', language)}
+                title={t('passport.title', language)}
+                className={SQUARE_ICON_BTN_CLASS}
+              >
+                <Stamp size={17} strokeWidth={2.2} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+        {/* Section tabs with electric-lime neo-brutalist highlighter indicator */}
         {!panelMinimized && (
           <div
             className={cn(
-              'shrink-0 border-b px-3 py-2',
-              // At peek the tabs end the sheet: they take its spare height, with no line under them
+              'shrink-0 border-y-2 border-[#111827]/12 dark:border-slate-200/15 px-3 py-1.5',
               isPeek &&
                 'max-md:flex max-md:flex-1 max-md:flex-col max-md:justify-center max-md:border-b-0 max-md:py-1 max-md:[@container(max-height:104px)]:hidden'
             )}
-            style={{ borderColor: 'var(--hud-border)' }}
           >
-            {/* The two spacings keep the first hidden tab peeking before the rail is scrolled */}
-            <div
-              className="@container rounded-xl"
-              style={{
-                backgroundColor: isDark ? 'rgba(15, 23, 42, 0.9)' : 'rgba(241, 245, 249, 0.9)',
-              }}
-            >
+            <div className="@container">
               <ScrollRail
                 role="tablist"
                 aria-label={primaryName || t('panel.section.overview', language)}
                 activeKey={`${language}:${activeSection}`}
-                className="gap-1 @min-[350px]:gap-0.5"
+                className="gap-1.5"
               >
                 {visibleTabs.map((tab) => {
                   const Icon = tab.icon;
@@ -680,17 +914,16 @@ export function DistrictPanelV2({
                       data-testid={`district-tab-${tab.id}`}
                       onClick={() => selectSection(tab.id)}
                       className={cn(
-                        'relative flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg text-[13px] font-semibold transition-colors cursor-pointer select-none',
-                        isOverview ? 'w-11 flex-none' : 'flex-auto px-2.5 @min-[350px]:px-2',
+                        'relative flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg text-[13px] font-bold transition-all cursor-pointer select-none',
+                        DISPLAY_FONT,
+                        isOverview ? 'w-10 flex-none' : 'flex-auto px-2.5',
                         'focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
                         selected
-                          ? isDark
-                            ? 'bg-slate-800 text-white shadow-sm'
-                            : 'bg-white text-slate-900 shadow-sm'
-                          : 'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)]'
+                          ? 'border-2 border-[#111827] bg-[#D9F93D] text-[#111827] shadow-[2px_2px_0px_#111827] dark:border-slate-100 dark:shadow-[2px_2px_0px_#000000]'
+                          : 'border-2 border-transparent text-[#4B5563] hover:text-[#111827] dark:text-slate-400 dark:hover:text-white'
                       )}
                     >
-                      <Icon size={isOverview ? 18 : 14} className="shrink-0" aria-hidden="true" />
+                      <Icon size={isOverview ? 17 : 14} strokeWidth={selected ? 2.4 : 2} className="shrink-0" aria-hidden="true" />
                       {!isOverview && <span>{label}</span>}
                       {count && (
                         <span className="sr-only">
@@ -702,10 +935,10 @@ export function DistrictPanelV2({
                           aria-hidden="true"
                           data-testid={`district-tab-${tab.id}-count`}
                           className={cn(
-                            'inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] leading-none font-bold tabular-nums',
+                            'inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-md px-1 text-[10.5px] leading-none font-extrabold tabular-nums',
                             selected
-                              ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                              : 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100'
+                              ? 'bg-[#111827] text-[#D9F93D]'
+                              : 'border border-[#111827]/20 bg-white text-[#111827] dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100'
                           )}
                         >
                           {formatNumber(Math.min(count.n, MAX_BADGE_COUNT), language)}
