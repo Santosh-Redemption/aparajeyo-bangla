@@ -295,7 +295,7 @@ function LiveNewsDistrictView({
         >
           {filtered.map((feature) => {
             const props = feature.properties;
-            const catMeta = NEWS_CATEGORY_STYLE[props.category];
+            const catMeta = NEWS_CATEGORY_STYLE[props.category] ?? NEWS_CATEGORY_STYLE.other;
             const precMeta = NEWS_LOCATION_PRECISION_META[props.location_precision];
             const corrMeta = getCorroborationMeta(props.corroboration_index);
             return (

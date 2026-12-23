@@ -45,17 +45,19 @@ export function getNewsLayerFilters(
       extra.push(['<=', ['get', 'event_time_epoch'], timeWindow.endEpoch]);
     }
   }
-  const allUnclustered = [
-    'all',
+  const unclusteredPredicates: unknown[] = [
     ['!', ['has', 'point_count']],
     ['!=', ['get', 'location_precision'], 'National'],
     ...extra,
   ];
+  const allUnclustered = ['all', ...unclusteredPredicates];
   return {
     exact: ['all', ['!', ['has', 'point_count']], ['==', ['get', 'location_precision'], 'Exact'], ...extra],
     upazila: ['all', ['!', ['has', 'point_count']], ['==', ['get', 'location_precision'], 'Upazila'], ...extra],
     district: ['all', ['!', ['has', 'point_count']], ['==', ['get', 'location_precision'], 'District-wide'], ...extra],
-    alertPip: ['all', ...allUnclustered, ['==', ['get', 'is_travel_alert'], true]],
+    alertPip: travelAlertsOnly
+      ? ['all', ...unclusteredPredicates]
+      : ['all', ...unclusteredPredicates, ['==', ['get', 'is_travel_alert'], true]],
     allUnclustered,
   };
 }
@@ -147,25 +149,18 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
       ? ['coalesce', ['get', 'headline_bn'], ['get', 'headline_en'], '']
       : ['coalesce', ['get', 'headline_en'], ['get', 'headline_bn'], ''];
 
-  const interactiveScale = (normal: number) => [
-    'case',
-    ['boolean', ['feature-state', 'selected'], false],
-    Number((normal * 1.25).toFixed(3)),
-    ['boolean', ['feature-state', 'hover'], false],
-    Number((normal * 1.12).toFixed(3)),
-    normal,
-  ];
-
+  // Pure zoom interpolation: MapLibre rejects feature-state expressions in layout icon-size.
+  // Hover and selected states are expressed by the paint-driven `news-pins-selected-halo` layer.
   const pinIconSize: unknown[] = [
     'interpolate',
     ['linear'],
     ['zoom'],
     6,
-    interactiveScale(0.78),
+    0.78,
     12,
-    interactiveScale(0.92),
+    0.92,
     16,
-    interactiveScale(1.0),
+    1.0,
   ];
 
   return [
@@ -300,8 +295,24 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
       layout: {
         visibility,
         'icon-image': getNewsAlertPipImageId(ctx.theme),
-        'icon-size': 0.9,
-        'icon-offset': [11, -11],
+        'icon-size': [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          6,
+          0.72,
+          12,
+          0.85,
+          16,
+          0.92,
+        ] as never,
+        'icon-offset': [
+          'match',
+          ['get', 'location_precision'],
+          'District-wide',
+          ['literal', [5.5, -5.5]],
+          ['literal', [9.5, -9.5]],
+        ] as never,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },

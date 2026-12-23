@@ -66,7 +66,10 @@ async function getDhakaClickPoint(page: Page): Promise<{ x: number; y: number }>
     ];
     const overlayLayers = [
       'districts-alert-badge',
-      'news-density-circles',
+      'news-pins-exact',
+      'news-pins-upazila',
+      'news-pins-district',
+      'news-clusters',
       'food-pois-circle',
       'food-clusters',
     ].filter((id) => Boolean(map.getLayer(id)));
@@ -243,7 +246,8 @@ test.describe('Map smoke suite', () => {
         if (!map) return [];
         const customPrefixes = [
           'districts-',
-          'news-density-',
+          'news-pins-',
+          'news-clusters',
           'civic-',
           'food-',
         ];
@@ -308,13 +312,23 @@ test.describe('Map smoke suite', () => {
         alertBadge: map?.getLayer('districts-alert-badge')
           ? map.getLayoutProperty('districts-alert-badge', 'visibility')
           : null,
-        newsCircles: map?.getLayoutProperty('news-density-circles', 'visibility'),
+        newsDensityLegacy: map?.getLayer('news-density-circles')
+          ? map.getLayoutProperty('news-density-circles', 'visibility')
+          : null,
+        newsClusters: map?.getLayer('news-clusters')
+          ? map.getLayoutProperty('news-clusters', 'visibility')
+          : null,
+        newsExactPins: map?.getLayer('news-pins-exact')
+          ? map.getLayoutProperty('news-pins-exact', 'visibility')
+          : null,
       };
     });
     expect(visibilities.districtsFill).toBeNull();
     expect(visibilities.alertOutline).toBe('none');
     expect(visibilities.alertBadge).toBe('none');
-    expect(visibilities.newsCircles).toBe('none');
+    expect(visibilities.newsDensityLegacy).toBeNull();
+    expect(visibilities.newsClusters).toBe('none');
+    expect(visibilities.newsExactPins).toBe('none');
 
     // Legend hidden (nothing needs a key), no legacy rail/ticker stubs
     await expect(page.getByTestId('map-legend')).toHaveCount(0);

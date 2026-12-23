@@ -16,6 +16,7 @@ import {
 } from '../../src/components/map/layers/news';
 import { syncMapLayerState } from '../../src/components/map/installMapLayers';
 import { MAP_TOKENS } from '../../src/styles/mapTokens';
+import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 
 const DATE = '2026-12-08';
 const PREV_DATE = '2026-12-07';
@@ -384,5 +385,53 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       (c) => c[0] === 'news-pins-district' && c[1] === 'icon-image'
     );
     assert.equal(distIconCall?.[2], 'news-pin-district-dark');
+  });
+
+  it('passes MapLibre validateStyleMin with zero errors and flat alertPip filter', () => {
+    const filters = getNewsLayerFilters([], null, false);
+    assert.equal(filters.alertPip[0], 'all');
+    assert.notEqual(filters.alertPip[1], 'all', 'alertPip filter must not nest "all"');
+
+    const travelFilters = getNewsLayerFilters([], null, true);
+    assert.equal(travelFilters.alertPip[0], 'all');
+    assert.notEqual(travelFilters.alertPip[1], 'all', 'travel alertPip filter must not nest "all"');
+
+    for (const theme of ['light', 'dark'] as const) {
+      const layers = buildNewsLayers({
+        theme,
+        language: 'en',
+        lens: 'news',
+        overlays: { alerts: false, labels: 'auto' },
+        hoveredDistrictCode: null,
+        selectedDistrictCode: null,
+      });
+
+      const style = {
+        version: 8 as const,
+        glyphs: 'https://example.com/{fontstack}/{range}.pbf',
+        sources: {
+          'news-pins': {
+            type: 'geojson' as const,
+            data: { type: 'FeatureCollection' as const, features: [] },
+          },
+        },
+        layers,
+      };
+      const errors = validateStyleMin(style as never);
+      assert.deepEqual(
+        errors,
+        [],
+        `validateStyleMin (${theme}) errors: ${errors.map((e) => e.message).join('; ')}`
+      );
+
+      const pipLayer = layers.find((l) => l.id === 'news-pins-alert-pip') as {
+        layout?: Record<string, unknown>;
+      };
+      const pipOffset = pipLayer.layout?.['icon-offset'];
+      assert.ok(
+        Array.isArray(pipOffset) && pipOffset[0] !== 11,
+        'news-pins-alert-pip icon-offset must adapt to pin shape/zoom instead of fixed [11, -11]'
+      );
+    }
   });
 });

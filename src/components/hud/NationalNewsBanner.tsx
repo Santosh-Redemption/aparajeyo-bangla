@@ -152,7 +152,7 @@ export function NationalNewsBanner({ layout = 'card', touch = false }: NationalN
 
           <div className="divide-y divide-slate-200 dark:divide-slate-800/60">
             {newsNationalClusters.map((item) => {
-              const catMeta = NEWS_CATEGORY_STYLE[item.category];
+              const catMeta = NEWS_CATEGORY_STYLE[item.category] ?? NEWS_CATEGORY_STYLE.other;
               const activeInWindow = isItemActiveAtScrubber(item);
               const corrMeta = getCorroborationMeta(item.corroboration_index);
               return (

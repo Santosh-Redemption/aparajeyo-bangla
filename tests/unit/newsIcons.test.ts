@@ -20,6 +20,7 @@ import {
   legacyCategoryToNewsCategory,
 } from '@/components/news/NewsCategoryIcon';
 import { t, type MapCopyKey } from '@/i18n/map';
+import { renderSummaryWithCitations } from '@/lib/newsCitations';
 
 const FORBIDDEN_NEON_COLORS = [
   '#ec4899',
@@ -143,5 +144,33 @@ describe('Broadsheet Ink News icons and category metadata', () => {
       assert.ok(en && en !== key, `${key} missing EN copy`);
       assert.ok(bn && bn !== key, `${key} missing BN copy`);
     }
+  });
+
+  it('renders summary [Outlet] citation chips in monochrome slate (no sky classes)', () => {
+    const markup = renderToStaticMarkup(
+      React.createElement(
+        'p',
+        null,
+        renderSummaryWithCitations(
+          'Traffic stalled near Farmgate [Prothom Alo].',
+          [
+            {
+              outlet_id: 'prothom-alo',
+              outlet_name_en: 'Prothom Alo',
+              outlet_name_bn: 'প্রথম আলো',
+              outlet_scope: 'national',
+              language: 'en',
+              is_wire_duplicate: false,
+              title: 'Traffic report',
+              url: 'https://www.prothomalo.com/example',
+              published_time: '2026-12-24T12:00:00+06:00',
+            },
+          ],
+          false
+        )
+      )
+    );
+    assert.ok(markup.includes('Prothom Alo'));
+    assert.equal(markup.includes('sky-'), false, 'citation chips must not use sky classes');
   });
 });

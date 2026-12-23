@@ -232,7 +232,9 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
       : detail.summary_en || detail.summary_bn
     : '';
 
-  const catStyle = detail ? NEWS_CATEGORY_STYLE[detail.category] : null;
+  const catStyle = detail
+    ? NEWS_CATEGORY_STYLE[detail.category] ?? NEWS_CATEGORY_STYLE.other
+    : null;
   const precMeta = detail ? NEWS_LOCATION_PRECISION_META[detail.location_precision] : null;
   const portalHref =
     safeHttpUrl(detail?.portal_url) ?? (detail ? safeHttpUrl(getPortalClusterUrl(detail.id)) : null);
