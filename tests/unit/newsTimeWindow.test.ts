@@ -7,11 +7,15 @@ import {
   type NewsDaySliceFeatureCollection,
 } from '../../src/features/news';
 import {
+  NEWS_PIN_LAYER_IDS,
   applyNewsCountsToCentroids,
   buildNewsLayers,
+  buildNewsPinIconImageExpression,
   getNewsLayerFilters,
   getNewsPinOpacity,
 } from '../../src/components/map/layers/news';
+import { syncMapLayerState } from '../../src/components/map/installMapLayers';
+import { MAP_TOKENS } from '../../src/styles/mapTokens';
 
 const DATE = '2026-12-08';
 const PREV_DATE = '2026-12-07';
@@ -223,5 +227,162 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
 
     const count2200 = applyNewsCountsToCentroids(centroids, sampleNews, win2200);
     assert.equal(count2200.features[0]?.properties?.newsCount, 2);
+  });
+
+  it('omits legacy density/ring layers and exposes 8 Broadsheet Ink layers for News and Travel overlays', () => {
+    const newsLayers = buildNewsLayers({
+      theme: 'light',
+      language: 'en',
+      lens: 'news',
+      overlays: { alerts: false, labels: 'auto' },
+      hoveredDistrictCode: null,
+      selectedDistrictCode: null,
+    });
+    const ids = newsLayers.map((l) => l.id);
+    assert.equal(ids.includes('news-density-circles'), false);
+    assert.equal(ids.includes('news-pins-upazila-ring'), false);
+    assert.deepEqual(ids, [...NEWS_PIN_LAYER_IDS]);
+
+    const byId = new Map(newsLayers.map((l) => [l.id, l]));
+    assert.equal(byId.get('news-clusters')?.type, 'circle');
+    assert.equal(byId.get('news-cluster-count')?.type, 'symbol');
+    assert.equal(byId.get('news-pins-selected-halo')?.type, 'circle');
+    assert.equal(byId.get('news-pins-district')?.type, 'symbol');
+    assert.equal(byId.get('news-pins-upazila')?.type, 'symbol');
+    assert.equal(byId.get('news-pins-exact')?.type, 'symbol');
+    assert.equal(byId.get('news-pins-alert-pip')?.type, 'symbol');
+    assert.equal(byId.get('news-pins-label')?.type, 'symbol');
+
+    // Travel overlay co-rendering ON
+    const travelOn = buildNewsLayers({
+      theme: 'light',
+      language: 'en',
+      lens: 'travel',
+      travelShowNewsAlerts: true,
+      overlays: { alerts: false, labels: 'auto' },
+      hoveredDistrictCode: null,
+      selectedDistrictCode: null,
+    });
+    for (const layer of travelOn) {
+      assert.equal(layer.layout?.visibility, 'visible', `${layer.id} visible in travel alerts mode`);
+    }
+    const pipLayer = travelOn.find((l) => l.id === 'news-pins-alert-pip') as { filter?: unknown[] };
+    assert.ok(
+      JSON.stringify(pipLayer.filter).includes('["==",["get","is_travel_alert"],true]'),
+      'news-pins-alert-pip must filter is_travel_alert === true'
+    );
+
+    // Travel overlay co-rendering OFF
+    const travelOff = buildNewsLayers({
+      theme: 'light',
+      language: 'en',
+      lens: 'travel',
+      travelShowNewsAlerts: false,
+      overlays: { alerts: false, labels: 'auto' },
+      hoveredDistrictCode: null,
+      selectedDistrictCode: null,
+    });
+    for (const layer of travelOff) {
+      assert.equal(layer.layout?.visibility, 'none', `${layer.id} hidden when travel alerts off`);
+    }
+  });
+
+  it('builds theme-reactive cluster colors, halo tokens, and icon-image fallback to other', () => {
+    const exactLight = buildNewsPinIconImageExpression('Exact', 'light');
+    assert.equal(exactLight[exactLight.length - 1], 'news-pin-exact-other-light');
+    const upazilaDark = buildNewsPinIconImageExpression('Upazila', 'dark');
+    assert.equal(upazilaDark[upazilaDark.length - 1], 'news-pin-upazila-other-dark');
+
+    const lightLayers = buildNewsLayers({
+      theme: 'light',
+      language: 'en',
+      lens: 'news',
+      overlays: { alerts: false, labels: 'auto' },
+      hoveredDistrictCode: null,
+      selectedDistrictCode: null,
+    });
+    const darkLayers = buildNewsLayers({
+      theme: 'dark',
+      language: 'en',
+      lens: 'news',
+      overlays: { alerts: false, labels: 'auto' },
+      hoveredDistrictCode: null,
+      selectedDistrictCode: null,
+    });
+    const lightCluster = lightLayers.find((l) => l.id === 'news-clusters') as {
+      paint?: Record<string, unknown>;
+    };
+    const darkCluster = darkLayers.find((l) => l.id === 'news-clusters') as {
+      paint?: Record<string, unknown>;
+    };
+    assert.equal(lightCluster.paint?.['circle-color'], MAP_TOKENS.light.lensNews);
+    assert.equal(darkCluster.paint?.['circle-color'], MAP_TOKENS.dark.lensNews);
+
+    const halo = lightLayers.find((l) => l.id === 'news-pins-selected-halo') as {
+      paint?: Record<string, unknown>;
+    };
+    assert.equal(halo.paint?.['circle-stroke-color'], MAP_TOKENS.light.selectionRing);
+    assert.equal(JSON.stringify(halo).includes('#fbbf24'), false);
+  });
+
+  it('syncMapLayerState dims symbol layers with icon-opacity and updates theme-reactive news properties', () => {
+    const paintCalls: Array<[string, string, unknown]> = [];
+    const layoutCalls: Array<[string, string, unknown]> = [];
+    const existingLayers = new Set<string>(NEWS_PIN_LAYER_IDS);
+
+    const mockMap = {
+      getLayer: (id: string) => (existingLayers.has(id) ? { id } : undefined),
+      getSource: () => undefined,
+      setLayoutProperty: (id: string, prop: string, val: unknown) => {
+        layoutCalls.push([id, prop, val]);
+      },
+      setFilter: () => {},
+      setPaintProperty: (id: string, prop: string, val: unknown) => {
+        paintCalls.push([id, prop, val]);
+      },
+      hasImage: () => true,
+      addImage: () => {},
+    };
+
+    syncMapLayerState(mockMap as never, {
+      theme: 'dark',
+      language: 'en',
+      lens: 'news',
+      overlays: { alerts: false, labels: 'auto' },
+      hoveredDistrictCode: null,
+      selectedDistrictCode: null,
+      developingEventActive: true,
+    });
+
+    const symbolIds = [
+      'news-pins-exact',
+      'news-pins-upazila',
+      'news-pins-district',
+      'news-pins-alert-pip',
+    ];
+    for (const id of symbolIds) {
+      const opacityCall = paintCalls.find((c) => c[0] === id && c[1] === 'icon-opacity');
+      assert.ok(opacityCall, `${id} must set icon-opacity`);
+      assert.ok(Math.abs(Number(opacityCall[2]) - 0.19) < 0.001, `${id} icon-opacity ~0.19`);
+      const circleOpacityCall = paintCalls.find(
+        (c) => c[0] === id && (c[1] === 'circle-opacity' || c[1] === 'circle-stroke-opacity')
+      );
+      assert.equal(circleOpacityCall, undefined, `${id} must not set circle-opacity`);
+    }
+
+    const clusterColorCall = paintCalls.find(
+      (c) => c[0] === 'news-clusters' && c[1] === 'circle-color'
+    );
+    assert.equal(clusterColorCall?.[2], MAP_TOKENS.dark.lensNews);
+
+    const pipIconCall = layoutCalls.find(
+      (c) => c[0] === 'news-pins-alert-pip' && c[1] === 'icon-image'
+    );
+    assert.equal(pipIconCall?.[2], 'news-alert-pip-dark');
+
+    const distIconCall = layoutCalls.find(
+      (c) => c[0] === 'news-pins-district' && c[1] === 'icon-image'
+    );
+    assert.equal(distIconCall?.[2], 'news-pin-district-dark');
   });
 });

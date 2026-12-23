@@ -1,22 +1,30 @@
 import type { LayerSpecification } from 'maplibre-gl';
 import {
   NEWS_CATEGORIES,
-  NEWS_CATEGORY_STYLE,
   isEpochInNewsWindow,
   type NewsCategory as ContractNewsCategory,
   type NewsDaySliceFeatureCollection,
   type NewsTimeWindow,
 } from '@/features/news';
 import { districtPcodeToSlug } from '@/lib/districtPcodes';
+import { MAP_TOKENS } from '@/styles/mapTokens';
+import type { Theme } from '@/types';
+import {
+  NEWS_PIN_PALETTE,
+  getNewsAlertPipImageId,
+  getNewsDistrictPinImageId,
+  getNewsPinImageId,
+} from '../newsIcons';
 import type { MapLayerContext } from './types';
 
 export const NEWS_PIN_LAYER_IDS = [
   'news-clusters',
   'news-cluster-count',
-  'news-pins-upazila-ring',
+  'news-pins-selected-halo',
   'news-pins-district',
   'news-pins-upazila',
   'news-pins-exact',
+  'news-pins-alert-pip',
   'news-pins-label',
 ] as const;
 
@@ -37,16 +45,18 @@ export function getNewsLayerFilters(
       extra.push(['<=', ['get', 'event_time_epoch'], timeWindow.endEpoch]);
     }
   }
+  const allUnclustered = [
+    'all',
+    ['!', ['has', 'point_count']],
+    ['!=', ['get', 'location_precision'], 'National'],
+    ...extra,
+  ];
   return {
     exact: ['all', ['!', ['has', 'point_count']], ['==', ['get', 'location_precision'], 'Exact'], ...extra],
     upazila: ['all', ['!', ['has', 'point_count']], ['==', ['get', 'location_precision'], 'Upazila'], ...extra],
     district: ['all', ['!', ['has', 'point_count']], ['==', ['get', 'location_precision'], 'District-wide'], ...extra],
-    allUnclustered: [
-      'all',
-      ['!', ['has', 'point_count']],
-      ['!=', ['get', 'location_precision'], 'National'],
-      ...extra,
-    ],
+    alertPip: ['all', ...allUnclustered, ['==', ['get', 'is_travel_alert'], true]],
+    allUnclustered,
   };
 }
 
@@ -55,6 +65,22 @@ export function getNewsPinOpacity(
   maxOpacity = 0.95
 ) {
   return maxOpacity;
+}
+
+/**
+ * Pure MapLibre `match` expression mapping `category` to baked Broadsheet Ink pin image IDs.
+ * Unknown or future category slugs fall back cleanly to `'other'` (`Newspaper`).
+ */
+export function buildNewsPinIconImageExpression(
+  precision: 'Exact' | 'Upazila',
+  theme: Theme
+): unknown[] {
+  const expr: unknown[] = ['match', ['get', 'category']];
+  for (const cat of NEWS_CATEGORIES) {
+    expr.push(cat, getNewsPinImageId(precision, cat, theme));
+  }
+  expr.push(getNewsPinImageId(precision, 'other', theme));
+  return expr;
 }
 
 export function applyNewsCountsToCentroids(
@@ -92,23 +118,22 @@ export function applyNewsCountsToCentroids(
   };
 }
 
-/** Pure MapLibre layer specs for legacy news density circles and live Contract v2.1 news pins. */
+/**
+ * Pure MapLibre layer specs for Broadsheet Ink live Contract v2.1 News pins and clusters.
+ * Shared identically by the News overlay (`lens === 'news'`) and co-rendered Travel alerts
+ * (`lens === 'travel' && travelShowNewsAlerts`).
+ */
 export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
   const isDark = ctx.theme === 'dark';
+  const tokens = MAP_TOKENS[ctx.theme];
+  const palette = NEWS_PIN_PALETTE[ctx.theme];
   const showNews = ctx.lens === 'news';
   const showTravelNewsAlerts =
     ctx.lens === 'travel' && Boolean(ctx.travelShowNewsAlerts);
   const showNewsPins = showNews || showTravelNewsAlerts;
   const newsTimeWindow = ctx.newsTimeWindow ?? null;
   const newsCategories = ctx.newsCategories ?? [];
-  const pinVisibility = showNewsPins ? 'visible' : 'none';
-  const clusterVisibility = showNewsPins ? 'visible' : 'none';
-
-  const categoryColorMatch: unknown[] = ['match', ['get', 'category']];
-  for (const cat of NEWS_CATEGORIES) {
-    categoryColorMatch.push(cat, NEWS_CATEGORY_STYLE[cat].color);
-  }
-  categoryColorMatch.push('#94a3b8');
+  const visibility = showNewsPins ? 'visible' : 'none';
 
   const filters = getNewsLayerFilters(
     newsCategories,
@@ -116,65 +141,46 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
     showTravelNewsAlerts
   );
   const pinOpacity = getNewsPinOpacity(newsTimeWindow, 0.95);
-  const haloOpacity = getNewsPinOpacity(newsTimeWindow, 0.22);
 
   const labelField =
     ctx.language === 'bn'
       ? ['coalesce', ['get', 'headline_bn'], ['get', 'headline_en'], '']
       : ['coalesce', ['get', 'headline_en'], ['get', 'headline_bn'], ''];
 
-  const interactiveRadius = (normal: number, hover: number, selected: number) => [
+  const interactiveScale = (normal: number) => [
     'case',
     ['boolean', ['feature-state', 'selected'], false],
-    selected,
+    Number((normal * 1.25).toFixed(3)),
     ['boolean', ['feature-state', 'hover'], false],
-    hover,
+    Number((normal * 1.12).toFixed(3)),
     normal,
   ];
 
+  const pinIconSize: unknown[] = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    6,
+    interactiveScale(0.78),
+    12,
+    interactiveScale(0.92),
+    16,
+    interactiveScale(1.0),
+  ];
+
   return [
-    {
-      id: 'news-density-circles',
-      type: 'circle',
-      source: 'district-centroids',
-      filter: ['>', ['get', 'newsCount'], 0],
-      layout: {
-        visibility: showNews ? 'visible' : 'none',
-      },
-      paint: {
-        'circle-radius': [
-          'interpolate',
-          ['linear'],
-          ['get', 'newsCount'],
-          1, 6,
-          4, 11,
-          10, 18,
-        ],
-        'circle-color': isDark ? 'rgba(56, 189, 248, 0.28)' : 'rgba(2, 132, 199, 0.25)',
-        'circle-stroke-width': 1.4,
-        'circle-stroke-color': isDark ? 'rgba(56, 189, 248, 0.75)' : 'rgba(2, 132, 199, 0.8)',
-      },
-    } as LayerSpecification,
     {
       id: 'news-clusters',
       type: 'circle',
       source: 'news-pins',
       filter: ['has', 'point_count'],
-      layout: { visibility: clusterVisibility },
+      layout: { visibility },
       paint: {
-        'circle-color': [
-          'step',
-          ['get', 'point_count'],
-          '#0284c7',
-          10,
-          '#0369a1',
-          30,
-          '#1d4ed8',
-        ],
+        'circle-color': tokens.lensNews,
         'circle-radius': ['step', ['get', 'point_count'], 15, 10, 19, 30, 24],
         'circle-stroke-width': 2,
-        'circle-stroke-color': isDark ? '#020617' : '#ffffff',
-        'circle-opacity': 0.9,
+        'circle-stroke-color': palette.rim,
+        'circle-opacity': 0.94,
       },
     } as LayerSpecification,
     {
@@ -183,105 +189,124 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
       source: 'news-pins',
       filter: ['has', 'point_count'],
       layout: {
-        visibility: clusterVisibility,
+        visibility,
         'text-field': ['get', 'point_count_abbreviated'],
-        'text-font': ['Open Sans Regular'],
+        'text-font': ['Open Sans Bold'],
         'text-size': 11,
       },
       paint: {
-        'text-color': '#ffffff',
+        'text-color': palette.glyphOnInk,
       },
     } as LayerSpecification,
     {
-      id: 'news-pins-upazila-ring',
+      id: 'news-pins-selected-halo',
       type: 'circle',
       source: 'news-pins',
-      filter: filters.upazila as never,
-      layout: { visibility: pinVisibility },
+      filter: filters.allUnclustered as never,
+      layout: { visibility },
       paint: {
-        'circle-radius': interactiveRadius(13, 16, 18) as never,
-        'circle-color': categoryColorMatch as never,
-        'circle-opacity': haloOpacity as never,
-        'circle-stroke-color': categoryColorMatch as never,
-        'circle-stroke-width': 1.5,
-        'circle-stroke-opacity': pinOpacity as never,
-      },
-    } as LayerSpecification,
-    {
-      id: 'news-pins-district',
-      type: 'circle',
-      source: 'news-pins',
-      filter: filters.district as never,
-      layout: { visibility: pinVisibility },
-      paint: {
-        'circle-radius': interactiveRadius(9, 11, 12.5) as never,
-        'circle-color': isDark ? 'rgba(15, 23, 42, 0.85)' : 'rgba(255, 255, 255, 0.92)',
-        'circle-opacity': pinOpacity as never,
-        'circle-stroke-color': [
-          'case',
-          ['boolean', ['feature-state', 'selected'], false],
-          '#fbbf24',
-          categoryColorMatch,
+        'circle-radius': [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          6,
+          16,
+          12,
+          19,
+          16,
+          21,
         ] as never,
-        'circle-stroke-width': [
+        'circle-color': tokens.selectionHalo,
+        'circle-opacity': [
           'case',
           ['boolean', ['feature-state', 'selected'], false],
-          3,
-          2.4,
+          0.9,
+          ['boolean', ['feature-state', 'hover'], false],
+          0.35,
+          0,
         ],
-        'circle-stroke-opacity': pinOpacity as never,
-      },
-    } as LayerSpecification,
-    {
-      id: 'news-pins-upazila',
-      type: 'circle',
-      source: 'news-pins',
-      filter: filters.upazila as never,
-      layout: { visibility: pinVisibility },
-      paint: {
-        'circle-radius': interactiveRadius(5.5, 7.5, 8.5) as never,
-        'circle-color': categoryColorMatch as never,
-        'circle-opacity': pinOpacity as never,
-        'circle-stroke-color': [
-          'case',
-          ['boolean', ['feature-state', 'selected'], false],
-          '#fbbf24',
-          isDark ? '#020617' : '#ffffff',
-        ],
+        'circle-stroke-color': tokens.selectionRing,
         'circle-stroke-width': [
           'case',
           ['boolean', ['feature-state', 'selected'], false],
           2.5,
+          ['boolean', ['feature-state', 'hover'], false],
           1.5,
+          0,
         ],
-        'circle-stroke-opacity': pinOpacity as never,
+        'circle-stroke-opacity': [
+          'case',
+          ['boolean', ['feature-state', 'selected'], false],
+          0.95,
+          ['boolean', ['feature-state', 'hover'], false],
+          0.55,
+          0,
+        ],
+      },
+    } as LayerSpecification,
+    {
+      id: 'news-pins-district',
+      type: 'symbol',
+      source: 'news-pins',
+      filter: filters.district as never,
+      layout: {
+        visibility,
+        'icon-image': getNewsDistrictPinImageId(ctx.theme),
+        'icon-size': pinIconSize as never,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+      paint: {
+        'icon-opacity': pinOpacity as never,
+      },
+    } as LayerSpecification,
+    {
+      id: 'news-pins-upazila',
+      type: 'symbol',
+      source: 'news-pins',
+      filter: filters.upazila as never,
+      layout: {
+        visibility,
+        'icon-image': buildNewsPinIconImageExpression('Upazila', ctx.theme) as never,
+        'icon-size': pinIconSize as never,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+      paint: {
+        'icon-opacity': pinOpacity as never,
       },
     } as LayerSpecification,
     {
       id: 'news-pins-exact',
-      type: 'circle',
+      type: 'symbol',
       source: 'news-pins',
       filter: filters.exact as never,
-      layout: { visibility: pinVisibility },
+      layout: {
+        visibility,
+        'icon-image': buildNewsPinIconImageExpression('Exact', ctx.theme) as never,
+        'icon-size': pinIconSize as never,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
       paint: {
-        'circle-radius': interactiveRadius(6.5, 9, 10.5) as never,
-        'circle-color': categoryColorMatch as never,
-        'circle-opacity': pinOpacity as never,
-        'circle-stroke-color': [
-          'case',
-          ['boolean', ['feature-state', 'selected'], false],
-          '#fbbf24',
-          isDark ? '#020617' : '#ffffff',
-        ],
-        'circle-stroke-width': [
-          'case',
-          ['boolean', ['feature-state', 'selected'], false],
-          2.8,
-          ['boolean', ['feature-state', 'hover'], false],
-          2.2,
-          1.8,
-        ],
-        'circle-stroke-opacity': pinOpacity as never,
+        'icon-opacity': pinOpacity as never,
+      },
+    } as LayerSpecification,
+    {
+      id: 'news-pins-alert-pip',
+      type: 'symbol',
+      source: 'news-pins',
+      filter: filters.alertPip as never,
+      layout: {
+        visibility,
+        'icon-image': getNewsAlertPipImageId(ctx.theme),
+        'icon-size': 0.9,
+        'icon-offset': [11, -11],
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+      paint: {
+        'icon-opacity': pinOpacity as never,
       },
     } as LayerSpecification,
     {
@@ -291,11 +316,11 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
       minzoom: 11.5,
       filter: filters.allUnclustered as never,
       layout: {
-        visibility: pinVisibility,
+        visibility,
         'text-field': labelField as never,
         'text-font': ['Open Sans Regular'],
         'text-size': 11,
-        'text-offset': [0, 1.4],
+        'text-offset': [0, 1.55],
         'text-anchor': 'top',
         'text-optional': true,
       },

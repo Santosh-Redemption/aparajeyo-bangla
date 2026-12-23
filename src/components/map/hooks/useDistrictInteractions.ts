@@ -649,6 +649,7 @@ export function useDistrictInteractions({
         activeDevelopingEventIdRef.current === null
       ) {
         const newsLayers = [
+          'news-pins-alert-pip',
           'news-pins-exact',
           'news-pins-upazila',
           'news-pins-district',
@@ -817,7 +818,6 @@ export function useDistrictInteractions({
 
       const interactiveLayers = [
         'districts-alert-badge',
-        'news-density-circles',
         'districts-hit',
       ].filter((id) => map.getLayer(id));
 
@@ -1029,10 +1029,10 @@ export function useDistrictInteractions({
         activeDevelopingEventIdRef.current === null
       ) {
         const newsInteractiveLayers = [
+          'news-pins-alert-pip',
           'news-pins-exact',
           'news-pins-upazila',
           'news-pins-district',
-          'news-pins-upazila-ring',
           'news-clusters',
         ].filter((id) => map.getLayer(id));
 
@@ -1112,7 +1112,6 @@ export function useDistrictInteractions({
 
       const interactiveLayers = [
         'districts-alert-badge',
-        'news-density-circles',
         'districts-hit',
       ].filter((id) => map.getLayer(id));
 
@@ -1127,10 +1126,8 @@ export function useDistrictInteractions({
         if (feat.layer.id === 'districts-alert-badge') {
           setOverlay('alerts', true);
           selectDistrict(code, 'alert');
-        } else if (feat.layer.id === 'news-density-circles') {
-          selectDistrict(code, 'news');
         } else {
-          selectDistrict(code, 'map');
+          selectDistrict(code, lensRef.current === 'news' ? 'news' : 'map');
         }
       }
     };
