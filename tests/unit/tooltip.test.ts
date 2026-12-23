@@ -226,6 +226,77 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     );
   });
 
+  it('renders BN colocated count without "ক্লাস্টার" and renders dc_office & orbit_beat tooltips (EN/BN)', () => {
+    const colocatedBn = new FakeElement('div');
+    renderNewsClusterTooltip(
+      colocatedBn,
+      { count: 5, language: 'bn', kind: 'colocated' },
+      fakeDoc
+    );
+    const colocatedBnTexts = collectNodes(colocatedBn)
+      .map((n) => n.textContent ?? '')
+      .join(' ');
+    assert.equal(colocatedBnTexts.includes('ক্লাস্টার'), false);
+    assert.ok(collectNodes(colocatedBn).some((n) => n.textContent === '৫টি সংবাদ'));
+
+    const dcEn = new FakeElement('div');
+    renderNewsClusterTooltip(
+      dcEn,
+      { count: 50, language: 'en', kind: 'dc_office', title: 'DC Office · Dhaka' },
+      fakeDoc
+    );
+    const dcEnNodes = collectNodes(dcEn);
+    assert.ok(dcEnNodes.some((n) => n.textContent === 'DC Office · Dhaka'));
+    assert.ok(dcEnNodes.some((n) => n.textContent === '50 news stories'));
+    assert.ok(dcEnNodes.some((n) => n.textContent === 'Click to view District-wide stories'));
+
+    const dcBn = new FakeElement('div');
+    renderNewsClusterTooltip(
+      dcBn,
+      { count: 50, language: 'bn', kind: 'dc_office', title: 'জেলা প্রশাসকের কার্যালয় · ঢাকা' },
+      fakeDoc
+    );
+    const dcBnNodes = collectNodes(dcBn);
+    assert.ok(dcBnNodes.some((n) => n.textContent === 'জেলা প্রশাসকের কার্যালয় · ঢাকা'));
+    assert.ok(dcBnNodes.some((n) => n.textContent === '৫০টি সংবাদ'));
+    assert.ok(dcBnNodes.some((n) => n.textContent === 'জেলা-ব্যাপী সংবাদ দেখতে ক্লিক করুন'));
+    assert.equal(
+      dcBnNodes.some((n) => n.className.includes('uppercase') || n.className.includes('tracking-')),
+      false,
+      'must never apply uppercase or tracking to Bangla text'
+    );
+
+    const beatEn = new FakeElement('div');
+    renderNewsClusterTooltip(
+      beatEn,
+      { count: 4, language: 'en', kind: 'orbit_beat', title: 'Dhaka · Crime' },
+      fakeDoc
+    );
+    const beatEnNodes = collectNodes(beatEn);
+    assert.ok(beatEnNodes.some((n) => n.textContent === 'Dhaka · Crime'));
+    assert.ok(beatEnNodes.some((n) => n.textContent === '4 news stories'));
+    assert.ok(beatEnNodes.some((n) => n.textContent === 'Click to view this beat'));
+
+    const beatBn = new FakeElement('div');
+    renderNewsClusterTooltip(
+      beatBn,
+      { count: 4, language: 'bn', kind: 'orbit_beat', title: 'ঢাকা · অপরাধ' },
+      fakeDoc
+    );
+    const beatBnNodes = collectNodes(beatBn);
+    assert.ok(beatBnNodes.some((n) => n.textContent === 'ঢাকা · অপরাধ'));
+    assert.ok(beatBnNodes.some((n) => n.textContent === '৪টি সংবাদ'));
+    assert.ok(beatBnNodes.some((n) => n.textContent === 'এই ক্যাটাগরির সংবাদ দেখতে ক্লিক করুন'));
+
+    const beatSingular = new FakeElement('div');
+    renderNewsClusterTooltip(
+      beatSingular,
+      { count: 1, language: 'en', kind: 'orbit_beat', title: 'Dhaka · Economy' },
+      fakeDoc
+    );
+    assert.ok(collectNodes(beatSingular).some((n) => n.textContent === '1 news story'));
+  });
+
   it('parses colocated_member_ids from arrays, JSON strings, and invalid values safely', () => {
     assert.deepEqual(parseColocatedMemberIds('["id-1","id-2"]'), ['id-1', 'id-2']);
     assert.deepEqual(parseColocatedMemberIds(['id-1']), ['id-1']);

@@ -1,5 +1,5 @@
 import type { Language } from '@/types';
-import { latinCaps, t } from '@/i18n/map';
+import { formatNumber, latinCaps, t } from '@/i18n/map';
 
 export interface TooltipPoint {
   x: number;
@@ -58,7 +58,8 @@ export interface TravelPinTooltipData {
 export interface NewsClusterTooltipData {
   count: number;
   language: Language;
-  kind?: 'cluster' | 'colocated';
+  kind?: 'cluster' | 'colocated' | 'dc_office' | 'orbit_beat';
+  title?: string;
 }
 
 export interface NewsPinTooltipData {
@@ -354,21 +355,41 @@ export function renderNewsClusterTooltip<TNode extends TooltipElementLike<TNode>
   doc: TooltipDocumentLike<TNode> = document as unknown as TooltipDocumentLike<TNode>
 ): void {
   const isBn = data.language === 'bn';
-  const countRow = makeEl(
-    doc,
-    'div',
-    'text-xs font-bold text-slate-100',
-    isBn ? `${data.count}টি সংবাদ ক্লাস্টার` : `${data.count} news stories`
-  );
-  const hintRow = makeEl(
-    doc,
-    'div',
-    'text-[11px] text-slate-400 mt-0.5',
-    data.kind === 'colocated'
-      ? t('tooltip.colocatedStories', data.language)
-      : t('tooltip.expandCluster', data.language)
-  );
-  container.replaceChildren(countRow, hintRow);
+  const kind = data.kind ?? 'cluster';
+  const rows: TNode[] = [];
+
+  if (data.title) {
+    rows.push(
+      makeEl(
+        doc,
+        'div',
+        `text-[11px] font-bold text-slate-200 ${latinCaps(data.language, 'tracking-wide')}`.trim(),
+        data.title
+      )
+    );
+  }
+
+  const countText = isBn
+    ? kind === 'cluster'
+      ? `${formatNumber(data.count, 'bn')}টি সংবাদ ক্লাস্টার`
+      : `${formatNumber(data.count, 'bn')}টি সংবাদ`
+    : data.count === 1
+      ? '1 news story'
+      : `${data.count} news stories`;
+
+  rows.push(makeEl(doc, 'div', 'text-xs font-bold text-slate-100', countText));
+
+  const hintKey =
+    kind === 'dc_office'
+      ? 'tooltip.dcOfficeHint'
+      : kind === 'orbit_beat'
+        ? 'tooltip.orbitBeatHint'
+        : kind === 'colocated'
+          ? 'tooltip.colocatedStories'
+          : 'tooltip.expandCluster';
+
+  rows.push(makeEl(doc, 'div', 'text-[11px] text-slate-400 mt-0.5', t(hintKey, data.language)));
+  container.replaceChildren(...rows);
 }
 
 /**

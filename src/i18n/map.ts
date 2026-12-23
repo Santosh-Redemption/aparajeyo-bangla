@@ -189,6 +189,14 @@ export const MAP_COPY = {
     en: 'Click to view stories at this location',
     bn: 'এই স্থানের সংবাদগুলো দেখতে ক্লিক করুন',
   },
+  'tooltip.dcOfficeHint': {
+    en: 'Click to view District-wide stories',
+    bn: 'জেলা-ব্যাপী সংবাদ দেখতে ক্লিক করুন',
+  },
+  'tooltip.orbitBeatHint': {
+    en: 'Click to view this beat',
+    bn: 'এই ক্যাটাগরির সংবাদ দেখতে ক্লিক করুন',
+  },
   'tooltip.alertSingular': { en: '{n} alert', bn: '{n}টি সতর্কতা' },
   'tooltip.alertPlural': { en: '{n} alerts', bn: '{n}টি সতর্কতা' },
   'tooltip.newsCount': { en: '{n} news', bn: '{n}টি খবর' },

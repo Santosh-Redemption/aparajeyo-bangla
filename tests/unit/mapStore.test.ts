@@ -48,6 +48,8 @@ function resetStore() {
     newsCategories: [],
     newsColocatedFilterIds: null,
     newsColocatedTravelOnly: false,
+    newsColocatedCategory: 'all',
+    newsColocatedLabel: null,
     newsDaySlice: null,
     travelNewsAlertsSlice: null,
     newsNationalClusters: [],
@@ -704,6 +706,50 @@ describe('useMapStore v2.2 News & Official Alerts mutations and drawer mutual ex
     store.getState().openColocatedNews('unknown-district-slug', ['e'], false);
     assert.equal(store.getState().selectedDistrictCode, null);
     assert.equal(store.getState().selectedDistrictPcode, null);
+  });
+
+  it('stores and resets newsColocatedCategory and newsColocatedLabel for beat-filtered orbit clicks', () => {
+    const store = useMapStore;
+
+    assert.equal(store.getState().newsColocatedCategory, 'all');
+    assert.equal(store.getState().newsColocatedLabel, null);
+
+    store.getState().openColocatedNews('dhaka', ['a', 'b'], false, {
+      initialCategory: 'crime',
+      scopeLabel: 'DC Office · Dhaka',
+    });
+    assert.equal(store.getState().newsColocatedCategory, 'crime');
+    assert.equal(store.getState().newsColocatedLabel, 'DC Office · Dhaka');
+    assert.deepEqual(store.getState().newsColocatedFilterIds, ['a', 'b']);
+
+    // Calling without opts resets category and label to defaults
+    store.getState().openColocatedNews('dhaka', ['c'], true);
+    assert.equal(store.getState().newsColocatedCategory, 'all');
+    assert.equal(store.getState().newsColocatedLabel, null);
+
+    store.getState().openColocatedNews('dhaka', ['a', 'b'], false, {
+      initialCategory: 'crime',
+      scopeLabel: 'DC Office · Dhaka',
+    });
+    store.getState().clearNewsColocatedFilter();
+    assert.equal(store.getState().newsColocatedCategory, 'all');
+    assert.equal(store.getState().newsColocatedLabel, null);
+
+    for (const resetAction of [
+      () => store.getState().selectDistrict('sylhet', 'map'),
+      () => store.getState().closePanel(),
+      () => store.getState().setLens('food'),
+      () => store.getState().selectPlace('food-1', 'map'),
+      () => store.getState().selectTravelPlace('travel-1', 'map'),
+    ]) {
+      store.getState().openColocatedNews('dhaka', ['a', 'b'], false, {
+        initialCategory: 'crime',
+        scopeLabel: 'DC Office · Dhaka',
+      });
+      resetAction();
+      assert.equal(store.getState().newsColocatedCategory, 'all');
+      assert.equal(store.getState().newsColocatedLabel, null);
+    }
   });
 });
 

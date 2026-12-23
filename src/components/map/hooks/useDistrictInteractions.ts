@@ -30,6 +30,7 @@ import {
 import { formatCompactNumber, formatDecimal, t } from '@/i18n/map';
 import { getDataStatus } from '@/config/dataStatus';
 import { districtPcodeToSlug } from '@/lib/districtPcodes';
+import { DISTRICT_OFFICE_NAMES_BN } from '@/lib/districtOfficeCoords';
 import { computeV2MapPadding, resolveV2PanelCamera } from '@/lib/mapPadding';
 import { parseV2UrlState } from '@/lib/mapUrlState';
 import { TRAVEL_CATEGORY_COLOR, getTravelCategoryLabel } from '@/lib/travelMeta';
@@ -645,16 +646,20 @@ export function useDistrictInteractions({
 
       setEventStepHoverState(null);
 
-      // 2b. Check active News pin / colocated pill / cluster layers (News lens or co-rendered Travel news alerts)
+      // 2b. Check active News clusters, DC Office / Beat Orbit nodes & individual pins (News lens or co-rendered Travel news alerts)
       if (
         (lensRef.current === 'news' ||
           (lensRef.current === 'travel' && travelShowNewsAlertsRef.current)) &&
         activeDevelopingEventIdRef.current === null
       ) {
         const newsLayers = [
-          'news-pins-colocated-alert-pip',
-          'news-pins-colocated-count',
-          'news-pins-colocated',
+          'news-pins-dc-office-count',
+          'news-pins-dc-office',
+          'news-pins-mini-orbit-center-count',
+          'news-pins-mini-orbit-center',
+          'news-pins-orbit-alert-pip',
+          'news-pins-orbit-count',
+          'news-pins-orbit-beat',
           'news-pins-alert-pip',
           'news-pins-exact',
           'news-pins-upazila',
@@ -674,25 +679,80 @@ export function useDistrictInteractions({
             clearDistrictHover();
             canvas.style.cursor = 'pointer';
 
-            const isColocatedHit =
-              hit.layer.id === 'news-pins-colocated' ||
-              hit.layer.id === 'news-pins-colocated-count' ||
-              hit.layer.id === 'news-pins-colocated-alert-pip';
+            const layerId = hit.layer.id;
+            const isDcOfficeHit =
+              layerId === 'news-pins-dc-office' ||
+              layerId === 'news-pins-dc-office-count';
+            const isMiniOrbitCenterHit =
+              layerId === 'news-pins-mini-orbit-center' ||
+              layerId === 'news-pins-mini-orbit-center-count';
+            const isOrbitBeatHit =
+              layerId === 'news-pins-orbit-beat' ||
+              layerId === 'news-pins-orbit-count' ||
+              layerId === 'news-pins-orbit-alert-pip';
 
-            if (hit.layer.id === 'news-clusters' || isColocatedHit) {
+            if (
+              layerId === 'news-clusters' ||
+              isDcOfficeHit ||
+              isMiniOrbitCenterHit ||
+              isOrbitBeatHit
+            ) {
               setNewsHoverState(null);
-              const count = Number(
-                hit.properties?.sumCount ??
-                  hit.properties?.colocated_count ??
-                  hit.properties?.point_count ??
-                  0
-              );
               if (tooltipRef.current) {
-                renderNewsClusterTooltip(tooltipRef.current, {
-                  count,
-                  language: languageRef.current,
-                  kind: isColocatedHit ? 'colocated' : 'cluster',
-                });
+                const currentLang = languageRef.current;
+                const isBn = currentLang === 'bn';
+                if (isDcOfficeHit) {
+                  const count = Number(hit.properties?.orbit_total_count ?? 0);
+                  const title = isBn
+                    ? String(hit.properties?.dc_label_bn || 'জেলা প্রশাসকের কার্যালয়')
+                    : String(hit.properties?.dc_label_en || 'DC OFFICE');
+                  renderNewsClusterTooltip(tooltipRef.current, {
+                    count,
+                    language: currentLang,
+                    kind: 'dc_office',
+                    title,
+                  });
+                } else if (isOrbitBeatHit) {
+                  const count = Number(hit.properties?.colocated_count ?? 0);
+                  const rawCat = String(hit.properties?.category ?? '');
+                  const beatCat = Object.prototype.hasOwnProperty.call(
+                    NEWS_CATEGORY_STYLE,
+                    rawCat
+                  )
+                    ? (rawCat as ContractNewsCategory)
+                    : 'other';
+                  const catMeta = NEWS_CATEGORY_STYLE[beatCat] ?? NEWS_CATEGORY_STYLE.other;
+                  const catLabel = isBn ? catMeta.label_bn : catMeta.label_en;
+                  const slug = districtPcodeToSlug(String(hit.properties?.district_id ?? ''));
+                  const districtName =
+                    slug && Object.prototype.hasOwnProperty.call(DISTRICT_OFFICE_NAMES_BN, slug)
+                      ? isBn
+                        ? DISTRICT_OFFICE_NAMES_BN[slug].bn
+                        : DISTRICT_OFFICE_NAMES_BN[slug].en
+                      : '';
+                  renderNewsClusterTooltip(tooltipRef.current, {
+                    count,
+                    language: currentLang,
+                    kind: 'orbit_beat',
+                    title: districtName ? `${districtName} · ${catLabel}` : catLabel,
+                  });
+                } else if (isMiniOrbitCenterHit) {
+                  const count = Number(hit.properties?.orbit_total_count ?? 0);
+                  renderNewsClusterTooltip(tooltipRef.current, {
+                    count,
+                    language: currentLang,
+                    kind: 'colocated',
+                  });
+                } else {
+                  const count = Number(
+                    hit.properties?.sumCount ?? hit.properties?.point_count ?? 0
+                  );
+                  renderNewsClusterTooltip(tooltipRef.current, {
+                    count,
+                    language: currentLang,
+                    kind: 'cluster',
+                  });
+                }
                 showClampedTooltip(tooltipRef.current, e.point);
               }
               return;
@@ -1011,16 +1071,20 @@ export function useDistrictInteractions({
         }
       }
 
-      // 2b. Check News clusters, exact-centroid count pills & News pins (News lens or co-rendered Travel news alerts)
+      // 2b. Check News clusters, DC Office / Beat Orbit nodes & News pins (News lens or co-rendered Travel news alerts)
       if (
         (lensRef.current === 'news' ||
           (lensRef.current === 'travel' && travelShowNewsAlertsRef.current)) &&
         activeDevelopingEventIdRef.current === null
       ) {
         const newsInteractiveLayers = [
-          'news-pins-colocated-alert-pip',
-          'news-pins-colocated-count',
-          'news-pins-colocated',
+          'news-pins-dc-office-count',
+          'news-pins-dc-office',
+          'news-pins-mini-orbit-center-count',
+          'news-pins-mini-orbit-center',
+          'news-pins-orbit-alert-pip',
+          'news-pins-orbit-count',
+          'news-pins-orbit-beat',
           'news-pins-alert-pip',
           'news-pins-exact',
           'news-pins-upazila',
@@ -1039,7 +1103,8 @@ export function useDistrictInteractions({
           }
           if (newsHits.length > 0) {
             const hit = newsHits[0];
-            if (hit.layer.id === 'news-clusters') {
+            const layerId = hit.layer.id;
+            if (layerId === 'news-clusters') {
               const clusterId = Number(hit.properties?.cluster_id);
               const src = map.getSource('news-pins') as GeoJSONSource | undefined;
               const geomCoords =
@@ -1057,17 +1122,74 @@ export function useDistrictInteractions({
               return;
             }
 
-            if (
-              hit.layer.id === 'news-pins-colocated' ||
-              hit.layer.id === 'news-pins-colocated-count' ||
-              hit.layer.id === 'news-pins-colocated-alert-pip'
-            ) {
+            const isDcOfficeHit =
+              layerId === 'news-pins-dc-office' ||
+              layerId === 'news-pins-dc-office-count';
+            const isMiniOrbitCenterHit =
+              layerId === 'news-pins-mini-orbit-center' ||
+              layerId === 'news-pins-mini-orbit-center-count';
+            const isOrbitBeatHit =
+              layerId === 'news-pins-orbit-beat' ||
+              layerId === 'news-pins-orbit-count' ||
+              layerId === 'news-pins-orbit-alert-pip';
+
+            if (isDcOfficeHit || isMiniOrbitCenterHit || isOrbitBeatHit) {
               const memberIds = parseColocatedMemberIds(
                 hit.properties?.colocated_member_ids,
                 hit.properties?.id ?? hit.id
               );
               const slug = districtPcodeToSlug(String(hit.properties?.district_id ?? ''));
-              openColocatedNews(slug, memberIds, lensRef.current === 'travel');
+              const isTravel = lensRef.current === 'travel';
+              const isBn = languageRef.current === 'bn';
+              const districtName =
+                slug && Object.prototype.hasOwnProperty.call(DISTRICT_OFFICE_NAMES_BN, slug)
+                  ? isBn
+                    ? DISTRICT_OFFICE_NAMES_BN[slug].bn
+                    : DISTRICT_OFFICE_NAMES_BN[slug].en
+                  : '';
+
+              if (isDcOfficeHit) {
+                const scopeLabel = districtName
+                  ? isBn
+                    ? `জেলা প্রশাসকের কার্যালয় · ${districtName}`
+                    : `DC Office · ${districtName}`
+                  : isBn
+                    ? String(hit.properties?.dc_label_bn || 'জেলা প্রশাসকের কার্যালয়')
+                    : String(hit.properties?.dc_label_en || 'DC Office');
+                openColocatedNews(slug, memberIds, isTravel, {
+                  initialCategory: 'all',
+                  scopeLabel,
+                });
+              } else if (isOrbitBeatHit) {
+                const rawCat = String(hit.properties?.category ?? '');
+                const beatCat: ContractNewsCategory | 'all' =
+                  Object.prototype.hasOwnProperty.call(NEWS_CATEGORY_STYLE, rawCat)
+                    ? (rawCat as ContractNewsCategory)
+                    : 'all';
+                const catMeta =
+                  beatCat !== 'all'
+                    ? NEWS_CATEGORY_STYLE[beatCat]
+                    : NEWS_CATEGORY_STYLE.other;
+                const catLabel = isBn ? catMeta.label_bn : catMeta.label_en;
+                const isDcBeat = hit.properties?.news_node_kind === 'dc_orbit_beat';
+                const scopeLabel = isDcBeat
+                  ? districtName
+                    ? isBn
+                      ? `জেলা প্রশাসকের কার্যালয় · ${districtName} · ${catLabel}`
+                      : `DC Office · ${districtName} · ${catLabel}`
+                    : catLabel
+                  : districtName
+                    ? `${districtName} · ${catLabel}`
+                    : catLabel;
+                openColocatedNews(slug, memberIds, isTravel, {
+                  initialCategory: beatCat,
+                  scopeLabel,
+                });
+              } else {
+                openColocatedNews(slug, memberIds, isTravel, {
+                  initialCategory: 'all',
+                });
+              }
               return;
             }
 

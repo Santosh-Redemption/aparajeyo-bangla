@@ -236,6 +236,8 @@ export interface MapState {
   newsCategories: ContractNewsCategory[];
   newsColocatedFilterIds: string[] | null;
   newsColocatedTravelOnly: boolean;
+  newsColocatedCategory: ContractNewsCategory | 'all';
+  newsColocatedLabel: string | null;
   newsDaySlice: NewsDaySliceFeatureCollection | null;
   newsNationalClusters: NewsPinDetail[];
   newsStatus: NewsStatus;
@@ -349,7 +351,11 @@ export interface MapState {
   openColocatedNews: (
     slug: string | null,
     memberIds: string[],
-    travelOnly: boolean
+    travelOnly: boolean,
+    opts?: {
+      initialCategory?: ContractNewsCategory | 'all';
+      scopeLabel?: string | null;
+    }
   ) => void;
   clearNewsColocatedFilter: () => void;
   setNewsDaySlice: (fc: NewsDaySliceFeatureCollection | null) => void;
@@ -531,6 +537,8 @@ export const useMapStore = create<MapState>((set, get) => ({
   newsCategories: [],
   newsColocatedFilterIds: null,
   newsColocatedTravelOnly: false,
+  newsColocatedCategory: 'all',
+  newsColocatedLabel: null,
   newsDaySlice: null,
   newsNationalClusters: [],
   newsStatus: {
@@ -635,6 +643,8 @@ export const useMapStore = create<MapState>((set, get) => ({
           alertFlyToCoordinates: null,
           newsColocatedFilterIds: null,
           newsColocatedTravelOnly: false,
+          newsColocatedCategory: 'all',
+          newsColocatedLabel: null,
           ...newsCleanup,
         };
       }
@@ -663,6 +673,8 @@ export const useMapStore = create<MapState>((set, get) => ({
           alertFlyToCoordinates: null,
           newsColocatedFilterIds: null,
           newsColocatedTravelOnly: false,
+          newsColocatedCategory: 'all',
+          newsColocatedLabel: null,
           ...newsCleanup,
         };
       }
@@ -684,6 +696,8 @@ export const useMapStore = create<MapState>((set, get) => ({
         alertFlyToCoordinates: null,
         newsColocatedFilterIds: null,
         newsColocatedTravelOnly: false,
+        newsColocatedCategory: 'all',
+        newsColocatedLabel: null,
         ...newsCleanup,
       };
     });
@@ -845,6 +859,8 @@ export const useMapStore = create<MapState>((set, get) => ({
         newsFlyToCoordinates: null,
         newsColocatedFilterIds: null,
         newsColocatedTravelOnly: false,
+        newsColocatedCategory: 'all',
+        newsColocatedLabel: null,
         selectedAlertId: null,
         alertFlyToCoordinates: null,
         ...CLEARED_DEVELOPING_EVENT_STATE,
@@ -873,6 +889,8 @@ export const useMapStore = create<MapState>((set, get) => ({
       newsFlyToCoordinates: null,
       newsColocatedFilterIds: null,
       newsColocatedTravelOnly: false,
+      newsColocatedCategory: 'all',
+      newsColocatedLabel: null,
       selectedAlertId: null,
       alertFlyToCoordinates: null,
       ...CLEARED_DEVELOPING_EVENT_STATE,
@@ -900,6 +918,8 @@ export const useMapStore = create<MapState>((set, get) => ({
       newsFlyToCoordinates: null,
       newsColocatedFilterIds: null,
       newsColocatedTravelOnly: false,
+      newsColocatedCategory: 'all',
+      newsColocatedLabel: null,
       selectedAlertId: null,
       alertFlyToCoordinates: null,
       ...CLEARED_DEVELOPING_EVENT_STATE,
@@ -966,6 +986,8 @@ export const useMapStore = create<MapState>((set, get) => ({
       newsFlyToCoordinates: null,
       newsColocatedFilterIds: null,
       newsColocatedTravelOnly: false,
+      newsColocatedCategory: 'all',
+      newsColocatedLabel: null,
       selectedAlertId: null,
       alertFlyToCoordinates: null,
     })),
@@ -1216,7 +1238,7 @@ export const useMapStore = create<MapState>((set, get) => ({
       return { newsCategories: next };
     }),
   clearNewsCategories: () => set({ newsCategories: [] }),
-  openColocatedNews: (slug, memberIds, travelOnly) => {
+  openColocatedNews: (slug, memberIds, travelOnly, opts) => {
     developingEventDetailSeq += 1;
     set((state) => {
       const pcode = slug ? districtSlugToPcode(slug) : null;
@@ -1241,6 +1263,8 @@ export const useMapStore = create<MapState>((set, get) => ({
         },
         newsColocatedFilterIds: [...memberIds],
         newsColocatedTravelOnly: travelOnly,
+        newsColocatedCategory: opts?.initialCategory ?? 'all',
+        newsColocatedLabel: opts?.scopeLabel ?? null,
         selectedFoodPinId: null,
         foodFlyToCoordinates: null,
         selectedTravelPinId: null,
@@ -1254,7 +1278,12 @@ export const useMapStore = create<MapState>((set, get) => ({
     });
   },
   clearNewsColocatedFilter: () =>
-    set({ newsColocatedFilterIds: null, newsColocatedTravelOnly: false }),
+    set({
+      newsColocatedFilterIds: null,
+      newsColocatedTravelOnly: false,
+      newsColocatedCategory: 'all',
+      newsColocatedLabel: null,
+    }),
   setNewsDaySlice: (newsDaySlice) => set({ newsDaySlice }),
   upsertNewsFeature: (feature) =>
     set((state) => {
