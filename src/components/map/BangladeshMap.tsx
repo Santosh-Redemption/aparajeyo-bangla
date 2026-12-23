@@ -30,10 +30,12 @@ import {
   BANGLADESH_BOUNDS,
   MAX_BOUNDS,
   MIN_ZOOM,
+  EXTERIOR_VEIL_SOURCE_ID,
   STYLE_URLS,
   applyNewsCountsToCentroids,
   buildCentroidsCollection,
   buildCountryBorderCollection,
+  buildExteriorVeilCollection,
   colorizeDistrictFeatures,
   getAffectedDistrictSlugs,
   type MapDataSnapshot,
@@ -72,6 +74,7 @@ export default function BangladeshMap() {
   // Persistent GeoJSON & lookup refs preserved across theme swaps
   const enrichedGeoJsonRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const countryBorderGeoJsonRef = useRef<GeoJSON.FeatureCollection | null>(null);
+  const exteriorVeilGeoJsonRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const districtCentroidsGeoJsonRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const foodGeoJsonRef = useRef<FoodPinsFeatureCollection | null>(null);
   const travelGeoJsonRef = useRef<TravelPinsFeatureCollection | null>(null);
@@ -206,6 +209,7 @@ export default function BangladeshMap() {
     (): MapDataSnapshot => ({
       districts: enrichedGeoJsonRef.current,
       countryBorder: countryBorderGeoJsonRef.current,
+      exteriorVeil: exteriorVeilGeoJsonRef.current,
       centroids: districtCentroidsGeoJsonRef.current,
       foodPins: foodGeoJsonRef.current,
       travelPins: travelGeoJsonRef.current,
@@ -380,6 +384,8 @@ export default function BangladeshMap() {
         enrichedGeoJsonRef.current = geojson;
         const countryBorder = buildCountryBorderCollection(geojson);
         countryBorderGeoJsonRef.current = countryBorder;
+        const exteriorVeil = buildExteriorVeilCollection(countryBorder, geojson);
+        exteriorVeilGeoJsonRef.current = exteriorVeil;
         let centroids: GeoJSON.FeatureCollection = buildCentroidsCollection(
           geojson,
           summariesRef.current
@@ -401,6 +407,11 @@ export default function BangladeshMap() {
         const borderSrc = map.getSource('bangladesh-country-border') as GeoJSONSource | undefined;
         if (borderSrc) {
           borderSrc.setData(countryBorder);
+        }
+
+        const veilSrc = map.getSource(EXTERIOR_VEIL_SOURCE_ID) as GeoJSONSource | undefined;
+        if (veilSrc) {
+          veilSrc.setData(exteriorVeil);
         }
 
         const centSrc = map.getSource('district-centroids') as GeoJSONSource | undefined;

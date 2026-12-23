@@ -6,6 +6,7 @@ import {
   buildDevelopingEventLayers,
 } from './developingEvent';
 import { WEATHER_LAYER_IDS } from './weather';
+import { buildExteriorVeilLayer } from './districts';
 import type { MapLayerContext } from './types';
 
 export * from './types';
@@ -21,9 +22,13 @@ export * from './travel';
 
 /**
  * Returns every custom map layer in canonical stacking order driven by `MAP_REGISTRY`:
- * districts-hit -> outlines -> selection -> event-affected-districts -> news -> alerts (district + pins) -> event story trajectory/markers -> place labels -> food.
+ * outside-veil (basemap only) -> districts-hit -> outlines -> selection -> event-affected-districts -> news -> alerts (district + pins) -> event story trajectory/markers -> place labels -> food.
  */
 export function buildAllMapLayers(ctx: MapLayerContext): LayerSpecification[] {
+  return [buildExteriorVeilLayer(ctx), ...buildOverlayLayers(ctx)];
+}
+
+function buildOverlayLayers(ctx: MapLayerContext): LayerSpecification[] {
   const rawRegistryLayers = buildLayersFromRegistry(ctx);
   const weatherLayerIdSet = new Set<string>(WEATHER_LAYER_IDS);
   const weatherLayers = rawRegistryLayers.filter((l) => weatherLayerIdSet.has(l.id));

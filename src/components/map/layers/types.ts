@@ -102,6 +102,7 @@ export interface MapLayerContext {
 export interface MapDataSnapshot {
   districts: GeoJSON.FeatureCollection | null;
   countryBorder?: GeoJSON.FeatureCollection | null;
+  exteriorVeil?: GeoJSON.FeatureCollection | null;
   centroids: GeoJSON.FeatureCollection | null;
   foodPins: FoodPinsFeatureCollection | null;
   travelPins?: TravelPinsFeatureCollection | null;

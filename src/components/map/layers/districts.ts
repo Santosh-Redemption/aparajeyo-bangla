@@ -245,6 +245,85 @@ export function buildCountryBorderCollection(
   };
 }
 
+export const EXTERIOR_VEIL_SOURCE_ID = 'bangladesh-exterior-veil';
+export const EXTERIOR_VEIL_LAYER_ID = 'outside-veil';
+
+/**
+ * Takes the land border on round our neighbours' side, east end to west end. The two coastal legs run
+ * inland of the Myanmar and Indian shores, so the veil never reaches the sea: no offshore island or
+ * Sundarbans creek can fall under it.
+ */
+const EXTERIOR_RING_TAIL: [number, number][] = [
+  [92.55, 20.62], [93.05, 20.15], [93.6, 19.85], [94.1, 19.0], [94.5, 17.8], [94.7, 15.8],
+  [106, 14], [106, 36], [76, 36], [76, 13],
+  [80.2, 15.5], [82.4, 17.2], [84.6, 19.4], [85.9, 20.3], [86.4, 21.0], [86.8, 21.6],
+  [87.5, 21.9], [88.2, 22.05], [88.75, 22.1],
+];
+
+function isInsideRing([x, y]: number[], ring: number[][]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * The neighbouring land, as one polygon whose inner edge is the land border. District parts that lie
+ * wholly beyond that line (the Dahagram side of Lalmonirhat, slivers in Kurigram and on the Naf) are
+ * cut out of it as holes.
+ */
+export function buildExteriorVeilCollection(
+  countryBorder: GeoJSON.FeatureCollection | null,
+  districtShapes: GeoJSON.FeatureCollection | null
+): GeoJSON.FeatureCollection {
+  const border = countryBorder?.features[0]?.geometry;
+  if (border?.type !== 'LineString') return { type: 'FeatureCollection', features: [] };
+  const line = border.coordinates;
+  const outer = [...line, ...EXTERIOR_RING_TAIL, line[0]];
+  const holes = (districtShapes?.features ?? []).flatMap(({ geometry }) => {
+    const parts =
+      geometry.type === 'Polygon'
+        ? [geometry.coordinates]
+        : geometry.type === 'MultiPolygon'
+          ? geometry.coordinates
+          : [];
+    // A part that touches the border has vertices on or behind it, so only detached ones pass
+    return parts.map((part) => part[0]).filter((ring) => ring.every((p) => isInsideRing(p, outer)));
+  });
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'Polygon', coordinates: [outer, ...holes] },
+      },
+    ],
+  };
+}
+
+/**
+ * Softens the basemap beyond the land border. The colour is exactly the basemap ground (Positron and
+ * Dark Matter `background-color`), so only roads, rivers and labels fade and the legs that run across
+ * neighbouring land never read as an edge.
+ */
+export function buildExteriorVeilLayer(ctx: MapLayerContext): LayerSpecification {
+  const isDark = ctx.theme === 'dark';
+  return {
+    id: EXTERIOR_VEIL_LAYER_ID,
+    type: 'fill',
+    source: EXTERIOR_VEIL_SOURCE_ID,
+    paint: {
+      'fill-color': isDark ? '#0e0e0e' : '#fafaf8',
+      'fill-opacity': isDark ? 0.65 : 0.7,
+      'fill-antialias': false,
+    },
+  };
+}
+
 export function buildCentroidsCollection(
   geojson: GeoJSON.FeatureCollection,
   lookup: Map<string, DistrictSummary>

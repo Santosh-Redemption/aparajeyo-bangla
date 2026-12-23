@@ -8,6 +8,8 @@ import {
   DEVELOPING_EVENT_PINS_SOURCE_OPTIONS,
   DEVELOPING_EVENT_TRAJECTORY_SOURCE_ID,
   EMPTY_GEOJSON,
+  EXTERIOR_VEIL_LAYER_ID,
+  EXTERIOR_VEIL_SOURCE_ID,
   FOOD_CLUSTER_SOURCE_OPTIONS,
   NEWS_CLUSTER_SOURCE_OPTIONS,
   NEWS_PIN_LAYER_IDS,
@@ -44,6 +46,7 @@ export const FOOD_LAYER_IDS = [
 ] as const;
 
 export const CUSTOM_MAP_LAYER_IDS = [
+  EXTERIOR_VEIL_LAYER_ID,
   'districts-hit',
   'districts-explored-fill',
   ...WEATHER_LAYER_IDS,
@@ -86,6 +89,10 @@ export function buildTransformedStyle(
         'bangladesh-country-border': {
           type: 'geojson',
           data: data.countryBorder || EMPTY_GEOJSON,
+        },
+        [EXTERIOR_VEIL_SOURCE_ID]: {
+          type: 'geojson',
+          data: data.exteriorVeil || EMPTY_GEOJSON,
         },
         'district-centroids': {
           type: 'geojson',
@@ -612,6 +619,13 @@ export function installMapLayers(
     map.addSource('bangladesh-country-border', {
       type: 'geojson',
       data: borderData,
+    });
+  }
+
+  if (!map.getSource(EXTERIOR_VEIL_SOURCE_ID)) {
+    map.addSource(EXTERIOR_VEIL_SOURCE_ID, {
+      type: 'geojson',
+      data: data.exteriorVeil || EMPTY_GEOJSON,
     });
   }
 
