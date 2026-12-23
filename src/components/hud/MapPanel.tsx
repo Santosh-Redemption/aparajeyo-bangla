@@ -350,7 +350,7 @@ export default function MapPanel({
           isMobile
             ? 'inset-x-0 bottom-0 rounded-t-[22px] border-b-0 transition-[height,transform] duration-[var(--motion-base)] ease-[var(--motion-ease)]'
             : panelMinimized
-              ? 'rounded-xl'
+              ? 'rounded-xl md:rounded-[10px]'
               : 'rounded-[20px]'
         )}
         style={{

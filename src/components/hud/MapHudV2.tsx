@@ -195,7 +195,7 @@ const DOCK_LIFT_MIN_HEIGHT = 700;
 /** Vertical gap between neighbouring layers of the bottom stack. */
 const BOTTOM_STACK_GAP = 8;
 /** Height of the minimized district bar, and the gap kept between it and the desktop chat. */
-const MINIMIZED_BAR_HEIGHT = 38;
+const MINIMIZED_BAR_HEIGHT = 44;
 const CHAT_MINIMIZED_GAP = 10;
 /** Smallest desktop chat height before it stops shrinking for the top and bottom clearances. */
 const CHAT_MIN_HEIGHT = 200;
@@ -800,7 +800,7 @@ export default function MapHudV2({
       ref={hudRootRef}
       data-testid="map-hud-v2"
       style={rootStyle}
-      className="pointer-events-none fixed inset-0 z-20 h-[100dvh] w-full overflow-hidden"
+      className="pointer-events-none fixed inset-0 z-20 h-[100dvh] w-full overflow-hidden md:[--radius-hud-container:10px] md:[--radius-hud-control:10px]"
     >
       {/* Background HUD layer (inert while the mobile full-height sheet is modal or mobile chat is open) */}
       <div
@@ -882,6 +882,7 @@ export default function MapHudV2({
               {!isMobile ? (
                 <>
                   <LanguagePillToggle
+                    size="sm"
                     data-testid="language-toggle"
                     language={language}
                     isDark={isDark}
@@ -892,6 +893,7 @@ export default function MapHudV2({
                   />
 
                   <ThemePillToggle
+                    size="sm"
                     data-testid="theme-toggle"
                     isDark={isDark}
                     onToggle={toggleTheme}

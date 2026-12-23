@@ -78,7 +78,7 @@ export default function MapControls({
   return (
     <HudSurface
       data-testid="map-controls"
-      className="relative flex flex-col gap-0.5 p-1"
+      className="relative flex flex-col gap-0.5 p-1 md:[--radius-hud-control:6px]"
     >
       {layersSlot && (
         <>

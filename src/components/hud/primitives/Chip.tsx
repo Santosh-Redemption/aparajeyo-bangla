@@ -21,7 +21,7 @@ export const Chip = forwardRef<HTMLButtonElement, ChipProps>(function Chip(
       type={type}
       aria-pressed={pressed}
       className={cn(
-        'relative inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-full text-sm font-medium',
+        'relative inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-full text-sm font-medium md:rounded-md',
         'shrink-0 border transition-colors duration-[var(--motion-fast)] cursor-pointer select-none',
         // Expand vertical hit target from 36px to 44px without inflating visual height. The inset is
         // measured from the padding box, so the 1px border needs 5px a side, not 4px.

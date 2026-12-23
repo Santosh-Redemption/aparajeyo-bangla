@@ -75,10 +75,10 @@ const ITEM_BASE = cn(
   'font-semibold transition-[background-color,color] duration-200 motion-reduce:transition-none',
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
 );
-const ITEM_COMPACT = 'h-11 rounded-full px-3';
+const ITEM_COMPACT = 'h-11 rounded-full px-3 md:rounded-md';
 const ITEM_LABELLED = cn(
   'h-12 min-w-[60px] flex-wrap content-center gap-x-0.5 gap-y-0.5 rounded-[18px] px-1 text-xs leading-4',
-  '@[560px]:h-11 @[560px]:flex-nowrap @[560px]:gap-1.5 @[560px]:rounded-full @[560px]:px-2.5 @[560px]:text-sm @[560px]:leading-5'
+  '@[560px]:h-11 @[560px]:flex-nowrap @[560px]:gap-1.5 @[560px]:rounded-full @[560px]:px-2.5 @[560px]:text-sm @[560px]:leading-5 md:rounded-md! md:font-medium'
 );
 
 interface DockItemContentProps {
@@ -209,8 +209,8 @@ export default function LensDock({
       className={cn(
         'items-center border-[1.5px] border-slate-900/25 dark:border-white/25 transition-colors duration-300',
         compact
-          ? 'gap-1.5 rounded-full p-1.5'
-          : 'gap-0.5 rounded-[22px] p-1 @[560px]:gap-1.5 @[560px]:rounded-full @[560px]:p-1.5',
+          ? 'gap-1.5 rounded-full p-1.5 md:gap-1 md:rounded-[10px] md:p-1'
+          : 'gap-0.5 rounded-[22px] p-1 @[560px]:gap-1.5 @[560px]:rounded-full @[560px]:p-1.5 md:rounded-[10px]! md:gap-1! md:p-1!',
         fullWidth ? 'flex w-full' : 'inline-flex'
       )}
       style={{

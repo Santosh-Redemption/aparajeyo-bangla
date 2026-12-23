@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
-  ArrowRight,
   Check,
   ChevronDown,
   ChevronRight,
@@ -108,15 +107,6 @@ const DISPLAY_FONT =
 
 const BODY_FONT =
   'font-[family-name:var(--font-bn-sans),var(--font-display),system-ui,sans-serif]';
-
-const STAT_BOX_CLASS =
-  'flex flex-col items-center justify-center rounded-xl border-2 border-[#111827] bg-white px-2 py-2.5 text-center shadow-[2px_2px_0px_#111827] transition-transform duration-100 hover:-translate-y-0.5 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none cursor-pointer dark:border-slate-200/75 dark:bg-[#1A2233] dark:shadow-[2px_2px_0px_#000000]';
-
-const LIME_CTA_CLASS =
-  'inline-flex items-center justify-center gap-2 rounded-xl border-2 border-[#111827] bg-[#D9F93D] px-4 py-2.5 text-xs font-extrabold text-[#111827] shadow-[3px_3px_0px_#111827] transition-transform duration-100 hover:bg-[#E2FF54] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none cursor-pointer dark:border-slate-100 dark:shadow-[3px_3px_0px_#000000]';
-
-const SQUARE_ICON_BTN_CLASS =
-  'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#111827] bg-white text-[#111827] shadow-[2px_2px_0px_#111827] transition-transform duration-100 hover:bg-[#FEFCE8] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none cursor-pointer dark:border-slate-200/80 dark:bg-[#1A2233] dark:text-slate-100 dark:shadow-[2px_2px_0px_#000000]';
 
 /** True when two district names read the same, whatever their case, spacing or apostrophe style. */
 function isSameName(a: string, b: string): boolean {
@@ -579,7 +569,7 @@ export function DistrictPanelV2({
     >
       {/* Minimized compact header bar */}
       {panelMinimized ? (
-        <div className="flex items-center justify-between gap-2 shrink-0 px-4 py-2.5 md:h-9 md:gap-1 md:py-0 md:pr-1 md:pl-3">
+        <div className="flex items-center justify-between gap-2 shrink-0 px-4 py-2.5 md:h-10 md:gap-1 md:py-0 md:pr-1 md:pl-3">
           <h2
             id={headingId}
             tabIndex={-1}
@@ -663,7 +653,7 @@ export function DistrictPanelV2({
           {/* District identity block with overlapping square collector emblem */}
           <div
             className={cn(
-              'relative px-4 pt-2.5 pb-3',
+              'relative px-4 pt-2.5 pb-2',
               isPeek && 'max-md:flex max-md:items-center max-md:justify-between max-md:gap-2 max-md:py-2'
             )}
           >
@@ -764,117 +754,6 @@ export function DistrictPanelV2({
               </div>
             )}
 
-            {/* 3-Column Neo-Brutalist Stat Grid (Food · News · Alerts) */}
-            <div
-              className={cn(
-                'mt-3 grid grid-cols-3 gap-2',
-                isPeek && 'max-md:hidden'
-              )}
-            >
-              <button
-                type="button"
-                onClick={() => selectSection('food')}
-                className={STAT_BOX_CLASS}
-              >
-                <span
-                  className={cn(
-                    'text-[17px] font-extrabold leading-tight tabular-nums text-[#111827] dark:text-white',
-                    DISPLAY_FONT
-                  )}
-                >
-                  {foodSummary && !foodSummary.failed
-                    ? formatNumber(foodSummary.totalCount, language)
-                    : '—'}
-                </span>
-                <span className="mt-0.5 text-[11px] font-semibold text-[#4B5563] dark:text-slate-400">
-                  {t('lens.food', language)}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => selectSection('news')}
-                className={STAT_BOX_CLASS}
-              >
-                <span
-                  className={cn(
-                    'text-[17px] font-extrabold leading-tight tabular-nums text-[#111827] dark:text-white',
-                    DISPLAY_FONT
-                  )}
-                >
-                  {newsTabCount !== null
-                    ? formatNumber(newsTabCount, language)
-                    : '—'}
-                </span>
-                <span className="mt-0.5 text-[11px] font-semibold text-[#4B5563] dark:text-slate-400">
-                  {t('lens.news', language)}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => selectSection('alerts')}
-                className={cn(
-                  STAT_BOX_CLASS,
-                  alertsTabCount !== null &&
-                    alertsTabCount > 0 &&
-                    'bg-[#FEF2F2] dark:bg-rose-950/40'
-                )}
-              >
-                <span
-                  className={cn(
-                    'text-[17px] font-extrabold leading-tight tabular-nums',
-                    DISPLAY_FONT,
-                    alertsTabCount !== null && alertsTabCount > 0
-                      ? 'text-[#DC2626] dark:text-rose-400'
-                      : 'text-[#111827] dark:text-white'
-                  )}
-                >
-                  {alertsTabCount !== null
-                    ? formatNumber(alertsTabCount, language)
-                    : '—'}
-                </span>
-                <span className="mt-0.5 text-[11px] font-semibold text-[#4B5563] dark:text-slate-400">
-                  {t('overlay.alerts', language)}
-                </span>
-              </button>
-            </div>
-
-            {/* Bold Electric-Lime Primary Action Row */}
-            <div
-              className={cn(
-                'mt-2.5 flex items-center gap-2',
-                isPeek && 'max-md:hidden'
-              )}
-            >
-              <button
-                type="button"
-                onClick={() =>
-                  selectSection(activeSection === 'food' ? 'weather' : 'food')
-                }
-                className={cn('flex-1', DISPLAY_FONT, LIME_CTA_CLASS)}
-              >
-                <span>
-                  {activeSection === 'food'
-                    ? isBangla
-                      ? '২৪ ঘণ্টার আবহাওয়া দেখুন'
-                      : 'Check 24h Weather'
-                    : t('panel.showFoodInDistrict', language, {
-                        district: primaryName,
-                      })}
-                </span>
-                <ArrowRight size={15} strokeWidth={2.5} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setPassportOpen(true, 'passport')}
-                aria-label={t('passport.title', language)}
-                title={t('passport.title', language)}
-                className={SQUARE_ICON_BTN_CLASS}
-              >
-                <Stamp size={17} strokeWidth={2.2} aria-hidden="true" />
-              </button>
-            </div>
           </div>
         </div>
       )}
