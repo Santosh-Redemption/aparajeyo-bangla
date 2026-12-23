@@ -27,22 +27,34 @@ export const NEWS_CATEGORIES: readonly NewsCategory[] = [
   'other',
 ] as const;
 
+export type NewsCategoryIconId =
+  | 'Vote'
+  | 'Siren'
+  | 'BusFront'
+  | 'CloudLightning'
+  | 'Banknote'
+  | 'Building2'
+  | 'HeartPulse'
+  | 'GraduationCap'
+  | 'Newspaper';
+
 export interface NewsCategoryMeta {
   label_en: string;
   label_bn: string;
   color: string;
+  icon: NewsCategoryIconId;
 }
 
 export const NEWS_CATEGORY_STYLE: Record<NewsCategory, NewsCategoryMeta> = {
-  transport: { label_en: 'Transport', label_bn: 'পরিবহন', color: '#38bdf8' },
-  weather_disaster: { label_en: 'Weather & Disaster', label_bn: 'আবহাওয়া ও দুর্যোগ', color: '#f59e0b' },
-  civic: { label_en: 'Civic', label_bn: 'নাগরিক সেবা', color: '#10b981' },
-  crime: { label_en: 'Crime', label_bn: 'অপরাধ', color: '#ef4444' },
-  economy: { label_en: 'Economy', label_bn: 'অর্থনীতি', color: '#8b5cf6' },
-  politics: { label_en: 'Politics', label_bn: 'রাজনীতি', color: '#ec4899' },
-  health: { label_en: 'Health', label_bn: 'স্বাস্থ্য', color: '#14b8a6' },
-  education: { label_en: 'Education', label_bn: 'শিক্ষা', color: '#6366f1' },
-  other: { label_en: 'Other', label_bn: 'অন্যান্য', color: '#94a3b8' },
+  transport: { label_en: 'Transport', label_bn: 'পরিবহন', color: '#172026', icon: 'BusFront' },
+  weather_disaster: { label_en: 'Weather & Disaster', label_bn: 'আবহাওয়া ও দুর্যোগ', color: '#172026', icon: 'CloudLightning' },
+  civic: { label_en: 'Civic', label_bn: 'নাগরিক সেবা', color: '#172026', icon: 'Building2' },
+  crime: { label_en: 'Crime', label_bn: 'অপরাধ', color: '#172026', icon: 'Siren' },
+  economy: { label_en: 'Economy', label_bn: 'অর্থনীতি', color: '#172026', icon: 'Banknote' },
+  politics: { label_en: 'Politics', label_bn: 'রাজনীতি', color: '#172026', icon: 'Vote' },
+  health: { label_en: 'Health', label_bn: 'স্বাস্থ্য', color: '#172026', icon: 'HeartPulse' },
+  education: { label_en: 'Education', label_bn: 'শিক্ষা', color: '#172026', icon: 'GraduationCap' },
+  other: { label_en: 'Other', label_bn: 'অন্যান্য', color: '#172026', icon: 'Newspaper' },
 };
 
 export const NEWS_LOCATION_PRECISION_META: Record<
@@ -89,21 +101,21 @@ export const OUTLET_SCOPE_META: Record<OutletScope, OutletScopeMeta> = {
     label_bn: 'আন্তর্জাতিক ও ওয়্যার',
     short_en: 'Intl',
     short_bn: 'আন্তর্জাতিক',
-    badgeClass: 'bg-indigo-500/15 text-indigo-800 dark:text-indigo-300',
+    badgeClass: 'border border-slate-300/80 bg-slate-100 text-slate-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200',
   },
   national: {
     label_en: 'National',
     label_bn: 'জাতীয়',
     short_en: 'National',
     short_bn: 'জাতীয়',
-    badgeClass: 'bg-sky-500/15 text-sky-800 dark:text-sky-300',
+    badgeClass: 'border border-slate-300/80 bg-slate-100 text-slate-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200',
   },
   local: {
     label_en: 'Local / District',
     label_bn: 'স্থানীয় / জেলা',
     short_en: 'Local',
     short_bn: 'স্থানীয়',
-    badgeClass: 'bg-amber-500/15 text-amber-900 dark:text-amber-300',
+    badgeClass: 'border border-slate-300/80 bg-slate-100 text-slate-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200',
   },
 };
 
@@ -142,8 +154,8 @@ export function getCorroborationMeta(score: number): CorroborationMeta {
       tone: 'sky',
       label_en: 'Multi-Source',
       label_bn: 'একাধিক সূত্র',
-      iconClass: 'text-sky-600 dark:text-sky-400',
-      textClass: 'text-sky-700 dark:text-sky-400',
+      iconClass: 'text-slate-600 dark:text-slate-300',
+      textClass: 'text-slate-700 dark:text-slate-300',
     };
   }
   return {

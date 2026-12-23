@@ -32,7 +32,7 @@ export const MAP_TOKENS: Record<'light' | 'dark', MapThemeTokens> = {
     hudTextMuted: '#475569',
     brand: '#005a43',
     lensFood: '#047857',
-    lensNews: '#4338ca',
+    lensNews: '#172026',
     lensTravel: '#7c3aed',
     alertCritical: '#d93829',
     // Darkened from #d97706 (2.85:1 on Positron #f2f2f2) to #b45309 (4.45:1) to pass WCAG 2.2 AA
@@ -52,7 +52,7 @@ export const MAP_TOKENS: Record<'light' | 'dark', MapThemeTokens> = {
     hudTextMuted: '#94a3b8',
     brand: '#10b981',
     lensFood: '#34d399',
-    lensNews: '#818cf8',
+    lensNews: '#f4f1ea',
     lensTravel: '#a78bfa',
     alertCritical: '#f87171',
     alertHigh: '#fbbf24',

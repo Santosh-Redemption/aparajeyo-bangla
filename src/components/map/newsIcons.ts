@@ -1,0 +1,405 @@
+import type { Map as MapLibreMap } from 'maplibre-gl';
+import { NEWS_CATEGORIES, type NewsCategory } from '@/features/news';
+import type { Theme } from '@/types';
+
+export interface NewsPinPalette {
+  readonly ink: string;
+  readonly paper: string;
+  readonly rim: string;
+  readonly alertPip: string;
+  readonly glyphOnInk: string;
+  readonly glyphOnPaper: string;
+}
+
+export const NEWS_PIN_PALETTE: Record<Theme, NewsPinPalette> = {
+  light: {
+    ink: '#172026',
+    paper: '#faf8f4',
+    rim: '#ffffff',
+    alertPip: '#b43222',
+    glyphOnInk: '#ffffff',
+    glyphOnPaper: '#172026',
+  },
+  dark: {
+    ink: '#f4f1ea',
+    paper: '#14191f',
+    rim: '#0b0f14',
+    alertPip: '#f87171',
+    glyphOnInk: '#172026',
+    glyphOnPaper: '#f4f1ea',
+  },
+};
+
+export interface NewsSilhouettePath {
+  readonly d: string;
+  readonly fillRule?: 'evenodd' | 'nonzero';
+}
+
+export interface NewsSilhouetteCutoutStroke {
+  readonly d: string;
+  readonly strokeWidth: number;
+  readonly lineCap: 'round';
+  readonly lineJoin: 'round';
+}
+
+export interface NewsCategorySilhouette {
+  readonly viewBox: '0 0 24 24';
+  readonly paths: readonly NewsSilhouettePath[];
+  readonly cutoutStroke?: NewsSilhouetteCutoutStroke;
+}
+
+/**
+ * Canonical 24×24 filled silhouettes matching the approved Broadsheet Ink specimen
+ * (`news_icon_specimen.html`). Shared identically by MapLibre Canvas 2D pins and
+ * `<NewsCategoryIcon />` React components.
+ */
+export const NEWS_CATEGORY_SILHOUETTES: Readonly<
+  Record<NewsCategory, NewsCategorySilhouette>
+> = {
+  // Vote — ballot card entering ballot box
+  politics: {
+    viewBox: '0 0 24 24',
+    paths: [
+      {
+        d: 'M8.3 2.8A1.3 1.3 0 0 0 7 4.1v6.2h10V4.1a1.3 1.3 0 0 0-1.3-1.3H8.3zm6 3.1a.9.9 0 0 0-1.27-.02l-2.06 2.02-.86-.86a.9.9 0 1 0-1.28 1.28l1.5 1.5a.9.9 0 0 0 1.28 0l2.7-2.66a.9.9 0 0 0-.01-1.26z',
+        fillRule: 'evenodd',
+      },
+      {
+        d: 'M4.2 11.4c-1 0-1.7.8-1.7 1.7v6.4c0 1 .7 1.7 1.7 1.7h15.6c1 0 1.7-.7 1.7-1.7v-6.4c0-.9-.7-1.7-1.7-1.7h-15.6zm2.3 2.3h11a.8.8 0 0 1 0 1.6h-11a.8.8 0 0 1 0-1.6z',
+        fillRule: 'evenodd',
+      },
+    ],
+  },
+  // Siren — flashing police beacon with radiating rays
+  crime: {
+    viewBox: '0 0 24 24',
+    paths: [
+      {
+        d: 'M12 2.4a1 1 0 0 1 1 1v2a1 1 0 1 1-2 0v-2a1 1 0 0 1 1-1zM5.6 5.1a1 1 0 0 1 1.4 0l1.4 1.4a1 1 0 1 1-1.4 1.4L5.6 6.5a1 1 0 0 1 0-1.4zm12.8 0a1 1 0 0 1 0 1.4L17 7.9a1 1 0 1 1-1.4-1.4L17 5.1a1 1 0 0 1 1.4 0zM2.6 11.5a1 1 0 0 1 1-1h2a1 1 0 1 1 0 2h-2a1 1 0 0 1-1-1zm15.8-1a1 1 0 1 0 0 2h2a1 1 0 1 0 0-2h-2z',
+      },
+      {
+        d: 'M12 8.2a4.6 4.6 0 0 0-4.6 4.6v4.1h9.2v-4.1A4.6 4.6 0 0 0 12 8.2zm-1.1 2.7a.8.8 0 0 1 .2 1.1 2 2 0 0 0-.3 1.1v1.4a.8.8 0 1 1-1.6 0v-1.4c0-.8.2-1.5.6-2.1a.8.8 0 0 1 1.1-.1z',
+      },
+      {
+        d: 'M5.7 18h12.6a1.2 1.2 0 0 1 1.2 1.2v.6a1.2 1.2 0 0 1-1.2 1.2H5.7a1.2 1.2 0 0 1-1.2-1.2v-.6A1.2 1.2 0 0 1 5.7 18z',
+      },
+    ],
+  },
+  // BusFront — transit bus front silhouette
+  transport: {
+    viewBox: '0 0 24 24',
+    paths: [
+      {
+        d: 'M6.5 3.5C5.1 3.5 4 4.6 4 6v10.5c0 1.1.7 2 1.7 2.3V21h2.2v-2h8.2v2h2.2v-2.2c1-.3 1.7-1.2 1.7-2.3V6c0-1.4-1.1-2.5-2.5-2.5h-11zm-.3 3h11.6v5H6.2v-5zm1.5 7.3a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm8.6 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z',
+        fillRule: 'evenodd',
+      },
+    ],
+  },
+  // CloudLightning — storm cloud with lightning bolt
+  weather_disaster: {
+    viewBox: '0 0 24 24',
+    paths: [
+      {
+        d: 'M7.2 15.2H6.5A4.2 4.2 0 0 1 6.3 6.8a5.5 5.5 0 0 1 10.6 1.1 3.7 3.7 0 0 1 .6 7.3h-1.8l1.2-2.6H12.7l1.3-3.1-4.8 5.7h-2z',
+      },
+      {
+        d: 'M13.2 11.4L9.2 16.4h3l-1.1 4.8 4.4-5.7h-3l.7-4.1z',
+      },
+    ],
+  },
+  // Banknote — paper currency bill
+  economy: {
+    viewBox: '0 0 24 24',
+    paths: [
+      {
+        d: 'M3.2 5.5C2.5 5.5 2 6 2 6.7v10.6c0 .7.5 1.2 1.2 1.2h17.6c.7 0 1.2-.5 1.2-1.2V6.7c0-.7-.5-1.2-1.2-1.2H3.2zM12 8.7a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6zM5.6 10.7a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm12.8 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z',
+        fillRule: 'evenodd',
+      },
+      {
+        d: 'M12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 1 0 0-3z',
+      },
+    ],
+  },
+  // Building2 — municipal city skyline
+  civic: {
+    viewBox: '0 0 24 24',
+    paths: [
+      {
+        d: 'M4.8 3.2c-.7 0-1.3.6-1.3 1.3v14.8H2.2a.8.8 0 0 0 0 1.6h19.6a.8.8 0 0 0 0-1.6h-1.3V10.5c0-.7-.6-1.3-1.3-1.3h-6.2V4.5c0-.7-.6-1.3-1.3-1.3H4.8zm1.1 3h1.8v1.9H5.9V6.2zm3 0h1.8v1.9H8.9V6.2zm-3 3.6h1.8v1.9H5.9V9.8zm3 0h1.8v1.9H8.9V9.8zm-3 3.6h1.8v1.9H5.9v-1.9zm3 0h1.8v1.9H8.9v-1.9zm5.9-1.8h1.8v1.9h-1.8v-1.9zm0 3.4h1.8v1.9h-1.8V15zM7.1 17h2.4v2.3H7.1V17z',
+        fillRule: 'evenodd',
+      },
+    ],
+  },
+  // HeartPulse — heart silhouette with transparent ECG pulse cutout
+  health: {
+    viewBox: '0 0 24 24',
+    paths: [
+      {
+        d: 'M12 20.6C7 16.9 3.2 13.7 3.2 9.4A4.6 4.6 0 0 1 12 7.3a4.6 4.6 0 0 1 8.8 2.1c0 4.3-3.8 7.5-8.8 11.2z',
+      },
+    ],
+    cutoutStroke: {
+      d: 'M3 12.2h4.2l1.6-3.2 2.2 6.4 2.1-4.8 1.3 1.6H21',
+      strokeWidth: 2,
+      lineCap: 'round',
+      lineJoin: 'round',
+    },
+  },
+  // GraduationCap — mortarboard cap
+  education: {
+    viewBox: '0 0 24 24',
+    paths: [
+      { d: 'M12 4L2 9.2l10 5.2 8.2-4.3v5.4H22V9.2L12 4z' },
+      { d: 'M6.2 12.7v4.1c0 1.6 2.6 3.1 5.8 3.1s5.8-1.5 5.8-3.1v-4.1L12 15.8l-5.8-3.1z' },
+    ],
+  },
+  // Newspaper — folded broadsheet dispatch
+  other: {
+    viewBox: '0 0 24 24',
+    paths: [
+      {
+        d: 'M4.5 4.5C3.7 4.5 3 5.2 3 6v12.2C3 19.5 4 20.5 5.3 20.5h13.4c1.3 0 2.3-1 2.3-2.3V8.5h-3V6c0-.8-.7-1.5-1.5-1.5h-12zm1.8 3h8.4v3.4H6.3V7.5zm0 5.1h4.6v1.8H6.3v-1.8zm0 3.2h8.4v1.8H6.3v-1.8zm11.7-5.3h1.2v7.6c0 .4-.3.6-.6.6s-.6-.2-.6-.6v-7.6z',
+        fillRule: 'evenodd',
+      },
+    ],
+  },
+};
+
+export function resolveNewsCategory(category: string | null | undefined): NewsCategory {
+  if (category && Object.prototype.hasOwnProperty.call(NEWS_CATEGORY_SILHOUETTES, category)) {
+    return category as NewsCategory;
+  }
+  return 'other';
+}
+
+export function getNewsPinImageId(
+  precision: 'Exact' | 'Upazila',
+  category: NewsCategory,
+  theme: Theme
+): string {
+  const prefix = precision === 'Exact' ? 'exact' : 'upazila';
+  return `news-pin-${prefix}-${category}-${theme}`;
+}
+
+export function getNewsDistrictPinImageId(theme: Theme): string {
+  return `news-pin-district-${theme}`;
+}
+
+export function getNewsAlertPipImageId(theme: Theme): string {
+  return `news-alert-pip-${theme}`;
+}
+
+function drawRoundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawGlyphCanvas(
+  silhouette: NewsCategorySilhouette,
+  color: string,
+  size: number
+): HTMLCanvasElement | null {
+  const glyphCanvas = document.createElement('canvas');
+  glyphCanvas.width = size;
+  glyphCanvas.height = size;
+  const gctx = glyphCanvas.getContext('2d');
+  if (!gctx) return null;
+
+  gctx.clearRect(0, 0, size, size);
+  gctx.save();
+  const scale = size / 24;
+  gctx.scale(scale, scale);
+  gctx.fillStyle = color;
+  for (const p of silhouette.paths) {
+    gctx.fill(new Path2D(p.d), p.fillRule ?? 'nonzero');
+  }
+  if (silhouette.cutoutStroke) {
+    gctx.globalCompositeOperation = 'destination-out';
+    gctx.lineWidth = silhouette.cutoutStroke.strokeWidth;
+    gctx.lineCap = silhouette.cutoutStroke.lineCap;
+    gctx.lineJoin = silhouette.cutoutStroke.lineJoin;
+    gctx.stroke(new Path2D(silhouette.cutoutStroke.d));
+  }
+  gctx.restore();
+  return glyphCanvas;
+}
+
+const PIN_CANVAS_SIZE = 56; // 28×28 CSS px at pixelRatio: 2
+const SQUIRCLE_SIZE = 42;
+const SQUIRCLE_RADIUS = 11.5;
+const GLYPH_DRAW_SIZE = 24;
+const DISTRICT_CANVAS_SIZE = 40; // 20×20 CSS px at pixelRatio: 2
+const PIP_CANVAS_SIZE = 24; // 12×12 CSS px at pixelRatio: 2
+
+function drawSquirclePin(
+  precision: 'Exact' | 'Upazila',
+  category: NewsCategory,
+  theme: Theme
+): ImageData | null {
+  if (typeof document === 'undefined' || typeof Path2D === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = PIN_CANVAS_SIZE;
+  canvas.height = PIN_CANVAS_SIZE;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const palette = NEWS_PIN_PALETTE[theme];
+  const isUpazila = precision === 'Upazila';
+  const offset = (PIN_CANVAS_SIZE - SQUIRCLE_SIZE) / 2;
+
+  ctx.clearRect(0, 0, PIN_CANVAS_SIZE, PIN_CANVAS_SIZE);
+
+  // Draw squircle body with subtle elevation shadow
+  ctx.save();
+  ctx.shadowColor = theme === 'dark' ? 'rgba(0, 0, 0, 0.55)' : 'rgba(15, 23, 42, 0.24)';
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 2;
+  drawRoundedRectPath(ctx, offset, offset, SQUIRCLE_SIZE, SQUIRCLE_SIZE, SQUIRCLE_RADIUS);
+  ctx.fillStyle = isUpazila ? palette.paper : palette.ink;
+  ctx.fill();
+  ctx.restore();
+
+  // Crisp rim / border
+  drawRoundedRectPath(ctx, offset, offset, SQUIRCLE_SIZE, SQUIRCLE_SIZE, SQUIRCLE_RADIUS);
+  ctx.strokeStyle = isUpazila ? palette.ink : palette.rim;
+  ctx.lineWidth = isUpazila ? 4 : 3.6;
+  ctx.stroke();
+
+  // Centered category glyph (offscreen composited so HeartPulse cutout stays transparent)
+  const glyphColor = isUpazila ? palette.glyphOnPaper : palette.glyphOnInk;
+  const glyphCanvas = drawGlyphCanvas(
+    NEWS_CATEGORY_SILHOUETTES[category],
+    glyphColor,
+    GLYPH_DRAW_SIZE
+  );
+  if (glyphCanvas) {
+    const gOffset = (PIN_CANVAS_SIZE - GLYPH_DRAW_SIZE) / 2;
+    ctx.drawImage(glyphCanvas, gOffset, gOffset);
+  }
+
+  return ctx.getImageData(0, 0, PIN_CANVAS_SIZE, PIN_CANVAS_SIZE);
+}
+
+function drawDistrictDiamondPin(theme: Theme): ImageData | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = DISTRICT_CANVAS_SIZE;
+  canvas.height = DISTRICT_CANVAS_SIZE;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const palette = NEWS_PIN_PALETTE[theme];
+  const center = DISTRICT_CANVAS_SIZE / 2;
+  const box = 18;
+
+  ctx.clearRect(0, 0, DISTRICT_CANVAS_SIZE, DISTRICT_CANVAS_SIZE);
+  ctx.save();
+  ctx.translate(center, center);
+  ctx.rotate(Math.PI / 4);
+  ctx.shadowColor = theme === 'dark' ? 'rgba(0, 0, 0, 0.55)' : 'rgba(15, 23, 42, 0.24)';
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 2;
+  drawRoundedRectPath(ctx, -box / 2, -box / 2, box, box, 3.5);
+  ctx.fillStyle = palette.paper;
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(center, center);
+  ctx.rotate(Math.PI / 4);
+  drawRoundedRectPath(ctx, -box / 2, -box / 2, box, box, 3.5);
+  ctx.strokeStyle = palette.ink;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.restore();
+
+  return ctx.getImageData(0, 0, DISTRICT_CANVAS_SIZE, DISTRICT_CANVAS_SIZE);
+}
+
+function drawAlertPip(theme: Theme): ImageData | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = PIP_CANVAS_SIZE;
+  canvas.height = PIP_CANVAS_SIZE;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const palette = NEWS_PIN_PALETTE[theme];
+  const center = PIP_CANVAS_SIZE / 2;
+
+  ctx.clearRect(0, 0, PIP_CANVAS_SIZE, PIP_CANVAS_SIZE);
+  ctx.beginPath();
+  ctx.arc(center, center, 8, 0, Math.PI * 2);
+  ctx.fillStyle = palette.alertPip;
+  ctx.fill();
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = palette.rim;
+  ctx.stroke();
+
+  return ctx.getImageData(0, 0, PIP_CANVAS_SIZE, PIP_CANVAS_SIZE);
+}
+
+/**
+ * Idempotently registers Broadsheet Ink News composite pin icons (Exact, Upazila,
+ * District-wide diamond, and burnt-terracotta travel-alert pip) for the given theme.
+ * Safe no-op in Node/SSR environments where `document` or `Path2D` is unavailable.
+ */
+export function registerNewsMapIcons(map: MapLibreMap, theme: Theme): void {
+  if (typeof document === 'undefined' || typeof Path2D === 'undefined') return;
+
+  for (const precision of ['Exact', 'Upazila'] as const) {
+    for (const category of NEWS_CATEGORIES) {
+      const id = getNewsPinImageId(precision, category, theme);
+      if (map.hasImage(id)) continue;
+      const data = drawSquirclePin(precision, category, theme);
+      if (!data) continue;
+      try {
+        map.addImage(id, data, { pixelRatio: 2 });
+      } catch {
+        // Ignore concurrent registration
+      }
+    }
+  }
+
+  const districtId = getNewsDistrictPinImageId(theme);
+  if (!map.hasImage(districtId)) {
+    const data = drawDistrictDiamondPin(theme);
+    if (data) {
+      try {
+        map.addImage(districtId, data, { pixelRatio: 2 });
+      } catch {
+        // Ignore concurrent registration
+      }
+    }
+  }
+
+  const pipId = getNewsAlertPipImageId(theme);
+  if (!map.hasImage(pipId)) {
+    const data = drawAlertPip(theme);
+    if (data) {
+      try {
+        map.addImage(pipId, data, { pixelRatio: 2 });
+      } catch {
+        // Ignore concurrent registration
+      }
+    }
+  }
+}
