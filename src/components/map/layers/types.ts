@@ -45,16 +45,22 @@ export const FOOD_CLUSTER_SOURCE_OPTIONS = {
   type: 'geojson' as const,
   promoteId: FOOD_OVERLAY_SPEC.promote_id,
   cluster: true,
-  clusterMaxZoom: 12,
-  clusterRadius: 38,
+  clusterMaxZoom: 11,
+  clusterRadius: 40,
+  clusterProperties: {
+    sumCount: ['+', ['coalesce', ['get', 'colocated_count'], 1]],
+  },
 };
 
 export const TRAVEL_CLUSTER_SOURCE_OPTIONS = {
   type: 'geojson' as const,
   promoteId: 'id' as const,
   cluster: true,
-  clusterMaxZoom: 12,
-  clusterRadius: 38,
+  clusterMaxZoom: 11,
+  clusterRadius: 40,
+  clusterProperties: {
+    sumCount: ['+', ['coalesce', ['get', 'colocated_count'], 1]],
+  },
 };
 
 export const NEWS_CLUSTER_SOURCE_OPTIONS = {
@@ -71,6 +77,13 @@ export const NEWS_CLUSTER_SOURCE_OPTIONS = {
 export const ALERT_PIN_SOURCE_OPTIONS = {
   type: 'geojson' as const,
   promoteId: ALERT_OVERLAY_SPEC.promote_id,
+  cluster: true,
+  clusterMaxZoom: 9,
+  clusterRadius: 38,
+  clusterProperties: {
+    sumCount: ['+', ['coalesce', ['get', 'colocated_count'], 1]],
+    hasSevere: ['any', ['==', ['get', 'has_high_severity'], true]],
+  },
 };
 
 export interface MapLayerContext {
@@ -84,8 +97,10 @@ export interface MapLayerContext {
   selectedDistrictCode: string | null;
   hoveredFoodPinId?: string | null;
   selectedFoodPinId?: string | null;
+  foodBloomActiveId?: string | null;
   hoveredTravelPinId?: string | null;
   selectedTravelPinId?: string | null;
+  travelBloomActiveId?: string | null;
   travelShowNewsAlerts?: boolean;
   newsCategories?: ContractNewsCategory[];
   newsTimeWindow?: NewsTimeWindow | null;
@@ -94,6 +109,7 @@ export interface MapLayerContext {
   selectedNewsPinId?: string | null;
   hoveredAlertPinId?: string | null;
   selectedAlertPinId?: string | null;
+  alertBloomActiveId?: string | null;
   developingEventActive?: boolean;
   developingEventTier?: DevelopingEventTier;
   developingEventAffectedSlugs?: string[];

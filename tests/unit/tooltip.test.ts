@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import {
   computeClampedTooltipPosition,
   escapeHtml,
+  renderAlertClusterTooltip,
   renderDistrictTooltip,
   renderNewsClusterTooltip,
   renderNewsPinTooltip,
+  renderOverlayGroupTooltip,
   type TooltipDocumentLike,
   type TooltipElementLike,
 } from '../../src/lib/mapTooltip';
@@ -305,6 +307,227 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     assert.deepEqual(parseColocatedMemberIds('[]', 'fallback-id'), ['fallback-id']);
     assert.deepEqual(parseColocatedMemberIds('{"a":1}', 'fallback-id'), ['fallback-id']);
     assert.deepEqual(parseColocatedMemberIds(undefined), []);
+  });
+
+  it('renders overlay group tooltips for Food, Travel, and Alerts (street_stack & mini_orbit_center) in EN/BN', () => {
+    const foodStackEn = new FakeElement('div');
+    renderOverlayGroupTooltip(
+      foodStackEn,
+      {
+        overlay: 'food',
+        kind: 'street_stack',
+        count: 4,
+        language: 'en',
+        title: 'Dhanmondi 27',
+      },
+      fakeDoc
+    );
+    const foodStackEnNodes = collectNodes(foodStackEn);
+    assert.ok(foodStackEnNodes.some((n) => n.textContent === 'Dhanmondi 27'));
+    assert.ok(foodStackEnNodes.some((n) => n.textContent === '4 food spots'));
+    assert.ok(foodStackEnNodes.some((n) => n.textContent === 'Click to fan food spots'));
+
+    const foodSingularEn = new FakeElement('div');
+    renderOverlayGroupTooltip(
+      foodSingularEn,
+      { overlay: 'food', kind: 'street_stack', count: 1, language: 'en' },
+      fakeDoc
+    );
+    assert.ok(collectNodes(foodSingularEn).some((n) => n.textContent === '1 food spot'));
+
+    const foodOrbitBn = new FakeElement('div');
+    renderOverlayGroupTooltip(
+      foodOrbitBn,
+      {
+        overlay: 'food',
+        kind: 'mini_orbit_center',
+        count: 9,
+        language: 'bn',
+        title: 'ধানমন্ডি',
+      },
+      fakeDoc
+    );
+    const foodOrbitBnNodes = collectNodes(foodOrbitBn);
+    assert.ok(foodOrbitBnNodes.some((n) => n.textContent === 'ধানমন্ডি'));
+    assert.ok(foodOrbitBnNodes.some((n) => n.textContent === '৯টি খাবারের জায়গা'));
+    assert.ok(
+      foodOrbitBnNodes.some((n) => n.textContent === 'খাবারের ধরন খুলতে ক্লিক করুন')
+    );
+    assert.equal(
+      foodOrbitBnNodes.some(
+        (n) => n.className.includes('uppercase') || n.className.includes('tracking-')
+      ),
+      false,
+      'must never apply uppercase or tracking to Bangla text'
+    );
+
+    const travelStackEn = new FakeElement('div');
+    renderOverlayGroupTooltip(
+      travelStackEn,
+      { overlay: 'travel', kind: 'street_stack', count: 3, language: 'en' },
+      fakeDoc
+    );
+    const travelStackEnNodes = collectNodes(travelStackEn);
+    assert.ok(travelStackEnNodes.some((n) => n.textContent === '3 destinations'));
+    assert.ok(travelStackEnNodes.some((n) => n.textContent === 'Click to fan destinations'));
+
+    const travelSingularEn = new FakeElement('div');
+    renderOverlayGroupTooltip(
+      travelSingularEn,
+      { overlay: 'travel', kind: 'street_stack', count: 1, language: 'en' },
+      fakeDoc
+    );
+    assert.ok(collectNodes(travelSingularEn).some((n) => n.textContent === '1 destination'));
+
+    const travelOrbitBn = new FakeElement('div');
+    renderOverlayGroupTooltip(
+      travelOrbitBn,
+      { overlay: 'travel', kind: 'mini_orbit_center', count: 7, language: 'bn' },
+      fakeDoc
+    );
+    const travelOrbitBnNodes = collectNodes(travelOrbitBn);
+    assert.ok(travelOrbitBnNodes.some((n) => n.textContent === '৭টি ভ্রমণস্থান'));
+    assert.ok(
+      travelOrbitBnNodes.some((n) => n.textContent === 'ভ্রমণস্থানের ধরন খুলতে ক্লিক করুন')
+    );
+
+    const alertStackEn = new FakeElement('div');
+    renderOverlayGroupTooltip(
+      alertStackEn,
+      {
+        overlay: 'alerts',
+        kind: 'street_stack',
+        count: 3,
+        language: 'en',
+        hasSevere: true,
+      },
+      fakeDoc
+    );
+    const alertStackEnNodes = collectNodes(alertStackEn);
+    assert.ok(alertStackEnNodes.some((n) => n.textContent === '3 active alerts'));
+    assert.ok(
+      alertStackEnNodes.some((n) => n.textContent?.includes('Includes extreme/severe alert'))
+    );
+    assert.ok(alertStackEnNodes.some((n) => n.textContent === 'Click to fan active alerts'));
+
+    const alertOrbitBn = new FakeElement('div');
+    renderOverlayGroupTooltip(
+      alertOrbitBn,
+      {
+        overlay: 'alerts',
+        kind: 'mini_orbit_center',
+        count: 8,
+        language: 'bn',
+        title: 'জাতীয় সতর্কতা',
+        hasSevere: false,
+      },
+      fakeDoc
+    );
+    const alertOrbitBnNodes = collectNodes(alertOrbitBn);
+    assert.ok(alertOrbitBnNodes.some((n) => n.textContent === 'জাতীয় সতর্কতা'));
+    assert.ok(alertOrbitBnNodes.some((n) => n.textContent === '৮টি চলমান সতর্কতা'));
+    assert.ok(
+      alertOrbitBnNodes.some((n) => n.textContent === 'সতর্কতার ধরন খুলতে ক্লিক করুন')
+    );
+    assert.equal(
+      alertOrbitBnNodes.some((n) => n.textContent?.includes('জরুরি/গুরুতর সতর্কতা')),
+      false
+    );
+  });
+
+  it('renders XSS payload in overlay group tooltip title strictly as literal textContent', () => {
+    const payload = '<img src=x onerror=alert(1)>';
+    const root = new FakeElement('div');
+    renderOverlayGroupTooltip(
+      root,
+      {
+        overlay: 'food',
+        kind: 'street_stack',
+        count: 2,
+        language: 'en',
+        title: payload,
+      },
+      fakeDoc
+    );
+    const nodes = collectNodes(root);
+    assert.equal(
+      nodes.some((n) => n.tagName === 'img'),
+      false,
+      'must never create an <img> element from untrusted overlay group title'
+    );
+    const titleNode = nodes.find((n) => n.textContent === payload);
+    assert.ok(titleNode, 'XSS payload must appear verbatim in textContent');
+    assert.equal(titleNode.tagName, 'div');
+  });
+
+  it('renders alert cluster tooltip with count, high-severity indicator (EN/BN), and XSS safety', () => {
+    const severeEn = new FakeElement('div');
+    renderAlertClusterTooltip(
+      severeEn,
+      { count: 12, hasSevere: true, language: 'en' },
+      fakeDoc
+    );
+    const severeEnNodes = collectNodes(severeEn);
+    assert.ok(severeEnNodes.some((n) => n.textContent === '12 active alerts'));
+    assert.ok(
+      severeEnNodes.some(
+        (n) =>
+          n.textContent?.includes('Includes extreme/severe alert') &&
+          n.className.includes('text-red-300')
+      )
+    );
+    assert.ok(severeEnNodes.some((n) => n.textContent === 'Click to expand cluster'));
+
+    const singleEn = new FakeElement('div');
+    renderAlertClusterTooltip(
+      singleEn,
+      { count: 1, hasSevere: false, language: 'en' },
+      fakeDoc
+    );
+    const singleEnNodes = collectNodes(singleEn);
+    assert.ok(singleEnNodes.some((n) => n.textContent === '1 active alert'));
+    assert.equal(
+      singleEnNodes.some((n) => n.textContent?.includes('Includes extreme/severe alert')),
+      false
+    );
+
+    const severeBn = new FakeElement('div');
+    renderAlertClusterTooltip(
+      severeBn,
+      { count: 6, hasSevere: true, language: 'bn' },
+      fakeDoc
+    );
+    const severeBnNodes = collectNodes(severeBn);
+    assert.ok(severeBnNodes.some((n) => n.textContent === '৬টি চলমান সতর্কতা'));
+    assert.ok(
+      severeBnNodes.some((n) => n.textContent?.includes('জরুরি/গুরুতর সতর্কতা রয়েছে'))
+    );
+    assert.ok(severeBnNodes.some((n) => n.textContent === 'বিস্তারিত দেখতে ক্লিক করুন'));
+    assert.equal(
+      severeBnNodes.some(
+        (n) => n.className.includes('uppercase') || n.className.includes('tracking-')
+      ),
+      false,
+      'must never apply uppercase or tracking to Bangla text'
+    );
+
+    const payload = '<img src=x onerror=alert(1)>';
+    const xssRoot = new FakeElement('div');
+    renderAlertClusterTooltip(
+      xssRoot,
+      { count: 3, hasSevere: true, language: 'en', title: payload },
+      fakeDoc
+    );
+    const xssNodes = collectNodes(xssRoot);
+    assert.equal(
+      xssNodes.some((n) => n.tagName === 'img'),
+      false,
+      'must never create an <img> element from untrusted alert cluster title'
+    );
+    assert.ok(
+      xssNodes.some((n) => n.textContent === payload),
+      'XSS payload must appear verbatim in textContent'
+    );
   });
 });
 
