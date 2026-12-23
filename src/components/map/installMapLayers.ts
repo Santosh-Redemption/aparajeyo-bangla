@@ -9,31 +9,57 @@ import {
   DEVELOPING_EVENT_TRAJECTORY_SOURCE_ID,
   EMPTY_GEOJSON,
   FOOD_CLUSTER_SOURCE_OPTIONS,
+  FOOD_LAYER_IDS,
   NEWS_BLOOM_DIM_OPACITY,
   NEWS_CLUSTER_SOURCE_OPTIONS,
   NEWS_PIN_LAYER_IDS,
+  OVERLAY_BLOOM_DIM_OPACITY,
   TRAVEL_CLUSTER_SOURCE_OPTIONS,
   TRAVEL_LAYER_IDS,
   WEATHER_LAYER_IDS,
+  buildAlertPinIconImageExpression,
+  buildAlertStreetStackIconImageExpression,
   buildAllMapLayers,
+  buildFoodPinIconImageExpression,
+  buildFoodStreetStackIconImageExpression,
   buildNewsPinIconImageExpression,
   buildNewsStreetStackIconImageExpression,
+  buildTravelPinIconImageExpression,
+  buildTravelStreetStackIconImageExpression,
   buildWeatherFillColorExpression,
   buildWeatherFillOpacityExpression,
+  getAlertLayerFilters,
   getDevelopingEventAccentColor,
+  getFoodLayerFilters,
   getNewsLayerFilters,
   getNewsPinOpacity,
+  getTravelLayerFilters,
   getWeatherOutlineColor,
+  prepareAdaptiveDensityAlertFeatures,
+  prepareAdaptiveDensityFoodFeatures,
   prepareAdaptiveDensityNewsFeatures,
+  prepareAdaptiveDensityTravelFeatures,
   resolveV2AlertOutlineState,
   type MapDataSnapshot,
   type MapLayerContext,
 } from './layers';
+import { ALERT_SEVERITIES } from '@/features/news';
 import { MAP_TOKENS } from '@/styles/mapTokens';
 import { getAlertBadgeImageId, registerAlertBadgeIcons } from './alertBadgeIcons';
 import {
-  getFoodVideoBadgeImageId,
-  getTravelVideoBadgeImageId,
+  ALERT_SEVERITY_PIN_FILL,
+  ensureAlertPinIconsForFeatures,
+  getAlertClusterPipImageId,
+  getAlertCountPillImageId,
+  getAlertSeverityPipImageId,
+  registerAlertBaseIcons,
+} from './alertIcons';
+import {
+  getFoodCountPillImageId,
+  getFoodVideoPipImageId,
+  registerFoodDirection3Icons,
+} from './foodIcons';
+import {
   registerFoodMapIcons,
   registerTravelMapIcons,
 } from './icons';
@@ -44,16 +70,13 @@ import {
   getNewsOrbitBadgeImageId,
   registerNewsMapIcons,
 } from './newsIcons';
+import {
+  getTravelCountPillImageId,
+  getTravelVideoPipImageId,
+  registerTravelDirection3Icons,
+} from './travelIcons';
 
-export const FOOD_LAYER_IDS = [
-  'food-clusters',
-  'food-cluster-count',
-  'food-pois-selected-halo',
-  'food-pois-circle',
-  'food-pois-glyph',
-  'food-pois-video-badge',
-  'food-pois-label',
-] as const;
+export { FOOD_LAYER_IDS };
 
 export const CUSTOM_MAP_LAYER_IDS = [
   'districts-hit',
@@ -74,6 +97,27 @@ export const CUSTOM_MAP_LAYER_IDS = [
   ...NEWS_PIN_LAYER_IDS,
   ...DEVELOPING_EVENT_LAYER_IDS,
 ] as const;
+
+function getPreparedFoodPinsData(
+  foodPins: MapDataSnapshot['foodPins']
+): GeoJSON.FeatureCollection {
+  if (!foodPins) return EMPTY_GEOJSON;
+  return prepareAdaptiveDensityFoodFeatures(foodPins);
+}
+
+function getPreparedTravelPinsData(
+  travelPins: MapDataSnapshot['travelPins']
+): GeoJSON.FeatureCollection {
+  if (!travelPins) return EMPTY_GEOJSON;
+  return prepareAdaptiveDensityTravelFeatures(travelPins);
+}
+
+function getPreparedAlertPinsData(
+  alertPins: MapDataSnapshot['alertPins']
+): GeoJSON.FeatureCollection {
+  if (!alertPins) return EMPTY_GEOJSON;
+  return prepareAdaptiveDensityAlertFeatures(alertPins);
+}
 
 function getPreparedNewsPinsData(
   newsPins: MapDataSnapshot['newsPins']
@@ -122,11 +166,11 @@ export function buildTransformedStyle(
         },
         'food-pois': {
           ...FOOD_CLUSTER_SOURCE_OPTIONS,
-          data: data.foodPins || EMPTY_GEOJSON,
+          data: getPreparedFoodPinsData(data.foodPins),
         },
         'travel-pois': {
           ...TRAVEL_CLUSTER_SOURCE_OPTIONS,
-          data: data.travelPins || EMPTY_GEOJSON,
+          data: getPreparedTravelPinsData(data.travelPins),
         },
         'news-pins': {
           ...NEWS_CLUSTER_SOURCE_OPTIONS,
@@ -134,7 +178,7 @@ export function buildTransformedStyle(
         },
         'alert-pins': {
           ...ALERT_PIN_SOURCE_OPTIONS,
-          data: data.alertPins || EMPTY_GEOJSON,
+          data: getPreparedAlertPinsData(data.alertPins),
         },
         [DEVELOPING_EVENT_PINS_SOURCE_ID]: {
           ...DEVELOPING_EVENT_PINS_SOURCE_OPTIONS,
@@ -229,6 +273,9 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
   registerAlertBadgeIcons(map, ctx.theme);
   registerFoodMapIcons(map, ctx.theme);
   registerTravelMapIcons(map, ctx.theme);
+  registerFoodDirection3Icons(map, ctx.theme);
+  registerTravelDirection3Icons(map, ctx.theme);
+  registerAlertBaseIcons(map, ctx.theme);
   registerNewsMapIcons(map, ctx.theme);
 
   if (map.getLayer('districts-alert-outline')) {
@@ -261,13 +308,168 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     ]);
   }
 
+  const isDark = ctx.theme === 'dark';
+  const tokens = MAP_TOKENS[ctx.theme];
+  const newsPalette = NEWS_PIN_PALETTE[ctx.theme];
+  const orbitPillTextColor = isDark ? '#172026' : '#f4f1ea';
+  const miniCenterFill = isDark ? '#f4f1ea' : '#172026';
+  const miniCenterRing = isDark ? '#161e27' : '#ffffff';
+
   const alertPinVisibility = ctx.alertsStatus !== 'hidden' && showAlerts ? 'visible' : 'none';
+  const alertBloomActiveId = ctx.alertBloomActiveId ?? null;
+  const alertDimFactor = alertBloomActiveId ? OVERLAY_BLOOM_DIM_OPACITY : 1;
+  const alertPinOpacity = 0.95 * alertDimFactor;
+  const alertFilters = getAlertLayerFilters(alertBloomActiveId);
+  const severeRingColor = ALERT_SEVERITY_PIN_FILL[ctx.theme].extreme;
+  const alertSeverityPipImage: unknown[] = ['match', ['get', 'severity']];
+  for (const sev of ALERT_SEVERITIES) {
+    alertSeverityPipImage.push(sev, getAlertSeverityPipImageId(sev, ctx.theme));
+  }
+  alertSeverityPipImage.push(getAlertSeverityPipImageId('moderate', ctx.theme));
+
   for (const id of ALERT_PIN_LAYER_IDS) {
     if (map.getLayer(id)) {
       map.setLayoutProperty(id, 'visibility', alertPinVisibility);
     }
   }
+  if (map.getLayer('alert-clusters')) {
+    map.setPaintProperty('alert-clusters', 'circle-color', newsPalette.clusterFill);
+    map.setPaintProperty('alert-clusters', 'circle-stroke-color', newsPalette.clusterRing);
+    map.setPaintProperty('alert-clusters', 'circle-opacity', (0.92 * alertDimFactor) as never);
+    map.setPaintProperty('alert-clusters', 'circle-stroke-opacity', alertDimFactor as never);
+  }
+  if (map.getLayer('alert-cluster-count')) {
+    map.setPaintProperty('alert-cluster-count', 'text-color', newsPalette.clusterText);
+    map.setPaintProperty('alert-cluster-count', 'text-opacity', alertDimFactor as never);
+  }
+  if (map.getLayer('alert-cluster-pip')) {
+    map.setLayoutProperty(
+      'alert-cluster-pip',
+      'icon-image',
+      getAlertClusterPipImageId(ctx.theme)
+    );
+    map.setPaintProperty('alert-cluster-pip', 'icon-opacity', alertDimFactor as never);
+  }
+  if (map.getLayer('alert-pins-selected-halo')) {
+    map.setFilter('alert-pins-selected-halo', alertFilters.allUnclustered as never);
+    map.setPaintProperty('alert-pins-selected-halo', 'circle-color', tokens.selectionHalo);
+    map.setPaintProperty('alert-pins-selected-halo', 'circle-stroke-color', tokens.selectionRing);
+    map.setPaintProperty(
+      'alert-pins-selected-halo',
+      'circle-opacity',
+      [
+        'case',
+        ['boolean', ['feature-state', 'selected'], false],
+        0.9 * alertDimFactor,
+        ['boolean', ['feature-state', 'hover'], false],
+        0.35 * alertDimFactor,
+        0,
+      ] as never
+    );
+    map.setPaintProperty(
+      'alert-pins-selected-halo',
+      'circle-stroke-opacity',
+      [
+        'case',
+        ['boolean', ['feature-state', 'selected'], false],
+        0.95 * alertDimFactor,
+        ['boolean', ['feature-state', 'hover'], false],
+        0.55 * alertDimFactor,
+        0,
+      ] as never
+    );
+  }
+  if (map.getLayer('alert-pins-national')) {
+    map.setFilter('alert-pins-national', alertFilters.national as never);
+    map.setLayoutProperty(
+      'alert-pins-national',
+      'icon-image',
+      buildAlertPinIconImageExpression('National', ctx.theme) as never
+    );
+    map.setPaintProperty('alert-pins-national', 'icon-opacity', alertPinOpacity as never);
+  }
+  if (map.getLayer('alert-pins-district')) {
+    map.setFilter('alert-pins-district', alertFilters.district as never);
+    map.setLayoutProperty(
+      'alert-pins-district',
+      'icon-image',
+      buildAlertPinIconImageExpression('District-wide', ctx.theme) as never
+    );
+    map.setPaintProperty('alert-pins-district', 'icon-opacity', alertPinOpacity as never);
+  }
+  if (map.getLayer('alert-pins-exact')) {
+    map.setFilter('alert-pins-exact', alertFilters.exact as never);
+    map.setLayoutProperty(
+      'alert-pins-exact',
+      'icon-image',
+      buildAlertPinIconImageExpression('Exact', ctx.theme) as never
+    );
+    map.setPaintProperty('alert-pins-exact', 'icon-opacity', alertPinOpacity as never);
+  }
+  if (map.getLayer('alert-pins-severity-pip')) {
+    map.setFilter('alert-pins-severity-pip', alertFilters.severityPip as never);
+    map.setLayoutProperty(
+      'alert-pins-severity-pip',
+      'icon-image',
+      alertSeverityPipImage as never
+    );
+    map.setPaintProperty('alert-pins-severity-pip', 'icon-opacity', alertPinOpacity as never);
+  }
+  if (map.getLayer('alert-pins-street-stack')) {
+    map.setFilter('alert-pins-street-stack', alertFilters.streetStack as never);
+    map.setLayoutProperty(
+      'alert-pins-street-stack',
+      'icon-image',
+      buildAlertStreetStackIconImageExpression(ctx.theme) as never
+    );
+    map.setPaintProperty('alert-pins-street-stack', 'icon-opacity', alertPinOpacity as never);
+  }
+  if (map.getLayer('alert-pins-street-stack-count')) {
+    map.setFilter('alert-pins-street-stack-count', alertFilters.streetStack as never);
+    map.setLayoutProperty(
+      'alert-pins-street-stack-count',
+      'icon-image',
+      getAlertCountPillImageId(ctx.theme)
+    );
+    map.setPaintProperty('alert-pins-street-stack-count', 'icon-opacity', alertPinOpacity as never);
+    map.setPaintProperty('alert-pins-street-stack-count', 'text-color', orbitPillTextColor);
+    map.setPaintProperty('alert-pins-street-stack-count', 'text-opacity', alertPinOpacity as never);
+  }
+  if (map.getLayer('alert-pins-mini-orbit-center')) {
+    map.setFilter('alert-pins-mini-orbit-center', alertFilters.miniOrbitCenter as never);
+    map.setPaintProperty('alert-pins-mini-orbit-center', 'circle-color', miniCenterFill);
+    map.setPaintProperty(
+      'alert-pins-mini-orbit-center',
+      'circle-stroke-color',
+      [
+        'case',
+        ['==', ['get', 'has_high_severity'], true],
+        severeRingColor,
+        miniCenterRing,
+      ] as never
+    );
+    map.setPaintProperty(
+      'alert-pins-mini-orbit-center',
+      'circle-opacity',
+      (0.96 * alertDimFactor) as never
+    );
+    map.setPaintProperty(
+      'alert-pins-mini-orbit-center',
+      'circle-stroke-opacity',
+      alertDimFactor as never
+    );
+  }
+  if (map.getLayer('alert-pins-mini-orbit-center-count')) {
+    map.setFilter('alert-pins-mini-orbit-center-count', alertFilters.miniOrbitCenter as never);
+    map.setPaintProperty('alert-pins-mini-orbit-center-count', 'text-color', orbitPillTextColor);
+    map.setPaintProperty(
+      'alert-pins-mini-orbit-center-count',
+      'text-opacity',
+      alertDimFactor as never
+    );
+  }
   if (map.getLayer('alert-pins-label')) {
+    map.setFilter('alert-pins-label', alertFilters.label as never);
     map.setLayoutProperty(
       'alert-pins-label',
       'text-field',
@@ -275,20 +477,28 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
         ? ['coalesce', ['get', 'headline_bn'], ['get', 'headline_en'], '']
         : ['coalesce', ['get', 'headline_en'], ['get', 'headline_bn'], '']
     );
+    map.setPaintProperty(
+      'alert-pins-label',
+      'text-color',
+      isDark ? '#f8fafc' : '#0f172a'
+    );
+    map.setPaintProperty(
+      'alert-pins-label',
+      'text-halo-color',
+      isDark ? '#020617' : '#ffffff'
+    );
+    map.setPaintProperty('alert-pins-label', 'text-opacity', alertPinOpacity as never);
   }
 
   const newsTimeWindow = showTravelNewsAlerts ? null : (ctx.newsTimeWindow ?? null);
   const newsCategories = ctx.newsCategories ?? [];
   const newsPinVisibility = showNewsPins ? 'visible' : 'none';
-  const tokens = MAP_TOKENS[ctx.theme];
-  const newsPalette = NEWS_PIN_PALETTE[ctx.theme];
   for (const id of NEWS_PIN_LAYER_IDS) {
     if (map.getLayer(id)) {
       map.setLayoutProperty(id, 'visibility', newsPinVisibility);
     }
   }
 
-  const isDark = ctx.theme === 'dark';
   const activeBloomId = ctx.newsBloomActiveId ?? null;
   const newsFilters = getNewsLayerFilters(
     newsCategories,
@@ -296,7 +506,6 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     showTravelNewsAlerts,
     activeBloomId
   );
-  const orbitPillTextColor = isDark ? '#172026' : '#f4f1ea';
   const dcLabelField =
     ctx.language === 'bn'
       ? ['coalesce', ['get', 'dc_label_bn'], ['get', 'dc_label_en'], '']
@@ -568,21 +777,128 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
   }
 
   const foodVisibility = showFood ? 'visible' : 'none';
+  const foodBloomActiveId = ctx.foodBloomActiveId ?? null;
+  const foodDimFactor = foodBloomActiveId ? OVERLAY_BLOOM_DIM_OPACITY : 1;
+  const foodPinOpacity = 0.95 * foodDimFactor;
+  const foodFilters = getFoodLayerFilters(foodBloomActiveId);
+
   for (const id of FOOD_LAYER_IDS) {
     if (map.getLayer(id)) {
       map.setLayoutProperty(id, 'visibility', foodVisibility);
     }
   }
-
+  if (map.getLayer('food-clusters')) {
+    map.setPaintProperty('food-clusters', 'circle-color', newsPalette.clusterFill);
+    map.setPaintProperty('food-clusters', 'circle-stroke-color', newsPalette.clusterRing);
+    map.setPaintProperty('food-clusters', 'circle-opacity', (0.92 * foodDimFactor) as never);
+    map.setPaintProperty('food-clusters', 'circle-stroke-opacity', foodDimFactor as never);
+  }
+  if (map.getLayer('food-cluster-count')) {
+    map.setPaintProperty('food-cluster-count', 'text-color', newsPalette.clusterText);
+    map.setPaintProperty('food-cluster-count', 'text-opacity', foodDimFactor as never);
+  }
+  if (map.getLayer('food-pois-selected-halo')) {
+    map.setFilter('food-pois-selected-halo', foodFilters.allUnclustered as never);
+    map.setPaintProperty('food-pois-selected-halo', 'circle-color', tokens.selectionHalo);
+    map.setPaintProperty('food-pois-selected-halo', 'circle-stroke-color', tokens.selectionRing);
+    map.setPaintProperty(
+      'food-pois-selected-halo',
+      'circle-opacity',
+      [
+        'case',
+        ['boolean', ['feature-state', 'selected'], false],
+        0.9 * foodDimFactor,
+        ['boolean', ['feature-state', 'hover'], false],
+        0.35 * foodDimFactor,
+        0,
+      ] as never
+    );
+    map.setPaintProperty(
+      'food-pois-selected-halo',
+      'circle-stroke-opacity',
+      [
+        'case',
+        ['boolean', ['feature-state', 'selected'], false],
+        0.95 * foodDimFactor,
+        ['boolean', ['feature-state', 'hover'], false],
+        0.55 * foodDimFactor,
+        0,
+      ] as never
+    );
+  }
+  if (map.getLayer('food-pois-pin')) {
+    map.setFilter('food-pois-pin', foodFilters.pin as never);
+    map.setLayoutProperty(
+      'food-pois-pin',
+      'icon-image',
+      buildFoodPinIconImageExpression(ctx.theme) as never
+    );
+    map.setPaintProperty('food-pois-pin', 'icon-opacity', foodPinOpacity as never);
+  }
   if (map.getLayer('food-pois-video-badge')) {
+    map.setFilter('food-pois-video-badge', foodFilters.videoBadge as never);
     map.setLayoutProperty(
       'food-pois-video-badge',
       'icon-image',
-      getFoodVideoBadgeImageId(ctx.theme)
+      getFoodVideoPipImageId(ctx.theme)
+    );
+    map.setPaintProperty('food-pois-video-badge', 'icon-opacity', foodPinOpacity as never);
+  }
+  if (map.getLayer('food-pois-street-stack')) {
+    map.setFilter('food-pois-street-stack', foodFilters.streetStack as never);
+    map.setLayoutProperty(
+      'food-pois-street-stack',
+      'icon-image',
+      buildFoodStreetStackIconImageExpression(ctx.theme) as never
+    );
+    map.setPaintProperty('food-pois-street-stack', 'icon-opacity', foodPinOpacity as never);
+  }
+  if (map.getLayer('food-pois-street-stack-count')) {
+    map.setFilter('food-pois-street-stack-count', foodFilters.streetStack as never);
+    map.setLayoutProperty(
+      'food-pois-street-stack-count',
+      'icon-image',
+      getFoodCountPillImageId(ctx.theme)
+    );
+    map.setPaintProperty('food-pois-street-stack-count', 'icon-opacity', foodPinOpacity as never);
+    map.setPaintProperty('food-pois-street-stack-count', 'text-color', orbitPillTextColor);
+    map.setPaintProperty('food-pois-street-stack-count', 'text-opacity', foodPinOpacity as never);
+  }
+  if (map.getLayer('food-pois-mini-orbit-center')) {
+    map.setFilter('food-pois-mini-orbit-center', foodFilters.miniOrbitCenter as never);
+    map.setPaintProperty('food-pois-mini-orbit-center', 'circle-color', miniCenterFill);
+    map.setPaintProperty(
+      'food-pois-mini-orbit-center',
+      'circle-stroke-color',
+      [
+        'case',
+        ['==', ['get', 'has_video'], true],
+        newsPalette.alertPip,
+        miniCenterRing,
+      ] as never
+    );
+    map.setPaintProperty(
+      'food-pois-mini-orbit-center',
+      'circle-opacity',
+      (0.96 * foodDimFactor) as never
+    );
+    map.setPaintProperty(
+      'food-pois-mini-orbit-center',
+      'circle-stroke-opacity',
+      foodDimFactor as never
     );
   }
-
+  if (map.getLayer('food-pois-mini-orbit-center-count')) {
+    map.setFilter('food-pois-mini-orbit-center-count', foodFilters.miniOrbitCenter as never);
+    map.setPaintProperty('food-pois-mini-orbit-center-count', 'text-color', orbitPillTextColor);
+    map.setPaintProperty(
+      'food-pois-mini-orbit-center-count',
+      'text-opacity',
+      foodDimFactor as never
+    );
+  }
   if (map.getLayer('food-pois-label')) {
+    map.setFilter('food-pois-label', foodFilters.label as never);
     map.setLayoutProperty(
       'food-pois-label',
       'text-field',
@@ -590,24 +906,129 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
         ? ['coalesce', ['get', 'name_bn'], ['get', 'name_en'], '']
         : ['coalesce', ['get', 'name_en'], ['get', 'name_bn'], '']
     );
+    map.setPaintProperty('food-pois-label', 'text-color', tokens.hudText);
+    map.setPaintProperty(
+      'food-pois-label',
+      'text-halo-color',
+      isDark ? '#020617' : '#ffffff'
+    );
+    map.setPaintProperty('food-pois-label', 'text-opacity', foodPinOpacity as never);
   }
 
   const travelVisibility = showTravel ? 'visible' : 'none';
+  const travelBloomActiveId = ctx.travelBloomActiveId ?? null;
+  const travelDimFactor = travelBloomActiveId ? OVERLAY_BLOOM_DIM_OPACITY : 1;
+  const travelPinOpacity = 0.95 * travelDimFactor;
+  const travelFilters = getTravelLayerFilters(travelBloomActiveId);
+
   for (const id of TRAVEL_LAYER_IDS) {
     if (map.getLayer(id)) {
       map.setLayoutProperty(id, 'visibility', travelVisibility);
     }
   }
-
+  if (map.getLayer('travel-clusters')) {
+    map.setPaintProperty('travel-clusters', 'circle-color', newsPalette.clusterFill);
+    map.setPaintProperty('travel-clusters', 'circle-stroke-color', newsPalette.clusterRing);
+    map.setPaintProperty('travel-clusters', 'circle-opacity', (0.92 * travelDimFactor) as never);
+    map.setPaintProperty('travel-clusters', 'circle-stroke-opacity', travelDimFactor as never);
+  }
+  if (map.getLayer('travel-cluster-count')) {
+    map.setPaintProperty('travel-cluster-count', 'text-color', newsPalette.clusterText);
+    map.setPaintProperty('travel-cluster-count', 'text-opacity', travelDimFactor as never);
+  }
+  if (map.getLayer('travel-pois-selected-halo')) {
+    map.setFilter('travel-pois-selected-halo', travelFilters.allUnclustered as never);
+    map.setPaintProperty('travel-pois-selected-halo', 'circle-color', tokens.selectionHalo);
+    map.setPaintProperty('travel-pois-selected-halo', 'circle-stroke-color', tokens.selectionRing);
+    map.setPaintProperty(
+      'travel-pois-selected-halo',
+      'circle-opacity',
+      [
+        'case',
+        ['boolean', ['feature-state', 'selected'], false],
+        0.9 * travelDimFactor,
+        ['boolean', ['feature-state', 'hover'], false],
+        0.35 * travelDimFactor,
+        0,
+      ] as never
+    );
+    map.setPaintProperty(
+      'travel-pois-selected-halo',
+      'circle-stroke-opacity',
+      [
+        'case',
+        ['boolean', ['feature-state', 'selected'], false],
+        0.95 * travelDimFactor,
+        ['boolean', ['feature-state', 'hover'], false],
+        0.55 * travelDimFactor,
+        0,
+      ] as never
+    );
+  }
+  if (map.getLayer('travel-pois-pin')) {
+    map.setFilter('travel-pois-pin', travelFilters.pin as never);
+    map.setLayoutProperty(
+      'travel-pois-pin',
+      'icon-image',
+      buildTravelPinIconImageExpression(ctx.theme) as never
+    );
+    map.setPaintProperty('travel-pois-pin', 'icon-opacity', travelPinOpacity as never);
+  }
   if (map.getLayer('travel-pois-video-badge')) {
+    map.setFilter('travel-pois-video-badge', travelFilters.videoBadge as never);
     map.setLayoutProperty(
       'travel-pois-video-badge',
       'icon-image',
-      getTravelVideoBadgeImageId(ctx.theme)
+      getTravelVideoPipImageId(ctx.theme)
+    );
+    map.setPaintProperty('travel-pois-video-badge', 'icon-opacity', travelPinOpacity as never);
+  }
+  if (map.getLayer('travel-pois-street-stack')) {
+    map.setFilter('travel-pois-street-stack', travelFilters.streetStack as never);
+    map.setLayoutProperty(
+      'travel-pois-street-stack',
+      'icon-image',
+      buildTravelStreetStackIconImageExpression(ctx.theme) as never
+    );
+    map.setPaintProperty('travel-pois-street-stack', 'icon-opacity', travelPinOpacity as never);
+  }
+  if (map.getLayer('travel-pois-street-stack-count')) {
+    map.setFilter('travel-pois-street-stack-count', travelFilters.streetStack as never);
+    map.setLayoutProperty(
+      'travel-pois-street-stack-count',
+      'icon-image',
+      getTravelCountPillImageId(ctx.theme)
+    );
+    map.setPaintProperty('travel-pois-street-stack-count', 'icon-opacity', travelPinOpacity as never);
+    map.setPaintProperty('travel-pois-street-stack-count', 'text-color', orbitPillTextColor);
+    map.setPaintProperty('travel-pois-street-stack-count', 'text-opacity', travelPinOpacity as never);
+  }
+  if (map.getLayer('travel-pois-mini-orbit-center')) {
+    map.setFilter('travel-pois-mini-orbit-center', travelFilters.miniOrbitCenter as never);
+    map.setPaintProperty('travel-pois-mini-orbit-center', 'circle-color', miniCenterFill);
+    map.setPaintProperty('travel-pois-mini-orbit-center', 'circle-stroke-color', miniCenterRing);
+    map.setPaintProperty(
+      'travel-pois-mini-orbit-center',
+      'circle-opacity',
+      (0.96 * travelDimFactor) as never
+    );
+    map.setPaintProperty(
+      'travel-pois-mini-orbit-center',
+      'circle-stroke-opacity',
+      travelDimFactor as never
     );
   }
-
+  if (map.getLayer('travel-pois-mini-orbit-center-count')) {
+    map.setFilter('travel-pois-mini-orbit-center-count', travelFilters.miniOrbitCenter as never);
+    map.setPaintProperty('travel-pois-mini-orbit-center-count', 'text-color', orbitPillTextColor);
+    map.setPaintProperty(
+      'travel-pois-mini-orbit-center-count',
+      'text-opacity',
+      travelDimFactor as never
+    );
+  }
   if (map.getLayer('travel-pois-label')) {
+    map.setFilter('travel-pois-label', travelFilters.label as never);
     map.setLayoutProperty(
       'travel-pois-label',
       'text-field',
@@ -615,6 +1036,13 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
         ? ['coalesce', ['get', 'name_bn'], ['get', 'name_en'], '']
         : ['coalesce', ['get', 'name_en'], ['get', 'name_bn'], '']
     );
+    map.setPaintProperty('travel-pois-label', 'text-color', tokens.hudText);
+    map.setPaintProperty(
+      'travel-pois-label',
+      'text-halo-color',
+      isDark ? '#0f172a' : '#ffffff'
+    );
+    map.setPaintProperty('travel-pois-label', 'text-opacity', travelPinOpacity as never);
   }
 
   if (map.getLayer('districts-selected-fill')) {
@@ -767,9 +1195,10 @@ export function installMapLayers(
   const distData = data.districts || EMPTY_GEOJSON;
   const borderData = data.countryBorder || EMPTY_GEOJSON;
   const centData = data.centroids || EMPTY_GEOJSON;
-  const foodData = data.foodPins || EMPTY_GEOJSON;
-  const travelData = data.travelPins || EMPTY_GEOJSON;
+  const foodData = getPreparedFoodPinsData(data.foodPins);
+  const travelData = getPreparedTravelPinsData(data.travelPins);
   const newsData = getPreparedNewsPinsData(data.newsPins);
+  const alertData = getPreparedAlertPinsData(data.alertPins);
 
   if (!map.getSource('bangladesh-districts')) {
     map.addSource('bangladesh-districts', {
@@ -821,7 +1250,7 @@ export function installMapLayers(
   if (!map.getSource('alert-pins')) {
     map.addSource('alert-pins', {
       ...ALERT_PIN_SOURCE_OPTIONS,
-      data: data.alertPins || EMPTY_GEOJSON,
+      data: alertData,
     });
   }
 
@@ -842,6 +1271,12 @@ export function installMapLayers(
   registerAlertBadgeIcons(map, ctx.theme);
   registerFoodMapIcons(map, ctx.theme);
   registerTravelMapIcons(map, ctx.theme);
+  registerFoodDirection3Icons(map, ctx.theme);
+  registerTravelDirection3Icons(map, ctx.theme);
+  registerAlertBaseIcons(map, ctx.theme);
+  if (alertData.features.length > 0) {
+    ensureAlertPinIconsForFeatures(map, alertData.features, ctx.theme);
+  }
   registerNewsMapIcons(map, ctx.theme);
 
   for (const layer of buildAllMapLayers(ctx)) {

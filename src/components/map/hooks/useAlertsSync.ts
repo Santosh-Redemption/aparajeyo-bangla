@@ -21,7 +21,14 @@ import { computeV2MapPadding } from '@/lib/mapPadding';
 import { formatNumber } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import type { SeverityLevel } from '@/types';
-import { EMPTY_GEOJSON } from '../layers';
+import { ensureAlertPinIconsForFeatures } from '../alertIcons';
+import {
+  EMPTY_GEOJSON,
+  buildAlertBloomGroups,
+  buildMemberRepMap,
+  prepareAdaptiveDensityAlertFeatures,
+  type AlertBloomGroup,
+} from '../layers';
 
 export interface UseAlertsSyncParams {
   map: MapLibreMap | null;
@@ -31,6 +38,8 @@ export interface UseAlertsSyncParams {
   alertGeoJsonRef: React.MutableRefObject<AlertOverlayFeatureCollection | null>;
   selectedAlertIdRef: React.MutableRefObject<string | null>;
   districtsReady: boolean;
+  alertBloomGroupsRef?: React.MutableRefObject<Map<string, AlertBloomGroup>>;
+  onAlertBloomGroupsUpdated?: () => void;
 }
 
 function applyOfficialAlertsToDistrictGeoJson(
@@ -119,10 +128,14 @@ export function useAlertsSync({
   alertGeoJsonRef,
   selectedAlertIdRef,
   districtsReady,
+  alertBloomGroupsRef,
+  onAlertBloomGroupsUpdated,
 }: UseAlertsSyncParams) {
   const fetchSeqRef = useRef(0);
+  const alertMemberRepMapRef = useRef<Map<string, string>>(new Map());
   const [sseReady, setSseReady] = useState(false);
 
+  const theme = useMapStore((s) => s.theme);
   const language = useMapStore((s) => s.language);
   const panelDetent = useMapStore((s) => s.panel.detent);
   const alertsOverlay = useMapStore((s) => s.alertsOverlay);
@@ -151,13 +164,15 @@ export function useAlertsSync({
   const expireAlert = useMapStore((s) => s.expireAlert);
   const setAlertsStatus = useMapStore((s) => s.setAlertsStatus);
 
+  const themeRef = useRef(theme);
   const languageRef = useRef(language);
   const panelDetentRef = useRef(panelDetent);
 
   useLayoutEffect(() => {
+    themeRef.current = theme;
     languageRef.current = language;
     panelDetentRef.current = panelDetent;
-  }, [language, panelDetent]);
+  }, [theme, language, panelDetent]);
 
   const liveAlertsStatus = getDataStatus('alerts');
   const hasLiveNewsApi = getNewsService() !== null && liveAlertsStatus === 'live';
@@ -187,6 +202,11 @@ export function useAlertsSync({
       })
       .catch((err: unknown) => {
         if (cancelled || seq !== fetchSeqRef.current) return;
+        alertMemberRepMapRef.current = new Map();
+        if (alertBloomGroupsRef) {
+          alertBloomGroupsRef.current = new Map();
+          onAlertBloomGroupsUpdated?.();
+        }
         if (isAlertsUnsupportedError(err)) {
           setAlertsOverlay(null);
           setAlertsList([]);
@@ -211,7 +231,14 @@ export function useAlertsSync({
     return () => {
       cancelled = true;
     };
-  }, [liveAlertsStatus, setAlertsList, setAlertsOverlay, setAlertsStatus]);
+  }, [
+    liveAlertsStatus,
+    alertBloomGroupsRef,
+    onAlertBloomGroupsUpdated,
+    setAlertsList,
+    setAlertsOverlay,
+    setAlertsStatus,
+  ]);
 
   // Separate SSE subscription for alerts:all (never bundled with news:breaking)
   useEffect(() => {
@@ -237,17 +264,21 @@ export function useAlertsSync({
 
     if (!map) return;
 
-    if (prevId && prevId !== selectedAlertId && map.getSource('alert-pins')) {
+    const resolveRepId = (id: string) => alertMemberRepMapRef.current.get(id) ?? id;
+    const prevRepId = prevId ? resolveRepId(prevId) : null;
+    const nextRepId = selectedAlertId ? resolveRepId(selectedAlertId) : null;
+
+    if (prevRepId && prevRepId !== nextRepId && map.getSource('alert-pins')) {
       try {
-        map.setFeatureState({ source: 'alert-pins', id: prevId }, { selected: false });
+        map.setFeatureState({ source: 'alert-pins', id: prevRepId }, { selected: false });
       } catch {
         // Ignore transient source transitions
       }
     }
 
-    if (selectedAlertId && map.getSource('alert-pins')) {
+    if (nextRepId && map.getSource('alert-pins')) {
       try {
-        map.setFeatureState({ source: 'alert-pins', id: selectedAlertId }, { selected: true });
+        map.setFeatureState({ source: 'alert-pins', id: nextRepId }, { selected: true });
       } catch {
         // Ignore if alert is National (not in alert-pins)
       }
@@ -282,24 +313,82 @@ export function useAlertsSync({
   useEffect(() => {
     const merged = mergeAlertsOverlayWithNational(alertsOverlay, alertsList);
     const filtered = filterAlertOverlayFeatures(merged, alertFilters);
-    alertGeoJsonRef.current = filtered;
+
+    if (!filtered || filtered.features.length === 0) {
+      alertGeoJsonRef.current = null;
+      alertMemberRepMapRef.current = new Map();
+      if (alertBloomGroupsRef) {
+        alertBloomGroupsRef.current = new Map();
+        onAlertBloomGroupsUpdated?.();
+      }
+      if (!map) return;
+      const src = map.getSource('alert-pins') as GeoJSONSource | undefined;
+      src?.setData(EMPTY_GEOJSON);
+      return;
+    }
+
+    const displayFc = prepareAdaptiveDensityAlertFeatures(filtered);
+    alertMemberRepMapRef.current = buildMemberRepMap(
+      displayFc.features as unknown as readonly {
+        id?: string | number;
+        properties?: Record<string, unknown>;
+      }[]
+    );
+    alertGeoJsonRef.current = displayFc;
+    if (alertBloomGroupsRef) {
+      alertBloomGroupsRef.current = buildAlertBloomGroups(filtered);
+      onAlertBloomGroupsUpdated?.();
+    }
 
     if (!map) return;
+    ensureAlertPinIconsForFeatures(
+      map,
+      displayFc.features as unknown as readonly {
+        properties?: Record<string, unknown> | null;
+      }[],
+      themeRef.current
+    );
     const src = map.getSource('alert-pins') as GeoJSONSource | undefined;
     if (!src) return;
 
-    src.setData(filtered ?? EMPTY_GEOJSON);
+    src.setData(displayFc);
     if (selectedAlertIdRef.current) {
+      const repId =
+        alertMemberRepMapRef.current.get(selectedAlertIdRef.current) ??
+        selectedAlertIdRef.current;
       try {
         map.setFeatureState(
-          { source: 'alert-pins', id: selectedAlertIdRef.current },
+          { source: 'alert-pins', id: repId },
           { selected: true }
         );
       } catch {
         // Ignore if alert is not plotted
       }
     }
-  }, [map, alertsOverlay, alertsList, alertFilters, alertGeoJsonRef, selectedAlertIdRef]);
+  }, [
+    map,
+    alertsOverlay,
+    alertsList,
+    alertFilters,
+    alertGeoJsonRef,
+    selectedAlertIdRef,
+    alertBloomGroupsRef,
+    onAlertBloomGroupsUpdated,
+  ]);
+
+  // Ensure lazy Alert pin sprites are registered whenever theme changes
+  useEffect(() => {
+    if (!map) return;
+    const features = alertGeoJsonRef.current?.features;
+    if (!features || features.length === 0) return;
+    ensureAlertPinIconsForFeatures(
+      map,
+      features as unknown as readonly {
+        properties?: Record<string, unknown> | null;
+      }[],
+      theme
+    );
+  }, [map, theme, alertGeoJsonRef]);
 
   // Sync live alertsList -> district outlines & centroid alert badges (when live API is active)
   useEffect(() => {

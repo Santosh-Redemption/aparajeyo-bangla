@@ -938,13 +938,13 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       const ids = allLayers.map((l) => l.id);
       const exactIdx = ids.indexOf('news-pins-exact');
       const labelIdx = ids.indexOf('civic-labels');
-      const travelPoiIdx = ids.indexOf('travel-pois-circle');
+      const travelPoiIdx = ids.indexOf('travel-pois-pin');
       assert.ok(exactIdx > labelIdx, `news-pins-exact (${exactIdx}) must be above civic-labels (${labelIdx})`);
-      assert.ok(exactIdx > travelPoiIdx, `news-pins-exact (${exactIdx}) must be above travel-pois-circle (${travelPoiIdx})`);
+      assert.ok(exactIdx > travelPoiIdx, `news-pins-exact (${exactIdx}) must be above travel-pois-pin (${travelPoiIdx})`);
 
       const customIds = [...CUSTOM_MAP_LAYER_IDS];
       assert.ok(customIds.indexOf('news-pins-exact') > customIds.indexOf('civic-labels'));
-      assert.ok(customIds.indexOf('news-pins-exact') > customIds.indexOf('travel-pois-circle'));
+      assert.ok(customIds.indexOf('news-pins-exact') > customIds.indexOf('travel-pois-pin'));
 
       const fullStyle = buildTransformedStyle(
         {

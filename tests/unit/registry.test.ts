@@ -89,8 +89,8 @@ describe('Declarative Map Registry (Chunk 17)', () => {
     assert.ok(layers.some((l) => l.id === 'districts-hit'));
     assert.ok(layers.some((l) => l.id === 'weather-districts-fill'));
     assert.ok(layers.some((l) => l.id === 'weather-districts-outline'));
-    assert.ok(layers.some((l) => l.id === 'food-pois-circle'));
-    assert.ok(layers.some((l) => l.id === 'travel-pois-circle'));
+    assert.ok(layers.some((l) => l.id === 'food-pois-pin'));
+    assert.ok(layers.some((l) => l.id === 'travel-pois-pin'));
   });
 
   it('derives a new visible dock entry from a single declarative registry addition', () => {

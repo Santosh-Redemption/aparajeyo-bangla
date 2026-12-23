@@ -77,8 +77,30 @@ async function getDhakaClickPoint(page: Page): Promise<{ x: number; y: number }>
       'news-pins-mini-orbit-center-count',
       'news-pins-alert-pip',
       'news-clusters',
-      'food-pois-circle',
+      'food-pois-pin',
+      'food-pois-video-badge',
+      'food-pois-street-stack',
+      'food-pois-street-stack-count',
+      'food-pois-mini-orbit-center',
+      'food-pois-mini-orbit-center-count',
       'food-clusters',
+      'travel-pois-pin',
+      'travel-pois-video-badge',
+      'travel-pois-street-stack',
+      'travel-pois-street-stack-count',
+      'travel-pois-mini-orbit-center',
+      'travel-pois-mini-orbit-center-count',
+      'travel-clusters',
+      'alert-pins-exact',
+      'alert-pins-district',
+      'alert-pins-national',
+      'alert-pins-severity-pip',
+      'alert-pins-street-stack',
+      'alert-pins-street-stack-count',
+      'alert-pins-mini-orbit-center',
+      'alert-pins-mini-orbit-center-count',
+      'alert-clusters',
+      'alert-cluster-pip',
     ].filter((id) => Boolean(map.getLayer(id)));
 
     for (const lngLat of candidates) {
@@ -257,6 +279,8 @@ test.describe('Map smoke suite', () => {
           'news-clusters',
           'civic-',
           'food-',
+          'travel-',
+          'alert-',
         ];
         return (map.getStyle().layers ?? [])
           .map((l) => l.id)
@@ -268,6 +292,9 @@ test.describe('Map smoke suite', () => {
     expect(initialLayers).toContain('districts-alert-badge');
     expect(initialLayers).not.toContain('districts-fill');
     expect(initialLayers).not.toContain('priority-beacons-circle');
+    expect(initialLayers).toContain('food-pois-pin');
+    expect(initialLayers).toContain('food-clusters');
+    expect(initialLayers).not.toContain('food-pois-circle');
 
     const html = page.locator('html');
     const themeToggle = page.getByTestId('theme-toggle');

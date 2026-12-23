@@ -8,12 +8,20 @@ import { computeValidFoodBbox, isValidAdm2Pcode } from '@/lib/foodGeo';
 import { computeV2MapPadding } from '@/lib/mapPadding';
 import { t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
+import {
+  buildFoodBloomGroups,
+  buildMemberRepMap,
+  prepareAdaptiveDensityFoodFeatures,
+  type FoodBloomGroup,
+} from '../layers';
 
 export interface UseFoodPinsSyncParams {
   map: MapLibreMap | null;
   containerRef: React.RefObject<HTMLDivElement | null>;
   foodGeoJsonRef: React.MutableRefObject<FoodPinsFeatureCollection | null>;
   selectedFoodIdRef: React.MutableRefObject<string | null>;
+  foodBloomGroupsRef?: React.MutableRefObject<Map<string, FoodBloomGroup>>;
+  onFoodBloomGroupsUpdated?: () => void;
 }
 
 /**
@@ -25,8 +33,11 @@ export function useFoodPinsSync({
   containerRef,
   foodGeoJsonRef,
   selectedFoodIdRef,
+  foodBloomGroupsRef,
+  onFoodBloomGroupsUpdated,
 }: UseFoodPinsSyncParams) {
   const foodFetchSeqRef = useRef(0);
+  const foodMemberRepMapRef = useRef<Map<string, string>>(new Map());
 
   const language = useMapStore((s) => s.language);
   const panelDetent = useMapStore((s) => s.panel.detent);
@@ -61,18 +72,22 @@ export function useFoodPinsSync({
 
     if (!map) return;
 
-    if (prevId && prevId !== selectedFoodPinId && map.getSource('food-pois')) {
+    const resolveRepId = (id: string) => foodMemberRepMapRef.current.get(id) ?? id;
+    const prevRepId = prevId ? resolveRepId(prevId) : null;
+    const nextRepId = selectedFoodPinId ? resolveRepId(selectedFoodPinId) : null;
+
+    if (prevRepId && prevRepId !== nextRepId && map.getSource('food-pois')) {
       try {
-        map.setFeatureState({ source: 'food-pois', id: prevId }, { selected: false });
+        map.setFeatureState({ source: 'food-pois', id: prevRepId }, { selected: false });
       } catch {
         // Ignore transient cluster/tile transitions
       }
     }
 
-    if (selectedFoodPinId && map.getSource('food-pois')) {
+    if (nextRepId && map.getSource('food-pois')) {
       try {
         map.setFeatureState(
-          { source: 'food-pois', id: selectedFoodPinId },
+          { source: 'food-pois', id: nextRepId },
           { selected: true }
         );
       } catch {
@@ -136,6 +151,11 @@ export function useFoodPinsSync({
           features: [],
         } as FoodPinsFeatureCollection;
         foodGeoJsonRef.current = emptyFc;
+        foodMemberRepMapRef.current = new Map();
+        if (foodBloomGroupsRef) {
+          foodBloomGroupsRef.current = new Map();
+          onFoodBloomGroupsUpdated?.();
+        }
         setFoodPins([]);
         (map.getSource('food-pois') as GeoJSONSource | undefined)?.setData(emptyFc);
       }
@@ -187,15 +207,29 @@ export function useFoodPinsSync({
             }
           : fc;
 
-        foodGeoJsonRef.current = scopedFc;
+        const displayFc = prepareAdaptiveDensityFoodFeatures(scopedFc);
+        foodMemberRepMapRef.current = buildMemberRepMap(
+          displayFc.features as unknown as readonly {
+            id?: string | number;
+            properties?: Record<string, unknown>;
+          }[]
+        );
+        foodGeoJsonRef.current = displayFc;
         setFoodPins(scopedFc.features);
+        if (foodBloomGroupsRef) {
+          foodBloomGroupsRef.current = buildFoodBloomGroups(scopedFc);
+          onFoodBloomGroupsUpdated?.();
+        }
         const src = map.getSource('food-pois') as GeoJSONSource | undefined;
         if (src) {
-          src.setData(scopedFc);
+          src.setData(displayFc);
           if (selectedFoodIdRef.current) {
+            const repId =
+              foodMemberRepMapRef.current.get(selectedFoodIdRef.current) ??
+              selectedFoodIdRef.current;
             try {
               map.setFeatureState(
-                { source: 'food-pois', id: selectedFoodIdRef.current },
+                { source: 'food-pois', id: repId },
                 { selected: true }
               );
             } catch {
@@ -216,6 +250,12 @@ export function useFoodPinsSync({
       } catch (err) {
         unsubStale();
         if (cancelled || seq !== foodFetchSeqRef.current) return;
+
+        foodMemberRepMapRef.current = new Map();
+        if (foodBloomGroupsRef) {
+          foodBloomGroupsRef.current = new Map();
+          onFoodBloomGroupsUpdated?.();
+        }
 
         const lang = languageRef.current;
 
@@ -269,6 +309,8 @@ export function useFoodPinsSync({
     map,
     foodGeoJsonRef,
     selectedFoodIdRef,
+    foodBloomGroupsRef,
+    onFoodBloomGroupsUpdated,
     isFoodOverlayActive,
     foodCategories,
     foodHasVideoOnly,

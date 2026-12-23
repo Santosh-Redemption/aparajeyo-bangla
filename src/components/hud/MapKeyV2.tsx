@@ -5,11 +5,21 @@ import { ChevronDown, Map as MapGlyph } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getDataStatus } from '@/config/dataStatus';
 import {
+  ALERT_CATEGORIES,
+  ALERT_CATEGORY_STYLE,
   ALERT_SEVERITIES,
   ALERT_SEVERITY_STYLE,
   NEWS_CATEGORIES,
   NEWS_CATEGORY_STYLE,
 } from '@/features/news';
+import {
+  FOOD_CATEGORIES,
+  SUGGESTED_CATEGORY_STYLE,
+} from '@/features/food';
+import {
+  TRAVEL_CATEGORIES,
+  TRAVEL_CATEGORY_LABELS,
+} from '@/features/travel';
 import {
   COMFORT_TIERS,
   COMFORT_TIER_LABELS,
@@ -22,12 +32,20 @@ import {
   getActiveKeyEntries,
   type MapRegistryEntry,
 } from '@/features/map/registry';
-import { FOOD_GROUPS } from '@/lib/foodGroups';
 import {
-  FOOD_GROUP_SVG_PATHS,
-  TRAVEL_GLYPH_ORDER,
-  TRAVEL_GLYPH_SVG_PATHS,
-} from '@/components/map/icons';
+  FOOD_CATEGORY_PIN_FILL,
+  FOOD_CATEGORY_SILHOUETTES,
+} from '@/components/map/foodIcons';
+import {
+  TRAVEL_CATEGORY_PIN_FILL,
+  TRAVEL_CATEGORY_SILHOUETTES,
+} from '@/components/map/travelIcons';
+import {
+  ALERT_CATEGORY_SILHOUETTES,
+  ALERT_SEVERITY_META_V3,
+  ALERT_SEVERITY_PIN_FILL,
+} from '@/components/map/alertIcons';
+import type { PinSilhouette } from '@/components/map/pinCanvasPrimitives';
 import {
   WEATHER_RAIN_SCALE,
   WEATHER_TEMP_SCALE,
@@ -39,10 +57,147 @@ import {
 import { NewsCategoryIcon } from '@/components/news/NewsCategoryIcon';
 import { SEVERITY_GLYPH } from '@/lib/alerts';
 import { useMapStore } from '@/store/useMapStore';
-import { formatNumber, severityLabel, t, type MapCopyKey } from '@/i18n/map';
-import type { SeverityLevel } from '@/types';
+import { formatNumber, severityLabel, t } from '@/i18n/map';
+import type { SeverityLevel, Theme } from '@/types';
 
 const SEVERITIES: readonly SeverityLevel[] = ['Critical', 'High', 'Advisory'];
+
+const FROSTED_CLUSTER_STYLE: Readonly<
+  Record<Theme, { fill: string; ring: string; text: string; alertDot: string; alertRim: string }>
+> = {
+  light: {
+    fill: '#f8fafc',
+    ring: '#1e293b',
+    text: '#0f172a',
+    alertDot: '#dc2626',
+    alertRim: '#ffffff',
+  },
+  dark: {
+    fill: '#161e27',
+    ring: '#cbd5e1',
+    text: '#f8fafc',
+    alertDot: '#f87171',
+    alertRim: '#f1f5f9',
+  },
+};
+
+const TEARDROP_PATH_D = 'M8 17C5.4 13.7 2 10.6 2 7a6 6 0 1 1 12 0c0 3.6-3.4 6.7-6 10Z';
+
+function SilhouetteSvg({ silhouette, size = 12 }: { silhouette: PinSilhouette; size?: number }) {
+  return (
+    <svg
+      viewBox={silhouette.viewBox}
+      width={size}
+      height={size}
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      {silhouette.paths.map((p, idx) => (
+        <path key={idx} d={p.d} fillRule={p.fillRule} />
+      ))}
+    </svg>
+  );
+}
+
+function Direction3TeardropIcon({ fill, rim }: { fill: string; rim: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 18"
+      width="16"
+      height="18"
+      aria-hidden="true"
+      className="drop-shadow-xs"
+    >
+      <path
+        d={TEARDROP_PATH_D}
+        fill={fill}
+        stroke={rim}
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function FrostedClusterBadge({
+  count,
+  theme,
+  showAlertPip = false,
+}: {
+  count: string;
+  theme: Theme;
+  showAlertPip?: boolean;
+}) {
+  const palette = FROSTED_CLUSTER_STYLE[theme];
+  return (
+    <span className="relative inline-flex h-5 w-5 items-center justify-center">
+      <span
+        className="inline-flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold tabular-nums"
+        style={{
+          backgroundColor: palette.fill,
+          color: palette.text,
+          border: `2px solid ${palette.ring}`,
+        }}
+      >
+        {count}
+      </span>
+      {showAlertPip && (
+        <span
+          className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full"
+          style={{
+            backgroundColor: palette.alertDot,
+            border: `1.5px solid ${palette.alertRim}`,
+          }}
+        />
+      )}
+    </span>
+  );
+}
+
+function VideoPipBadge({ theme }: { theme: Theme }) {
+  const bg = theme === 'dark' ? '#f4f1ea' : '#172026';
+  const fg = theme === 'dark' ? '#172026' : '#f4f1ea';
+  const rim = theme === 'dark' ? '#161e27' : '#ffffff';
+  return (
+    <span
+      className="inline-flex h-4 w-4 items-center justify-center rounded-full shadow-xs"
+      style={{
+        backgroundColor: bg,
+        border: `1.5px solid ${rim}`,
+      }}
+    >
+      <svg viewBox="0 0 10 10" width="8" height="8" fill={fg} aria-hidden="true">
+        <path d="M3 2 8.2 5 3 8Z" />
+      </svg>
+    </span>
+  );
+}
+
+function StreetStackBadge({ fill, rim, theme }: { fill: string; rim: string; theme: Theme }) {
+  const peekFill = theme === 'dark' ? '#334155' : '#475569';
+  const pillFill = theme === 'dark' ? '#f4f1ea' : '#172026';
+  const pillRim = theme === 'dark' ? '#161e27' : '#ffffff';
+  return (
+    <span className="relative inline-flex h-5 w-6 items-center justify-center">
+      <span
+        className="absolute left-0.5 h-3 w-3 rounded-full"
+        style={{ backgroundColor: peekFill, border: `1px solid ${rim}` }}
+      />
+      <span
+        className="absolute right-0.5 h-3 w-3 rounded-full"
+        style={{ backgroundColor: peekFill, border: `1px solid ${rim}` }}
+      />
+      <span
+        className="relative h-3.5 w-3.5 rounded-full shadow-xs"
+        style={{ backgroundColor: fill, border: `1.5px solid ${rim}` }}
+      />
+      <span
+        className="absolute -top-0.5 right-0 h-2 w-2 rounded-full"
+        style={{ backgroundColor: pillFill, border: `1px solid ${pillRim}` }}
+      />
+    </span>
+  );
+}
 
 /** One marker row: a fixed 24px icon column (centred on the first line) and a wrapping label. */
 function KeyRow({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
@@ -110,6 +265,11 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
     weatherMetric === 'temp' ? WEATHER_TEMP_SCALE[theme] : WEATHER_RAIN_SCALE[theme];
   const newsPalette = NEWS_PIN_PALETTE[theme];
   const pinFills = NEWS_CATEGORY_PIN_FILL[theme];
+  const foodFills = FOOD_CATEGORY_PIN_FILL[theme];
+  const travelFills = TRAVEL_CATEGORY_PIN_FILL[theme];
+  const alertFills = ALERT_SEVERITY_PIN_FILL[theme];
+  const pinRim = theme === 'dark' ? '#f1f5f9' : '#ffffff';
+  const alertCategorySwatchBg = theme === 'dark' ? '#334155' : '#172026';
   const travelAlertMiniPin = (
     <span className="relative inline-flex h-4 w-4 items-center justify-center">
       <span
@@ -218,56 +378,141 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
               <span className="font-semibold text-[var(--hud-text-muted)]">
                 {t('overlay.alerts', language)}
               </span>
-              {hasLiveNewsApi
-                ? ALERT_SEVERITIES.map((sev) => {
-                    const meta = ALERT_SEVERITY_STYLE[sev];
-                    return (
-                      <KeyRow
-                        key={sev}
-                        icon={
-                          <span
-                            className="inline-flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-extrabold text-white"
-                            style={{ backgroundColor: meta.color }}
-                          >
-                            {meta.glyph}
-                          </span>
-                        }
-                      >
-                        {isBn ? meta.label_bn : meta.label_en}
-                      </KeyRow>
-                    );
-                  })
-                : SEVERITIES.map((sev) => {
-                    const colorVar =
-                      sev === 'Critical'
-                        ? 'var(--alert-critical)'
-                        : sev === 'High'
-                          ? 'var(--alert-high)'
-                          : 'var(--alert-advisory)';
-                    const shapeClass =
-                      sev === 'Critical'
-                        ? 'rounded-full'
-                        : sev === 'High'
-                          ? 'rotate-45 rounded-[3px]'
-                          : 'rounded-[4px]';
-                    return (
-                      <KeyRow
-                        key={sev}
-                        icon={
-                          <span
-                            className={`inline-flex h-5 w-5 items-center justify-center text-[10px] font-extrabold text-white dark:text-slate-950 ${shapeClass}`}
-                            style={{ backgroundColor: colorVar }}
-                          >
-                            <span className={sev === 'High' ? '-rotate-45' : undefined}>
-                              {SEVERITY_GLYPH[sev]}
+              {hasLiveNewsApi ? (
+                <>
+                  <div className="flex flex-col gap-1.5">
+                    {ALERT_SEVERITIES.map((sev) => {
+                      const meta = ALERT_SEVERITY_META_V3[sev];
+                      const style = ALERT_SEVERITY_STYLE[sev];
+                      const fill = alertFills[sev];
+                      return (
+                        <KeyRow
+                          key={sev}
+                          icon={
+                            <span
+                              className="inline-flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-extrabold text-white shadow-xs"
+                              style={{
+                                backgroundColor: fill,
+                                border: `1.5px solid ${pinRim}`,
+                                boxShadow: meta.halo
+                                  ? `0 0 0 2px ${theme === 'dark' ? 'rgba(248,113,113,0.28)' : 'rgba(185,28,28,0.2)'}`
+                                  : undefined,
+                              }}
+                            >
+                              {meta.glyph}
                             </span>
+                          }
+                        >
+                          {isBn ? style.label_bn : style.label_en}
+                        </KeyRow>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex flex-col gap-1.5 border-t border-[var(--hud-border)] pt-2">
+                    <KeyRow
+                      icon={<Direction3TeardropIcon fill={alertFills.severe} rim={pinRim} />}
+                    >
+                      {isBn ? 'সুনির্দিষ্ট স্থান' : 'Exact location'}
+                    </KeyRow>
+                    <KeyRow
+                      icon={
+                        <span
+                          className="inline-block h-3.5 w-3.5 rounded-[4px] shadow-xs"
+                          style={{
+                            backgroundColor: alertFills.severe,
+                            border: `1.5px solid ${pinRim}`,
+                          }}
+                        />
+                      }
+                    >
+                      {isBn ? 'জেলা-ব্যাপী' : 'District-wide'}
+                    </KeyRow>
+                    <KeyRow
+                      icon={
+                        <span
+                          className="inline-block h-3.5 w-3.5 rotate-45 rounded-[3px] shadow-xs"
+                          style={{
+                            backgroundColor: alertFills.severe,
+                            border: `1.5px solid ${pinRim}`,
+                          }}
+                        />
+                      }
+                    >
+                      {isBn ? 'জাতীয়' : 'National'}
+                    </KeyRow>
+                    <KeyRow
+                      icon={
+                        <FrostedClusterBadge
+                          count={formatNumber(12, language)}
+                          theme={theme}
+                          showAlertPip
+                        />
+                      }
+                    >
+                      {isBn
+                        ? 'একাধিক সতর্কতা (জরুরি চিহ্নসহ)'
+                        : 'Alert cluster (with severe pip)'}
+                    </KeyRow>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-[var(--hud-border)] pt-2">
+                    {ALERT_CATEGORIES.map((category) => {
+                      const meta = ALERT_CATEGORY_STYLE[category];
+                      return (
+                        <KeyRow
+                          key={category}
+                          icon={
+                            <span
+                              className="inline-flex h-5 w-5 items-center justify-center rounded-[5px] text-white shadow-xs"
+                              style={{
+                                backgroundColor: alertCategorySwatchBg,
+                                border: `1.5px solid ${pinRim}`,
+                              }}
+                            >
+                              <SilhouetteSvg silhouette={ALERT_CATEGORY_SILHOUETTES[category]} />
+                            </span>
+                          }
+                        >
+                          {isBn ? meta.label_bn : meta.label_en}
+                        </KeyRow>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
+                SEVERITIES.map((sev) => {
+                  const colorVar =
+                    sev === 'Critical'
+                      ? 'var(--alert-critical)'
+                      : sev === 'High'
+                        ? 'var(--alert-high)'
+                        : 'var(--alert-advisory)';
+                  const shapeClass =
+                    sev === 'Critical'
+                      ? 'rounded-full'
+                      : sev === 'High'
+                        ? 'rotate-45 rounded-[3px]'
+                        : 'rounded-[4px]';
+                  return (
+                    <KeyRow
+                      key={sev}
+                      icon={
+                        <span
+                          className={`inline-flex h-5 w-5 items-center justify-center text-[10px] font-extrabold text-white dark:text-slate-950 ${shapeClass}`}
+                          style={{ backgroundColor: colorVar }}
+                        >
+                          <span className={sev === 'High' ? '-rotate-45' : undefined}>
+                            {SEVERITY_GLYPH[sev]}
                           </span>
-                        }
-                      >
-                        {severityLabel(sev, language)}
-                      </KeyRow>
-                    );
-                  })}
+                        </span>
+                      }
+                    >
+                      {severityLabel(sev, language)}
+                    </KeyRow>
+                  );
+                })
+              )}
             </div>
           )}
 
@@ -467,7 +712,7 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
             </div>
           )}
 
-          {/* Food key (only when Food lens is active) */}
+          {/* Food key (only when Food lens is active): Direction 3 pins + 9 category silhouettes */}
           {isFoodOn && (
             <div
               data-testid="map-key-food"
@@ -479,64 +724,59 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
 
               <div className="flex flex-col gap-1.5">
                 <KeyRow
-                  icon={
-                    <span
-                      className="inline-block h-4 w-4 rounded-full border-2 border-white shadow-sm"
-                      style={{ backgroundColor: 'var(--lens-food)' }}
-                    />
-                  }
+                  icon={<Direction3TeardropIcon fill={foodFills.restaurant} rim={pinRim} />}
                 >
                   {t('food.key.pin', language)}
                 </KeyRow>
                 <KeyRow
-                  icon={
-                    <span
-                      className="inline-flex h-5 w-5 items-center justify-center rounded-full border-2 border-white text-[10px] font-bold text-white tabular-nums dark:text-slate-950"
-                      style={{ backgroundColor: 'var(--lens-food)' }}
-                    >
-                      {formatNumber(12, language)}
-                    </span>
-                  }
+                  icon={<FrostedClusterBadge count={formatNumber(12, language)} theme={theme} />}
                 >
                   {t('food.key.cluster', language)}
                 </KeyRow>
+                <KeyRow icon={<VideoPipBadge theme={theme} />}>
+                  {t('food.key.videoBadge', language)}
+                </KeyRow>
                 <KeyRow
                   icon={
-                    <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[var(--hud-text)] text-[8px] text-[var(--bg-primary)]">
-                      ▶
-                    </span>
+                    <StreetStackBadge
+                      fill={foodFills.street_food}
+                      rim={pinRim}
+                      theme={theme}
+                    />
                   }
                 >
-                  {t('food.key.videoBadge', language)}
+                  {isBn ? 'একই স্থানের দল / ধরন-হাব' : 'Co-located stack / hub'}
                 </KeyRow>
               </div>
 
-              {/* Group glyphs */}
+              {/* 9 Direction 3 category swatches & silhouettes */}
               <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-[var(--hud-border)] pt-2">
-                {FOOD_GROUPS.map((group) => (
-                  <KeyRow
-                    key={group.id}
-                    icon={
-                      <span
-                        className="inline-flex h-5 w-5 items-center justify-center rounded-full text-white dark:text-slate-950"
-                        style={{ backgroundColor: 'var(--lens-food)' }}
-                      >
-                        <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true">
-                          {FOOD_GROUP_SVG_PATHS[group.id].map((d) => (
-                            <path key={d} d={d} />
-                          ))}
-                        </svg>
-                      </span>
-                    }
-                  >
-                    {t(group.labelKey, language)}
-                  </KeyRow>
-                ))}
+                {FOOD_CATEGORIES.map((category) => {
+                  const meta = SUGGESTED_CATEGORY_STYLE[category];
+                  return (
+                    <KeyRow
+                      key={category}
+                      icon={
+                        <span
+                          className="inline-flex h-5 w-5 items-center justify-center rounded-[5px] text-white shadow-xs"
+                          style={{
+                            backgroundColor: foodFills[category],
+                            border: `1.5px solid ${pinRim}`,
+                          }}
+                        >
+                          <SilhouetteSvg silhouette={FOOD_CATEGORY_SILHOUETTES[category]} />
+                        </span>
+                      }
+                    >
+                      {isBn ? meta.label_bn : meta.label_en}
+                    </KeyRow>
+                  );
+                })}
               </div>
             </div>
           )}
 
-          {/* Travel key (only when Travel lens is active) */}
+          {/* Travel key (only when Travel lens is active): Direction 3 pins + 10 category silhouettes */}
           {isTravelOn && (
             <div
               data-testid="map-key-travel"
@@ -548,35 +788,28 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
 
               <div className="flex flex-col gap-1.5">
                 <KeyRow
-                  icon={
-                    <span
-                      className="inline-block h-4 w-4 rounded-full border-2 border-white shadow-sm"
-                      style={{ backgroundColor: 'var(--lens-travel)' }}
-                    />
-                  }
+                  icon={<Direction3TeardropIcon fill={travelFills.beach_coast} rim={pinRim} />}
                 >
                   {t('travel.key.pin', language)}
                 </KeyRow>
                 <KeyRow
-                  icon={
-                    <span
-                      className="inline-flex h-5 w-5 items-center justify-center rounded-full border-2 border-white text-[10px] font-bold text-white tabular-nums dark:text-slate-950"
-                      style={{ backgroundColor: 'var(--lens-travel)' }}
-                    >
-                      {formatNumber(12, language)}
-                    </span>
-                  }
+                  icon={<FrostedClusterBadge count={formatNumber(12, language)} theme={theme} />}
                 >
                   {t('travel.key.cluster', language)}
                 </KeyRow>
+                <KeyRow icon={<VideoPipBadge theme={theme} />}>
+                  {t('travel.key.videoBadge', language)}
+                </KeyRow>
                 <KeyRow
                   icon={
-                    <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[var(--hud-text)] text-[8px] text-[var(--bg-primary)]">
-                      ▶
-                    </span>
+                    <StreetStackBadge
+                      fill={travelFills.hill_nature}
+                      rim={pinRim}
+                      theme={theme}
+                    />
                   }
                 >
-                  {t('travel.key.videoBadge', language)}
+                  {isBn ? 'একই স্থানের দল / ধরন-হাব' : 'Co-located stack / hub'}
                 </KeyRow>
                 {travelShowNewsAlerts && (
                   <KeyRow icon={travelAlertMiniPin}>
@@ -585,27 +818,29 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
                 )}
               </div>
 
-              {/* Category group glyphs */}
+              {/* 10 Direction 3 category swatches & silhouettes */}
               <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-[var(--hud-border)] pt-2">
-                {TRAVEL_GLYPH_ORDER.map((glyphId) => (
-                  <KeyRow
-                    key={glyphId}
-                    icon={
-                      <span
-                        className="inline-flex h-5 w-5 items-center justify-center rounded-full text-white dark:text-slate-950"
-                        style={{ backgroundColor: 'var(--lens-travel)' }}
-                      >
-                        <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true">
-                          {TRAVEL_GLYPH_SVG_PATHS[glyphId].map((d) => (
-                            <path key={d} d={d} />
-                          ))}
-                        </svg>
-                      </span>
-                    }
-                  >
-                    {t(`travel.key.glyph.${glyphId}` as MapCopyKey, language)}
-                  </KeyRow>
-                ))}
+                {TRAVEL_CATEGORIES.map((category) => {
+                  const meta = TRAVEL_CATEGORY_LABELS[category];
+                  return (
+                    <KeyRow
+                      key={category}
+                      icon={
+                        <span
+                          className="inline-flex h-5 w-5 items-center justify-center rounded-[5px] text-white shadow-xs"
+                          style={{
+                            backgroundColor: travelFills[category],
+                            border: `1.5px solid ${pinRim}`,
+                          }}
+                        >
+                          <SilhouetteSvg silhouette={TRAVEL_CATEGORY_SILHOUETTES[category]} />
+                        </span>
+                      }
+                    >
+                      {isBn ? meta.bn : meta.en}
+                    </KeyRow>
+                  );
+                })}
               </div>
             </div>
           )}
