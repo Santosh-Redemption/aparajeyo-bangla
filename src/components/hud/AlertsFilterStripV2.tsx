@@ -26,6 +26,7 @@ import { useMapStore } from '@/store/useMapStore';
 import { Chip, HudSurface, Popover, ScrollRail, Switch } from '@/components/hud/primitives';
 import { cn } from '@/lib/utils';
 import LensFiltersHeader from './LensFiltersHeader';
+import FilterChip from './FilterChip';
 
 export interface AlertsFilterStripV2Props {
   moreOpen: boolean;
@@ -118,7 +119,8 @@ export default function AlertsFilterStripV2({
                     type="button"
                     onClick={resetAlertFilters}
                     className={cn(
-                      'inline-flex min-h-11 min-w-11 items-center justify-center gap-1 px-1 text-xs font-semibold cursor-pointer md:min-h-0 md:min-w-0',
+                      'inline-flex min-w-11 items-center justify-center gap-1 px-1 text-xs font-semibold cursor-pointer md:min-h-0 md:min-w-0',
+                      embedded ? 'min-h-9' : 'min-h-11',
                       !filtersActive
                         ? 'text-[var(--alert-high)]'
                         : 'text-[var(--map-brand)] hover:underline'
@@ -129,6 +131,35 @@ export default function AlertsFilterStripV2({
                   </button>
                 </div>
 
+                {embedded ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {ALERT_CATEGORIES.map((cat) => {
+                      const meta = ALERT_CATEGORY_STYLE[cat];
+                      const count = categoryCounts[cat] ?? 0;
+                      return (
+                        <FilterChip
+                          key={cat}
+                          testId={`alerts-cat-checkbox-${cat}`}
+                          checked={alertCategories.includes(cat)}
+                          onChange={() => toggleAlertCategory(cat)}
+                          color="var(--alert-high)"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: meta.color }}
+                          />
+                          {isBn ? meta.label_bn : meta.label_en}
+                          {count > 0 && (
+                            <span className="tabular-nums text-[var(--hud-text-muted)]">
+                              {formatNumber(count, language)}
+                            </span>
+                          )}
+                        </FilterChip>
+                      );
+                    })}
+                  </div>
+                ) : (
                 <div className="grid md:max-h-[240px] grid-cols-2 gap-1 overflow-y-auto pr-1">
                   {ALERT_CATEGORIES.map((cat) => {
                     const meta = ALERT_CATEGORY_STYLE[cat];
@@ -170,6 +201,7 @@ export default function AlertsFilterStripV2({
                     );
                   })}
                 </div>
+                )}
               </div>
 
               <div
@@ -195,7 +227,8 @@ export default function AlertsFilterStripV2({
                         onClick={() => toggleAlertSeverity(sev)}
                         aria-pressed={active}
                         className={cn(
-                          'inline-flex h-11 items-center gap-1 rounded-full border px-3 md:h-8 md:px-2.5 text-xs font-semibold cursor-pointer transition-colors',
+                          'inline-flex items-center gap-1 rounded-full border px-3 md:h-8 md:px-2.5 text-xs font-semibold cursor-pointer transition-colors',
+                          embedded ? 'h-9' : 'h-11',
                           active
                             ? 'text-white border-transparent'
                             : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'

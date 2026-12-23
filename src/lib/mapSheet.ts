@@ -13,10 +13,10 @@ export function effectiveSheetDetent(
 export function sheetHeightDvh(
   detent: PanelDetent,
   isShortViewport: boolean
-): 30 | 60 | 92 {
+): 30 | 50 | 92 {
   const effective = effectiveSheetDetent(detent, isShortViewport);
   if (effective === 'full') return 92;
-  if (effective === 'half') return 60;
+  if (effective === 'half') return 50;
   return 30;
 }
 

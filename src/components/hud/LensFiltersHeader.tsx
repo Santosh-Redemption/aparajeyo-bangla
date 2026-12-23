@@ -47,7 +47,7 @@ export default function LensFiltersHeader({
           type="button"
           data-testid={clearTestId}
           onClick={onClear}
-          className="inline-flex min-h-11 shrink-0 items-center gap-1 px-2 text-xs font-semibold text-[var(--map-brand)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+          className="inline-flex min-h-9 shrink-0 items-center gap-1 px-2 text-xs font-semibold text-[var(--map-brand)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
         >
           <RotateCcw size={12} aria-hidden="true" />
           <span>{t('hud.clearFilters', language)}</span>
@@ -59,7 +59,7 @@ export default function LensFiltersHeader({
         onClick={onTurnOff}
         aria-label={turnOffLabel}
         title={turnOffLabel}
-        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--hud-text-muted)] hover:bg-slate-900/10 dark:hover:bg-white/10 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[var(--hud-text-muted)] hover:bg-slate-900/10 dark:hover:bg-white/10 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
       >
         <X size={16} aria-hidden="true" />
       </button>

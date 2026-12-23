@@ -1,4 +1,5 @@
 import type { PaddingOptions } from 'maplibre-gl';
+import { PEEK_PX, PLACE_PEEK_DVH, SHEET_DVH } from '@/components/hud/sheetPhysics';
 import type { PanelDetent } from '@/store/useMapStore';
 
 export const V2_PANEL_WIDTH_DESKTOP = 400; // >= 1024px (SPEC.md §2.3)
@@ -10,6 +11,8 @@ export interface V2PanelInsetsInput {
   viewportWidth: number;
   viewportHeight: number;
   detent: PanelDetent;
+  /** The panel on show is the district sheet, whose peek is a fixed height on phones. */
+  districtOpen?: boolean;
   /** The drawer on show, if any. On phones a drawer keeps one height, whatever the panel's detent. */
   drawer?: V2Drawer | null;
 }
@@ -46,6 +49,7 @@ export function computeV2PanelInsets({
   viewportWidth,
   viewportHeight,
   detent,
+  districtOpen,
 }: V2PanelInsetsInput): V2PanelInsets {
   if (!panelOpen) {
     return {
@@ -71,15 +75,15 @@ export function computeV2PanelInsets({
   // Mobile (<768px): bottom sheet detents (capped at half when height < 500px)
   const effectiveDetent: PanelDetent =
     viewportHeight < 500 && detent === 'full' ? 'half' : detent;
-  const dvh =
-    effectiveDetent === 'full' ? 92 : effectiveDetent === 'half' ? 60 : 30;
-  const sheetPx = Math.round((viewportHeight * dvh) / 100);
+  const fixed = effectiveDetent === 'peek' && districtOpen;
+  const dvh = effectiveDetent === 'peek' ? PLACE_PEEK_DVH : SHEET_DVH[effectiveDetent];
+  const sheetPx = fixed ? PEEK_PX : Math.round((viewportHeight * dvh) / 100);
 
   return {
     panelInsetRightPx: 0,
     panelInsetRightCss: '0px',
     sheetInsetBottomPx: sheetPx,
-    sheetInsetBottomCss: `${dvh}dvh`,
+    sheetInsetBottomCss: fixed ? `${PEEK_PX}px` : `${dvh}dvh`,
   };
 }
 

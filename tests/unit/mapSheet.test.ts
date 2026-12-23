@@ -20,9 +20,9 @@ describe('Mobile sheet detents and non-drag cycling (Chunk 12)', () => {
     assert.equal(effectiveSheetDetent('full', true), 'half');
 
     assert.equal(sheetHeightDvh('peek', false), 30);
-    assert.equal(sheetHeightDvh('half', false), 60);
+    assert.equal(sheetHeightDvh('half', false), 50);
     assert.equal(sheetHeightDvh('full', false), 92);
-    assert.equal(sheetHeightDvh('full', true), 60);
+    assert.equal(sheetHeightDvh('full', true), 50);
   });
 
   it('reports Expand vs Collapse accessible action accurately', () => {

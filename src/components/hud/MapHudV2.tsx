@@ -22,6 +22,7 @@ import CriticalAlertBanner from '@/components/hud/CriticalAlertBanner';
 import LensDock from '@/components/hud/LensDock';
 import LayersMenu from '@/components/hud/LayersMenu';
 import MapPanel from '@/components/hud/MapPanel';
+import PassportMenuItem from '@/components/hud/PassportMenuItem';
 import SearchComboboxV2 from '@/components/hud/SearchComboboxV2';
 import {
   OraSpotlightTour,
@@ -186,6 +187,9 @@ export interface MapHudV2Props {
 const MAP_CONTROLS_FULL_HEIGHT = 244;
 /** Height of the same column with the zoom buttons hidden. */
 const MAP_CONTROLS_COMPACT_HEIGHT = 156;
+/** The same two columns on phones, where the rail is slimmer. */
+const PHONE_CONTROLS_FULL_HEIGHT = 198;
+const PHONE_CONTROLS_COMPACT_HEIGHT = 122;
 /** Phones at least this tall lift the dock above the attribution toggle's 44px hit area. */
 const DOCK_LIFT_MIN_HEIGHT = 700;
 /** Vertical gap between neighbouring layers of the bottom stack. */
@@ -619,6 +623,7 @@ export default function MapHudV2({
     panelOpen: effectiveDrawerOpen,
     detent: cameraDetent,
     drawer: cameraDrawer,
+    districtOpen: cameraDistrictOpen,
   } = resolveV2PanelCamera({
     panel: { open: panelOpen, detent: panelDetent, minimized: panelMinimized },
     selectedDistrictCode,
@@ -634,6 +639,7 @@ export default function MapHudV2({
     viewportWidth: viewport.width,
     viewportHeight: viewport.height,
     detent: cameraDetent,
+    districtOpen: cameraDistrictOpen,
   });
 
   // Keep MapLibre padding on the visible canvas when a panel/drawer opens, closes, changes detent, or
@@ -660,6 +666,7 @@ export default function MapHudV2({
       viewportWidth: viewport.width,
       viewportHeight: viewport.height,
       detent: cameraDetent,
+      districtOpen: cameraDistrictOpen,
       drawer: cameraDrawer,
     });
 
@@ -674,6 +681,7 @@ export default function MapHudV2({
     map,
     effectiveDrawerOpen,
     cameraDetent,
+    cameraDistrictOpen,
     cameraDrawer,
     panelDetent,
     viewport.width,
@@ -763,15 +771,23 @@ export default function MapHudV2({
 
   // Map controls stay centred unless the bottom stack needs the space. They then move up, and drop
   // the zoom buttons only when they would run into the banner column.
-  const controlsFloorPx = viewport.height - BOTTOM_STACK_GAP - bottomStackTopPx;
+  // A phone sheet at peek or half also pushes them up, into the open map above it.
+  const controlsFloorPx =
+    viewport.height -
+    BOTTOM_STACK_GAP -
+    Math.max(bottomStackTopPx, isMobile && isPanelOpen ? insets.sheetInsetBottomPx : 0);
+  const controlsFullHeight = isMobile ? PHONE_CONTROLS_FULL_HEIGHT : MAP_CONTROLS_FULL_HEIGHT;
+  const controlsCompactHeight = isMobile
+    ? PHONE_CONTROLS_COMPACT_HEIGHT
+    : MAP_CONTROLS_COMPACT_HEIGHT;
   const controlsCentre = (height: number) =>
     Math.min(viewport.height / 2, controlsFloorPx - height / 2);
   const controlsOverlapColumn =
-    controlsCentre(MAP_CONTROLS_FULL_HEIGHT) - MAP_CONTROLS_FULL_HEIGHT / 2 <
+    controlsCentre(controlsFullHeight) - controlsFullHeight / 2 <
     topColumnBottomPx + 8;
   const controlsHeight = controlsOverlapColumn
-    ? MAP_CONTROLS_COMPACT_HEIGHT
-    : MAP_CONTROLS_FULL_HEIGHT;
+    ? controlsCompactHeight
+    : controlsFullHeight;
   const controlsCentrePx = Math.max(
     controlsCentre(controlsHeight),
     topColumnBottomPx + 8 + controlsHeight / 2
@@ -781,7 +797,9 @@ export default function MapHudV2({
     (isNewsOpen ||
       isAlertOpen ||
       isDevelopingEventOpen ||
-      (isPanelOpen && !panelMinimized && effectiveDetent !== 'peek'))
+      (isPanelOpen && !panelMinimized && effectiveDetent === 'full') ||
+      // No room even for the short rail, as on a half-open sheet in landscape
+      (isPanelOpen && controlsFloorPx - topColumnBottomPx - 8 < controlsCompactHeight))
   );
   const selectionKey = isTravelPlaceOpen
     ? `travel:${selectedTravelPinId}`
@@ -865,7 +883,7 @@ export default function MapHudV2({
             className="pointer-events-auto shrink-0 ml-auto"
           >
             <div data-testid="app-island" className="hud-island flex items-center md:gap-1 md:pr-1">
-              <PassportPillButton compact={isMobile} />
+              {!isMobile && <PassportPillButton />}
               {bellSlot ?? (
                 <AlertBell
                   open={bellOpen}
@@ -923,6 +941,8 @@ export default function MapHudV2({
                   )}
                 >
                   <div className="flex min-w-[216px] flex-col gap-1">
+                    <PassportMenuItem onSelect={() => setOverflowOpen(false)} />
+
                     <button
                       type="button"
                       role="switch"
@@ -1087,10 +1107,7 @@ export default function MapHudV2({
                 />
               )
             }
-            hideZoom={
-              controlsOverlapColumn ||
-              (isMobile && isPanelOpen && !panelMinimized && effectiveDetent !== 'peek')
-            }
+            hideZoom={controlsOverlapColumn}
           />
         </div>
       )}

@@ -76,7 +76,7 @@ describe('Map panel insets and map padding', () => {
       viewportHeight: 460,
       detent: 'full',
     });
-    assert.equal(shortFull.sheetInsetBottomCss, '60dvh');
+    assert.equal(shortFull.sheetInsetBottomCss, '50dvh');
 
     const padMobile = computeV2MapPadding({
       panelOpen: true,
@@ -117,6 +117,23 @@ describe('Map panel insets and map padding', () => {
       computeV2MapPadding({ ...desktop, drawer: 'tall' }),
       computeV2MapPadding(desktop)
     );
+  });
+});
+
+describe('Phone sheet detent padding', () => {
+  const phone = { panelOpen: true, viewportWidth: 390, viewportHeight: 844 } as const;
+
+  it('pads the district peek by its fixed height, a place peek by 30dvh, half by 50dvh', () => {
+    const district = { ...phone, detent: 'peek', districtOpen: true } as const;
+    assert.equal(computeV2PanelInsets(district).sheetInsetBottomCss, '132px');
+    assert.equal(computeV2MapPadding(district).bottom, 148);
+    assert.equal(computeV2PanelInsets({ ...phone, detent: 'peek' }).sheetInsetBottomCss, '30dvh');
+    assert.equal(computeV2MapPadding({ ...phone, detent: 'half' }).bottom, 438);
+  });
+
+  it('keeps a pin clear of the minimized strip', () => {
+    const { bottom = 0 } = computeV2MapPadding({ ...phone, panelOpen: false, detent: 'peek' });
+    assert.ok(bottom >= 70 + 14);
   });
 });
 

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { AlertTriangle, CloudRain, Layers, Stamp } from 'lucide-react';
+import { AlertTriangle, CloudRain, Layers, Stamp, X } from 'lucide-react';
 import { getDataStatus, type DataSourceStatus } from '@/config/dataStatus';
 import {
   MAP_REGISTRY,
@@ -141,8 +141,13 @@ export default function LayersMenu({
       align="start"
       disableEscapeKey
       portal
+      centered={isMobile}
       aria-label={layersLabel}
-      className="w-[300px] max-w-[calc(100vw-88px)] p-3"
+      className={
+        isMobile
+          ? 'w-[calc(100vw-24px)] max-w-[340px] max-h-[min(68dvh,520px)] overscroll-contain p-0'
+          : 'w-[300px] max-w-[calc(100vw-88px)] p-3'
+      }
       trigger={(triggerProps) => (
         <IconButton
           {...triggerProps}
@@ -181,17 +186,37 @@ export default function LayersMenu({
         </IconButton>
       )}
     >
-      <div data-testid="layers-menu-popover" className="flex flex-col gap-2">
-        <div className="flex items-center justify-between px-1">
+      <div
+        data-testid="layers-menu-popover"
+        className={cn('flex flex-col gap-2', isMobile && 'px-3 pb-3')}
+      >
+        <div
+          className={cn(
+            'flex items-center justify-between px-1',
+            isMobile &&
+              'sticky top-0 z-10 -mx-3 border-b border-[var(--hud-border)] bg-[var(--hud-solid)] pr-1 pl-4'
+          )}
+        >
           <h2 className="text-sm font-semibold text-[var(--hud-text)]">
             {t('hud.layers', language)}
           </h2>
+          {isMobile && (
+            <button
+              type="button"
+              data-testid="layers-menu-close"
+              onClick={() => onOpenChange(false)}
+              aria-label={t('panel.close', language)}
+              className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-[var(--hud-text-muted)] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[var(--map-brand)]"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         {hasLensFilters && (
           <div
             data-testid="layers-lens-filters"
-            className="flex min-w-0 flex-col gap-3 border-b border-[var(--hud-border)] pb-3"
+            className="flex min-w-0 flex-col gap-2 border-b border-[var(--hud-border)] pb-2"
           >
             {lens === 'food' && (
               <FoodFilterStripV2 embedded moreOpen onMoreOpenChange={onOpenChange} />

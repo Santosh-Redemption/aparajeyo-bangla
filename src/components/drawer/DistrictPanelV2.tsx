@@ -216,6 +216,7 @@ export function DistrictPanelV2({
   const setPanelSection = useMapStore((s) => s.setPanelSection);
   const setPanelDetent = useMapStore((s) => s.setPanelDetent);
   const setPanelMinimized = useMapStore((s) => s.setPanelMinimized);
+  const isFull = useMapStore((s) => s.panel.detent === 'full');
   const closePanel = useMapStore((s) => s.closePanel);
   const setLens = useMapStore((s) => s.setLens);
   const setFoodDistrictPcode = useMapStore((s) => s.setFoodDistrictPcode);
@@ -578,36 +579,79 @@ export function DistrictPanelV2({
     }
   };
 
-  return (
-    <div
-      className={cn(
-        'flex min-h-0 flex-1 flex-col',
-        BODY_FONT,
-        // Lets the peek rows below drop themselves when the sheet is too short for them.
-        isPeek && !panelMinimized && 'max-md:[container-type:size]'
+  const isPhone = () => window.matchMedia('(max-width: 767px)').matches;
+  const isShort = () => window.innerHeight < 500;
+
+  // The header chevron. On phones it steps up one detent (and back down from the tallest); on
+  // wider screens it collapses the column to its title bar.
+  const stepSheet = () => {
+    if (!isPhone()) {
+      setPanelMinimized(true);
+      return;
+    }
+    if (isPeek) setPanelDetent('half');
+    else if (isShort()) setPanelDetent('peek');
+    else setPanelDetent(isFull ? 'half' : 'full');
+  };
+
+  const expandFromBar = () => {
+    if (isPhone()) setPanelDetent('peek');
+    setPanelMinimized(false);
+  };
+
+  const stepLabel = t(isFull ? 'panel.sheet.collapse' : 'panel.sheet.expand', language);
+  const stepIcon = (size: number) => (
+    <>
+      {isFull ? (
+        <ChevronDown size={size} aria-hidden="true" className="md:hidden" />
+      ) : (
+        <ChevronUp size={size} aria-hidden="true" className="md:hidden" />
       )}
-    >
+      <ChevronUp size={size} aria-hidden="true" className="hidden md:block" />
+    </>
+  );
+
+  return (
+    <div className={cn('flex min-h-0 flex-1 flex-col', BODY_FONT)}>
       {/* Minimized compact header bar */}
       {panelMinimized ? (
-        <div data-sheet-drag className="flex items-center justify-between gap-2 shrink-0 px-4 py-2.5 md:h-10 md:gap-1 md:py-0 md:pr-1 md:pl-3">
+        <div data-sheet-drag className="flex items-center justify-between gap-2 shrink-0 px-4 pb-2 md:h-10 md:gap-1 md:pb-0 md:pr-1 md:pl-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
           <h2
             id={headingId}
             tabIndex={-1}
             data-testid="district-panel-title"
             translate="no"
             className={cn(
-              'notranslate min-w-0 flex-1 truncate font-extrabold text-[#111827] dark:text-slate-100 focus:outline-none md:leading-relaxed',
+              'notranslate max-w-full truncate font-extrabold text-[#111827] dark:text-slate-100 focus:outline-none max-md:text-[22px] max-md:leading-tight max-md:tracking-[-0.02em] md:min-w-0 md:flex-1 md:leading-relaxed',
               DISPLAY_FONT,
-              primaryName.length > LONG_NAME_LENGTH ? 'text-xs' : 'text-[13px]'
+              primaryName.length > LONG_NAME_LENGTH ? 'md:text-xs' : 'md:text-[13px]'
             )}
           >
             {primaryName}
           </h2>
-          <div className="flex shrink-0 items-center gap-1">
+          {isStamped && (
+            <span
+              aria-hidden="true"
+              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-[1.5px] border-[#111827] bg-[#D9F93D] text-[#111827] md:hidden"
+            >
+              <Check size={12} strokeWidth={3} />
+            </span>
+          )}
+          {secondaryName && (
+            <span
+              translate="no"
+              className="notranslate min-w-0 truncate text-xs font-semibold text-[#4B5563] dark:text-slate-400 md:hidden"
+            >
+              {secondaryName}
+            </span>
+          )}
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5 md:gap-1">
             <button
               type="button"
               data-testid="district-panel-minimize"
-              onClick={() => setPanelMinimized(false)}
+              onClick={expandFromBar}
               aria-label={t('panel.sheet.expand', language)}
               aria-expanded={false}
               className={cn(
@@ -616,7 +660,8 @@ export function DistrictPanelV2({
                 'md:before:right-0 md:before:-left-3'
               )}
             >
-              <ChevronDown size={16} aria-hidden="true" />
+              <ChevronUp size={16} aria-hidden="true" className="md:hidden" />
+              <ChevronDown size={16} aria-hidden="true" className="hidden md:block" />
             </button>
             <button
               type="button"
@@ -653,12 +698,12 @@ export function DistrictPanelV2({
                 <button
                   type="button"
                   data-testid="district-panel-minimize"
-                  onClick={() => setPanelMinimized(true)}
-                  aria-label={t('panel.sheet.collapse', language)}
+                  onClick={stepSheet}
+                  aria-label={stepLabel}
                   aria-expanded={true}
                   className={HEADER_BUTTON_CLASS}
                 >
-                  <ChevronUp size={17} aria-hidden="true" />
+                  {stepIcon(17)}
                 </button>
               )}
               <button
@@ -676,7 +721,7 @@ export function DistrictPanelV2({
           <div
             className={cn(
               'relative px-4 pt-2.5 pb-2',
-              isPeek && 'max-md:flex max-md:items-center max-md:justify-between max-md:gap-2 max-md:py-2'
+              isPeek && 'max-md:flex max-md:items-center max-md:justify-between max-md:gap-2 max-md:pt-0 max-md:pb-2'
             )}
           >
             {/* Overlapping square badge sitting across the banner seam (hidden at peek) */}
@@ -758,12 +803,12 @@ export function DistrictPanelV2({
                 <button
                   type="button"
                   data-testid="district-panel-minimize"
-                  onClick={() => setPanelMinimized(true)}
-                  aria-label={t('panel.sheet.collapse', language)}
+                  onClick={stepSheet}
+                  aria-label={stepLabel}
                   aria-expanded={true}
                   className={HEADER_BUTTON_CLASS}
                 >
-                  <ChevronUp size={16} aria-hidden="true" />
+                  {stepIcon(16)}
                 </button>
                 <button
                   type="button"
@@ -786,8 +831,7 @@ export function DistrictPanelV2({
             data-sheet-drag
             className={cn(
               'shrink-0 border-y-2 border-[#111827]/12 dark:border-slate-200/15 px-3 py-1.5',
-              isPeek &&
-                'max-md:flex max-md:flex-1 max-md:flex-col max-md:justify-center max-md:border-y-0 max-md:py-1 max-md:[@container(max-height:104px)]:hidden'
+              isPeek && 'max-md:border-y-0 max-md:pt-1 max-md:pb-3'
             )}
           >
             <div className="@container">

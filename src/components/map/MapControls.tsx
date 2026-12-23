@@ -79,7 +79,8 @@ export default function MapControls({
   return (
     <HudSurface
       data-testid="map-controls"
-      className="relative flex flex-col gap-0.5 p-1 md:[--radius-hud-control:6px]"
+      // Phones: a 36px rail. Each button keeps a 44px wide hit area, and the rows never overlap.
+      className="relative flex flex-col gap-0.5 p-1 md:[--radius-hud-control:6px] max-md:gap-0 max-md:p-0 max-md:[&_button]:relative max-md:[&_button]:h-[38px] max-md:[&_button]:min-h-[38px] max-md:[&_button]:w-9 max-md:[&_button]:min-w-9 max-md:[&_button]:before:absolute max-md:[&_button]:before:inset-y-0 max-md:[&_button]:before:-inset-x-1 max-md:[&_button]:before:content-[''] max-md:[&_button>svg]:size-[17px]"
     >
       {layersSlot && (
         <>

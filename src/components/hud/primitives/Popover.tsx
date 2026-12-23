@@ -30,6 +30,8 @@ export interface PopoverProps {
    * it. It stays beside its trigger and inside the viewport, and scrolls when it would not fit.
    */
   portal?: boolean;
+  /** With `portal`: centre the panel on the screen rather than beside its trigger. */
+  centered?: boolean;
 }
 
 export interface PopoverRect {
@@ -133,6 +135,7 @@ export function Popover({
   className,
   disableEscapeKey = false,
   portal = false,
+  centered = false,
 }: PopoverProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const isControlled = controlledOpen !== undefined;
@@ -154,7 +157,7 @@ export function Popover({
   useLayoutEffect(() => {
     const panel = panelRef.current;
     const root = rootRef.current;
-    if (!open || !portal || !panel || !root) return;
+    if (!open || !portal || centered || !panel || !root) return;
     const place = () => {
       const surface = panel.firstElementChild as HTMLElement;
       const next = placePortalPanel(
@@ -180,7 +183,7 @@ export function Popover({
       window.removeEventListener('resize', place);
       ro?.disconnect();
     };
-  }, [open, portal, side, align]);
+  }, [open, portal, centered, side, align]);
 
   // Move focus in on open; return focus to trigger when closed
   useEffect(() => {
@@ -255,7 +258,10 @@ export function Popover({
       className={cn(
         'focus:outline-none',
         portal
-          ? 'pointer-events-auto fixed z-[var(--z-overlay)]'
+          ? cn(
+              'pointer-events-auto fixed z-[var(--z-overlay)]',
+              centered && 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2'
+            )
           : cn('absolute z-[var(--z-popover)]', POSITION_CLASSES[side][align])
       )}
     >

@@ -244,12 +244,13 @@ export function useDistrictInteractions({
         containerRef.current?.clientHeight ||
         (typeof window !== 'undefined' ? window.innerHeight : 800);
 
-      const { panelOpen: covered, detent } = resolveV2PanelCamera(useMapStore.getState());
+      const { panelOpen: covered, detent, districtOpen } = resolveV2PanelCamera(useMapStore.getState());
       const padding = computeV2MapPadding({
         panelOpen: covered,
         viewportWidth: containerWidth,
         viewportHeight: containerHeight,
         detent,
+        districtOpen,
       });
 
       map.flyTo({
@@ -284,12 +285,13 @@ export function useDistrictInteractions({
         typeof window.matchMedia === 'function' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-      const { panelOpen: covered, detent } = resolveV2PanelCamera(useMapStore.getState());
+      const { panelOpen: covered, detent, districtOpen } = resolveV2PanelCamera(useMapStore.getState());
       const padding = computeV2MapPadding({
         panelOpen: covered,
         viewportWidth: containerWidth,
         viewportHeight: containerHeight,
         detent,
+        districtOpen,
       });
 
       // Without `absolutePadding` the fit adds `padding` to the map's own and leaves that unchanged

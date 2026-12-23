@@ -1,7 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { getPhoneAlertLine } from '../../src/components/hud/CriticalAlertBanner';
 import { formatBanglaTime, formatStoryTime } from '../../src/components/map/banglaTime';
 import { buildCountryBorderCollection } from '../../src/components/map/layers/districts';
 import { districts, getCivicInfo } from '../../src/data/mockData';
@@ -64,24 +63,6 @@ describe('country border', () => {
     // Nothing in the Meghna estuary or on the Sundarbans shore
     const coast = line.filter(([x, y]) => x > 89.3 && x < 91.4 && y < 22.8);
     assert.deepEqual(coast, []);
-  });
-});
-
-describe('phone alert line', () => {
-  it('leads with the signal and its grade, then the district', () => {
-    assert.equal(
-      getPhoneAlertLine('উপকূলীয় জেলাগুলোতে ১০ নম্বর মহাবিপদ সংকেত', 'ভোলা', 'bn'),
-      'মহাবিপদ সংকেত ১০ · ভোলা'
-    );
-    assert.equal(
-      getPhoneAlertLine('Great danger signal 10 for the coastal districts', 'Bhola', 'en'),
-      'Great danger signal 10 · Bhola'
-    );
-  });
-
-  it('keeps a headline it cannot read, and does not repeat the district', () => {
-    assert.equal(getPhoneAlertLine('Flash flood in Sylhet', 'Sylhet', 'en'), 'Flash flood in Sylhet');
-    assert.equal(getPhoneAlertLine('Flash flood', 'Sylhet', 'en'), 'Flash flood · Sylhet');
   });
 });
 

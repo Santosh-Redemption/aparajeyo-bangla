@@ -29,6 +29,7 @@ import { useMapStore } from '@/store/useMapStore';
 import { Chip, HudSurface, Popover, ScrollRail } from '@/components/hud/primitives';
 import { cn } from '@/lib/utils';
 import LensFiltersHeader from './LensFiltersHeader';
+import FilterChip, { COMPACT_CHIP_CLASS } from './FilterChip';
 
 export interface FoodFilterStripV2Props {
   moreOpen: boolean;
@@ -96,6 +97,38 @@ export default function FoodFilterStripV2({
               )}
             >
               {/* All 9 backend categories grouped cleanly, synced live with chips */}
+              {embedded ? (
+                // Phones: one flat wrap of chips, without the five group sub-headings
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="food-group-all"
+                    aria-pressed={foodCategories.length === 0}
+                    onClick={clearFoodCategories}
+                    className={cn(
+                      COMPACT_CHIP_CLASS,
+                      foodCategories.length === 0
+                        ? 'border-[var(--lens-food)] text-[var(--lens-food)]'
+                        : 'border-[var(--hud-border)] text-[var(--hud-text)]'
+                    )}
+                  >
+                    {t('food.group.all', language)}
+                  </button>
+                  {FOOD_GROUPS.flatMap((group) => group.categories).map((cat) => (
+                    <FilterChip
+                      key={cat}
+                      testId={`food-cat-checkbox-${cat}`}
+                      checked={foodCategories.includes(cat)}
+                      onChange={() => toggleFoodCategory(cat)}
+                      color="var(--lens-food)"
+                    >
+                      {isBn
+                        ? SUGGESTED_CATEGORY_STYLE[cat].label_bn
+                        : SUGGESTED_CATEGORY_STYLE[cat].label_en}
+                    </FilterChip>
+                  ))}
+                </div>
+              ) : (
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-semibold text-[var(--hud-text)]">
@@ -169,6 +202,7 @@ export default function FoodFilterStripV2({
                   })}
                 </div>
               </div>
+              )}
 
               <div
                 className="h-px"
@@ -190,7 +224,8 @@ export default function FoodFilterStripV2({
                     }}
                     aria-pressed={isFoodListOpen}
                     className={cn(
-                      'inline-flex h-11 items-center gap-1.5 rounded-full border px-3 md:h-8 md:px-2.5 text-xs font-semibold cursor-pointer',
+                      'inline-flex items-center gap-1.5 rounded-full border px-3 md:h-8 md:px-2.5 text-xs font-semibold cursor-pointer',
+                      embedded ? 'h-9' : 'h-11',
                       isFoodListOpen
                         ? 'bg-[var(--lens-food)] border-[var(--lens-food)] text-white dark:text-slate-950'
                         : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
@@ -211,7 +246,8 @@ export default function FoodFilterStripV2({
                         onClick={() => handleSortClick(sort)}
                         aria-pressed={active}
                         className={cn(
-                          'h-11 rounded-full border px-3 md:h-8 md:px-2.5 text-xs font-semibold cursor-pointer transition-colors',
+                          'rounded-full border px-3 md:h-8 md:px-2.5 text-xs font-semibold cursor-pointer transition-colors',
+                          embedded ? 'h-9' : 'h-11',
                           active
                             ? 'bg-[var(--hud-text)] border-[var(--hud-text)] text-[var(--bg-primary)]'
                             : 'border-[var(--hud-border)] text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
@@ -346,11 +382,11 @@ export default function FoodFilterStripV2({
           turnOffLabel={t('hud.turnOffLens', language, { lens: t('lens.food', language) })}
           turnOffTestId="food-lens-off"
         />
-        <div className="flex flex-wrap items-center gap-2 [&>button]:min-h-11">
+        <div className="flex flex-wrap items-center gap-1.5 [&>button]:h-9 [&>button]:min-h-9 [&>button]:px-3 [&>button]:text-xs [&>div]:text-xs">
           {toggleChips}
           {districtChip}
         </div>
-        <div className="empty:hidden [&_button]:min-h-11">{statusSlot}</div>
+        <div className="empty:hidden [&_button]:min-h-9">{statusSlot}</div>
         {moreContent}
       </div>
     );

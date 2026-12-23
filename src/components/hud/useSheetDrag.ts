@@ -3,7 +3,7 @@ import { useMapStore, type PanelDetent } from '@/store/useMapStore';
 import {
   releaseVelocity,
   resolveSheetRelease,
-  sheetSnapDvh,
+  sheetSnapCss,
   sheetSnapHeights,
   type DragSample,
   type SheetHeights,
@@ -36,13 +36,15 @@ interface SheetDragOptions {
   isMobile: boolean;
   isShortViewport: boolean;
   detent: PanelDetent;
+  /** The district sheet: it has a minimized step and content-fitted low detents. */
+  compact: boolean;
   onDetentChange: (detent: PanelDetent) => void;
   onClose: () => void;
 }
 
-function safeAreaTop(): number {
+function safeAreaInset(side: 'top' | 'bottom'): number {
   const probe = document.createElement('div');
-  probe.style.cssText = 'position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top,0px)';
+  probe.style.cssText = `position:fixed;visibility:hidden;padding-top:env(safe-area-inset-${side},0px)`;
   document.body.appendChild(probe);
   const top = parseFloat(getComputedStyle(probe).paddingTop) || 0;
   probe.remove();
@@ -82,18 +84,26 @@ export function useSheetDrag(
     let touch: { x: number; y: number; t: number; target: Element } | null = null;
     let pointerId: number | null = null;
     let suppressClick = false;
-    let cachedSafeTop = safeAreaTop();
+    let cachedSafeTop = safeAreaInset('top');
+    let cachedSafeBottom = safeAreaInset('bottom');
     const onResize = () => {
-      cachedSafeTop = safeAreaTop();
+      cachedSafeTop = safeAreaInset('top');
+      cachedSafeBottom = safeAreaInset('bottom');
     };
     window.addEventListener('resize', onResize);
 
     const begin = (startY: number, t: number) => {
-      const { detent, isShortViewport } = optionsRef.current;
+      const { detent, isShortViewport, compact } = optionsRef.current;
       // What shows now, which is between two detents when the sheet is caught while it settles
       const translateY = new DOMMatrixReadOnly(getComputedStyle(sheet).transform).m42;
       const visible = sheet.getBoundingClientRect().height - translateY;
-      const heights = sheetSnapHeights(window.innerHeight, isShortViewport, cachedSafeTop);
+      const heights = sheetSnapHeights(
+        window.innerHeight,
+        isShortViewport,
+        cachedSafeTop,
+        cachedSafeBottom,
+        compact
+      );
       const fromBar = Boolean(useMapStore.getState().panel.minimized);
       drag = {
         startY,
@@ -101,8 +111,8 @@ export function useSheetDrag(
         startVisible:
           visible > heights.full ? heights.full + (visible - heights.full) / OVERPULL : visible,
         minHeight: fromBar ? visible : heights.peek,
-        heights: fromBar ? { ...heights, peek: visible } : heights,
-        start: fromBar ? 'peek' : isShortViewport && detent === 'full' ? 'half' : detent,
+        heights,
+        start: fromBar ? 'minimized' : isShortViewport && detent === 'full' ? 'half' : detent,
         fromBar,
         unminimized: false,
         visible,
@@ -135,12 +145,12 @@ export function useSheetDrag(
 
     /** Hands the sheet back to CSS, which settles it on `target` from wherever it is now. */
     const settle = (target: SheetSnap, bar: boolean) => {
-      const { isShortViewport } = optionsRef.current;
+      const { isShortViewport, compact } = optionsRef.current;
       sheet.removeAttribute('data-sheet-dragging');
       sheet.style.removeProperty('--sheet-drag-h');
       sheet.style.transition = '';
       sheet.style.transform = '';
-      sheet.style.height = bar ? 'auto' : `${sheetSnapDvh(target, isShortViewport)}dvh`;
+      sheet.style.height = sheetSnapCss(bar ? 'minimized' : target, isShortViewport, compact);
     };
 
     const cancel = () => {
@@ -158,23 +168,29 @@ export function useSheetDrag(
         return;
       }
       drag = null;
-      const { isShortViewport, onDetentChange, onClose } = optionsRef.current;
+      const { isShortViewport, compact, onDetentChange, onClose } = optionsRef.current;
       const target = resolveSheetRelease({
         start: current.start,
         visible: current.visible,
         velocity: releaseVelocity(current.samples, t),
         heights: current.heights,
         isShort: isShortViewport,
+        canMinimize: compact,
       });
       if (target === 'close') {
         // Left where the finger let go, so the exit slide starts from there
         onClose();
         return;
       }
-      const bar = current.fromBar && target === 'peek';
-      settle(target, bar);
-      if (current.fromBar) useMapStore.getState().setPanelMinimized(bar);
-      onDetentChange(target);
+      // The store keeps minimized as a flag over `peek`, so expanding returns to the normal step
+      const bar = target === 'minimized';
+      const detent = target === 'minimized' ? 'peek' : target;
+      settle(detent, bar);
+      // Detent first: setting one clears `minimized` in the store
+      onDetentChange(detent);
+      if (bar !== Boolean(useMapStore.getState().panel.minimized)) {
+        useMapStore.getState().setPanelMinimized(bar);
+      }
     };
 
     const onPointerDown = (e: PointerEvent) => {

@@ -6,7 +6,7 @@ import {
   isSheetExpandAction,
   nextSheetDetent,
 } from '@/lib/mapSheet';
-import { sheetSnapDvh } from './sheetPhysics';
+import { sheetSnapCss } from './sheetPhysics';
 import { useSheetDrag } from './useSheetDrag';
 import { drawerExitDirection, useExitGhost } from '@/hooks/useExitGhost';
 import { t } from '@/i18n/map';
@@ -52,7 +52,7 @@ export interface MapPanelProps {
 /**
  * Responsive Map UI v2 panel container (Chunk 12 / SPEC.md §2.3, §2.10):
  * - Desktop (`>=768px`): non-modal column docked on the right, under search (`400px` at `>=1024px`, `360px` at `768–1023px`).
- * - Mobile (`<768px`): bottom sheet with `peek` (30dvh), `half` (50dvh), `full` (92dvh, capped at `half` when height `<500px`).
+ * - Mobile (`<768px`): bottom sheet with `minimized` / `peek` (district: fixed px; place: 30dvh), `half` (50dvh), `full` (92dvh, capped at `half` when height `<500px`).
  *   Handle is both draggable and a WCAG 2.5.7 button ("Expand"/"Collapse"). `full` is modal with focus trap and inert background.
  * - Moves focus to panel heading (`tabIndex=-1`) on open and restores focus to opener (or search input) on close.
  */
@@ -82,7 +82,12 @@ export default function MapPanel({
   const wasOpenRef = useRef(false);
 
   const effectiveDetent = effectiveSheetDetent(detent, isShortViewport);
-  const sheetHeight = panelMinimized ? 'auto' : `${sheetSnapDvh(detent, isShortViewport)}dvh`;
+  const isDistrictCard = testId === 'district-drawer';
+  const sheetHeight = sheetSnapCss(
+    panelMinimized ? 'minimized' : detent,
+    isShortViewport,
+    isDistrictCard
+  );
   const isFullModal = open && isMobile && !panelMinimized && effectiveDetent === 'full';
   const expandAction = isSheetExpandAction(detent, isShortViewport);
 
@@ -91,6 +96,7 @@ export default function MapPanel({
     isMobile,
     isShortViewport,
     detent,
+    compact: isDistrictCard,
     onDetentChange,
     onClose,
   });
@@ -200,7 +206,6 @@ export default function MapPanel({
       ? 400
       : 360;
 
-  const isDistrictCard = testId === 'district-drawer';
   // Minimized and peek read as one card: no rule under the handle
   const isCompactSheet = panelMinimized || effectiveDetent === 'peek';
 
@@ -286,16 +291,24 @@ export default function MapPanel({
               type="button"
               data-testid="sheet-detent-handle"
               aria-label={
-                expandAction
+                expandAction || panelMinimized
                   ? t('panel.sheet.expand', language)
                   : t('panel.sheet.collapse', language)
               }
-              onClick={() => onDetentChange(nextSheetDetent(detent, isShortViewport))}
-              className="flex h-11 w-full items-center justify-center touch-none cursor-grab active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--map-brand)]"
+              onClick={() => {
+                // From the name-only strip the first step up is the normal peek
+                if (panelMinimized) {
+                  onDetentChange('peek');
+                  useMapStore.getState().setPanelMinimized(false);
+                  return;
+                }
+                onDetentChange(nextSheetDetent(detent, isShortViewport));
+              }}
+              className="flex h-6 w-full items-center justify-center touch-none cursor-grab active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--map-brand)]"
             >
               <span
                 aria-hidden="true"
-                className="h-1.5 w-10 rounded-full bg-slate-400/70 dark:bg-slate-600"
+                className="h-1 w-9 rounded-full bg-slate-400/70 dark:bg-slate-600"
               />
             </button>
           </div>

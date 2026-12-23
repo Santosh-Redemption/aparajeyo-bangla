@@ -77,7 +77,8 @@ const STEP_SELECTOR: Partial<Record<StarterStepId, string>> = {
   news: '[data-testid="lens-option-news"]',
   travel: '[data-testid="lens-option-travel"]',
   weather: '[data-testid="overlay-option-weather"]',
-  passport: '[data-testid="passport-pill"]',
+  // Phones have no top-bar pill: the Passport lives in the More menu
+  passport: '[data-testid="passport-pill"], [data-testid="app-overflow-toggle"]',
 };
 
 const DISPLAY_FONT =
