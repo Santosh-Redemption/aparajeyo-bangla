@@ -14,6 +14,7 @@ import type { FoodPinsFeatureCollection } from '@/features/food';
 import type { TravelPinsFeatureCollection } from '@/features/travel';
 import {
   getNewsTimeWindow,
+  NEWS_CATEGORY_STYLE,
   type AlertOverlayFeatureCollection,
   type NewsDaySliceFeatureCollection,
   type NewsTimeWindow,
@@ -21,6 +22,7 @@ import {
 import { getAllDistrictSummaries } from '@/services/dataService';
 import { getNewsService } from '@/services/newsClient';
 import { getDataStatus } from '@/config/dataStatus';
+import { DISTRICT_OFFICE_NAMES_BN } from '@/lib/districtOfficeCoords';
 import { parseV2UrlState } from '@/lib/mapUrlState';
 import { useMapStore } from '@/store/useMapStore';
 import { useProgressionStore } from '@/store/useProgressionStore';
@@ -39,8 +41,12 @@ import {
   getAffectedDistrictSlugs,
   type MapDataSnapshot,
   type MapLayerContext,
+  type NewsBloomBeatItem,
+  type NewsBloomGroup,
+  type NewsBloomStoryItem,
 } from './layers';
 import { buildTransformedStyle, installMapLayers, syncMapLayerState } from './installMapLayers';
+import NewsBloomOverlay from './NewsBloomOverlay';
 import { useDistrictInteractions } from './hooks/useDistrictInteractions';
 import { useFoodPinsSync } from './hooks/useFoodPinsSync';
 import { useTravelPinsSync } from './hooks/useTravelPinsSync';
@@ -77,7 +83,20 @@ export default function BangladeshMap() {
   const foodGeoJsonRef = useRef<FoodPinsFeatureCollection | null>(null);
   const travelGeoJsonRef = useRef<TravelPinsFeatureCollection | null>(null);
   const newsGeoJsonRef = useRef<NewsDaySliceFeatureCollection | null>(null);
+  const newsBloomGroupsRef = useRef<Map<string, NewsBloomGroup>>(new Map());
+  const [newsBloomGroups, setNewsBloomGroups] = useState<Map<string, NewsBloomGroup>>(
+    () => new Map()
+  );
   const alertGeoJsonRef = useRef<AlertOverlayFeatureCollection | null>(null);
+  const [activeBloomState, setActiveBloomState] = useState<{
+    id: string;
+    scopeKey: string;
+  } | null>(null);
+  const [hoveredBloomState, setHoveredBloomState] = useState<{
+    id: string;
+    scopeKey: string;
+  } | null>(null);
+  const activeBloomIdRef = useRef<string | null>(null);
   const developingEventPinsRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const developingEventTrajectoryRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const summariesRef = useRef<Map<string, DistrictSummary>>(new Map());
@@ -106,6 +125,11 @@ export default function BangladeshMap() {
   const newsCategories = useMapStore((s) => s.newsCategories);
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
+  const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
+  const newsColocatedCategory = useMapStore((s) => s.newsColocatedCategory);
+  const openNewsPin = useMapStore((s) => s.openNewsPin);
+  const openCoRenderedTravelAlertPin = useMapStore((s) => s.openCoRenderedTravelAlertPin);
+  const openColocatedNews = useMapStore((s) => s.openColocatedNews);
   const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
   const activeDevelopingEventDetail = useMapStore((s) => s.activeDevelopingEventDetail);
   const selectedEventStepId = useMapStore((s) => s.selectedEventStepId);
@@ -136,6 +160,37 @@ export default function BangladeshMap() {
   const showExploredLayerRef = useRef(showExploredLayer);
   const exploredDistrictSlugsRef = useRef(exploredDistrictSlugs);
 
+  const bloomScopeKey = useMemo(
+    () =>
+      [
+        effectiveLens,
+        newsDate,
+        newsScrubberMinute ?? 'live',
+        newsCategories.join(','),
+        travelShowNewsAlerts ? '1' : '0',
+        activeDevelopingEventId ?? '',
+      ].join('|'),
+    [
+      effectiveLens,
+      newsDate,
+      newsScrubberMinute,
+      newsCategories,
+      travelShowNewsAlerts,
+      activeDevelopingEventId,
+    ]
+  );
+
+  const activeBloomId =
+    activeBloomState && activeBloomState.scopeKey === bloomScopeKey
+      ? activeBloomState.id
+      : null;
+  const hoveredBloomId =
+    hoveredBloomState && hoveredBloomState.scopeKey === bloomScopeKey
+      ? hoveredBloomState.id
+      : null;
+
+  const bloomScopeKeyRef = useRef(bloomScopeKey);
+
   useLayoutEffect(() => {
     currentThemeRef.current = theme;
     currentLanguageRef.current = language;
@@ -146,6 +201,8 @@ export default function BangladeshMap() {
     travelShowNewsAlertsRef.current = travelShowNewsAlerts;
     newsCategoriesRef.current = newsCategories;
     newsTimeWindowRef.current = newsTimeWindow;
+    activeBloomIdRef.current = activeBloomId;
+    bloomScopeKeyRef.current = bloomScopeKey;
     activeDevelopingEventIdRef.current = activeDevelopingEventId;
     activeDevelopingEventDetailRef.current = activeDevelopingEventDetail;
     selectedEventStepRef.current = selectedEventStepId;
@@ -161,6 +218,8 @@ export default function BangladeshMap() {
     travelShowNewsAlerts,
     newsCategories,
     newsTimeWindow,
+    activeBloomId,
+    bloomScopeKey,
     activeDevelopingEventId,
     activeDevelopingEventDetail,
     selectedEventStepId,
@@ -185,6 +244,7 @@ export default function BangladeshMap() {
       travelShowNewsAlerts: travelShowNewsAlertsRef.current,
       newsCategories: newsCategoriesRef.current,
       newsTimeWindow: newsTimeWindowRef.current,
+      newsBloomActiveId: activeBloomIdRef.current,
       hoveredNewsPinId: hoveredNewsIdRef.current,
       selectedNewsPinId: selectedNewsIdRef.current,
       hoveredAlertPinId: hoveredAlertIdRef.current,
@@ -218,6 +278,34 @@ export default function BangladeshMap() {
     []
   );
 
+  const handleOpenBloom = useCallback((id: string) => {
+    const scopeKey = bloomScopeKeyRef.current;
+    setHoveredBloomState(null);
+    setActiveBloomState((prev) =>
+      prev && prev.id === id && prev.scopeKey === scopeKey ? null : { id, scopeKey }
+    );
+  }, []);
+
+  const handleCloseBloom = useCallback(() => {
+    setActiveBloomState(null);
+    setHoveredBloomState(null);
+  }, []);
+
+  const handleHoverBloom = useCallback((id: string | null) => {
+    if (!id) {
+      setHoveredBloomState(null);
+      return;
+    }
+    setHoveredBloomState({ id, scopeKey: bloomScopeKeyRef.current });
+  }, []);
+
+  const handleBloomGroupsUpdated = useCallback(() => {
+    const nextGroups = new Map(newsBloomGroupsRef.current);
+    setNewsBloomGroups(nextGroups);
+    setActiveBloomState((prev) => (prev && !nextGroups.has(prev.id) ? null : prev));
+    setHoveredBloomState((prev) => (prev && !nextGroups.has(prev.id) ? null : prev));
+  }, []);
+
   const { flyToDistrict } = useDistrictInteractions({
     map: mapInstance,
     containerRef,
@@ -230,6 +318,10 @@ export default function BangladeshMap() {
     selectedTravelIdRef,
     hoveredNewsIdRef,
     selectedNewsIdRef,
+    activeBloomIdRef,
+    onOpenBloom: handleOpenBloom,
+    onCloseBloom: handleCloseBloom,
+    onHoverBloom: handleHoverBloom,
     hoveredAlertIdRef,
     selectedAlertIdRef,
     hoveredEventStepIdRef,
@@ -260,6 +352,8 @@ export default function BangladeshMap() {
     enrichedGeoJsonRef,
     districtCentroidsGeoJsonRef,
     newsGeoJsonRef,
+    newsBloomGroupsRef,
+    onBloomGroupsUpdated: handleBloomGroupsUpdated,
     selectedNewsIdRef,
     districtsReady,
   });
@@ -290,6 +384,93 @@ export default function BangladeshMap() {
     districtsReady,
     weatherSnapshotsRef,
   });
+
+  // Sync WebGL Soft Dim + active-node exclusion whenever the bloom selection changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !map.getStyle()) return;
+    syncMapLayerState(map, getLayerContext());
+  }, [activeBloomId, getLayerContext]);
+
+  // Auto-dismiss bloom when zooming out into Supercluster range
+  useEffect(() => {
+    if (!mapInstance) return;
+    const handleZoom = () => {
+      if (mapInstance.getZoom() <= 10.05) {
+        setActiveBloomState(null);
+        setHoveredBloomState(null);
+      }
+    };
+    mapInstance.on('zoom', handleZoom);
+    return () => {
+      mapInstance.off('zoom', handleZoom);
+    };
+  }, [mapInstance]);
+
+  const activeBloomGroup = useMemo(
+    () => (activeBloomId ? newsBloomGroups.get(activeBloomId) ?? null : null),
+    [activeBloomId, newsBloomGroups]
+  );
+
+  const hoveredBloomGroup = useMemo(
+    () => (hoveredBloomId ? newsBloomGroups.get(hoveredBloomId) ?? null : null),
+    [hoveredBloomId, newsBloomGroups]
+  );
+
+  const handleSelectBloomStory = useCallback(
+    (story: NewsBloomStoryItem) => {
+      if (lensRef.current === 'travel') {
+        openCoRenderedTravelAlertPin(story.id, story.coordinates);
+      } else {
+        openNewsPin(story.id, story.coordinates);
+      }
+    },
+    [openCoRenderedTravelAlertPin, openNewsPin]
+  );
+
+  const handleSelectBloomBeat = useCallback(
+    (beat: NewsBloomBeatItem, group: NewsBloomGroup) => {
+      const isTravel = lensRef.current === 'travel';
+      const isBn = currentLanguageRef.current === 'bn';
+      const catMeta = NEWS_CATEGORY_STYLE[beat.category] ?? NEWS_CATEGORY_STYLE.other;
+      const catLabel = isBn ? catMeta.label_bn : catMeta.label_en;
+      const slug = group.districtSlug;
+      const districtName =
+        slug && Object.prototype.hasOwnProperty.call(DISTRICT_OFFICE_NAMES_BN, slug)
+          ? isBn
+            ? DISTRICT_OFFICE_NAMES_BN[slug].bn
+            : DISTRICT_OFFICE_NAMES_BN[slug].en
+          : '';
+      const scopeLabel =
+        group.kind === 'dc_orbital'
+          ? districtName
+            ? isBn
+              ? `জেলা প্রশাসকের কার্যালয় · ${districtName} · ${catLabel}`
+              : `DC Office · ${districtName} · ${catLabel}`
+            : catLabel
+          : districtName
+            ? `${districtName} · ${catLabel}`
+            : catLabel;
+      openColocatedNews(slug, beat.memberIds, isTravel, {
+        initialCategory: beat.category,
+        scopeLabel,
+      });
+    },
+    [openColocatedNews]
+  );
+
+  const handleSelectAllBloomGroup = useCallback(
+    (group: NewsBloomGroup) => {
+      const isTravel = lensRef.current === 'travel';
+      const isBn = currentLanguageRef.current === 'bn';
+      const label = isBn ? group.labelBn : group.labelEn;
+      openColocatedNews(group.districtSlug, group.memberIds, isTravel, {
+        initialCategory: 'all',
+        scopeLabel: label,
+      });
+    },
+    [openColocatedNews]
+  );
 
   // Sync opt-in GPU "Explored Districts" illumination layer immediately on stamp/toggle
   useEffect(() => {
@@ -490,8 +671,21 @@ export default function BangladeshMap() {
     <>
       <div
         ref={containerRef}
-        className="fixed inset-0 w-full h-full transition-opacity duration-300 ease-out"
+        className="fixed inset-0 z-0 w-full h-full transition-opacity duration-300 ease-out"
         style={{ opacity: isThemeFading ? 0.35 : 1 }}
+      />
+      <NewsBloomOverlay
+        map={mapInstance}
+        theme={theme}
+        language={language}
+        activeGroup={activeBloomGroup}
+        hoveredGroup={hoveredBloomGroup}
+        selectedStoryId={selectedNewsPinId}
+        selectedBeat={newsColocatedCategory}
+        onClose={handleCloseBloom}
+        onSelectStory={handleSelectBloomStory}
+        onSelectBeat={handleSelectBloomBeat}
+        onSelectAllGroup={handleSelectAllBloomGroup}
       />
       {/* Floating Tooltip (Bengal Editorial flat 1px surface when Weather overlay is active) */}
       <div

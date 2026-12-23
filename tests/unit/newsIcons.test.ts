@@ -17,6 +17,7 @@ import {
   getNewsDcOfficeImageId,
   getNewsOrbitBadgeImageId,
   getNewsPinImageId,
+  getNewsStreetStackImageId,
   registerNewsMapIcons,
 } from '@/components/map/newsIcons';
 import {
@@ -257,6 +258,8 @@ describe('DC Office coordinates, labels, and orbit sprite icons', () => {
     assert.equal(getNewsDcOfficeImageId('dark'), 'news-dc-office-dark');
     assert.equal(getNewsOrbitBadgeImageId('light'), 'news-orbit-badge-light');
     assert.equal(getNewsOrbitBadgeImageId('dark'), 'news-orbit-badge-dark');
+    assert.equal(getNewsStreetStackImageId('crime', 'light'), 'news-street-stack-crime-light');
+    assert.equal(getNewsStreetStackImageId('politics', 'dark'), 'news-street-stack-politics-dark');
   });
 
   it('registers news-dc-office-light and news-orbit-badge-light at pixelRatio 2 when canvas is available', () => {
@@ -330,6 +333,12 @@ describe('DC Office coordinates, labels, and orbit sprite icons', () => {
       assert.equal(badge.data.width, 48);
       assert.equal(badge.data.height, 30);
       assert.equal(badge.options?.pixelRatio, 2);
+
+      const crimeStack = added.get('news-street-stack-crime-light');
+      assert.ok(crimeStack, 'expected news-street-stack-crime-light to be registered');
+      assert.equal(crimeStack.data.width, 88);
+      assert.equal(crimeStack.data.height, 88);
+      assert.equal(crimeStack.options?.pixelRatio, 2);
     } finally {
       (globalThis as Record<string, unknown>).document = prevDocument;
       (globalThis as Record<string, unknown>).Path2D = prevPath2D;

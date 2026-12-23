@@ -248,7 +248,7 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     const dcEnNodes = collectNodes(dcEn);
     assert.ok(dcEnNodes.some((n) => n.textContent === 'DC Office · Dhaka'));
     assert.ok(dcEnNodes.some((n) => n.textContent === '50 news stories'));
-    assert.ok(dcEnNodes.some((n) => n.textContent === 'Click to view District-wide stories'));
+    assert.ok(dcEnNodes.some((n) => n.textContent === 'Click to bloom district beats'));
 
     const dcBn = new FakeElement('div');
     renderNewsClusterTooltip(
@@ -259,7 +259,7 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     const dcBnNodes = collectNodes(dcBn);
     assert.ok(dcBnNodes.some((n) => n.textContent === 'জেলা প্রশাসকের কার্যালয় · ঢাকা'));
     assert.ok(dcBnNodes.some((n) => n.textContent === '৫০টি সংবাদ'));
-    assert.ok(dcBnNodes.some((n) => n.textContent === 'জেলা-ব্যাপী সংবাদ দেখতে ক্লিক করুন'));
+    assert.ok(dcBnNodes.some((n) => n.textContent === 'বিভাগীয় সংবাদ খুলতে ক্লিক করুন'));
     assert.equal(
       dcBnNodes.some((n) => n.className.includes('uppercase') || n.className.includes('tracking-')),
       false,

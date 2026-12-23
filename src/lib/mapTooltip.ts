@@ -58,7 +58,7 @@ export interface TravelPinTooltipData {
 export interface NewsClusterTooltipData {
   count: number;
   language: Language;
-  kind?: 'cluster' | 'colocated' | 'dc_office' | 'orbit_beat';
+  kind?: 'cluster' | 'colocated' | 'street_stack' | 'dc_office' | 'orbit_beat';
   title?: string;
 }
 
@@ -382,11 +382,13 @@ export function renderNewsClusterTooltip<TNode extends TooltipElementLike<TNode>
   const hintKey =
     kind === 'dc_office'
       ? 'tooltip.dcOfficeHint'
-      : kind === 'orbit_beat'
-        ? 'tooltip.orbitBeatHint'
-        : kind === 'colocated'
-          ? 'tooltip.colocatedStories'
-          : 'tooltip.expandCluster';
+      : kind === 'street_stack'
+        ? 'tooltip.streetStackHint'
+        : kind === 'orbit_beat'
+          ? 'tooltip.orbitBeatHint'
+          : kind === 'colocated'
+            ? 'tooltip.colocatedStories'
+            : 'tooltip.expandCluster';
 
   rows.push(makeEl(doc, 'div', 'text-[11px] text-slate-400 mt-0.5', t(hintKey, data.language)));
   container.replaceChildren(...rows);

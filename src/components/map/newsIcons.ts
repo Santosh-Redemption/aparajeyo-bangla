@@ -238,6 +238,13 @@ export function getNewsOrbitBadgeImageId(theme: Theme): string {
   return `news-orbit-badge-${theme}`;
 }
 
+export function getNewsStreetStackImageId(
+  category: NewsCategory,
+  theme: Theme
+): string {
+  return `news-street-stack-${category}-${theme}`;
+}
+
 function drawRoundedRectPath(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -294,6 +301,7 @@ const TEARDROP_CANVAS_H = 100;
 const SQUIRCLE_CANVAS_SIZE = 88; // 44×44 CSS px at pixelRatio: 2
 const DISTRICT_CANVAS_SIZE = 92; // 46×46 CSS px at pixelRatio: 2
 const DC_OFFICE_CANVAS_SIZE = 88; // 44×44 CSS px at pixelRatio: 2
+const STREET_STACK_CANVAS_SIZE = 88; // 44×44 CSS px at pixelRatio: 2
 const ORBIT_BADGE_CANVAS_W = 48; // 24×15 CSS px at pixelRatio: 2
 const ORBIT_BADGE_CANVAS_H = 30;
 const PIP_CANVAS_SIZE = 28; // 14×14 CSS px at pixelRatio: 2
@@ -601,6 +609,66 @@ function drawOrbitBadgePill(theme: Theme): ImageData | null {
   return ctx.getImageData(0, 0, ORBIT_BADGE_CANVAS_W, ORBIT_BADGE_CANVAS_H);
 }
 
+function drawStreetStackPin(category: NewsCategory, theme: Theme): ImageData | null {
+  if (typeof document === 'undefined' || typeof Path2D === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = STREET_STACK_CANVAS_SIZE;
+  canvas.height = STREET_STACK_CANVAS_SIZE;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const palette = NEWS_PIN_PALETTE[theme];
+  const fillColor = NEWS_CATEGORY_PIN_FILL[theme][category];
+  const peekFill = theme === 'dark' ? '#334155' : '#475569';
+  const center = STREET_STACK_CANVAS_SIZE / 2;
+
+  ctx.clearRect(0, 0, STREET_STACK_CANVAS_SIZE, STREET_STACK_CANVAS_SIZE);
+
+  // Two subtle tucked neutral-ink discs behind main badge so stacks read unmistakably
+  for (const offsetX of [-14, 14]) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(center + offsetX, center - 6, 22, 0, Math.PI * 2);
+    ctx.fillStyle = peekFill;
+    ctx.fill();
+    ctx.strokeStyle = palette.rim;
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Centered 60px canvas (30px logical) main circular ink badge with elevation shadow
+  ctx.save();
+  ctx.shadowColor = theme === 'dark' ? 'rgba(0, 0, 0, 0.55)' : 'rgba(15, 23, 42, 0.28)';
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 3;
+  ctx.beginPath();
+  ctx.arc(center, center, 30, 0, Math.PI * 2);
+  ctx.fillStyle = fillColor;
+  ctx.fill();
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.arc(center, center, 30, 0, Math.PI * 2);
+  ctx.strokeStyle = palette.rim;
+  ctx.lineWidth = 4.5;
+  ctx.stroke();
+
+  // Centered pure-white 32px silhouette
+  const glyphSize = 32;
+  const glyphCanvas = drawGlyphCanvas(
+    NEWS_CATEGORY_SILHOUETTES[category],
+    palette.glyph,
+    glyphSize
+  );
+  if (glyphCanvas) {
+    ctx.drawImage(glyphCanvas, center - glyphSize / 2, center - glyphSize / 2);
+  }
+
+  return ctx.getImageData(0, 0, STREET_STACK_CANVAS_SIZE, STREET_STACK_CANVAS_SIZE);
+}
+
 function drawAlertPip(theme: Theme): ImageData | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
@@ -675,6 +743,18 @@ export function registerNewsMapIcons(map: MapLibreMap, theme: Theme): void {
       } catch {
         // Ignore concurrent registration
       }
+    }
+  }
+
+  for (const category of NEWS_CATEGORIES) {
+    const stackId = getNewsStreetStackImageId(category, theme);
+    if (map.hasImage(stackId)) continue;
+    const data = drawStreetStackPin(category, theme);
+    if (!data) continue;
+    try {
+      map.addImage(stackId, data, { pixelRatio: 2 });
+    } catch {
+      // Ignore concurrent registration
     }
   }
 

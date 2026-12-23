@@ -189,9 +189,13 @@ export const MAP_COPY = {
     en: 'Click to view stories at this location',
     bn: 'এই স্থানের সংবাদগুলো দেখতে ক্লিক করুন',
   },
+  'tooltip.streetStackHint': {
+    en: 'Click to fan stories',
+    bn: 'সংবাদ দেখতে ক্লিক করুন',
+  },
   'tooltip.dcOfficeHint': {
-    en: 'Click to view District-wide stories',
-    bn: 'জেলা-ব্যাপী সংবাদ দেখতে ক্লিক করুন',
+    en: 'Click to bloom district beats',
+    bn: 'বিভাগীয় সংবাদ খুলতে ক্লিক করুন',
   },
   'tooltip.orbitBeatHint': {
     en: 'Click to view this beat',

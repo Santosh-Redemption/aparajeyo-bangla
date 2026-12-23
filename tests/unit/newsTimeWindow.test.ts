@@ -14,10 +14,12 @@ import {
   normalizeNewsCategoryCounts,
 } from '../../src/components/drawer/NewsAggregatorTab';
 import {
+  NEWS_BLOOM_DIM_OPACITY,
   NEWS_PIN_LAYER_IDS,
   applyNewsCountsToCentroids,
   applyNewsCountsToDistricts,
   buildColocatedMemberRepMap,
+  buildNewsBloomGroups,
   buildNewsLayers,
   buildNewsPinIconImageExpression,
   buildNewsPinIconSizeExpression,
@@ -259,7 +261,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     assert.equal(count2200.features[0]?.properties?.newsCount, 2);
   });
 
-  it('omits legacy density/ring/colocated layers and exposes all 17 3-tier adaptive layers in canonical z-order', () => {
+  it('omits legacy density/ring/static-orbit layers and exposes all 14 click-to-bloom layers in canonical z-order', () => {
     const newsLayers = buildNewsLayers({
       theme: 'light',
       language: 'en',
@@ -274,19 +276,21 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     assert.equal(ids.includes('news-pins-colocated'), false);
     assert.equal(ids.includes('news-pins-colocated-count'), false);
     assert.equal(ids.includes('news-pins-colocated-alert-pip'), false);
+    assert.equal(ids.includes('news-pins-spread-halo'), false);
+    assert.equal(ids.includes('news-pins-orbit-ring'), false);
+    assert.equal(ids.includes('news-pins-orbit-beat'), false);
+    assert.equal(ids.includes('news-pins-orbit-count'), false);
+    assert.equal(ids.includes('news-pins-orbit-alert-pip'), false);
     assert.deepEqual(ids, [
       'news-clusters',
       'news-cluster-count',
-      'news-pins-spread-halo',
-      'news-pins-orbit-ring',
       'news-pins-selected-halo',
       'news-pins-district',
       'news-pins-upazila',
       'news-pins-exact',
       'news-pins-alert-pip',
-      'news-pins-orbit-beat',
-      'news-pins-orbit-count',
-      'news-pins-orbit-alert-pip',
+      'news-pins-street-stack',
+      'news-pins-street-stack-count',
       'news-pins-mini-orbit-center',
       'news-pins-mini-orbit-center-count',
       'news-pins-dc-office',
@@ -298,16 +302,13 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     const byId = new Map(newsLayers.map((l) => [l.id, l]));
     assert.equal(byId.get('news-clusters')?.type, 'circle');
     assert.equal(byId.get('news-cluster-count')?.type, 'symbol');
-    assert.equal(byId.get('news-pins-spread-halo')?.type, 'circle');
-    assert.equal(byId.get('news-pins-orbit-ring')?.type, 'circle');
     assert.equal(byId.get('news-pins-selected-halo')?.type, 'circle');
     assert.equal(byId.get('news-pins-district')?.type, 'symbol');
     assert.equal(byId.get('news-pins-upazila')?.type, 'symbol');
     assert.equal(byId.get('news-pins-exact')?.type, 'symbol');
     assert.equal(byId.get('news-pins-alert-pip')?.type, 'symbol');
-    assert.equal(byId.get('news-pins-orbit-beat')?.type, 'symbol');
-    assert.equal(byId.get('news-pins-orbit-count')?.type, 'symbol');
-    assert.equal(byId.get('news-pins-orbit-alert-pip')?.type, 'symbol');
+    assert.equal(byId.get('news-pins-street-stack')?.type, 'symbol');
+    assert.equal(byId.get('news-pins-street-stack-count')?.type, 'symbol');
     assert.equal(byId.get('news-pins-mini-orbit-center')?.type, 'circle');
     assert.equal(byId.get('news-pins-mini-orbit-center-count')?.type, 'symbol');
     assert.equal(byId.get('news-pins-dc-office')?.type, 'symbol');
@@ -446,9 +447,8 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       'news-pins-upazila',
       'news-pins-district',
       'news-pins-alert-pip',
-      'news-pins-orbit-beat',
-      'news-pins-orbit-count',
-      'news-pins-orbit-alert-pip',
+      'news-pins-street-stack',
+      'news-pins-street-stack-count',
       'news-pins-dc-office',
       'news-pins-dc-office-count',
     ];
@@ -463,16 +463,13 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     }
 
     const filteredLayerIds = [
-      'news-pins-spread-halo',
-      'news-pins-orbit-ring',
       'news-pins-selected-halo',
       'news-pins-exact',
       'news-pins-upazila',
       'news-pins-district',
       'news-pins-alert-pip',
-      'news-pins-orbit-beat',
-      'news-pins-orbit-count',
-      'news-pins-orbit-alert-pip',
+      'news-pins-street-stack',
+      'news-pins-street-stack-count',
       'news-pins-mini-orbit-center',
       'news-pins-mini-orbit-center-count',
       'news-pins-dc-office',
@@ -501,16 +498,6 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     );
     assert.equal(clusterTextCall?.[2], NEWS_PIN_PALETTE.dark.clusterText);
 
-    const spreadHaloOpacity = paintCalls.find(
-      (c) => c[0] === 'news-pins-spread-halo' && c[1] === 'circle-opacity'
-    );
-    assert.ok(spreadHaloOpacity && Math.abs(Number(spreadHaloOpacity[2]) - 0.2) < 0.001);
-
-    const orbitRingOpacity = paintCalls.find(
-      (c) => c[0] === 'news-pins-orbit-ring' && c[1] === 'circle-stroke-opacity'
-    );
-    assert.ok(orbitRingOpacity && Math.abs(Number(orbitRingOpacity[2]) - 0.2) < 0.001);
-
     const miniCenterRingCall = paintCalls.find(
       (c) => c[0] === 'news-pins-mini-orbit-center' && c[1] === 'circle-stroke-color'
     );
@@ -524,10 +511,10 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     );
     assert.ok(miniCenterTextOpacity && Math.abs(Number(miniCenterTextOpacity[2]) - 0.2) < 0.001);
 
-    const orbitCountTextOpacity = paintCalls.find(
-      (c) => c[0] === 'news-pins-orbit-count' && c[1] === 'text-opacity'
+    const stackCountTextOpacity = paintCalls.find(
+      (c) => c[0] === 'news-pins-street-stack-count' && c[1] === 'text-opacity'
     );
-    assert.ok(orbitCountTextOpacity && Math.abs(Number(orbitCountTextOpacity[2]) - 0.19) < 0.001);
+    assert.ok(stackCountTextOpacity && Math.abs(Number(stackCountTextOpacity[2]) - 0.19) < 0.001);
 
     const dcCountTextOpacity = paintCalls.find(
       (c) => c[0] === 'news-pins-dc-office-count' && c[1] === 'text-opacity'
@@ -538,11 +525,6 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       (c) => c[0] === 'news-pins-alert-pip' && c[1] === 'icon-image'
     );
     assert.equal(pipIconCall?.[2], 'news-alert-pip-dark');
-
-    const orbitPipIconCall = layoutCalls.find(
-      (c) => c[0] === 'news-pins-orbit-alert-pip' && c[1] === 'icon-image'
-    );
-    assert.equal(orbitPipIconCall?.[2], 'news-alert-pip-dark');
 
     const dcIconCall = layoutCalls.find(
       (c) => c[0] === 'news-pins-dc-office' && c[1] === 'icon-image'
@@ -559,24 +541,24 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       '',
     ]);
 
-    const orbitCountBadgeCall = layoutCalls.find(
-      (c) => c[0] === 'news-pins-orbit-count' && c[1] === 'icon-image'
+    const stackCountBadgeCall = layoutCalls.find(
+      (c) => c[0] === 'news-pins-street-stack-count' && c[1] === 'icon-image'
     );
-    assert.equal(orbitCountBadgeCall?.[2], getNewsOrbitBadgeImageId('dark'));
+    assert.equal(stackCountBadgeCall?.[2], getNewsOrbitBadgeImageId('dark'));
 
     const dcCountBadgeCall = layoutCalls.find(
       (c) => c[0] === 'news-pins-dc-office-count' && c[1] === 'icon-image'
     );
     assert.equal(dcCountBadgeCall?.[2], getNewsOrbitBadgeImageId('dark'));
 
-    const orbitBeatIconCall = layoutCalls.find(
-      (c) => c[0] === 'news-pins-orbit-beat' && c[1] === 'icon-image'
+    const stackIconCall = layoutCalls.find(
+      (c) => c[0] === 'news-pins-street-stack' && c[1] === 'icon-image'
     );
     assert.ok(
-      Array.isArray(orbitBeatIconCall?.[2]) &&
-        orbitBeatIconCall[2][0] === 'match' &&
-        orbitBeatIconCall[2][orbitBeatIconCall[2].length - 1] === 'news-pin-district-other-dark',
-      'news-pins-orbit-beat icon-image must be District-wide category match expression'
+      Array.isArray(stackIconCall?.[2]) &&
+        stackIconCall[2][0] === 'match' &&
+        stackIconCall[2][stackIconCall[2].length - 1] === 'news-street-stack-other-dark',
+      'news-pins-street-stack icon-image must be category match expression with dark other fallback'
     );
 
     const distIconCall = layoutCalls.find(
@@ -587,6 +569,26 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
         distIconCall[2][0] === 'match' &&
         distIconCall[2][distIconCall[2].length - 1] === 'news-pin-district-other-dark',
       'news-pins-district icon-image must be category match expression with dark other fallback'
+    );
+
+    // Also verify Soft Dim factor when newsBloomActiveId is active
+    paintCalls.length = 0;
+    syncMapLayerState(mockMap as never, {
+      theme: 'light',
+      language: 'en',
+      lens: 'news',
+      overlays: { alerts: false, labels: 'auto' },
+      hoveredDistrictCode: null,
+      selectedDistrictCode: null,
+      newsBloomActiveId: 'dc-office:BD3026',
+    });
+    const dimmedStack = paintCalls.find(
+      (c) => c[0] === 'news-pins-street-stack' && c[1] === 'icon-opacity'
+    );
+    assert.ok(
+      dimmedStack &&
+        Math.abs(Number(dimmedStack[2]) - 0.95 * NEWS_BLOOM_DIM_OPACITY) < 0.001,
+      'Soft Dim must multiply icon-opacity by NEWS_BLOOM_DIM_OPACITY'
     );
 
     // Also verify EN label switch
@@ -651,14 +653,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
         layout?: Record<string, unknown>;
       };
       const pipOffset = pipLayer.layout?.['icon-offset'] as unknown[];
-      assert.equal(pipOffset[0], 'match');
-      assert.deepEqual(pipOffset[1], ['get', 'offset_key']);
-      assert.equal(
-        JSON.stringify(pipOffset).includes('["array","number",2'),
-        false,
-        'news-pins-alert-pip icon-offset must not read array properties directly'
-      );
-      assert.deepEqual(pipOffset[pipOffset.length - 1], [
+      assert.deepEqual(pipOffset, [
         'match',
         ['get', 'location_precision'],
         'Exact',
@@ -670,7 +665,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     }
   });
 
-  it('aligns data-driven primitive-key offsets, teardrop anchor, label filter, alert pip scale, orbit layers, cluster sizing, and halo scale', () => {
+  it('aligns teardrop anchor, label offset, alert pip scale, resting DC/stack layers, cluster sizing, and halo scale', () => {
     const layers = buildNewsLayers({
       theme: 'light',
       language: 'en',
@@ -687,16 +682,10 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
 
     const exact = byId.get('news-pins-exact') as { layout?: Record<string, unknown> };
     assert.equal(exact.layout?.['icon-anchor'], 'bottom');
-    const exactOffset = exact.layout?.['icon-offset'] as unknown[];
-    assert.equal(exactOffset[0], 'match');
-    assert.deepEqual(exactOffset[1], ['get', 'offset_key']);
-    assert.deepEqual(exactOffset[exactOffset.length - 1], ['literal', [0, 9.5]]);
+    assert.deepEqual(exact.layout?.['icon-offset'], [0, 9.5]);
 
     const upazila = byId.get('news-pins-upazila') as { layout?: Record<string, unknown> };
-    const upazilaOffset = upazila.layout?.['icon-offset'] as unknown[];
-    assert.equal(upazilaOffset[0], 'match');
-    assert.deepEqual(upazilaOffset[1], ['get', 'offset_key']);
-    assert.deepEqual(upazilaOffset[upazilaOffset.length - 1], ['literal', [0, 0]]);
+    assert.deepEqual(upazila.layout?.['icon-offset'], [0, 0]);
 
     const label = byId.get('news-pins-label') as {
       filter?: unknown[];
@@ -709,10 +698,6 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       ['literal', [0, 0.55]],
       ['literal', [0, 1.85]],
     ]);
-    assert.ok(
-      JSON.stringify(label.filter).includes('["==",["coalesce",["get","spread_group_size"],1],1]'),
-      'news-pins-label must filter to spread_group_size === 1'
-    );
 
     const pip = byId.get('news-pins-alert-pip') as { layout?: Record<string, unknown> };
     assert.deepEqual(pip.layout?.['icon-size'], [
@@ -726,187 +711,13 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       14,
       ['*', 1.24, ['coalesce', ['get', 'density_scale'], 1]],
     ]);
-    const pipOffset = pip.layout?.['icon-offset'] as unknown[];
-    assert.equal(pipOffset[0], 'match');
-    assert.deepEqual(pipOffset[1], ['get', 'offset_key']);
-    assert.deepEqual(pipOffset[pipOffset.length - 1], [
-      'match',
-      ['get', 'location_precision'],
-      'Exact',
-      ['literal', [10.5, -29.5]],
-      'District-wide',
-      ['literal', [10, -10]],
-      ['literal', [12.5, -12.5]],
-    ]);
-
-    const orbitBeat = byId.get('news-pins-orbit-beat') as {
-      filter?: unknown[];
-      layout?: Record<string, unknown>;
-    };
-    const orbitBeatOffset = orbitBeat.layout?.['icon-offset'] as unknown[];
-    assert.equal(orbitBeatOffset[0], 'match');
-    assert.deepEqual(orbitBeatOffset[1], ['get', 'orbit_offset_key']);
-    assert.deepEqual(orbitBeatOffset[orbitBeatOffset.length - 1], ['literal', [0, 0]]);
-    assert.equal(orbitBeat.layout?.['icon-allow-overlap'], true);
-    assert.ok(
-      JSON.stringify(orbitBeat.filter).includes('dc_orbit_beat') &&
-        JSON.stringify(orbitBeat.filter).includes('mini_orbit_beat')
-    );
-
-    const orbitCount = byId.get('news-pins-orbit-count') as {
-      layout?: Record<string, unknown>;
-    };
-    assert.equal(orbitCount.layout?.['icon-image'], getNewsOrbitBadgeImageId('light'));
-    assert.equal(orbitCount.layout?.['icon-allow-overlap'], true);
-    assert.equal(orbitCount.layout?.['text-allow-overlap'], true);
-    const orbitBadgeOffset = orbitCount.layout?.['icon-offset'] as unknown[];
-    assert.equal(orbitBadgeOffset[0], 'match');
-    assert.deepEqual(orbitBadgeOffset[1], ['get', 'orbit_offset_key']);
-    assert.deepEqual(orbitBadgeOffset[orbitBadgeOffset.length - 1], ['literal', [11, -11]]);
-    const orbitTextOffset = orbitCount.layout?.['text-offset'] as unknown[];
-    assert.equal(orbitTextOffset[0], 'match');
-    assert.deepEqual(orbitTextOffset[1], ['get', 'orbit_offset_key']);
-    assert.deepEqual(orbitTextOffset[orbitTextOffset.length - 1], ['literal', [1.15, -1.15]]);
-
-    const orbitPip = byId.get('news-pins-orbit-alert-pip') as {
-      type?: string;
-      filter?: unknown[];
-      layout?: Record<string, unknown>;
-    };
-    assert.equal(orbitPip?.type, 'symbol');
-    assert.ok(
-      JSON.stringify(orbitPip?.filter).includes('["==",["get","has_travel_alert"],true]'),
-      'news-pins-orbit-alert-pip must filter has_travel_alert === true'
-    );
-    assert.equal(orbitPip?.layout?.['icon-allow-overlap'], true);
-    assert.equal(orbitPip?.layout?.['icon-ignore-placement'], true);
-    const orbitAlertOffset = orbitPip?.layout?.['icon-offset'] as unknown[];
-    assert.equal(orbitAlertOffset[0], 'match');
-    assert.deepEqual(orbitAlertOffset[1], ['get', 'orbit_offset_key']);
-    assert.deepEqual(orbitAlertOffset[orbitAlertOffset.length - 1], ['literal', [-10, -10]]);
-
-    // Ensure no layer reads array offset properties directly (MapLibre 6.23.1 overzoom string bug)
-    for (const [id, expr] of [
-      ['news-pins-exact.icon-offset', exactOffset],
-      ['news-pins-upazila.icon-offset', upazilaOffset],
-      ['news-pins-alert-pip.icon-offset', pipOffset],
-      ['news-pins-orbit-beat.icon-offset', orbitBeatOffset],
-      ['news-pins-orbit-count.icon-offset', orbitBadgeOffset],
-      ['news-pins-orbit-count.text-offset', orbitTextOffset],
-      ['news-pins-orbit-alert-pip.icon-offset', orbitAlertOffset],
-    ] as const) {
-      assert.equal(
-        JSON.stringify(expr).includes('["array","number",2'),
-        false,
-        `${id} must not use ["array","number",2,...]`
-      );
-      const compiled = createExpression(expr, `layers[0].layout.${id.split('.')[1]}`);
-      assert.equal(compiled.result, 'success', `${id} must compile cleanly`);
-    }
-
-    // Verify exact evaluation + zero warnings even if legacy array fields are serialized as strings
-    const warnCalls: string[] = [];
-    const origWarn = console.warn;
-    console.warn = (...args: unknown[]) => {
-      warnCalls.push(args.map(String).join(' '));
-    };
-    try {
-      const evalOffset = (expr: unknown[], rk: string, props: Record<string, unknown>) => {
-        const compiled = createExpression(expr, rk);
-        assert.equal(compiled.result, 'success');
-        if (compiled.result !== 'success') throw new Error('compile failed');
-        return compiled.value.evaluate(
-          { zoom: 15.5 },
-          { type: 1, geometry: [], properties: props }
-        );
-      };
-
-      assert.deepEqual(
-        evalOffset(orbitBeatOffset, 'layers[0].layout.icon-offset', {
-          orbit_offset_key: 'dc:1:0',
-          orbit_icon_offset: '[47.05,-7.05]',
-        }),
-        [40 / 0.85, -6 / 0.85]
-      );
-      assert.deepEqual(
-        evalOffset(orbitBeatOffset, 'layers[0].layout.icon-offset', {
-          orbit_offset_key: 'dc:4:0',
-          orbit_icon_offset: '[0,-54.1]',
-        }),
-        [0, -46 / 0.85]
-      );
-      assert.deepEqual(
-        evalOffset(orbitBeatOffset, 'layers[0].layout.icon-offset', {
-          orbit_offset_key: 'mini:4:2',
-          orbit_icon_offset: 'bad-string',
-        }),
-        [0, 34 / 0.78]
-      );
-      assert.deepEqual(
-        evalOffset(orbitBeatOffset, 'layers[0].layout.icon-offset', {
-          orbit_icon_offset: '[0,-54]',
-        }),
-        [0, 0]
-      );
-      assert.deepEqual(
-        evalOffset(exactOffset, 'layers[0].layout.icon-offset', {
-          offset_key: 'exact:3:0',
-          icon_offset: '[0,9]',
-        }),
-        [0, 9]
-      );
-      assert.deepEqual(
-        evalOffset(pipOffset, 'layers[0].layout.icon-offset', {
-          offset_key: 'exact:3:0',
-          alert_pip_offset: '[10.5,-30]',
-          location_precision: 'Exact',
-        }),
-        [10.5, -30]
-      );
-    } finally {
-      console.warn = origWarn;
-    }
-    assert.deepEqual(warnCalls, [], `expected zero warnings, got: ${warnCalls.join('; ')}`);
 
     const dcOffice = byId.get('news-pins-dc-office') as {
       layout?: Record<string, unknown>;
     };
     assert.equal(dcOffice.layout?.['icon-image'], getNewsDcOfficeImageId('light'));
     assert.equal(dcOffice.layout?.['icon-allow-overlap'], true);
-    assert.deepEqual(dcOffice.layout?.['text-offset'], [
-      'case',
-      ['>', ['coalesce', ['get', 'orbit_ring_radius'], 0], 0],
-      ['literal', [0, 8.2]],
-      ['literal', [0, 2.6]],
-    ]);
-    const dcTextOffsetCompiled = createExpression(
-      dcOffice.layout?.['text-offset'],
-      'layers[0].layout.text-offset'
-    );
-    assert.equal(dcTextOffsetCompiled.result, 'success');
-    if (dcTextOffsetCompiled.result === 'success') {
-      assert.deepEqual(
-        dcTextOffsetCompiled.value.evaluate(
-          { zoom: 14 },
-          { type: 1, geometry: [], properties: { orbit_ring_radius: 46 } }
-        ),
-        [0, 8.2]
-      );
-      assert.deepEqual(
-        dcTextOffsetCompiled.value.evaluate(
-          { zoom: 14 },
-          { type: 1, geometry: [], properties: { orbit_ring_radius: 0 } }
-        ),
-        [0, 2.6]
-      );
-      assert.deepEqual(
-        dcTextOffsetCompiled.value.evaluate(
-          { zoom: 14 },
-          { type: 1, geometry: [], properties: {} }
-        ),
-        [0, 2.6]
-      );
-    }
+    assert.deepEqual(dcOffice.layout?.['text-offset'], [0, 2.5]);
     assert.deepEqual(dcOffice.layout?.['text-field'], [
       'coalesce',
       ['get', 'dc_label_en'],
@@ -920,35 +731,18 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     assert.equal(dcOfficeCount.layout?.['icon-image'], getNewsOrbitBadgeImageId('light'));
     assert.equal(dcOfficeCount.layout?.['text-allow-overlap'], true);
 
-    const spreadHalo = byId.get('news-pins-spread-halo') as {
-      filter?: unknown[];
-      paint?: Record<string, unknown>;
+    const streetStack = byId.get('news-pins-street-stack') as {
+      type?: string;
+      layout?: Record<string, unknown>;
     };
-    assert.deepEqual(spreadHalo.paint?.['circle-radius'], [
-      'coalesce',
-      ['get', 'spread_halo_radius'],
-      0,
-    ]);
-    assert.ok(
-      JSON.stringify(spreadHalo.filter).includes(
-        '[">",["coalesce",["get","spread_halo_radius"],0],0]'
-      )
-    );
+    assert.equal(streetStack.type, 'symbol');
+    assert.equal(streetStack.layout?.['icon-allow-overlap'], true);
 
-    const orbitRing = byId.get('news-pins-orbit-ring') as {
-      filter?: unknown[];
-      paint?: Record<string, unknown>;
+    const streetStackCount = byId.get('news-pins-street-stack-count') as {
+      layout?: Record<string, unknown>;
     };
-    assert.deepEqual(orbitRing.paint?.['circle-radius'], [
-      'coalesce',
-      ['get', 'orbit_ring_radius'],
-      0,
-    ]);
-    assert.ok(
-      JSON.stringify(orbitRing.filter).includes(
-        '[">",["coalesce",["get","orbit_ring_radius"],0],0]'
-      )
-    );
+    assert.equal(streetStackCount.layout?.['icon-image'], getNewsOrbitBadgeImageId('light'));
+    assert.equal(streetStackCount.layout?.['text-allow-overlap'], true);
 
     for (const pinId of ['news-pins-district', 'news-pins-upazila', 'news-pins-exact']) {
       const pinLayer = byId.get(pinId) as { layout?: Record<string, unknown> };
@@ -1041,27 +835,27 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       hoveredDistrictCode: null,
       selectedDistrictCode: null,
     });
-    const travelOrbitBeat = travelLayers.find((l) => l.id === 'news-pins-orbit-beat') as {
+    const travelStreetStack = travelLayers.find((l) => l.id === 'news-pins-street-stack') as {
       filter?: unknown[];
     };
-    const travelOrbitBeatJson = JSON.stringify(travelOrbitBeat.filter);
+    const travelStackJson = JSON.stringify(travelStreetStack.filter);
     assert.equal(
-      travelOrbitBeatJson.includes('event_time_epoch'),
+      travelStackJson.includes('event_time_epoch'),
       false,
       'travel alerts mode must ignore newsTimeWindow'
     );
-    const orbitExpr = createExpression(travelOrbitBeat.filter, 'layers[0].filter');
-    assert.equal(orbitExpr.result, 'success');
-    if (orbitExpr.result === 'success') {
+    const stackExpr = createExpression(travelStreetStack.filter, 'layers[0].filter');
+    assert.equal(stackExpr.result, 'success');
+    if (stackExpr.result === 'success') {
       assert.equal(
-        orbitExpr.value.evaluate(
+        stackExpr.value.evaluate(
           { zoom: 10 },
           {
             type: 1,
             geometry: [],
             properties: {
               location_precision: 'Upazila',
-              news_node_kind: 'mini_orbit_beat',
+              news_node_kind: 'street_stack',
               colocated_count: 2,
               is_travel_alert: false,
               has_travel_alert: true,
@@ -1069,10 +863,10 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
           }
         ),
         true,
-        'orbit beat diamond must pass in travel alerts mode when has_travel_alert is true even if is_travel_alert is false'
+        'street_stack must pass in travel alerts mode when has_travel_alert is true'
       );
       assert.equal(
-        orbitExpr.value.evaluate(
+        stackExpr.value.evaluate(
           { zoom: 10 },
           {
             type: 1,
@@ -1080,18 +874,18 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
             properties: {
               location_precision: 'District-wide',
               news_node_kind: 'dc_office',
-              colocated_count: 0,
+              colocated_count: 5,
               is_travel_alert: false,
               has_travel_alert: true,
             },
           }
         ),
         false,
-        'dc_office must not match news-pins-orbit-beat filter'
+        'dc_office must not match news-pins-street-stack filter'
       );
     }
 
-    // Verify single-pin filters exclude orbit nodes
+    // Verify single-pin filters exclude group nodes
     const exactExpr = createExpression(filters.exact, 'layers[0].filter');
     assert.equal(exactExpr.result, 'success');
     if (exactExpr.result === 'success') {
@@ -1103,13 +897,13 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
             geometry: [],
             properties: {
               location_precision: 'Exact',
-              news_node_kind: 'mini_orbit_beat',
-              colocated_count: 1,
+              news_node_kind: 'street_stack',
+              colocated_count: 3,
             },
           }
         ),
         false,
-        'news-pins-exact must exclude orbit beat nodes'
+        'news-pins-exact must exclude street_stack nodes'
       );
       assert.equal(
         exactExpr.value.evaluate(
@@ -1271,8 +1065,6 @@ describe('prepareAdaptiveDensityNewsFeatures (Unified 3-Tier Orbit & Neighbor Sp
     assert.equal(propOf(out, 'solo').news_node_kind, 'pin');
     assert.equal(propOf(out, 'solo').density_scale, 1);
     assert.equal(propOf(out, 'solo').colocated_count, 1);
-    assert.equal(propOf(out, 'solo').spread_group_size, 1);
-    assert.equal(propOf(out, 'solo').spread_halo_radius, 0);
     assert.deepEqual(propOf(out, 'solo').icon_offset, [0, 9.5]);
     assert.deepEqual(propOf(out, 'solo').alert_pip_offset, [10.5, -29.5]);
     assert.equal(propOf(out, 'solo').has_travel_alert, false);
@@ -1280,7 +1072,7 @@ describe('prepareAdaptiveDensityNewsFeatures (Unified 3-Tier Orbit & Neighbor Sp
     assert.equal(out.features.length, 1);
   });
 
-  it('Tier 1 Busy Day: emits 1 DC Office crest (colocated_count: 0) + 7 beat diamonds summing to 50 with zero double-counting', () => {
+  it('Tier 1 Busy Day: emits 1 resting DC Office crest (colocated_count: 50) + Orbital Bloom group with 7 beats summing to 50', () => {
     const beatCounts: Array<[string, number]> = [
       ['politics', 24],
       ['crime', 14],
@@ -1308,40 +1100,29 @@ describe('prepareAdaptiveDensityNewsFeatures (Unified 3-Tier Orbit & Neighbor Sp
     }
     const fc = makeFc(items);
     const out = prepareAdaptiveDensityNewsFeatures(fc);
+    const groups = buildNewsBloomGroups(fc);
 
-    const centers = out.features.filter(
-      (f) => (f.properties as unknown as Record<string, unknown>).news_node_kind === 'dc_office'
-    );
-    const beats = out.features.filter(
-      (f) => (f.properties as unknown as Record<string, unknown>).news_node_kind === 'dc_orbit_beat'
-    );
-    assert.equal(centers.length, 1);
-    assert.equal(beats.length, 7);
-
-    const cp = centers[0].properties as unknown as Record<string, unknown>;
-    assert.deepEqual(centers[0].geometry.coordinates, [90.4111, 23.7104]);
-    assert.equal(cp.colocated_count, 0);
+    assert.equal(out.features.length, 1);
+    const cp = out.features[0].properties as unknown as Record<string, unknown>;
+    assert.equal(cp.news_node_kind, 'dc_office');
+    assert.deepEqual(out.features[0].geometry.coordinates, [90.4111, 23.7104]);
+    assert.equal(cp.colocated_count, 50);
     assert.equal(cp.orbit_total_count, 50);
-    assert.equal(cp.orbit_ring_radius, 46);
     assert.equal(cp.dc_label_en, 'DC OFFICE · DHAKA');
     assert.equal(cp.dc_label_bn, 'জেলা প্রশাসকের কার্যালয় · ঢাকা');
     assert.equal(cp.has_travel_alert, true);
     assert.equal(cp.density_scale, 1);
     assert.equal((cp.colocated_member_ids as string[]).length, 50);
 
-    const beatSum = beats.reduce(
-      (acc, b) => acc + Number((b.properties as unknown as Record<string, unknown>).colocated_count),
-      0
-    );
-    assert.equal(beatSum, 50);
-    const transportBeat = beats.find((b) => b.properties.category === 'transport')!;
-    assert.equal(
-      (transportBeat.properties as unknown as Record<string, unknown>).has_travel_alert,
-      true
-    );
-    assert.equal(transportBeat.properties.id, 'dc-orbit:BD3026:transport');
+    const dcGroup = groups.get('dc-office:BD3026');
+    assert.ok(dcGroup);
+    assert.equal(dcGroup.kind, 'dc_orbital');
+    assert.equal(dcGroup.beats.length, 7);
+    assert.equal(dcGroup.beats.reduce((acc, b) => acc + b.count, 0), 50);
+    const transportBeat = dcGroup.beats.find((b) => b.category === 'transport')!;
+    assert.equal(transportBeat.hasTravelAlert, true);
 
-    // Supercluster sumCount expression must evaluate to exactly 50 (no double-counting explicit 0)
+    // Supercluster sumCount expression must evaluate to exactly 50
     const sumCountExpr = (
       NEWS_CLUSTER_SOURCE_OPTIONS as { clusterProperties?: Record<string, unknown> }
     ).clusterProperties?.sumCount as unknown[];
@@ -1366,7 +1147,7 @@ describe('prepareAdaptiveDensityNewsFeatures (Unified 3-Tier Orbit & Neighbor Sp
       assert.equal(total, 50);
     }
 
-    // District & centroid news counts must also be exactly 50 (NOT 51)
+    // District & centroid news counts must also be exactly 50
     const centroids: GeoJSON.FeatureCollection = {
       type: 'FeatureCollection',
       features: [
@@ -1407,7 +1188,7 @@ describe('prepareAdaptiveDensityNewsFeatures (Unified 3-Tier Orbit & Neighbor Sp
     );
   });
 
-  it('Tier 1 Quiet Day: omits orbit ring and tethers single beat diamond to the right [40/0.85, -6/0.85]', () => {
+  it('Tier 1 Quiet Day: emits 1 resting DC Office crest + 1-beat Orbital Bloom group', () => {
     const fc = makeFc(
       Array.from({ length: 5 }, (_, i) => ({
         id: `q-${i}`,
@@ -1419,27 +1200,19 @@ describe('prepareAdaptiveDensityNewsFeatures (Unified 3-Tier Orbit & Neighbor Sp
       }))
     );
     const out = prepareAdaptiveDensityNewsFeatures(fc);
-    assert.equal(out.features.length, 2);
+    const groups = buildNewsBloomGroups(fc);
+    assert.equal(out.features.length, 1);
 
-    const center = out.features.find(
-      (f) => (f.properties as unknown as Record<string, unknown>).news_node_kind === 'dc_office'
-    )!;
-    const beat = out.features.find(
-      (f) => (f.properties as unknown as Record<string, unknown>).news_node_kind === 'dc_orbit_beat'
-    )!;
-    const cp = center.properties as unknown as Record<string, unknown>;
-    const bp = beat.properties as unknown as Record<string, unknown>;
-
-    assert.equal(cp.colocated_count, 0);
+    const cp = out.features[0].properties as unknown as Record<string, unknown>;
+    assert.equal(cp.news_node_kind, 'dc_office');
+    assert.equal(cp.colocated_count, 5);
     assert.equal(cp.orbit_total_count, 5);
-    assert.equal(cp.orbit_ring_radius, 0);
-    assert.equal(bp.colocated_count, 5);
-    assert.equal(bp.category, 'economy');
-    assert.equal(bp.orbit_offset_key, 'dc:1:0');
-    assert.deepEqual(bp.orbit_icon_offset, [40 / 0.85, -6 / 0.85]);
-    assert.deepEqual(bp.orbit_badge_offset, [51, -17]);
-    assert.deepEqual(bp.orbit_text_offset, [51 / 9.5, -17 / 9.5]);
-    assert.deepEqual(bp.orbit_alert_offset, [30, -16]);
+
+    const dcGroup = groups.get('dc-office:BD3026');
+    assert.ok(dcGroup);
+    assert.equal(dcGroup.beats.length, 1);
+    assert.equal(dcGroup.beats[0].category, 'economy');
+    assert.equal(dcGroup.beats[0].count, 5);
   });
 
   it('scales neighbor pins across 0.86 / 0.72 / 0.58 tiers based on proximity and count', () => {
@@ -1492,7 +1265,7 @@ describe('prepareAdaptiveDensityNewsFeatures (Unified 3-Tier Orbit & Neighbor Sp
     assert.equal(propOf(closeDistinct, 'l2').density_scale, 0.58);
   });
 
-  it('Tier 3a Neighbor Spread: preserves unchanged [lng, lat] for 3 Dhanmondi Exact stories with screen-pixel offsets and single Soft Halo', () => {
+  it('Tier 3a Resting Street Stack: collapses 3 Dhanmondi Exact stories into 1 street_stack + Magnetic Fan bloom group', () => {
     const dhanmondiCoord: [number, number] = [90.3742, 23.7461];
     const fc = makeFc([
       { id: 'd-quiet', lng: dhanmondiCoord[0], lat: dhanmondiCoord[1], precision: 'Exact', category: 'education' },
@@ -1500,37 +1273,24 @@ describe('prepareAdaptiveDensityNewsFeatures (Unified 3-Tier Orbit & Neighbor Sp
       { id: 'd-std', lng: dhanmondiCoord[0], lat: dhanmondiCoord[1], precision: 'Exact', category: 'civic' },
     ]);
     const out = prepareAdaptiveDensityNewsFeatures(fc);
-    assert.equal(out.features.length, 3);
+    const groups = buildNewsBloomGroups(fc);
+    assert.equal(out.features.length, 1);
 
-    const offsets = new Set<string>();
-    const haloRadii: number[] = [];
-    for (const f of out.features) {
-      assert.deepEqual(f.geometry.coordinates, dhanmondiCoord);
-      const p = f.properties as unknown as Record<string, unknown>;
-      assert.equal(p.news_node_kind, 'pin');
-      assert.equal(p.colocated_count, 1);
-      assert.equal(p.spread_group_size, 3);
-      assert.equal(p.density_scale, 0.84);
-      const offset = p.icon_offset as [number, number];
-      assert.equal(Array.isArray(offset) && offset.length === 2, true);
-      offsets.add(offset.join(','));
-      haloRadii.push(Number(p.spread_halo_radius));
-    }
-    assert.equal(offsets.size, 3);
-    assert.deepEqual(haloRadii, [37, 0, 0]);
-    // Highest priority (crime) gets slot 0 (12 o'clock: dx=0, dy=-20 -> Exact icon_offset [0, 9])
-    assert.equal(out.features[0].properties.id, 'd-high');
-    assert.equal(
-      (out.features[0].properties as unknown as Record<string, unknown>).offset_key,
-      'exact:3:0'
-    );
+    const stack = out.features[0];
+    assert.deepEqual(stack.geometry.coordinates, dhanmondiCoord);
+    const p = stack.properties as unknown as Record<string, unknown>;
+    assert.equal(p.news_node_kind, 'street_stack');
+    assert.equal(p.id, 'street-stack:d-high');
+    assert.equal(p.category, 'crime');
+    assert.equal(p.colocated_count, 3);
+    assert.deepEqual(p.colocated_member_ids, ['d-high', 'd-quiet', 'd-std']);
+
+    const fanGroup = groups.get('street-stack:d-high');
+    assert.ok(fanGroup);
+    assert.equal(fanGroup.kind, 'street_fan');
     assert.deepEqual(
-      (out.features[0].properties as unknown as Record<string, unknown>).icon_offset,
-      [0, 9]
-    );
-    assert.deepEqual(
-      (out.features[0].properties as unknown as Record<string, unknown>).alert_pip_offset,
-      [10.5, -30]
+      fanGroup.stories.map((s) => s.id),
+      ['d-high', 'd-std', 'd-quiet']
     );
 
     const districts: GeoJSON.FeatureCollection = {
@@ -1559,29 +1319,21 @@ describe('prepareAdaptiveDensityNewsFeatures (Unified 3-Tier Orbit & Neighbor Sp
     );
   });
 
-  it('Tier 3a Neighbor Spread: keeps N === 2 co-located pins minimal with spread_halo_radius 0 on both pins', () => {
+  it('Tier 3a Resting Street Stack: collapses N === 2 co-located pins into 1 street_stack', () => {
     const coord: [number, number] = [90.3912, 23.7465];
     const fc = makeFc([
       { id: 'pair-a', lng: coord[0], lat: coord[1], precision: 'Exact', category: 'crime' },
       { id: 'pair-b', lng: coord[0], lat: coord[1], precision: 'Exact', category: 'economy' },
     ]);
     const out = prepareAdaptiveDensityNewsFeatures(fc);
-    assert.equal(out.features.length, 2);
-
-    const offsets = new Set<string>();
-    for (const f of out.features) {
-      assert.deepEqual(f.geometry.coordinates, coord);
-      const p = f.properties as unknown as Record<string, unknown>;
-      assert.equal(p.news_node_kind, 'pin');
-      assert.equal(p.colocated_count, 1);
-      assert.equal(p.spread_group_size, 2);
-      assert.equal(p.spread_halo_radius, 0);
-      offsets.add((p.icon_offset as [number, number]).join(','));
-    }
-    assert.equal(offsets.size, 2);
+    assert.equal(out.features.length, 1);
+    assert.deepEqual(out.features[0].geometry.coordinates, coord);
+    const p = out.features[0].properties as unknown as Record<string, unknown>;
+    assert.equal(p.news_node_kind, 'street_stack');
+    assert.equal(p.colocated_count, 2);
   });
 
-  it('Tier 3b Mini Beat Orbit: groups 8 Mohammadpur Upazila stories across 4 beats into 1 center (colocated_count: 0) + 4 beat diamonds summing to 8', () => {
+  it('Tier 3b Resting Mini-Hub: groups 8 Mohammadpur Upazila stories into 1 mini_orbit_center + 4-beat bloom group', () => {
     const beats = ['crime', 'crime', 'crime', 'civic', 'civic', 'transport', 'transport', 'economy'];
     const fc = makeFc(
       beats.map((category, i) => ({
@@ -1595,32 +1347,21 @@ describe('prepareAdaptiveDensityNewsFeatures (Unified 3-Tier Orbit & Neighbor Sp
       }))
     );
     const out = prepareAdaptiveDensityNewsFeatures(fc);
-    const centers = out.features.filter(
-      (f) => (f.properties as unknown as Record<string, unknown>).news_node_kind === 'mini_orbit_center'
-    );
-    const beatNodes = out.features.filter(
-      (f) => (f.properties as unknown as Record<string, unknown>).news_node_kind === 'mini_orbit_beat'
-    );
-    assert.equal(centers.length, 1);
-    assert.equal(beatNodes.length, 4);
+    const groups = buildNewsBloomGroups(fc);
+    assert.equal(out.features.length, 1);
 
-    const cp = centers[0].properties as unknown as Record<string, unknown>;
-    assert.equal(cp.colocated_count, 0);
+    const cp = out.features[0].properties as unknown as Record<string, unknown>;
+    assert.equal(cp.news_node_kind, 'mini_orbit_center');
+    assert.equal(cp.colocated_count, 8);
     assert.equal(cp.orbit_total_count, 8);
-    assert.equal(cp.orbit_ring_radius, 34);
     assert.equal(cp.has_travel_alert, true);
     assert.equal(cp.density_scale, 1);
     assert.equal((cp.colocated_member_ids as string[]).length, 8);
 
-    const beatSum = beatNodes.reduce(
-      (acc, b) => acc + Number((b.properties as unknown as Record<string, unknown>).colocated_count),
-      0
-    );
-    assert.equal(beatSum, 8);
-    assert.equal(
-      (beatNodes[0].properties as unknown as Record<string, unknown>).orbit_offset_key,
-      'mini:4:0'
-    );
+    const hubGroup = Array.from(groups.values()).find((g) => g.kind === 'mini_orbital');
+    assert.ok(hubGroup);
+    assert.equal(hubGroup.beats.length, 4);
+    assert.equal(hubGroup.beats.reduce((acc, b) => acc + b.count, 0), 8);
     assert.equal(fc.features.length, 8);
   });
 
@@ -1684,10 +1425,12 @@ describe('prepareAdaptiveDensityNewsFeatures (Unified 3-Tier Orbit & Neighbor Sp
     const outABC = prepareAdaptiveDensityNewsFeatures(makeFc([a, b, c]));
     const outBAC = prepareAdaptiveDensityNewsFeatures(makeFc([b, a, c]));
     assert.deepEqual(outABC.features, outBAC.features);
-    assert.equal(outABC.features.length, 3);
-    assert.equal(propOf(outABC, 'a').spread_group_size, 2);
-    assert.equal(propOf(outABC, 'b').spread_group_size, 2);
-    assert.equal(propOf(outABC, 'c').spread_group_size, 1);
+    // a and b collapse into 1 street_stack; c stays a solo pin
+    assert.equal(outABC.features.length, 2);
+    assert.equal(propOf(outABC, 'street-stack:a').news_node_kind, 'street_stack');
+    assert.equal(propOf(outABC, 'street-stack:a').colocated_count, 2);
+    assert.equal(propOf(outABC, 'c').news_node_kind, 'pin');
+    assert.equal(propOf(outABC, 'c').colocated_count, 1);
 
     const crossDistrict = prepareAdaptiveDensityNewsFeatures(
       makeFc([
@@ -1696,11 +1439,11 @@ describe('prepareAdaptiveDensityNewsFeatures (Unified 3-Tier Orbit & Neighbor Sp
       ])
     );
     assert.equal(crossDistrict.features.length, 2);
-    assert.equal(propOf(crossDistrict, 'd1').spread_group_size, 1);
-    assert.equal(propOf(crossDistrict, 'd2').spread_group_size, 1);
+    assert.equal(propOf(crossDistrict, 'd1').news_node_kind, 'pin');
+    assert.equal(propOf(crossDistrict, 'd2').news_node_kind, 'pin');
   });
 
-  it('maps orbit beat members to their beat node id and neighbor spread pins to themselves', () => {
+  it('maps DC Office, street stack, and mini-hub members to their resting node IDs', () => {
     const prepared = prepareAdaptiveDensityNewsFeatures(
       makeFc([
         { id: 'dw-b', lng: 90.41, lat: 23.71, precision: 'District-wide', category: 'crime', isTravelAlert: true },
@@ -1718,12 +1461,12 @@ describe('prepareAdaptiveDensityNewsFeatures (Unified 3-Tier Orbit & Neighbor Sp
     );
 
     const repMap = buildColocatedMemberRepMap(prepared);
-    assert.equal(repMap.get('dw-a'), 'dc-orbit:BD3026:crime');
-    assert.equal(repMap.get('dw-b'), 'dc-orbit:BD3026:crime');
-    assert.equal(repMap.get('sp-1'), 'sp-1');
-    assert.equal(repMap.get('sp-2'), 'sp-2');
-    assert.equal(repMap.get('mo-0'), 'mini-orbit:mo-0:transport');
-    assert.equal(repMap.get('mo-6'), 'mini-orbit:mo-0:economy');
+    assert.equal(repMap.get('dw-a'), 'dc-office:BD3026');
+    assert.equal(repMap.get('dw-b'), 'dc-office:BD3026');
+    assert.equal(repMap.get('sp-1'), 'street-stack:sp-1');
+    assert.equal(repMap.get('sp-2'), 'street-stack:sp-1');
+    assert.equal(repMap.get('mo-0'), 'mini-orbit-center:mo-0');
+    assert.equal(repMap.get('mo-6'), 'mini-orbit-center:mo-0');
   });
 
   it('sums colocated_count cleanly across pins, DC Office orbits, and Mini Beat Orbits in district counts', () => {
@@ -1909,7 +1652,7 @@ describe('NewsAggregatorTab helpers (null-safety, colocated scope, category norm
       makePin({ id: 'dw-pol-1', district_id: 'BD3026', location_precision: 'District-wide', category: 'politics' }),
       makePin({ id: 'exact-crime-1', district_id: 'BD3026', location_precision: 'Exact', category: 'crime' }),
     ];
-    const prepared = prepareAdaptiveDensityNewsFeatures({
+    const groups = buildNewsBloomGroups({
       type: 'FeatureCollection',
       metadata: {
         overlay: 'news',
@@ -1921,15 +1664,10 @@ describe('NewsAggregatorTab helpers (null-safety, colocated scope, category norm
       },
       features: rawFeatures,
     });
-    const crimeBeat = prepared.features.find(
-      (f) =>
-        (f.properties as unknown as Record<string, unknown>).news_node_kind === 'dc_orbit_beat' &&
-        f.properties.category === 'crime'
-    );
-    assert.ok(crimeBeat, 'expected dc_orbit_beat node for crime');
-    const colocatedIds = (
-      crimeBeat.properties as unknown as Record<string, unknown>
-    ).colocated_member_ids as string[];
+    const dcGroup = groups.get('dc-office:BD3026');
+    const crimeBeat = dcGroup?.beats.find((b) => b.category === 'crime');
+    assert.ok(crimeBeat, 'expected crime beat in DC Office bloom group');
+    const colocatedIds = crimeBeat.memberIds;
     assert.deepEqual([...colocatedIds].sort(), ['dw-crime-1', 'dw-crime-2']);
 
     const scoped = filterDistrictLiveNews({

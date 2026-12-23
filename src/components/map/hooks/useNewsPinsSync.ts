@@ -15,7 +15,9 @@ import {
   applyNewsCountsToCentroids,
   applyNewsCountsToDistricts,
   buildColocatedMemberRepMap,
+  buildNewsBloomGroups,
   prepareAdaptiveDensityNewsFeatures,
+  type NewsBloomGroup,
 } from '../layers';
 
 export interface UseNewsPinsSyncParams {
@@ -24,6 +26,8 @@ export interface UseNewsPinsSyncParams {
   enrichedGeoJsonRef: React.MutableRefObject<GeoJSON.FeatureCollection | null>;
   districtCentroidsGeoJsonRef: React.MutableRefObject<GeoJSON.FeatureCollection | null>;
   newsGeoJsonRef: React.MutableRefObject<NewsDaySliceFeatureCollection | null>;
+  newsBloomGroupsRef?: React.MutableRefObject<Map<string, NewsBloomGroup>>;
+  onBloomGroupsUpdated?: () => void;
   selectedNewsIdRef: React.MutableRefObject<string | null>;
   districtsReady: boolean;
 }
@@ -40,6 +44,8 @@ export function useNewsPinsSync({
   enrichedGeoJsonRef,
   districtCentroidsGeoJsonRef,
   newsGeoJsonRef,
+  newsBloomGroupsRef,
+  onBloomGroupsUpdated,
   selectedNewsIdRef,
   districtsReady,
 }: UseNewsPinsSyncParams) {
@@ -236,6 +242,10 @@ export function useNewsPinsSync({
     if (isTravelMode && !travelShowNewsAlerts) {
       newsGeoJsonRef.current = null;
       colocatedMemberRepMapRef.current = new Map();
+      if (newsBloomGroupsRef) {
+        newsBloomGroupsRef.current = new Map();
+        onBloomGroupsUpdated?.();
+      }
       if (map) {
         (map.getSource('news-pins') as GeoJSONSource | undefined)?.setData(EMPTY_GEOJSON);
       }
@@ -249,6 +259,10 @@ export function useNewsPinsSync({
     if (!activeBaseSlice) {
       newsGeoJsonRef.current = null;
       colocatedMemberRepMapRef.current = new Map();
+      if (newsBloomGroupsRef) {
+        newsBloomGroupsRef.current = new Map();
+        onBloomGroupsUpdated?.();
+      }
       if (map) {
         (map.getSource('news-pins') as GeoJSONSource | undefined)?.setData(EMPTY_GEOJSON);
       }
@@ -312,6 +326,10 @@ export function useNewsPinsSync({
     const displaySlice = prepareAdaptiveDensityNewsFeatures(visibleSlice);
     colocatedMemberRepMapRef.current = buildColocatedMemberRepMap(displaySlice);
     newsGeoJsonRef.current = displaySlice;
+    if (newsBloomGroupsRef) {
+      newsBloomGroupsRef.current = buildNewsBloomGroups(visibleSlice);
+      onBloomGroupsUpdated?.();
+    }
     if (map) {
       const newsSrc = map.getSource('news-pins') as GeoJSONSource | undefined;
       if (newsSrc) {
@@ -368,6 +386,8 @@ export function useNewsPinsSync({
     enrichedGeoJsonRef,
     districtCentroidsGeoJsonRef,
     newsGeoJsonRef,
+    newsBloomGroupsRef,
+    onBloomGroupsUpdated,
     selectedNewsIdRef,
     districtsReady,
   ]);

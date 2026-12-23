@@ -89,6 +89,7 @@ export interface MapLayerContext {
   travelShowNewsAlerts?: boolean;
   newsCategories?: ContractNewsCategory[];
   newsTimeWindow?: NewsTimeWindow | null;
+  newsBloomActiveId?: string | null;
   hoveredNewsPinId?: string | null;
   selectedNewsPinId?: string | null;
   hoveredAlertPinId?: string | null;

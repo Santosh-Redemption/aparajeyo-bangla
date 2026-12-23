@@ -9,6 +9,7 @@ import {
   DEVELOPING_EVENT_TRAJECTORY_SOURCE_ID,
   EMPTY_GEOJSON,
   FOOD_CLUSTER_SOURCE_OPTIONS,
+  NEWS_BLOOM_DIM_OPACITY,
   NEWS_CLUSTER_SOURCE_OPTIONS,
   NEWS_PIN_LAYER_IDS,
   TRAVEL_CLUSTER_SOURCE_OPTIONS,
@@ -16,6 +17,7 @@ import {
   WEATHER_LAYER_IDS,
   buildAllMapLayers,
   buildNewsPinIconImageExpression,
+  buildNewsStreetStackIconImageExpression,
   buildWeatherFillColorExpression,
   buildWeatherFillOpacityExpression,
   getDevelopingEventAccentColor,
@@ -287,10 +289,12 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
   }
 
   const isDark = ctx.theme === 'dark';
+  const activeBloomId = ctx.newsBloomActiveId ?? null;
   const newsFilters = getNewsLayerFilters(
     newsCategories,
     newsTimeWindow,
-    showTravelNewsAlerts
+    showTravelNewsAlerts,
+    activeBloomId
   );
   const orbitPillTextColor = isDark ? '#172026' : '#f4f1ea';
   const dcLabelField =
@@ -298,32 +302,6 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
       ? ['coalesce', ['get', 'dc_label_bn'], ['get', 'dc_label_en'], '']
       : ['coalesce', ['get', 'dc_label_en'], ['get', 'dc_label_bn'], ''];
 
-  if (map.getLayer('news-pins-spread-halo')) {
-    map.setFilter('news-pins-spread-halo', newsFilters.spreadHalo as never);
-    map.setPaintProperty(
-      'news-pins-spread-halo',
-      'circle-color',
-      isDark ? 'rgba(241, 245, 249, 0.14)' : 'rgba(23, 32, 38, 0.08)'
-    );
-    map.setPaintProperty(
-      'news-pins-spread-halo',
-      'circle-stroke-color',
-      isDark ? 'rgba(241, 245, 249, 0.34)' : 'rgba(23, 32, 38, 0.22)'
-    );
-  }
-  if (map.getLayer('news-pins-orbit-ring')) {
-    map.setFilter('news-pins-orbit-ring', newsFilters.orbitRing as never);
-    map.setPaintProperty(
-      'news-pins-orbit-ring',
-      'circle-color',
-      isDark ? 'rgba(244, 241, 234, 0.03)' : 'rgba(23, 32, 38, 0.02)'
-    );
-    map.setPaintProperty(
-      'news-pins-orbit-ring',
-      'circle-stroke-color',
-      isDark ? 'rgba(244, 241, 234, 0.28)' : 'rgba(23, 32, 38, 0.18)'
-    );
-  }
   if (map.getLayer('news-pins-selected-halo')) {
     map.setFilter('news-pins-selected-halo', newsFilters.allUnclustered as never);
     map.setPaintProperty('news-pins-selected-halo', 'circle-color', tokens.selectionHalo);
@@ -353,30 +331,22 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
       buildNewsPinIconImageExpression('District-wide', ctx.theme) as never
     );
   }
-  if (map.getLayer('news-pins-orbit-beat')) {
-    map.setFilter('news-pins-orbit-beat', newsFilters.orbitBeat as never);
+  if (map.getLayer('news-pins-street-stack')) {
+    map.setFilter('news-pins-street-stack', newsFilters.streetStack as never);
     map.setLayoutProperty(
-      'news-pins-orbit-beat',
+      'news-pins-street-stack',
       'icon-image',
-      buildNewsPinIconImageExpression('District-wide', ctx.theme) as never
+      buildNewsStreetStackIconImageExpression(ctx.theme) as never
     );
   }
-  if (map.getLayer('news-pins-orbit-count')) {
-    map.setFilter('news-pins-orbit-count', newsFilters.orbitBeat as never);
+  if (map.getLayer('news-pins-street-stack-count')) {
+    map.setFilter('news-pins-street-stack-count', newsFilters.streetStack as never);
     map.setLayoutProperty(
-      'news-pins-orbit-count',
+      'news-pins-street-stack-count',
       'icon-image',
       getNewsOrbitBadgeImageId(ctx.theme)
     );
-    map.setPaintProperty('news-pins-orbit-count', 'text-color', orbitPillTextColor);
-  }
-  if (map.getLayer('news-pins-orbit-alert-pip')) {
-    map.setFilter('news-pins-orbit-alert-pip', newsFilters.orbitAlertPip as never);
-    map.setLayoutProperty(
-      'news-pins-orbit-alert-pip',
-      'icon-image',
-      getNewsAlertPipImageId(ctx.theme)
-    );
+    map.setPaintProperty('news-pins-street-stack-count', 'text-color', orbitPillTextColor);
   }
   if (map.getLayer('news-pins-mini-orbit-center')) {
     map.setFilter('news-pins-mini-orbit-center', newsFilters.miniOrbitCenter as never);
@@ -457,7 +427,9 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     );
   }
 
-  const eventDimFactor = ctx.developingEventActive ? 0.2 : 1;
+  const eventDimFactor =
+    (ctx.developingEventActive ? 0.2 : 1) *
+    (activeBloomId ? NEWS_BLOOM_DIM_OPACITY : 1);
   const newsPinOpacity = getNewsPinOpacity(newsTimeWindow, 0.95) * eventDimFactor;
   if (map.getLayer('news-clusters')) {
     map.setPaintProperty('news-clusters', 'circle-color', newsPalette.clusterFill);
@@ -472,12 +444,6 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
   if (map.getLayer('news-cluster-count')) {
     map.setPaintProperty('news-cluster-count', 'text-color', newsPalette.clusterText);
     map.setPaintProperty('news-cluster-count', 'text-opacity', eventDimFactor as never);
-  }
-  for (const id of ['news-pins-spread-halo', 'news-pins-orbit-ring'] as const) {
-    if (map.getLayer(id)) {
-      map.setPaintProperty(id, 'circle-opacity', eventDimFactor as never);
-      map.setPaintProperty(id, 'circle-stroke-opacity', eventDimFactor as never);
-    }
   }
   if (map.getLayer('news-pins-mini-orbit-center')) {
     map.setPaintProperty(
@@ -503,9 +469,8 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     'news-pins-upazila',
     'news-pins-district',
     'news-pins-alert-pip',
-    'news-pins-orbit-beat',
-    'news-pins-orbit-count',
-    'news-pins-orbit-alert-pip',
+    'news-pins-street-stack',
+    'news-pins-street-stack-count',
     'news-pins-dc-office',
     'news-pins-dc-office-count',
   ] as const) {
@@ -514,7 +479,7 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     }
   }
   for (const id of [
-    'news-pins-orbit-count',
+    'news-pins-street-stack-count',
     'news-pins-dc-office',
     'news-pins-dc-office-count',
     'news-pins-label',
