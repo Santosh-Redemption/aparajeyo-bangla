@@ -352,27 +352,53 @@ export function TigerCompanion({
         });
 
         if (!reduced) {
-          gsap.to(stage, {
-            y: -3.5,
-            scaleX: 1.03,
-            scaleY: 0.98,
-            duration: 1.7,
-            repeat: -1,
-            yoyo: true,
-            ease: 'sine.inOut',
-          });
-          // Natural periodic blink every ~4s
+          // Subtle living idle choreography: gentle breath + occasional curious tilt + natural blink
           gsap
-            .timeline({ repeat: -1, repeatDelay: 3.8 })
+            .timeline({ repeat: -1 })
+            .to(stage, {
+              y: -3.5,
+              scaleX: 1.03,
+              scaleY: 0.98,
+              rotation: 0,
+              duration: 1.5,
+              ease: 'sine.inOut',
+            })
+            .to(stage, {
+              y: 0,
+              scaleX: 1,
+              scaleY: 1,
+              duration: 1.5,
+              ease: 'sine.inOut',
+            })
+            .to(stage, {
+              y: -4.5,
+              rotation: -6,
+              duration: 0.55,
+              ease: 'power2.out',
+            })
+            .to(stage, {
+              y: -4.5,
+              rotation: -6,
+              duration: 0.65,
+            })
+            .to(stage, {
+              y: 0,
+              rotation: 0,
+              duration: 0.5,
+              ease: 'back.out(1.6)',
+            });
+
+          gsap
+            .timeline({ repeat: -1, repeatDelay: 3.4 })
             .to([leftEye, rightEye], {
               scaleY: 0.1,
-              duration: 0.09,
+              duration: 0.08,
               ease: 'power2.in',
-              delay: 2.2,
+              delay: 1.8,
             })
             .to([leftEye, rightEye], {
               scaleY: 1,
-              duration: 0.12,
+              duration: 0.11,
               ease: 'back.out(1.6)',
             });
         }
@@ -525,38 +551,44 @@ export function TigerCompanion({
           ease: 'back.out(1.6)',
         });
         gsap.to([leftEye, rightEye], {
-          scaleX: 1.12,
-          scaleY: 1.12,
+          scaleX: 1.1,
+          scaleY: 1.1,
           duration: 0.24,
           ease: 'power2.out',
         });
         if (!reduced) {
-          gsap
-            .timeline({ repeat: -1 })
-            .to(stage, {
-              y: -6,
-              rotation: -8,
-              scaleX: 0.96,
-              scaleY: 1.05,
-              duration: 0.55,
-              ease: 'sine.inOut',
-            })
-            .to(stage, {
-              y: 0,
-              rotation: 7,
-              scaleX: 1.04,
-              scaleY: 0.96,
-              duration: 0.55,
-              ease: 'sine.inOut',
-            })
-            .to(stage, {
-              y: -3,
-              rotation: 0,
-              scaleX: 1,
-              scaleY: 1,
-              duration: 0.45,
-              ease: 'sine.inOut',
-            });
+          // Multi-act Duolingo-style character choreography (~8.5s varied cycle, never repetitive):
+          // Act 1: Excited double-hop -> Act 2: Curious head-cock + double-blink ->
+          // Act 3: Happy ear-perk shimmy + smile squint -> Act 4: Calm breath pause
+          const guideTl = gsap.timeline({ repeat: -1 });
+          guideTl
+            // Act 1: Squash & Excited Double-Hop
+            .to(stage, { scaleX: 1.12, scaleY: 0.88, y: 1.5, duration: 0.14, ease: 'power2.in' })
+            .to(stage, { scaleX: 0.94, scaleY: 1.08, y: -10, rotation: -7, duration: 0.24, ease: 'power2.out' })
+            .to(stage, { scaleX: 1.08, scaleY: 0.92, y: 1, rotation: 0, duration: 0.18, ease: 'power2.in' })
+            .to(stage, { scaleX: 0.96, scaleY: 1.05, y: -6.5, rotation: 6, duration: 0.2, ease: 'power2.out' })
+            .to(stage, { scaleX: 1, scaleY: 1, y: 0, rotation: 0, duration: 0.22, ease: 'back.out(1.8)' })
+            // Brief settle
+            .to(stage, { y: -1.5, duration: 0.75, ease: 'sine.inOut' })
+            // Act 2: Curious Head-Cock + Quick Double-Blink
+            .to(stage, { rotation: -12, x: -2, y: -3, duration: 0.34, ease: 'back.out(1.6)' })
+            .to([leftEye, rightEye], { scaleY: 0.08, duration: 0.07, ease: 'power2.in' })
+            .to([leftEye, rightEye], { scaleY: 1.14, duration: 0.09, ease: 'power2.out' })
+            .to([leftEye, rightEye], { scaleY: 0.08, duration: 0.07, delay: 0.1, ease: 'power2.in' })
+            .to([leftEye, rightEye], { scaleY: 1.12, duration: 0.1, ease: 'power2.out' })
+            .to(stage, { rotation: -12, x: -2, y: -3, duration: 0.75 })
+            .to(stage, { rotation: 0, x: 0, y: 0, duration: 0.32, ease: 'power2.out' })
+            // Act 3: Playful Happy Shimmy / Wiggle with Joyful Squint
+            .to([leftEye, rightEye], { scaleX: 1.18, scaleY: 0.72, duration: 0.16, ease: 'power2.out' })
+            .to(stage, { rotation: -8, y: -4, duration: 0.14, ease: 'sine.inOut' })
+            .to(stage, { rotation: 8, y: -5, duration: 0.16, ease: 'sine.inOut' })
+            .to(stage, { rotation: -5, y: -3, duration: 0.14, ease: 'sine.inOut' })
+            .to(stage, { rotation: 5, y: -3, duration: 0.14, ease: 'sine.inOut' })
+            .to(stage, { rotation: 0, y: 0, duration: 0.22, ease: 'back.out(1.7)' })
+            .to([leftEye, rightEye], { scaleX: 1.1, scaleY: 1.1, duration: 0.2, ease: 'power2.out' })
+            // Act 4: Calm Warm Breather (contrast makes personality feel alive)
+            .to(stage, { y: -3, scaleX: 1.03, scaleY: 0.98, duration: 0.9, ease: 'sine.inOut' })
+            .to(stage, { y: 0, scaleX: 1, scaleY: 1, duration: 0.9, ease: 'sine.inOut' });
         }
         return;
       }
@@ -569,35 +601,38 @@ export function TigerCompanion({
           ease: 'back.out(1.8)',
         });
         gsap.to([leftEye, rightEye], {
-          scaleX: 1.16,
-          scaleY: 0.78,
-          duration: 0.22,
+          scaleX: 1.2,
+          scaleY: 0.68,
+          duration: 0.2,
           ease: 'back.out(1.8)',
         });
         if (!reduced) {
           gsap
             .timeline()
+            .to(stage, { scaleX: 1.14, scaleY: 0.86, y: 2, duration: 0.12, ease: 'power2.in' })
             .to(stage, {
-              y: -7,
-              scaleX: 0.94,
-              scaleY: 1.08,
-              rotation: -5,
+              y: -12,
+              scaleX: 0.92,
+              scaleY: 1.1,
+              rotation: -10,
               duration: 0.22,
               ease: 'power2.out',
             })
+            .to(stage, { rotation: 10, y: -9, duration: 0.16, ease: 'sine.inOut' })
+            .to(stage, { rotation: -6, y: -6, duration: 0.14, ease: 'sine.inOut' })
             .to(stage, {
               y: 0,
-              scaleX: 1.06,
-              scaleY: 0.94,
-              rotation: 4,
-              duration: 0.24,
+              scaleX: 1.08,
+              scaleY: 0.92,
+              rotation: 3,
+              duration: 0.22,
               ease: 'bounce.out',
             })
             .to(stage, {
               scaleX: 1,
               scaleY: 1,
               rotation: 0,
-              duration: 0.25,
+              duration: 0.22,
               ease: 'power2.out',
             });
 

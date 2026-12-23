@@ -3,7 +3,13 @@ import { districts } from '@/data/mockData';
 import { getTodayBstDate } from '@/features/news';
 import { track } from '@/lib/analytics';
 import { markFirstRunHintDismissed } from '@/lib/panelHelpers';
-import { playMilestoneFanfare, playStampChime, playStepTick, triggerHaptic } from '@/lib/soundFx';
+import {
+  playMilestoneFanfare,
+  playStampChime,
+  playStepTick,
+  playTourStart,
+  triggerHaptic,
+} from '@/lib/soundFx';
 import type { SelectionSource } from '@/store/useMapStore';
 
 export const PROGRESS_STORAGE_KEY = 'ab.progress.v1';
@@ -351,7 +357,7 @@ function createInitialPersisted(today: string): PersistedProgressV1 {
     xp: 0,
     totalReviewsSubmitted: 0,
     livePulseCorrectTotal: 0,
-    soundEnabled: false,
+    soundEnabled: true,
     showExploredLayer: false,
   };
 }
@@ -542,6 +548,8 @@ export const useProgressionStore = create<ProgressionState>((set, get) => {
 
     startGuidedTour: () => {
       markFirstRunHintDismissed();
+      playTourStart(get().soundEnabled);
+      triggerHaptic(12);
       set((s) => ({
         onboardingStatus: 'in_progress',
         onboardingGoal: s.onboardingGoal ?? 'explore',

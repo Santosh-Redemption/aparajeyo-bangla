@@ -10,9 +10,9 @@ import {
   Newspaper,
   Sparkles,
   Utensils,
-  X,
 } from 'lucide-react';
 import { TigerCompanion } from '@/components/companion';
+import { playOraGlide } from '@/lib/soundFx';
 import { useMapStore } from '@/store/useMapStore';
 import {
   STARTER_STEPS,
@@ -76,6 +76,11 @@ const STEP_CTA_KEY: Record<StarterStepId, MapCopyKey> = {
   weather_or_time: 'onboarding.cta.weather_or_time',
   ora: 'onboarding.cta.ora',
 };
+
+const DISPLAY_FONT =
+  'font-[family-name:var(--font-display),var(--font-bn-sans),system-ui,sans-serif]';
+const BODY_FONT =
+  'font-[family-name:var(--font-bn-sans),var(--font-display),system-ui,sans-serif]';
 
 function measureTargetRect(step: StarterStepId): SpotlightRect {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
@@ -154,7 +159,7 @@ function measureTargetRect(step: StarterStepId): SpotlightRect {
 
 /**
  * Computes clamped `(x, y)` coordinates for Ora + her speech card next to `target`
- * so Ora physically flies across the viewport without clipping off-screen.
+ * so Ora physically flies across the viewport without clipping off-screen or hiding behind panels.
  */
 function computeCoachCoords(
   target: SpotlightRect,
@@ -166,7 +171,6 @@ function computeCoachCoords(
   const pad = 12;
   const gap = 16;
 
-  // Prefer placing Ora above the target if the target is in the lower half, or below if in the top half
   const targetCenterX = target.x + target.width / 2;
   const targetCenterY = target.y + target.height / 2;
 
@@ -176,7 +180,6 @@ function computeCoachCoords(
       ? target.y - cardHeight - gap
       : target.y + target.height + gap;
 
-  // If step 1 beacon is centered on desktop, sit slightly right or below the beacon
   if (target.isMapBeacon && vw >= 768) {
     x = target.x + target.width + 20;
     y = targetCenterY - cardHeight / 2;
@@ -185,8 +188,7 @@ function computeCoachCoords(
     }
   }
 
-  // If an open right-side District/Place panel overlaps the coach bubble (e.g. Step 4 below
-  // the top-right Passport pill), slide the coach cleanly to the left of the panel so both remain visible.
+  // Slide cleanly to the left of an open right-side District/Place panel on desktop/tablet
   if (typeof document !== 'undefined' && vw >= 768) {
     const panelEl = document.querySelector<HTMLElement>('[data-hud-zone="panel"]');
     if (panelEl) {
@@ -210,7 +212,7 @@ function computeCoachCoords(
 
 /**
  * 60fps Flying Ora Interactive Guide & Spotlight Coach.
- * - Stage 1 (`new`): Expressive Welcome Card with large bouncing Ora + 1-tap Tour / Goal buttons.
+ * - Stage 1 (`new`): Vibrant warm-cream/emerald Welcome Card with lively bouncing Ora + 3D pressable CTA.
  * - Stage 2 (`in_progress`): Ora physically glides across the screen from target to target
  *   (Map -> LensDock -> Weather -> Passport Pill) with live pulsing spotlight rings and 1-tap actions.
  * - Stage 3 (just completed): Celebratory burst card with direct Passport launch.
@@ -231,6 +233,7 @@ export function OraSpotlightTour({
   const onboardingStatus = useProgressionStore((s) => s.onboardingStatus);
   const arrivedViaDeepLink = useProgressionStore((s) => s.arrivedViaDeepLink);
   const completedSteps = useProgressionStore((s) => s.completedStarterSteps);
+  const soundEnabled = useProgressionStore((s) => s.soundEnabled);
   const pickOnboardingGoal = useProgressionStore((s) => s.pickOnboardingGoal);
   const startGuidedTour = useProgressionStore((s) => s.startGuidedTour);
   const skipOnboarding = useProgressionStore((s) => s.skipOnboarding);
@@ -259,6 +262,15 @@ export function OraSpotlightTour({
     prevStatusRef.current = onboardingStatus;
   }, [onboardingStatus]);
 
+  // Play soft glide sound whenever Ora moves to a new step
+  const prevStepRef = React.useRef<StarterStepId | null>(activeStep);
+  useEffect(() => {
+    if (activeStep && prevStepRef.current && activeStep !== prevStepRef.current) {
+      playOraGlide(soundEnabled);
+    }
+    prevStepRef.current = activeStep;
+  }, [activeStep, soundEnabled]);
+
   // Trigger brief Ora celebrate hop + confetti burst when steps complete during the tour
   const prevNonceRef = React.useRef(oraCelebrateNonce);
   useEffect(() => {
@@ -269,7 +281,7 @@ export function OraSpotlightTour({
       setCelebratingStep(true);
       setBurstKey((k) => k + 1);
     }, 0);
-    const endId = window.setTimeout(() => setCelebratingStep(false), 950);
+    const endId = window.setTimeout(() => setCelebratingStep(false), 1050);
     return () => {
       window.clearTimeout(startId);
       window.clearTimeout(endId);
@@ -287,7 +299,6 @@ export function OraSpotlightTour({
     const raf = window.requestAnimationFrame(syncRect);
     const onResize = () => syncRect();
     window.addEventListener('resize', onResize, { passive: true });
-    // Re-measure once after dock/panel transitions settle
     const settleTimer = window.setTimeout(syncRect, 320);
     return () => {
       window.cancelAnimationFrame(raf);
@@ -323,37 +334,59 @@ export function OraSpotlightTour({
     }
   };
 
+  // Shared vibrant warm-tiger & emerald surface classes
+  const cardSurface = isDark
+    ? 'border-amber-400/45 bg-gradient-to-br from-[#141E1D] via-[#10181C] to-[#0C221B] text-[#FFFDF7] shadow-[0_14px_34px_rgba(0,0,0,0.55)]'
+    : 'border-amber-400/70 bg-gradient-to-br from-[#FFFBF0] via-[#FFFDF8] to-[#ECFDF5] text-[#0F2A22] shadow-[0_12px_30px_rgba(15,42,34,0.14)]';
+
+  const mutedText = isDark ? 'text-amber-100/75' : 'text-[#3F5D54]';
+
+  // Tactile Duolingo-style 3D pressable primary button
+  const primaryBtn = isDark
+    ? 'bg-[#10B981] text-[#04241B] border-b-[3px] border-[#047857] hover:bg-[#34D399] active:border-b-0 active:translate-y-[2px]'
+    : 'bg-[#00875A] text-white border-b-[3px] border-[#00573A] hover:bg-[#009966] active:border-b-0 active:translate-y-[2px]';
+
   // ── STAGE 1: Expressive Welcome Card (`onboardingStatus === 'new'`) ─────
   if (onboardingStatus === 'new') {
     const quickGoals: {
       id: OnboardingGoal;
       label: string;
       icon: React.ReactNode;
-      accent: string;
+      tileClass: string;
+      badgeClass: string;
     }[] = [
       {
         id: 'food',
         label: t('onboarding.goal.food', language),
-        icon: <Utensils size={15} aria-hidden="true" />,
-        accent: isDark
-          ? 'text-emerald-400 bg-emerald-500/12'
-          : 'text-emerald-700 bg-emerald-600/10',
+        icon: <Utensils size={16} aria-hidden="true" />,
+        tileClass: isDark
+          ? 'border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/18'
+          : 'border-emerald-200 bg-emerald-50/90 hover:bg-emerald-100/80',
+        badgeClass: isDark
+          ? 'bg-emerald-500/20 text-emerald-300'
+          : 'bg-emerald-600/15 text-emerald-800',
       },
       {
         id: 'weather',
         label: t('onboarding.goal.weather', language),
-        icon: <CloudRain size={15} aria-hidden="true" />,
-        accent: isDark
-          ? 'text-sky-400 bg-sky-500/12'
-          : 'text-sky-700 bg-sky-600/10',
+        icon: <CloudRain size={16} aria-hidden="true" />,
+        tileClass: isDark
+          ? 'border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/18'
+          : 'border-sky-200 bg-sky-50/90 hover:bg-sky-100/80',
+        badgeClass: isDark
+          ? 'bg-sky-500/20 text-sky-300'
+          : 'bg-sky-600/15 text-sky-800',
       },
       {
         id: 'news',
         label: t('onboarding.goal.news', language),
-        icon: <Newspaper size={15} aria-hidden="true" />,
-        accent: isDark
-          ? 'text-indigo-400 bg-indigo-500/12'
-          : 'text-indigo-700 bg-indigo-600/10',
+        icon: <Newspaper size={16} aria-hidden="true" />,
+        tileClass: isDark
+          ? 'border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/18'
+          : 'border-amber-200 bg-amber-50/90 hover:bg-amber-100/80',
+        badgeClass: isDark
+          ? 'bg-amber-500/20 text-amber-300'
+          : 'bg-amber-600/15 text-amber-800',
       },
     ];
 
@@ -372,49 +405,55 @@ export function OraSpotlightTour({
           exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.97 }}
           transition={prefersReduced ? { duration: 0.14 } : POP_SPRING}
           className={cn(
-            'pointer-events-auto w-full max-w-[440px] rounded-xl border p-4 shadow-lg',
-            isDark
-              ? 'border-emerald-500/35 bg-slate-950/98 text-slate-100'
-              : 'border-emerald-700/25 bg-white text-slate-900'
+            'pointer-events-auto w-full max-w-[448px] rounded-2xl border-[1.5px] p-4',
+            BODY_FONT,
+            cardSurface
           )}
         >
-          <div className="flex items-start gap-3">
-            <div className="shrink-0">
-              <TigerCompanion state="guide" theme={theme} size={56} />
+          <div className="flex items-center gap-3.5">
+            <div
+              className={cn(
+                'flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border',
+                isDark
+                  ? 'border-amber-400/30 bg-amber-500/12'
+                  : 'border-amber-300/80 bg-amber-100/70'
+              )}
+            >
+              <TigerCompanion state="guide" theme={theme} size={54} />
             </div>
             <div className="min-w-0 flex-1">
-              <h2 className="text-sm font-bold leading-snug text-[var(--hud-text)]">
+              <h2
+                className={cn(
+                  'text-[15px] font-bold leading-snug tracking-[-0.01em]',
+                  DISPLAY_FONT
+                )}
+              >
                 {t('onboarding.greeting', language)}
               </h2>
-              <p className="mt-1 text-xs leading-relaxed text-[var(--hud-text-muted)]">
+              <p className={cn('mt-1 text-xs leading-relaxed', mutedText)}>
                 {t('onboarding.subtitle', language)}
               </p>
             </div>
-            <button
-              type="button"
-              data-testid="onboarding-skip"
-              onClick={skipOnboarding}
-              aria-label={t('onboarding.skip', language)}
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--hud-text-muted)] hover:bg-slate-500/12 hover:text-[var(--hud-text)] cursor-pointer"
-            >
-              <X size={15} aria-hidden="true" />
-            </button>
           </div>
 
-          {/* Primary Flying Tour CTA */}
+          {/* Primary 3D Pressable Flying Tour CTA */}
           <button
             type="button"
             data-testid="onboarding-goal-explore"
             onClick={startGuidedTour}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--map-brand)] px-3.5 py-2.5 text-xs font-semibold text-white transition-opacity hover:opacity-95 active:scale-[0.99] cursor-pointer dark:text-slate-950"
+            className={cn(
+              'mt-3.5 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-bold transition-all duration-100 cursor-pointer',
+              DISPLAY_FONT,
+              primaryBtn
+            )}
           >
             <Compass size={16} aria-hidden="true" />
             <span>{t('onboarding.startTourCta', language)}</span>
             <ArrowRight size={15} aria-hidden="true" />
           </button>
 
-          {/* 3 Quick-Jump Lens Pills */}
-          <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+          {/* 3 Vibrant Quick-Jump Lens Pills */}
+          <div className="mt-2.5 grid grid-cols-3 gap-2">
             {quickGoals.map((g) => (
               <button
                 key={g.id}
@@ -422,32 +461,32 @@ export function OraSpotlightTour({
                 data-testid={`onboarding-goal-${g.id}`}
                 onClick={() => handleGoal(g.id)}
                 className={cn(
-                  'flex flex-col items-center gap-1 rounded-lg border px-2 py-2 text-center transition-colors cursor-pointer',
-                  isDark
-                    ? 'border-slate-800 bg-slate-900/80 hover:border-emerald-500/45'
-                    : 'border-slate-200 bg-slate-50/80 hover:border-emerald-700/35'
+                  'flex flex-col items-center gap-1.5 rounded-xl border px-2 py-2.5 text-center transition-colors cursor-pointer',
+                  g.tileClass
                 )}
               >
                 <span
                   className={cn(
-                    'inline-flex h-7 w-7 items-center justify-center rounded-md',
-                    g.accent
+                    'inline-flex h-8 w-8 items-center justify-center rounded-lg',
+                    g.badgeClass
                   )}
                 >
                   {g.icon}
                 </span>
-                <span className="truncate text-[11px] font-semibold text-[var(--hud-text)]">
-                  {g.label}
-                </span>
+                <span className="truncate text-[11.5px] font-bold">{g.label}</span>
               </button>
             ))}
           </div>
 
-          <div className="mt-2.5 flex justify-end">
+          <div className="mt-3 flex justify-center">
             <button
               type="button"
+              data-testid="onboarding-skip"
               onClick={skipOnboarding}
-              className="text-xs font-medium text-[var(--hud-text-muted)] hover:text-[var(--hud-text)] cursor-pointer"
+              className={cn(
+                'rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer hover:underline',
+                mutedText
+              )}
             >
               {t('onboarding.skip', language)}
             </button>
@@ -471,31 +510,31 @@ export function OraSpotlightTour({
           exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
           transition={prefersReduced ? { duration: 0.14 } : POP_SPRING}
           className={cn(
-            'pointer-events-auto flex w-full max-w-[390px] flex-col gap-3 rounded-xl border p-4 shadow-lg',
-            isDark
-              ? 'border-emerald-500/45 bg-slate-950/98 text-slate-100'
-              : 'border-emerald-700/30 bg-white text-slate-900'
+            'pointer-events-auto flex w-full max-w-[400px] flex-col gap-3 rounded-2xl border-[1.5px] p-4',
+            BODY_FONT,
+            cardSurface
           )}
         >
-          <div className="flex items-start gap-3">
-            <TigerCompanion state="celebrate" theme={theme} size={54} />
+          <div className="flex items-center gap-3">
+            <div
+              className={cn(
+                'flex h-15 w-15 shrink-0 items-center justify-center rounded-2xl border',
+                isDark
+                  ? 'border-amber-400/35 bg-amber-500/15'
+                  : 'border-amber-300 bg-amber-100/80'
+              )}
+            >
+              <TigerCompanion state="celebrate" theme={theme} size={52} />
+            </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 text-sm font-bold text-[var(--hud-text)]">
-                <Sparkles size={15} className="text-amber-500" aria-hidden="true" />
+              <div className={cn('flex items-center gap-1.5 text-[15px] font-bold', DISPLAY_FONT)}>
+                <Sparkles size={16} className="text-amber-500" aria-hidden="true" />
                 <span>{t('onboarding.completeTitle', language)}</span>
               </div>
-              <p className="mt-1 text-xs leading-relaxed text-[var(--hud-text-muted)]">
+              <p className={cn('mt-1 text-xs leading-relaxed', mutedText)}>
                 {t('onboarding.completeBody', language)}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowCompleteCard(false)}
-              aria-label={t('onboarding.doneBtn', language)}
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--hud-text-muted)] hover:bg-slate-500/12 cursor-pointer"
-            >
-              <X size={15} aria-hidden="true" />
-            </button>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -504,14 +543,23 @@ export function OraSpotlightTour({
                 setShowCompleteCard(false);
                 setPassportOpen(true, 'passport');
               }}
-              className="flex-1 rounded-lg bg-[var(--map-brand)] px-3 py-2 text-xs font-semibold text-white cursor-pointer dark:text-slate-950"
+              className={cn(
+                'flex-1 rounded-xl px-3.5 py-2 text-xs font-bold transition-all duration-100 cursor-pointer',
+                DISPLAY_FONT,
+                primaryBtn
+              )}
             >
               {t('onboarding.openPassport', language)}
             </button>
             <button
               type="button"
               onClick={() => setShowCompleteCard(false)}
-              className="rounded-lg border border-[var(--hud-border)] px-3 py-2 text-xs font-semibold text-[var(--hud-text)] hover:bg-slate-500/10 cursor-pointer"
+              className={cn(
+                'rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer',
+                isDark
+                  ? 'border-amber-200/20 text-amber-100 hover:bg-white/10'
+                  : 'border-emerald-900/15 text-[#0F2A22] hover:bg-emerald-900/6'
+              )}
             >
               {t('onboarding.doneBtn', language)}
             </button>
@@ -527,8 +575,8 @@ export function OraSpotlightTour({
   }
 
   const cardWidth =
-    typeof window !== 'undefined' ? Math.min(340, window.innerWidth - 24) : 340;
-  const cardHeight = 166;
+    typeof window !== 'undefined' ? Math.min(352, window.innerWidth - 24) : 352;
+  const cardHeight = 176;
   const coachPos = computeCoachCoords(targetRect, cardWidth, cardHeight);
   const doneCount = completedSteps.length;
   const stepIndex = STARTER_STEPS.indexOf(activeStep) + 1;
@@ -565,8 +613,8 @@ export function OraSpotlightTour({
           transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
           style={{ borderRadius: targetRect.radius }}
           className={cn(
-            'h-full w-full border-[2.5px] border-emerald-500 shadow-[0_0_0_4px_rgba(16,185,129,0.22)]',
-            targetRect.isMapBeacon && 'bg-emerald-500/12'
+            'h-full w-full border-[2.5px] border-amber-500 shadow-[0_0_0_5px_rgba(245,158,11,0.25)]',
+            targetRect.isMapBeacon && 'bg-amber-500/14'
           )}
         />
       </motion.div>
@@ -574,15 +622,18 @@ export function OraSpotlightTour({
       {/* Flying Ora Coach Bubble (glides smoothly across screen at 60fps via GPU transform) */}
       <motion.div
         data-testid="starter-mission-bar"
-        initial={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.92, x: coachPos.x, y: coachPos.y + 16 }}
+        initial={
+          prefersReduced
+            ? { opacity: 0 }
+            : { opacity: 0, scale: 0.92, x: coachPos.x, y: coachPos.y + 16 }
+        }
         animate={{ opacity: 1, scale: 1, x: coachPos.x, y: coachPos.y }}
         transition={prefersReduced ? { duration: 0.14 } : FLY_SPRING}
         style={{ width: cardWidth }}
         className={cn(
-          'pointer-events-auto fixed left-0 top-0 rounded-xl border p-3.5 shadow-xl',
-          isDark
-            ? 'border-emerald-500/45 bg-slate-950/98 text-slate-100'
-            : 'border-emerald-700/30 bg-white text-slate-900'
+          'pointer-events-auto fixed left-0 top-0 rounded-2xl border-[1.5px] p-3.5',
+          BODY_FONT,
+          cardSurface
         )}
       >
         {/* Confetti burst dots around Ora when a step completes */}
@@ -597,7 +648,7 @@ export function OraSpotlightTour({
                 <motion.span
                   key={idx}
                   initial={{ x: 0, y: 0, scale: 0.4, opacity: 1 }}
-                  animate={{ x: dot.dx, y: dot.dy, scale: 1.1, opacity: 0 }}
+                  animate={{ x: dot.dx, y: dot.dy, scale: 1.15, opacity: 0 }}
                   transition={{ duration: 0.65, ease: 'easeOut' }}
                   style={{ backgroundColor: dot.color }}
                   className="absolute h-2 w-2 rounded-full"
@@ -607,10 +658,18 @@ export function OraSpotlightTour({
           )}
         </AnimatePresence>
 
-        {/* Top row: Progress badge + 4 step dots + Skip */}
+        {/* Top row: Step pill + 4 tactile dots + clean Skip text (no redundant X icon) */}
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--map-brand)] tabular-nums">
-            <Sparkles size={13} className="text-amber-500" aria-hidden="true" />
+          <span
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums',
+              DISPLAY_FONT,
+              isDark
+                ? 'bg-amber-500/18 text-amber-300'
+                : 'bg-amber-400/25 text-amber-900'
+            )}
+          >
+            <Sparkles size={12} className="text-amber-500" aria-hidden="true" />
             <span>
               {t('onboarding.starterHeading', language, {
                 done: stepIndex,
@@ -631,14 +690,16 @@ export function OraSpotlightTour({
                     done
                       ? 'border-emerald-600 bg-emerald-600 text-white'
                       : isCurrent
-                        ? 'border-[var(--map-brand)] bg-emerald-500/18 text-[var(--map-brand)]'
-                        : 'border-slate-300 dark:border-slate-700'
+                        ? 'border-amber-500 bg-amber-400/25 text-amber-700 dark:text-amber-300'
+                        : isDark
+                          ? 'border-slate-700'
+                          : 'border-amber-900/20'
                   )}
                 >
                   {done ? (
                     <Check size={10} strokeWidth={3} />
                   ) : isCurrent ? (
-                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--map-brand)]" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                   ) : null}
                 </span>
               );
@@ -649,16 +710,25 @@ export function OraSpotlightTour({
             type="button"
             data-testid="starter-mission-dismiss"
             onClick={skipOnboarding}
-            aria-label={t('onboarding.skip', language)}
-            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--hud-text-muted)] hover:bg-slate-500/12 hover:text-[var(--hud-text)] cursor-pointer"
+            className={cn(
+              'shrink-0 text-[11px] font-semibold transition-colors cursor-pointer hover:underline',
+              mutedText
+            )}
           >
-            <X size={13} aria-hidden="true" />
+            {t('onboarding.skip', language)}
           </button>
         </div>
 
         {/* Flying Ora + Live Step Instruction */}
-        <div className="mt-2 flex items-start gap-2.5">
-          <div className="shrink-0">
+        <div className="mt-2.5 flex items-start gap-3">
+          <div
+            className={cn(
+              'flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border',
+              isDark
+                ? 'border-amber-400/25 bg-amber-500/12'
+                : 'border-amber-300/80 bg-amber-100/75'
+            )}
+          >
             <TigerCompanion
               state={celebratingStep ? 'celebrate' : 'guide'}
               theme={theme}
@@ -666,7 +736,7 @@ export function OraSpotlightTour({
             />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium leading-relaxed text-[var(--hud-text)]">
+            <p className="text-[13px] font-semibold leading-relaxed">
               {t(STEP_TIP_KEY[activeStep], language)}
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -674,7 +744,11 @@ export function OraSpotlightTour({
                 type="button"
                 data-testid={`tour-helper-${activeStep}`}
                 onClick={() => handleStepHelperAction(activeStep)}
-                className="inline-flex items-center gap-1 rounded-lg bg-[var(--map-brand)] px-2.5 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-95 cursor-pointer dark:text-slate-950"
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition-all duration-100 cursor-pointer',
+                  DISPLAY_FONT,
+                  primaryBtn
+                )}
               >
                 <span>{t(STEP_CTA_KEY[activeStep], language)}</span>
                 <ArrowRight size={13} aria-hidden="true" />
@@ -683,24 +757,39 @@ export function OraSpotlightTour({
                 <button
                   type="button"
                   onClick={onOpenChat}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--hud-border)] px-2.5 py-1.5 text-xs font-semibold text-[var(--hud-text)] hover:bg-slate-500/10 cursor-pointer"
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors cursor-pointer',
+                    isDark
+                      ? 'border-amber-200/25 text-amber-100 hover:bg-white/10'
+                      : 'border-emerald-900/15 bg-white/80 text-[#0F2A22] hover:bg-white'
+                  )}
                 >
                   {t('onboarding.cta.askOra', language)}
                 </button>
               )}
-              <span className="ml-auto text-[11px] text-[var(--hud-text-muted)] tabular-nums">
+              <span
+                className={cn(
+                  'ml-auto text-[11px] font-semibold tabular-nums',
+                  mutedText
+                )}
+              >
                 {formatNumber(doneCount, language)}/{formatNumber(STARTER_STEPS.length, language)}
               </span>
             </div>
           </div>
         </div>
 
-        {/* GPU-composited progress bar */}
-        <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+        {/* Vibrant GPU-composited progress bar */}
+        <div
+          className={cn(
+            'mt-3 h-2 w-full overflow-hidden rounded-full',
+            isDark ? 'bg-slate-800/90' : 'bg-emerald-950/10'
+          )}
+        >
           <motion.div
-            className="h-full w-full origin-left rounded-full bg-[var(--map-brand)]"
+            className="h-full w-full origin-left rounded-full bg-gradient-to-r from-[#00875A] via-[#10B981] to-[#F59E0B]"
             initial={false}
-            animate={{ scaleX: Math.max(0.12, doneCount / STARTER_STEPS.length) }}
+            animate={{ scaleX: Math.max(0.14, doneCount / STARTER_STEPS.length) }}
             transition={
               prefersReduced
                 ? { duration: 0.1 }

@@ -40,7 +40,7 @@ function resetProgressionStore() {
     xp: 0,
     totalReviewsSubmitted: 0,
     livePulseCorrectTotal: 0,
-    soundEnabled: false,
+    soundEnabled: true,
     showExploredLayer: false,
     hydrated: true,
     arrivedViaDeepLink: false,

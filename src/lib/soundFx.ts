@@ -54,6 +54,25 @@ function playTone(
   osc.stop(now + durationSec + 0.02);
 }
 
+/** Cheerful rising pop when launching Ora's interactive tour. */
+export function playTourStart(enabled: boolean): void {
+  if (!enabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  playTone(ctx, 440.0, 0, 0.08, 0.05); // A4
+  playTone(ctx, 554.37, 0.06, 0.09, 0.055); // C#5
+  playTone(ctx, 659.25, 0.12, 0.14, 0.06); // E5
+}
+
+/** Light playful pop as Ora glides to the next spotlight target. */
+export function playOraGlide(enabled: boolean): void {
+  if (!enabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  playTone(ctx, 587.33, 0, 0.07, 0.04); // D5
+  playTone(ctx, 880.0, 0.05, 0.09, 0.045); // A5
+}
+
 /** Crisp tactile tick when an onboarding step or quest progresses. */
 export function playStepTick(enabled: boolean): void {
   if (!enabled) return;
