@@ -66,9 +66,41 @@ async function getDhakaClickPoint(page: Page): Promise<{ x: number; y: number }>
     ];
     const overlayLayers = [
       'districts-alert-badge',
-      'news-density-circles',
-      'food-pois-circle',
+      'news-pins-exact',
+      'news-pins-upazila',
+      'news-pins-district',
+      'news-pins-dc-office',
+      'news-pins-dc-office-count',
+      'news-pins-street-stack',
+      'news-pins-street-stack-count',
+      'news-pins-mini-orbit-center',
+      'news-pins-mini-orbit-center-count',
+      'news-pins-alert-pip',
+      'news-clusters',
+      'food-pois-pin',
+      'food-pois-video-badge',
+      'food-pois-street-stack',
+      'food-pois-street-stack-count',
+      'food-pois-mini-orbit-center',
+      'food-pois-mini-orbit-center-count',
       'food-clusters',
+      'travel-pois-pin',
+      'travel-pois-video-badge',
+      'travel-pois-street-stack',
+      'travel-pois-street-stack-count',
+      'travel-pois-mini-orbit-center',
+      'travel-pois-mini-orbit-center-count',
+      'travel-clusters',
+      'alert-pins-exact',
+      'alert-pins-district',
+      'alert-pins-national',
+      'alert-pins-severity-pip',
+      'alert-pins-street-stack',
+      'alert-pins-street-stack-count',
+      'alert-pins-mini-orbit-center',
+      'alert-pins-mini-orbit-center-count',
+      'alert-clusters',
+      'alert-cluster-pip',
     ].filter((id) => Boolean(map.getLayer(id)));
 
     for (const lngLat of candidates) {
@@ -243,9 +275,12 @@ test.describe('Map smoke suite', () => {
         if (!map) return [];
         const customPrefixes = [
           'districts-',
-          'news-density-',
+          'news-pins-',
+          'news-clusters',
           'civic-',
           'food-',
+          'travel-',
+          'alert-',
         ];
         return (map.getStyle().layers ?? [])
           .map((l) => l.id)
@@ -257,6 +292,9 @@ test.describe('Map smoke suite', () => {
     expect(initialLayers).toContain('districts-alert-badge');
     expect(initialLayers).not.toContain('districts-fill');
     expect(initialLayers).not.toContain('priority-beacons-circle');
+    expect(initialLayers).toContain('food-pois-pin');
+    expect(initialLayers).toContain('food-clusters');
+    expect(initialLayers).not.toContain('food-pois-circle');
 
     const html = page.locator('html');
     const themeToggle = page.getByTestId('theme-toggle');
@@ -308,13 +346,23 @@ test.describe('Map smoke suite', () => {
         alertBadge: map?.getLayer('districts-alert-badge')
           ? map.getLayoutProperty('districts-alert-badge', 'visibility')
           : null,
-        newsCircles: map?.getLayoutProperty('news-density-circles', 'visibility'),
+        newsDensityLegacy: map?.getLayer('news-density-circles')
+          ? map.getLayoutProperty('news-density-circles', 'visibility')
+          : null,
+        newsClusters: map?.getLayer('news-clusters')
+          ? map.getLayoutProperty('news-clusters', 'visibility')
+          : null,
+        newsExactPins: map?.getLayer('news-pins-exact')
+          ? map.getLayoutProperty('news-pins-exact', 'visibility')
+          : null,
       };
     });
     expect(visibilities.districtsFill).toBeNull();
     expect(visibilities.alertOutline).toBe('none');
     expect(visibilities.alertBadge).toBe('none');
-    expect(visibilities.newsCircles).toBe('none');
+    expect(visibilities.newsDensityLegacy).toBeNull();
+    expect(visibilities.newsClusters).toBe('none');
+    expect(visibilities.newsExactPins).toBe('none');
 
     // Legend hidden (nothing needs a key), no legacy rail/ticker stubs
     await expect(page.getByTestId('map-legend')).toHaveCount(0);

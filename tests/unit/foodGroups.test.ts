@@ -12,8 +12,7 @@ import {
   resolveFoodStatusSlot,
   toggleFoodGroupCategories,
 } from '../../src/lib/foodGroups';
-import { buildFoodLayers } from '../../src/components/map/layers';
-import { MAP_TOKENS } from '../../src/styles/mapTokens';
+import { FOOD_LAYER_IDS, buildFoodLayers } from '../../src/components/map/layers/food';
 
 describe('Food group mapping and filter translation (Chunk 10)', () => {
   it('covers every one of the 9 backend FOOD_CATEGORIES without duplicates', () => {
@@ -134,8 +133,8 @@ describe('Food group mapping and filter translation (Chunk 10)', () => {
   });
 });
 
-describe('Single-hue food layers', () => {
-  it('uses single lens hue, z13 SDF glyphs, and video play badge without v1 video ring', () => {
+describe('Direction 3 food layers', () => {
+  it('emits 10 Direction 3 layers matching FOOD_LAYER_IDS without legacy circle or video ring', () => {
     const layers = buildFoodLayers({
       theme: 'light',
       language: 'en',
@@ -145,17 +144,28 @@ describe('Single-hue food layers', () => {
       selectedDistrictCode: null,
     });
 
+    assert.deepEqual(
+      layers.map((l) => l.id),
+      [...FOOD_LAYER_IDS]
+    );
+    assert.equal(layers.length, 10);
+    assert.equal(layers.some((l) => l.id === 'food-pois-circle'), false);
     assert.equal(layers.some((l) => l.id === 'food-pois-video-ring'), false);
-    const circle = layers.find((l) => l.id === 'food-pois-circle') as {
+    assert.equal(layers.some((l) => l.id === 'food-pois-glyph'), false);
+
+    const clusters = layers.find((l) => l.id === 'food-clusters') as {
       paint?: Record<string, unknown>;
     };
-    assert.equal(circle?.paint?.['circle-color'], MAP_TOKENS.light.lensFood);
+    assert.equal(clusters?.paint?.['circle-color'], '#f8fafc');
+    assert.equal(clusters?.paint?.['circle-stroke-color'], '#1e293b');
 
-    const glyph = layers.find((l) => l.id === 'food-pois-glyph') as {
-      minzoom?: number;
+    const pin = layers.find((l) => l.id === 'food-pois-pin') as {
+      layout?: Record<string, unknown>;
     };
-    assert.equal(glyph?.minzoom, 13);
+    assert.equal(pin?.layout?.['icon-anchor'], 'bottom');
     assert.ok(layers.some((l) => l.id === 'food-pois-video-badge'));
     assert.ok(layers.some((l) => l.id === 'food-pois-selected-halo'));
+    assert.ok(layers.some((l) => l.id === 'food-pois-street-stack'));
+    assert.ok(layers.some((l) => l.id === 'food-pois-mini-orbit-center'));
   });
 });

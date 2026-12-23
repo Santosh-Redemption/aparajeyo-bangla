@@ -180,11 +180,59 @@ export const MAP_COPY = {
   },
 
   // Map Tooltips
+  'tooltip.foodSpotSingular': { en: '{n} food spot', bn: '{n}টি খাবারের জায়গা' },
   'tooltip.foodSpots': { en: '{n} food spots', bn: '{n}টি খাবারের জায়গা' },
+  'tooltip.travelSpotSingular': { en: '{n} destination', bn: '{n}টি ভ্রমণস্থান' },
   'tooltip.travelSpots': { en: '{n} destinations', bn: '{n}টি ভ্রমণস্থান' },
+  'tooltip.alertClusterSingular': { en: '{n} active alert', bn: '{n}টি চলমান সতর্কতা' },
+  'tooltip.alertClusterPlural': { en: '{n} active alerts', bn: '{n}টি চলমান সতর্কতা' },
+  'tooltip.alertClusterSevere': {
+    en: 'Includes extreme/severe alert',
+    bn: 'জরুরি/গুরুতর সতর্কতা রয়েছে',
+  },
   'tooltip.expandCluster': {
     en: 'Click to expand cluster',
     bn: 'বিস্তারিত দেখতে ক্লিক করুন',
+  },
+  'tooltip.colocatedStories': {
+    en: 'Click to view stories at this location',
+    bn: 'এই স্থানের সংবাদগুলো দেখতে ক্লিক করুন',
+  },
+  'tooltip.streetStackHint': {
+    en: 'Click to fan stories',
+    bn: 'সংবাদ দেখতে ক্লিক করুন',
+  },
+  'tooltip.dcOfficeHint': {
+    en: 'Click to bloom district beats',
+    bn: 'বিভাগীয় সংবাদ খুলতে ক্লিক করুন',
+  },
+  'tooltip.orbitBeatHint': {
+    en: 'Click to view this beat',
+    bn: 'এই ক্যাটাগরির সংবাদ দেখতে ক্লিক করুন',
+  },
+  'tooltip.overlayStreetStackHint.food': {
+    en: 'Click to fan food spots',
+    bn: 'খাবারের জায়গা দেখতে ক্লিক করুন',
+  },
+  'tooltip.overlayMiniOrbitHint.food': {
+    en: 'Click to bloom food categories',
+    bn: 'খাবারের ধরন খুলতে ক্লিক করুন',
+  },
+  'tooltip.overlayStreetStackHint.travel': {
+    en: 'Click to fan destinations',
+    bn: 'ভ্রমণস্থান দেখতে ক্লিক করুন',
+  },
+  'tooltip.overlayMiniOrbitHint.travel': {
+    en: 'Click to bloom destination categories',
+    bn: 'ভ্রমণস্থানের ধরন খুলতে ক্লিক করুন',
+  },
+  'tooltip.overlayStreetStackHint.alerts': {
+    en: 'Click to fan active alerts',
+    bn: 'চলমান সতর্কতা দেখতে ক্লিক করুন',
+  },
+  'tooltip.overlayMiniOrbitHint.alerts': {
+    en: 'Click to bloom alert categories',
+    bn: 'সতর্কতার ধরন খুলতে ক্লিক করুন',
   },
   'tooltip.alertSingular': { en: '{n} alert', bn: '{n}টি সতর্কতা' },
   'tooltip.alertPlural': { en: '{n} alerts', bn: '{n}টি সতর্কতা' },
@@ -260,6 +308,19 @@ export const MAP_COPY = {
   'news.coveredByMany': { en: 'Covered by {n} outlets', bn: '{n}টি গণমাধ্যমে প্রকাশিত' },
   'news.readOutlets': { en: 'Read source', bn: 'মূল প্রতিবেদন পড়ুন' },
   'news.outletTitle': { en: 'Read {outlet}', bn: '{outlet} প্রতিবেদন দেখুন' },
+  'news.key.exact': { en: 'Exact location', bn: 'সুনির্দিষ্ট স্থান' },
+  'news.key.upazila': { en: 'Upazila area', bn: 'উপজেলা এলাকা' },
+  'news.key.district': { en: 'District-wide', bn: 'জেলা-ব্যাপী' },
+  'news.key.dcOffice': {
+    en: 'DC Office (district-wide)',
+    bn: 'জেলা প্রশাসকের কার্যালয় (জেলা-ব্যাপী)',
+  },
+  'news.key.orbitBeat': {
+    en: 'Beat count in orbit',
+    bn: 'অরবিটে ক্যাটাগরিভিত্তিক সংখ্যা',
+  },
+  'news.key.cluster': { en: 'Cluster of stories', bn: 'একাধিক সংবাদ' },
+  'news.key.travelAlert': { en: 'Live travel disruption', bn: 'চলমান ভ্রমণ সতর্কতা' },
 
   // Overview / Civic Info Tab
   'overview.districtOverview': { en: 'District overview', bn: 'জেলা পরিচিতি' },

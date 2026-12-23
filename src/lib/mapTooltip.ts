@@ -1,5 +1,5 @@
 import type { Language } from '@/types';
-import { latinCaps, t } from '@/i18n/map';
+import { formatNumber, latinCaps, t } from '@/i18n/map';
 
 export interface TooltipPoint {
   x: number;
@@ -55,15 +55,36 @@ export interface TravelPinTooltipData {
   language: Language;
 }
 
+export type OverlayGroupTooltipOverlay = 'food' | 'travel' | 'alerts';
+export type OverlayGroupTooltipKind = 'street_stack' | 'mini_orbit_center';
+
+export interface OverlayGroupTooltipData {
+  overlay: OverlayGroupTooltipOverlay;
+  kind: OverlayGroupTooltipKind;
+  count: number;
+  language: Language;
+  title?: string;
+  hasSevere?: boolean;
+}
+
+export interface AlertClusterTooltipData {
+  count: number;
+  hasSevere: boolean;
+  language: Language;
+  title?: string;
+}
+
 export interface NewsClusterTooltipData {
   count: number;
   language: Language;
+  kind?: 'cluster' | 'colocated' | 'street_stack' | 'dc_office' | 'orbit_beat';
+  title?: string;
 }
 
 export interface NewsPinTooltipData {
   headline: string;
   categoryLabel: string;
-  categoryColor: string;
+  categoryColor?: string;
   precisionLabel: string;
   corroborationIndex: number;
   isTravelAlert: boolean;
@@ -189,7 +210,7 @@ export function renderDistrictTooltip<TNode extends TooltipElementLike<TNode> = 
   metaRow.appendChild(makeEl(doc, 'span', 'text-slate-600', '·'));
   const newsText = t('tooltip.newsCount', language, { n: news });
   metaRow.appendChild(
-    makeEl(doc, 'span', news > 0 ? 'text-sky-300 font-medium' : 'text-slate-400', newsText)
+    makeEl(doc, 'span', news > 0 ? 'text-slate-100 font-medium' : 'text-slate-400', newsText)
   );
 
   container.replaceChildren(headerRow, metaRow);
@@ -353,19 +374,43 @@ export function renderNewsClusterTooltip<TNode extends TooltipElementLike<TNode>
   doc: TooltipDocumentLike<TNode> = document as unknown as TooltipDocumentLike<TNode>
 ): void {
   const isBn = data.language === 'bn';
-  const countRow = makeEl(
-    doc,
-    'div',
-    'text-xs font-bold text-sky-300',
-    isBn ? `${data.count}টি সংবাদ ক্লাস্টার` : `${data.count} news stories`
-  );
-  const hintRow = makeEl(
-    doc,
-    'div',
-    'text-[11px] text-slate-400 mt-0.5',
-    t('tooltip.expandCluster', data.language)
-  );
-  container.replaceChildren(countRow, hintRow);
+  const kind = data.kind ?? 'cluster';
+  const rows: TNode[] = [];
+
+  if (data.title) {
+    rows.push(
+      makeEl(
+        doc,
+        'div',
+        `text-[11px] font-bold text-slate-200 ${latinCaps(data.language, 'tracking-wide')}`.trim(),
+        data.title
+      )
+    );
+  }
+
+  const countText = isBn
+    ? kind === 'cluster'
+      ? `${formatNumber(data.count, 'bn')}টি সংবাদ ক্লাস্টার`
+      : `${formatNumber(data.count, 'bn')}টি সংবাদ`
+    : data.count === 1
+      ? '1 news story'
+      : `${data.count} news stories`;
+
+  rows.push(makeEl(doc, 'div', 'text-xs font-bold text-slate-100', countText));
+
+  const hintKey =
+    kind === 'dc_office'
+      ? 'tooltip.dcOfficeHint'
+      : kind === 'street_stack'
+        ? 'tooltip.streetStackHint'
+        : kind === 'orbit_beat'
+          ? 'tooltip.orbitBeatHint'
+          : kind === 'colocated'
+            ? 'tooltip.colocatedStories'
+            : 'tooltip.expandCluster';
+
+  rows.push(makeEl(doc, 'div', 'text-[11px] text-slate-400 mt-0.5', t(hintKey, data.language)));
+  container.replaceChildren(...rows);
 }
 
 /**
@@ -381,18 +426,13 @@ export function renderNewsPinTooltip<TNode extends TooltipElementLike<TNode> = H
   const catWrap = makeEl(
     doc,
     'span',
-    'inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider'
+    `inline-flex items-center text-[10px] font-bold text-slate-200 ${latinCaps(data.language, 'tracking-wider')}`.trim(),
+    data.categoryLabel
   );
-  const dot = makeEl(doc, 'span', 'inline-block w-2 h-2 rounded-full shrink-0');
-  dot.style.backgroundColor = data.categoryColor;
-  catWrap.appendChild(dot);
-  catWrap.appendChild(makeEl(doc, 'span', '', data.categoryLabel));
   headerRow.appendChild(catWrap);
   const toneClass =
     data.corroborationIndex >= 70
       ? 'text-emerald-300'
-      : data.corroborationIndex >= 50
-      ? 'text-sky-300'
       : 'text-slate-300';
   headerRow.appendChild(
     makeEl(
@@ -423,13 +463,140 @@ export function renderNewsPinTooltip<TNode extends TooltipElementLike<TNode> = H
       makeEl(
         doc,
         'span',
-        'text-amber-400 font-semibold',
+        'text-red-300 font-semibold',
         isBn ? '· ভ্রমণ সতর্কতা' : '· Travel Alert'
       )
     );
   }
 
   container.replaceChildren(headerRow, headlineRow, metaRow);
+}
+
+/**
+ * Renders a resting overlay group (`street_stack` or `mini_orbit_center`) hover tooltip
+ * for Food, Travel, or Alerts strictly via `textContent` (never `innerHTML`).
+ */
+export function renderOverlayGroupTooltip<TNode extends TooltipElementLike<TNode> = HTMLElement>(
+  container: TNode,
+  data: OverlayGroupTooltipData,
+  doc: TooltipDocumentLike<TNode> = document as unknown as TooltipDocumentLike<TNode>
+): void {
+  const safeCount = Number.isFinite(data.count) ? Math.max(0, Math.floor(data.count)) : 0;
+  const rows: TNode[] = [];
+
+  if (data.title) {
+    rows.push(
+      makeEl(
+        doc,
+        'div',
+        `text-[11px] font-bold text-slate-200 ${latinCaps(data.language, 'tracking-wide')}`.trim(),
+        data.title
+      )
+    );
+  }
+
+  let countText: string;
+  let countClass: string;
+  if (data.overlay === 'food') {
+    countText = t(
+      safeCount === 1 ? 'tooltip.foodSpotSingular' : 'tooltip.foodSpots',
+      data.language,
+      { n: safeCount }
+    );
+    countClass = 'text-xs font-bold text-emerald-300';
+  } else if (data.overlay === 'travel') {
+    countText = t(
+      safeCount === 1 ? 'tooltip.travelSpotSingular' : 'tooltip.travelSpots',
+      data.language,
+      { n: safeCount }
+    );
+    countClass = 'text-xs font-bold text-violet-300';
+  } else {
+    countText = t(
+      safeCount === 1 ? 'tooltip.alertClusterSingular' : 'tooltip.alertClusterPlural',
+      data.language,
+      { n: safeCount }
+    );
+    countClass = data.hasSevere ? 'text-xs font-bold text-red-300' : 'text-xs font-bold text-slate-100';
+  }
+  rows.push(makeEl(doc, 'div', countClass, countText));
+
+  if (data.overlay === 'alerts' && data.hasSevere) {
+    rows.push(
+      makeEl(
+        doc,
+        'div',
+        'text-[11px] font-semibold text-red-300 mt-0.5',
+        `! ${t('tooltip.alertClusterSevere', data.language)}`
+      )
+    );
+  }
+
+  const hintKey =
+    data.kind === 'mini_orbit_center'
+      ? (`tooltip.overlayMiniOrbitHint.${data.overlay}` as const)
+      : (`tooltip.overlayStreetStackHint.${data.overlay}` as const);
+  rows.push(makeEl(doc, 'div', 'text-[11px] text-slate-400 mt-0.5', t(hintKey, data.language)));
+
+  container.replaceChildren(...rows);
+}
+
+/**
+ * Renders the frosted Alert cluster hover tooltip strictly via `textContent` (never `innerHTML`).
+ */
+export function renderAlertClusterTooltip<TNode extends TooltipElementLike<TNode> = HTMLElement>(
+  container: TNode,
+  data: AlertClusterTooltipData,
+  doc: TooltipDocumentLike<TNode> = document as unknown as TooltipDocumentLike<TNode>
+): void {
+  const safeCount = Number.isFinite(data.count) ? Math.max(0, Math.floor(data.count)) : 0;
+  const rows: TNode[] = [];
+
+  if (data.title) {
+    rows.push(
+      makeEl(
+        doc,
+        'div',
+        `text-[11px] font-bold text-slate-200 ${latinCaps(data.language, 'tracking-wide')}`.trim(),
+        data.title
+      )
+    );
+  }
+
+  rows.push(
+    makeEl(
+      doc,
+      'div',
+      data.hasSevere ? 'text-xs font-bold text-red-300' : 'text-xs font-bold text-slate-100',
+      t(
+        safeCount === 1 ? 'tooltip.alertClusterSingular' : 'tooltip.alertClusterPlural',
+        data.language,
+        { n: safeCount }
+      )
+    )
+  );
+
+  if (data.hasSevere) {
+    rows.push(
+      makeEl(
+        doc,
+        'div',
+        'text-[11px] font-semibold text-red-300 mt-0.5',
+        `! ${t('tooltip.alertClusterSevere', data.language)}`
+      )
+    );
+  }
+
+  rows.push(
+    makeEl(
+      doc,
+      'div',
+      'text-[11px] text-slate-400 mt-0.5',
+      t('tooltip.expandCluster', data.language)
+    )
+  );
+
+  container.replaceChildren(...rows);
 }
 
 /**

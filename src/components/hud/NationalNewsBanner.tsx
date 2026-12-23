@@ -11,7 +11,8 @@ import {
 } from '@/features/news';
 import { formatShortBstDate } from '@/components/map/DevelopingEventStepper';
 import { formatStoryTime } from '@/components/map/banglaTime';
-import { formatNumber } from '@/i18n/map';
+import { NewsCategoryIcon } from '@/components/news/NewsCategoryIcon';
+import { formatNumber, latinCaps } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 import { BANNER_CARD_WIDTH, BannerCard, BannerPill, type BannerLayout } from './CriticalAlertBanner';
@@ -75,7 +76,7 @@ export function NationalNewsBanner({ layout = 'card', touch = false }: NationalN
   const storiesText = isBn ? `${count}টি খবর` : `${count} ${newsNationalClusters.length === 1 ? 'story' : 'stories'}`;
   const toggle = () => setIsExpanded((prev) => !prev);
   const icon = (
-    <Globe2 size={16} aria-hidden="true" className="shrink-0 text-sky-700 dark:text-sky-300" />
+    <Globe2 size={16} aria-hidden="true" className="shrink-0 text-[var(--hud-text)]" />
   );
   const newsTimeWindow = getNewsTimeWindow(newsDate, newsScrubberMinute);
 
@@ -108,7 +109,7 @@ export function NationalNewsBanner({ layout = 'card', touch = false }: NationalN
           meta={
             <span className="flex min-w-0 items-center gap-1.5 text-[11px] leading-4">
               {icon}
-              <span className="shrink-0 font-bold text-sky-700 dark:text-sky-300">{label}</span>
+              <span className="shrink-0 font-bold text-[var(--hud-text)]">{label}</span>
               <span className="min-w-0 truncate font-medium text-[var(--hud-text-muted)] tabular-nums">
                 {storiesText}
               </span>
@@ -137,11 +138,11 @@ export function NationalNewsBanner({ layout = 'card', touch = false }: NationalN
           <div className="flex items-center justify-between px-2.5 py-1 border-b pb-1.5 border-slate-200 dark:border-slate-800">
             <span
               className={cn(
-                'text-xs font-semibold text-sky-700 dark:text-sky-400 flex items-center gap-1.5',
-                !isBn && 'uppercase tracking-wider'
+                'text-xs font-semibold text-[var(--hud-text)] flex items-center gap-1.5',
+                latinCaps(language, 'tracking-wider')
               )}
             >
-              <Globe2 size={13} />
+              <Globe2 size={13} aria-hidden="true" />
               {isBn ? 'জাতীয় সংবাদ (অবস্থান-নিরপেক্ষ)' : 'National news'}
             </span>
             <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">
@@ -151,7 +152,7 @@ export function NationalNewsBanner({ layout = 'card', touch = false }: NationalN
 
           <div className="divide-y divide-slate-200 dark:divide-slate-800/60">
             {newsNationalClusters.map((item) => {
-              const catMeta = NEWS_CATEGORY_STYLE[item.category];
+              const catMeta = NEWS_CATEGORY_STYLE[item.category] ?? NEWS_CATEGORY_STYLE.other;
               const activeInWindow = isItemActiveAtScrubber(item);
               const corrMeta = getCorroborationMeta(item.corroboration_index);
               return (
@@ -171,14 +172,14 @@ export function NationalNewsBanner({ layout = 'card', touch = false }: NationalN
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span
                       className={cn(
-                        'inline-flex items-center gap-1 font-bold',
-                        !isBn && 'uppercase tracking-wider'
+                        'inline-flex items-center gap-1.5 font-bold text-[var(--hud-text)]',
+                        latinCaps(language, 'tracking-wider')
                       )}
-                      style={{ color: catMeta.color }}
                     >
-                      <span
-                        className="h-1.5 w-1.5 rounded-full"
-                        style={{ backgroundColor: catMeta.color }}
+                      <NewsCategoryIcon
+                        category={item.category}
+                        size={13}
+                        className="shrink-0 text-[var(--hud-text)]"
                       />
                       {isBn ? catMeta.label_bn : catMeta.label_en}
                     </span>

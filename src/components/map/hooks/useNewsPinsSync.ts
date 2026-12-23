@@ -11,30 +11,47 @@ import { getNewsService, isNewsApiError } from '@/services/newsClient';
 import { computeV2MapPadding } from '@/components/map/sheetPadding';
 import { resolveV2PanelCamera } from '@/lib/mapPadding';
 import { useMapStore } from '@/store/useMapStore';
-import { EMPTY_GEOJSON, applyNewsCountsToCentroids } from '../layers';
+import {
+  EMPTY_GEOJSON,
+  applyNewsCountsToCentroids,
+  applyNewsCountsToDistricts,
+  buildColocatedMemberRepMap,
+  buildNewsBloomGroups,
+  prepareAdaptiveDensityNewsFeatures,
+  type NewsBloomGroup,
+} from '../layers';
 
 export interface UseNewsPinsSyncParams {
   map: MapLibreMap | null;
   containerRef: React.RefObject<HTMLDivElement | null>;
+  enrichedGeoJsonRef: React.MutableRefObject<GeoJSON.FeatureCollection | null>;
   districtCentroidsGeoJsonRef: React.MutableRefObject<GeoJSON.FeatureCollection | null>;
   newsGeoJsonRef: React.MutableRefObject<NewsDaySliceFeatureCollection | null>;
+  newsBloomGroupsRef?: React.MutableRefObject<Map<string, NewsBloomGroup>>;
+  onBloomGroupsUpdated?: () => void;
   selectedNewsIdRef: React.MutableRefObject<string | null>;
+  districtsReady: boolean;
 }
 
 /**
  * Synchronizes Contract v2.1 live News pins (`news-pins` GeoJSON source),
  * SSE event stream subscriptions, selected pin fly-to, and 60fps per-district
- * centroid counts against `useMapStore`. When `NEXT_PUBLIC_NEWS_API_BASE_URL`
+ * centroid/polygon counts against `useMapStore`. When `NEXT_PUBLIC_NEWS_API_BASE_URL`
  * is unset, `getNewsService()` returns null cleanly.
  */
 export function useNewsPinsSync({
   map,
   containerRef,
+  enrichedGeoJsonRef,
   districtCentroidsGeoJsonRef,
   newsGeoJsonRef,
+  newsBloomGroupsRef,
+  onBloomGroupsUpdated,
   selectedNewsIdRef,
+  districtsReady,
 }: UseNewsPinsSyncParams) {
   const newsFetchSeqRef = useRef(0);
+  const colocatedMemberRepMapRef = useRef<Map<string, string>>(new Map());
 
   const language = useMapStore((s) => s.language);
   const lens = useMapStore((s) => s.lens);
@@ -77,17 +94,21 @@ export function useNewsPinsSync({
 
     if (!map) return;
 
-    if (prevId && prevId !== selectedNewsPinId && map.getSource('news-pins')) {
+    const resolveRepId = (id: string) => colocatedMemberRepMapRef.current.get(id) ?? id;
+    const prevRepId = prevId ? resolveRepId(prevId) : null;
+    const nextRepId = selectedNewsPinId ? resolveRepId(selectedNewsPinId) : null;
+
+    if (prevRepId && prevRepId !== nextRepId && map.getSource('news-pins')) {
       try {
-        map.setFeatureState({ source: 'news-pins', id: prevId }, { selected: false });
+        map.setFeatureState({ source: 'news-pins', id: prevRepId }, { selected: false });
       } catch {
         // Ignore transient cluster transitions
       }
     }
 
-    if (selectedNewsPinId && map.getSource('news-pins')) {
+    if (nextRepId && map.getSource('news-pins')) {
       try {
-        map.setFeatureState({ source: 'news-pins', id: selectedNewsPinId }, { selected: true });
+        map.setFeatureState({ source: 'news-pins', id: nextRepId }, { selected: true });
       } catch {
         // Ignore if feature is currently inside a cluster
       }
@@ -217,6 +238,11 @@ export function useNewsPinsSync({
 
     if (isTravelMode && !travelShowNewsAlerts) {
       newsGeoJsonRef.current = null;
+      colocatedMemberRepMapRef.current = new Map();
+      if (newsBloomGroupsRef) {
+        newsBloomGroupsRef.current = new Map();
+        onBloomGroupsUpdated?.();
+      }
       if (map) {
         (map.getSource('news-pins') as GeoJSONSource | undefined)?.setData(EMPTY_GEOJSON);
       }
@@ -229,20 +255,40 @@ export function useNewsPinsSync({
 
     if (!activeBaseSlice) {
       newsGeoJsonRef.current = null;
+      colocatedMemberRepMapRef.current = new Map();
+      if (newsBloomGroupsRef) {
+        newsBloomGroupsRef.current = new Map();
+        onBloomGroupsUpdated?.();
+      }
       if (map) {
         (map.getSource('news-pins') as GeoJSONSource | undefined)?.setData(EMPTY_GEOJSON);
       }
-      if (!isTravelMode && hasLiveNewsApi && districtCentroidsGeoJsonRef.current) {
-        const clearedCentroids = applyNewsCountsToCentroids(
-          districtCentroidsGeoJsonRef.current,
-          null,
-          newsTimeWindow
-        );
-        districtCentroidsGeoJsonRef.current = clearedCentroids;
-        if (map) {
-          (map.getSource('district-centroids') as GeoJSONSource | undefined)?.setData(
-            clearedCentroids
+      if (!isTravelMode && hasLiveNewsApi && districtsReady) {
+        if (districtCentroidsGeoJsonRef.current) {
+          const clearedCentroids = applyNewsCountsToCentroids(
+            districtCentroidsGeoJsonRef.current,
+            null,
+            newsTimeWindow
           );
+          districtCentroidsGeoJsonRef.current = clearedCentroids;
+          if (map) {
+            (map.getSource('district-centroids') as GeoJSONSource | undefined)?.setData(
+              clearedCentroids
+            );
+          }
+        }
+        if (enrichedGeoJsonRef.current) {
+          const clearedDistricts = applyNewsCountsToDistricts(
+            enrichedGeoJsonRef.current,
+            null,
+            newsTimeWindow
+          );
+          enrichedGeoJsonRef.current = clearedDistricts;
+          if (map) {
+            (map.getSource('bangladesh-districts') as GeoJSONSource | undefined)?.setData(
+              clearedDistricts
+            );
+          }
         }
       }
       return;
@@ -250,38 +296,47 @@ export function useNewsPinsSync({
 
     let candidateFeatures = activeBaseSlice.features;
     if (isTravelMode && travelNewsAlertsSlice && newsDaySlice) {
-      const seen = new Set(travelNewsAlertsSlice.features.map((f) => f.id));
-      const extraFromLive = newsDaySlice.features.filter(
-        (f) => f.properties.is_travel_alert && !seen.has(f.id)
-      );
-      if (extraFromLive.length > 0) {
-        candidateFeatures = [...travelNewsAlertsSlice.features, ...extraFromLive];
+      const mergedById = new Map<string, NewsDaySliceFeatureCollection['features'][number]>();
+      for (const f of travelNewsAlertsSlice.features) {
+        mergedById.set(f.id, f);
       }
+      for (const f of newsDaySlice.features) {
+        if (f.properties.is_travel_alert) {
+          mergedById.set(f.id, f);
+        }
+      }
+      candidateFeatures = Array.from(mergedById.values());
     }
 
     const visibleSlice: NewsDaySliceFeatureCollection = {
       ...activeBaseSlice,
       features: candidateFeatures.filter((f) => {
+        if ((f.properties.location_precision as string) === 'National') return false;
         if (isTravelMode) {
-          if (!f.properties.is_travel_alert) return false;
-          return isEpochInNewsWindow(f.properties.event_time_epoch, newsTimeWindow);
+          return Boolean(f.properties.is_travel_alert);
         }
         if (categorySet && !categorySet.has(f.properties.category)) return false;
         return isEpochInNewsWindow(f.properties.event_time_epoch, newsTimeWindow);
       }),
     };
 
-    newsGeoJsonRef.current = visibleSlice;
+    const displaySlice = prepareAdaptiveDensityNewsFeatures(visibleSlice);
+    colocatedMemberRepMapRef.current = buildColocatedMemberRepMap(displaySlice);
+    newsGeoJsonRef.current = displaySlice;
+    if (newsBloomGroupsRef) {
+      newsBloomGroupsRef.current = buildNewsBloomGroups(visibleSlice);
+      onBloomGroupsUpdated?.();
+    }
     if (map) {
       const newsSrc = map.getSource('news-pins') as GeoJSONSource | undefined;
       if (newsSrc) {
-        newsSrc.setData(visibleSlice);
+        newsSrc.setData(displaySlice);
         if (selectedNewsIdRef.current) {
+          const repId =
+            colocatedMemberRepMapRef.current.get(selectedNewsIdRef.current) ??
+            selectedNewsIdRef.current;
           try {
-            map.setFeatureState(
-              { source: 'news-pins', id: selectedNewsIdRef.current },
-              { selected: true }
-            );
+            map.setFeatureState({ source: 'news-pins', id: repId }, { selected: true });
           } catch {
             // Ignore if inside cluster
           }
@@ -289,17 +344,32 @@ export function useNewsPinsSync({
       }
     }
 
-    if (!isTravelMode && districtCentroidsGeoJsonRef.current) {
-      const updatedCentroids = applyNewsCountsToCentroids(
-        districtCentroidsGeoJsonRef.current,
-        visibleSlice,
-        newsTimeWindow
-      );
-      districtCentroidsGeoJsonRef.current = updatedCentroids;
-      if (map) {
-        (map.getSource('district-centroids') as GeoJSONSource | undefined)?.setData(
-          updatedCentroids
+    if (!isTravelMode && districtsReady) {
+      if (districtCentroidsGeoJsonRef.current) {
+        const updatedCentroids = applyNewsCountsToCentroids(
+          districtCentroidsGeoJsonRef.current,
+          visibleSlice,
+          newsTimeWindow
         );
+        districtCentroidsGeoJsonRef.current = updatedCentroids;
+        if (map) {
+          (map.getSource('district-centroids') as GeoJSONSource | undefined)?.setData(
+            updatedCentroids
+          );
+        }
+      }
+      if (enrichedGeoJsonRef.current) {
+        const updatedDistricts = applyNewsCountsToDistricts(
+          enrichedGeoJsonRef.current,
+          visibleSlice,
+          newsTimeWindow
+        );
+        enrichedGeoJsonRef.current = updatedDistricts;
+        if (map) {
+          (map.getSource('bangladesh-districts') as GeoJSONSource | undefined)?.setData(
+            updatedDistricts
+          );
+        }
       }
     }
   }, [
@@ -310,8 +380,12 @@ export function useNewsPinsSync({
     newsDaySlice,
     newsCategories,
     newsTimeWindow,
+    enrichedGeoJsonRef,
     districtCentroidsGeoJsonRef,
     newsGeoJsonRef,
+    newsBloomGroupsRef,
+    onBloomGroupsUpdated,
     selectedNewsIdRef,
+    districtsReady,
   ]);
 }

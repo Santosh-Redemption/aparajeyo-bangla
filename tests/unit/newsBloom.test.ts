@@ -1,0 +1,220 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  MAGNETIC_FAN_SHIFT_Y,
+  ORBIT_BLOOM_BEAT_SIZE,
+  STREET_BLOOM_BADGE_SIZE,
+  computeMagneticFanHaloDiameter,
+  computeMagneticFanOffsets,
+  computeOrbitalBloomHaloDiameter,
+  computeOrbitalBloomOffsets,
+  computeOrbitalBloomRadius,
+} from '@/components/map/newsBloomGeometry';
+import {
+  NEWS_BLOOM_DIM_OPACITY,
+  buildColocatedMemberRepMap,
+  buildNewsBloomGroups,
+  buildNewsLayers,
+  getNewsLayerFilters,
+  prepareAdaptiveDensityNewsFeatures,
+} from '@/components/map/layers/news';
+import type {
+  NewsCategory,
+  NewsDaySliceFeatureCollection,
+  NewsPinFeature,
+} from '@/features/news';
+
+function makePin(
+  id: string,
+  coords: [number, number],
+  overrides: Partial<NewsPinFeature['properties']> = {}
+): NewsPinFeature {
+  return {
+    type: 'Feature',
+    id,
+    geometry: { type: 'Point', coordinates: coords },
+    properties: {
+      id,
+      pin_type: 'news',
+      district_id: 'BD3026',
+      upazila_id: null,
+      location_precision: 'Exact',
+      corroboration_index: 50,
+      category: 'civic' as NewsCategory,
+      is_travel_alert: false,
+      event_time: '2026-12-23T10:00:00+06:00',
+      event_time_epoch: 1798000000,
+      headline_en: `Story ${id}`,
+      headline_bn: `সংবাদ ${id}`,
+      ...overrides,
+    },
+  };
+}
+
+function makeSlice(features: NewsPinFeature[]): NewsDaySliceFeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    metadata: {
+      overlay: 'news',
+      date: '2026-12-23',
+      timezone: 'Asia/Dhaka',
+      window_default_minutes: 60,
+      decay_tail_minutes: 60,
+      lookback_start_epoch: 1797950000,
+    },
+    features,
+  };
+}
+
+describe('newsBloomGeometry', () => {
+  it('computes symmetric top-weighted Magnetic Fan offsets and concentric halo diameters', () => {
+    assert.equal(STREET_BLOOM_BADGE_SIZE, 32);
+    assert.equal(ORBIT_BLOOM_BEAT_SIZE, 34);
+    assert.deepEqual(computeMagneticFanOffsets(1), [{ x: 0, y: 0 }]);
+
+    for (const n of [2, 3, 4, 5, 6]) {
+      const offsets = computeMagneticFanOffsets(n);
+      assert.equal(offsets.length, n);
+      // Mirror symmetry around X = 0
+      assert.equal(offsets[0].x, -offsets[n - 1].x);
+      assert.equal(offsets[0].y, offsets[n - 1].y);
+      // Top-weighted fan stays above the label clearance zone
+      const avgY = offsets.reduce((sum, p) => sum + p.y, 0) / n;
+      assert.ok(avgY < MAGNETIC_FAN_SHIFT_Y, `fan average Y (${avgY}) should sit above center`);
+      // Halo diameter cleanly encloses every badge
+      const haloR = computeMagneticFanHaloDiameter(n) / 2;
+      for (const p of offsets) {
+        const dist = Math.hypot(p.x, p.y - MAGNETIC_FAN_SHIFT_Y) + STREET_BLOOM_BADGE_SIZE / 2;
+        assert.ok(dist <= haloR, `badge at (${p.x},${p.y}) exceeds haloR=${haloR}`);
+      }
+    }
+  });
+
+  it('computes equal-angle Orbital Bloom offsets starting at 12 oclock', () => {
+    assert.deepEqual(computeOrbitalBloomOffsets(0), []);
+    assert.deepEqual(computeOrbitalBloomOffsets(1), [{ x: 0, y: -computeOrbitalBloomRadius(1) }]);
+
+    const six = computeOrbitalBloomOffsets(6);
+    assert.equal(six.length, 6);
+    assert.equal(six[0].x, 0);
+    assert.equal(six[0].y, -computeOrbitalBloomRadius(6));
+    assert.equal(six[3].x, 0);
+    assert.equal(six[3].y, computeOrbitalBloomRadius(6));
+
+    const haloR = computeOrbitalBloomHaloDiameter(6) / 2;
+    for (const p of six) {
+      const dist = Math.hypot(p.x, p.y) + ORBIT_BLOOM_BEAT_SIZE / 2;
+      assert.ok(dist <= haloR);
+    }
+  });
+});
+
+describe('buildNewsBloomGroups & 14-layer resting model', () => {
+  const mixedSlice = makeSlice([
+    // Tier 1: District-wide Dhaka (3 stories, 2 beats)
+    makePin('dw-1', [90.41, 23.71], { location_precision: 'District-wide', category: 'civic' }),
+    makePin('dw-2', [90.41, 23.71], { location_precision: 'District-wide', category: 'civic' }),
+    makePin('dw-3', [90.41, 23.71], {
+      location_precision: 'District-wide',
+      category: 'crime',
+      is_travel_alert: true,
+    }),
+    // Tier 2: Single pin (Uttara)
+    makePin('solo-1', [90.39, 23.87], { category: 'transport' }),
+    // Tier 3a: 3 co-located street pins (Dhanmondi)
+    makePin('dh-1', [90.37, 23.75], { category: 'economy' }),
+    makePin('dh-2', [90.37, 23.75], { category: 'crime', is_travel_alert: true }),
+    makePin('dh-3', [90.37, 23.75], { category: 'civic' }),
+    // Tier 3b: 7 co-located hub pins (Mirpur)
+    makePin('mp-1', [90.36, 23.81], { category: 'crime', is_travel_alert: true }),
+    makePin('mp-2', [90.36, 23.81], { category: 'crime' }),
+    makePin('mp-3', [90.36, 23.81], { category: 'transport' }),
+    makePin('mp-4', [90.36, 23.81], { category: 'transport' }),
+    makePin('mp-5', [90.36, 23.81], { category: 'civic' }),
+    makePin('mp-6', [90.36, 23.81], { category: 'economy' }),
+    makePin('mp-7', [90.36, 23.81], { category: 'other' }),
+  ]);
+
+  it('produces exact matching IDs and counts across resting features and bloom groups', () => {
+    const resting = prepareAdaptiveDensityNewsFeatures(mixedSlice);
+    const groups = buildNewsBloomGroups(mixedSlice);
+
+    // Total resting features: 1 dc_office + 1 solo pin + 1 street_stack + 1 mini_orbit_center
+    assert.equal(resting.features.length, 4);
+    assert.equal(groups.size, 3);
+
+    const dc = groups.get('dc-office:BD3026');
+    assert.ok(dc);
+    assert.equal(dc.kind, 'dc_orbital');
+    assert.equal(dc.totalCount, 3);
+    assert.equal(dc.hasTravelAlert, true);
+    assert.deepEqual(
+      dc.beats.map((b) => [b.category, b.count]),
+      [
+        ['civic', 2],
+        ['crime', 1],
+      ]
+    );
+
+    const street = groups.get('street-stack:dh-2');
+    assert.ok(street, 'priority-sorted lead (crime + alert) must name the street stack');
+    assert.equal(street.kind, 'street_fan');
+    assert.equal(street.totalCount, 3);
+    assert.deepEqual(
+      street.stories.map((s) => s.id),
+      ['dh-2', 'dh-3', 'dh-1']
+    );
+
+    const hub = Array.from(groups.values()).find((g) => g.kind === 'mini_orbital');
+    assert.ok(hub);
+    assert.equal(hub.totalCount, 7);
+    assert.equal(hub.beats.reduce((sum, b) => sum + b.count, 0), 7);
+
+    // Zero double-counting across resting features
+    const sumColocated = resting.features.reduce(
+      (sum, f) =>
+        sum + Number((f.properties as unknown as Record<string, unknown>).colocated_count ?? 1),
+      0
+    );
+    assert.equal(sumColocated, 14);
+
+    // Rep map resolves every member ID to its resting node ID
+    const repMap = buildColocatedMemberRepMap(resting);
+    assert.equal(repMap.get('dw-3'), 'dc-office:BD3026');
+    assert.equal(repMap.get('dh-1'), 'street-stack:dh-2');
+    assert.equal(repMap.get('mp-7'), hub.id);
+    assert.equal(repMap.get('solo-1'), 'solo-1');
+  });
+
+  it('excludes active bloom node and applies Soft Dim opacity when newsBloomActiveId is set', () => {
+    const activeId = 'street-stack:dh-2';
+    const filters = getNewsLayerFilters([], null, false, activeId);
+    assert.ok(JSON.stringify(filters.streetStack).includes(`["!=",["get","id"],"${activeId}"]`));
+    assert.ok(JSON.stringify(filters.dcOffice).includes(`["!=",["get","id"],"${activeId}"]`));
+
+    const dimmedLayers = buildNewsLayers({
+      theme: 'light',
+      language: 'en',
+      lens: 'news',
+      overlays: { alerts: false, labels: 'auto' },
+      hoveredDistrictCode: null,
+      selectedDistrictCode: null,
+      newsBloomActiveId: activeId,
+    });
+    const exactLayer = dimmedLayers.find((l) => l.id === 'news-pins-exact');
+    const stackLayer = dimmedLayers.find((l) => l.id === 'news-pins-street-stack');
+    const dcLayer = dimmedLayers.find((l) => l.id === 'news-pins-dc-office');
+    assert.equal(
+      (exactLayer?.paint as Record<string, unknown>)?.['icon-opacity'],
+      0.95 * NEWS_BLOOM_DIM_OPACITY
+    );
+    assert.equal(
+      (stackLayer?.paint as Record<string, unknown>)?.['icon-opacity'],
+      0.95 * NEWS_BLOOM_DIM_OPACITY
+    );
+    assert.equal(
+      (dcLayer?.paint as Record<string, unknown>)?.['icon-opacity'],
+      0.95 * NEWS_BLOOM_DIM_OPACITY
+    );
+  });
+});

@@ -16,12 +16,20 @@ import { computeValidTravelBbox } from '@/lib/travelMeta';
 import { computeV2MapPadding } from '@/components/map/sheetPadding';
 import { t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
+import {
+  buildMemberRepMap,
+  buildTravelBloomGroups,
+  prepareAdaptiveDensityTravelFeatures,
+  type TravelBloomGroup,
+} from '../layers';
 
 export interface UseTravelPinsSyncParams {
   map: MapLibreMap | null;
   containerRef: React.RefObject<HTMLDivElement | null>;
   travelGeoJsonRef: React.MutableRefObject<TravelPinsFeatureCollection | null>;
   selectedTravelIdRef: React.MutableRefObject<string | null>;
+  travelBloomGroupsRef?: React.MutableRefObject<Map<string, TravelBloomGroup>>;
+  onTravelBloomGroupsUpdated?: () => void;
 }
 
 /**
@@ -33,8 +41,11 @@ export function useTravelPinsSync({
   containerRef,
   travelGeoJsonRef,
   selectedTravelIdRef,
+  travelBloomGroupsRef,
+  onTravelBloomGroupsUpdated,
 }: UseTravelPinsSyncParams) {
   const travelFetchSeqRef = useRef(0);
+  const travelMemberRepMapRef = useRef<Map<string, string>>(new Map());
 
   const language = useMapStore((s) => s.language);
   const panelDetent = useMapStore((s) => s.panel.detent);
@@ -71,18 +82,22 @@ export function useTravelPinsSync({
 
     if (!map) return;
 
-    if (prevId && prevId !== selectedTravelPinId && map.getSource('travel-pois')) {
+    const resolveRepId = (id: string) => travelMemberRepMapRef.current.get(id) ?? id;
+    const prevRepId = prevId ? resolveRepId(prevId) : null;
+    const nextRepId = selectedTravelPinId ? resolveRepId(selectedTravelPinId) : null;
+
+    if (prevRepId && prevRepId !== nextRepId && map.getSource('travel-pois')) {
       try {
-        map.setFeatureState({ source: 'travel-pois', id: prevId }, { selected: false });
+        map.setFeatureState({ source: 'travel-pois', id: prevRepId }, { selected: false });
       } catch {
         // Ignore transient cluster/tile transitions
       }
     }
 
-    if (selectedTravelPinId && map.getSource('travel-pois')) {
+    if (nextRepId && map.getSource('travel-pois')) {
       try {
         map.setFeatureState(
-          { source: 'travel-pois', id: selectedTravelPinId },
+          { source: 'travel-pois', id: nextRepId },
           { selected: true }
         );
       } catch {
@@ -159,6 +174,11 @@ export function useTravelPinsSync({
           features: [],
         } as TravelPinsFeatureCollection;
         travelGeoJsonRef.current = emptyFc;
+        travelMemberRepMapRef.current = new Map();
+        if (travelBloomGroupsRef) {
+          travelBloomGroupsRef.current = new Map();
+          onTravelBloomGroupsUpdated?.();
+        }
         setTravelPins([]);
         (map.getSource('travel-pois') as GeoJSONSource | undefined)?.setData(emptyFc);
       }
@@ -212,15 +232,29 @@ export function useTravelPinsSync({
             }
           : fc;
 
-        travelGeoJsonRef.current = scopedFc;
+        const displayFc = prepareAdaptiveDensityTravelFeatures(scopedFc);
+        travelMemberRepMapRef.current = buildMemberRepMap(
+          displayFc.features as unknown as readonly {
+            id?: string | number;
+            properties?: Record<string, unknown>;
+          }[]
+        );
+        travelGeoJsonRef.current = displayFc;
         setTravelPins(scopedFc.features);
+        if (travelBloomGroupsRef) {
+          travelBloomGroupsRef.current = buildTravelBloomGroups(scopedFc);
+          onTravelBloomGroupsUpdated?.();
+        }
         const src = map.getSource('travel-pois') as GeoJSONSource | undefined;
         if (src) {
-          src.setData(scopedFc);
+          src.setData(displayFc);
           if (selectedTravelIdRef.current) {
+            const repId =
+              travelMemberRepMapRef.current.get(selectedTravelIdRef.current) ??
+              selectedTravelIdRef.current;
             try {
               map.setFeatureState(
-                { source: 'travel-pois', id: selectedTravelIdRef.current },
+                { source: 'travel-pois', id: repId },
                 { selected: true }
               );
             } catch {
@@ -241,6 +275,12 @@ export function useTravelPinsSync({
       } catch (err) {
         unsubStale();
         if (cancelled || seq !== travelFetchSeqRef.current) return;
+
+        travelMemberRepMapRef.current = new Map();
+        if (travelBloomGroupsRef) {
+          travelBloomGroupsRef.current = new Map();
+          onTravelBloomGroupsUpdated?.();
+        }
 
         const lang = languageRef.current;
 
@@ -300,6 +340,8 @@ export function useTravelPinsSync({
     map,
     travelGeoJsonRef,
     selectedTravelIdRef,
+    travelBloomGroupsRef,
+    onTravelBloomGroupsUpdated,
     isTravelOverlayActive,
     travelCategories,
     travelSeasons,

@@ -9,7 +9,6 @@ import {
   Info,
   Newspaper,
   ShieldCheck,
-  AlertTriangle,
   ChevronRight,
   X,
 } from 'lucide-react';
@@ -22,7 +21,9 @@ import {
   isEpochInNewsWindow,
   type NewsCategory as ContractNewsCategory,
   type NewsPinFeature,
+  type NewsTimeWindow,
 } from '@/features/news';
+import { resolveNewsCategory } from '@/components/map/newsIcons';
 import { useMapStore } from '@/store/useMapStore';
 import {
   formatNumber,
@@ -31,6 +32,10 @@ import {
   newsCategoryLabel,
   t,
 } from '@/i18n/map';
+import {
+  NewsCategoryIcon,
+  legacyCategoryToNewsCategory,
+} from '@/components/news/NewsCategoryIcon';
 import { Popover } from '@/components/hud/primitives';
 import { formatStoryTime } from '@/components/map/banglaTime';
 import { cn } from '@/lib/utils';
@@ -56,7 +61,7 @@ const CATEGORIES: readonly NewsCategory[] = [
 interface CategoryOption<Id extends string> {
   id: Id;
   label: string;
-  color?: string;
+  iconCategory?: ContractNewsCategory;
   count: number;
 }
 
@@ -104,11 +109,11 @@ function NewsCategoryFilter<Id extends string>({
     items[next].focus();
   };
 
-  const dot = (color: string) => (
-    <span
-      aria-hidden="true"
-      className="h-2 w-2 shrink-0 rounded-full"
-      style={{ backgroundColor: color }}
+  const icon = (iconCategory: ContractNewsCategory) => (
+    <NewsCategoryIcon
+      category={iconCategory}
+      size={14}
+      className="shrink-0 text-[var(--hud-text)]"
     />
   );
 
@@ -133,7 +138,7 @@ function NewsCategoryFilter<Id extends string>({
             )}
           >
             <span className="shrink-0 text-[var(--hud-text-muted)]">{isBn ? 'বিভাগ:' : 'Category:'}</span>
-            {active.color && dot(active.color)}
+            {active.iconCategory && icon(active.iconCategory)}
             <span className="min-w-0 truncate font-semibold tabular-nums">
               {active.label} ({formatNumber(active.count, language)})
             </span>
@@ -179,7 +184,7 @@ function NewsCategoryFilter<Id extends string>({
                   selected && 'bg-slate-900/6 font-semibold dark:bg-white/10'
                 )}
               >
-                {option.color && dot(option.color)}
+                {option.iconCategory && icon(option.iconCategory)}
                 <span className="min-w-0 flex-1 truncate">{option.label}</span>
                 <span className="text-xs tabular-nums">
                   {formatNumber(option.count, language)}
@@ -214,41 +219,153 @@ function NewsCategoryFilter<Id extends string>({
   );
 }
 
+export interface FilterDistrictLiveNewsParams {
+  features: NewsPinFeature[];
+  targetPcode: string | null;
+  timeWindow: NewsTimeWindow | null;
+  colocatedIds: string[] | null;
+  travelOnly: boolean;
+}
+
+export function filterDistrictLiveNews({
+  features,
+  targetPcode,
+  timeWindow,
+  colocatedIds,
+  travelOnly,
+}: FilterDistrictLiveNewsParams): NewsPinFeature[] {
+  const target = targetPcode ? targetPcode.toUpperCase() : null;
+  const colocatedSet = colocatedIds ? new Set(colocatedIds) : null;
+
+  return features.filter((f) => {
+    const props = f.properties;
+    if ((props.location_precision as string) === 'National') return false;
+
+    const districtId =
+      typeof props.district_id === 'string' ? props.district_id.toUpperCase() : null;
+    if (!districtId) return false;
+
+    if (colocatedSet !== null) {
+      const featureId = f.id !== undefined && f.id !== null ? String(f.id) : '';
+      const propId = props.id !== undefined && props.id !== null ? String(props.id) : '';
+      if (
+        (!featureId || !colocatedSet.has(featureId)) &&
+        (!propId || !colocatedSet.has(propId))
+      ) {
+        return false;
+      }
+      if (target && districtId !== target) return false;
+    } else if (!target || districtId !== target) {
+      return false;
+    }
+
+    if (travelOnly) {
+      return Boolean(props.is_travel_alert);
+    }
+
+    if (timeWindow && !isEpochInNewsWindow(props.event_time_epoch, timeWindow)) {
+      return false;
+    }
+
+    return true;
+  });
+}
+
+export function normalizeNewsCategoryCounts(
+  features: readonly NewsPinFeature[]
+): Record<ContractNewsCategory, number> {
+  const counts = Object.fromEntries(
+    NEWS_CATEGORIES.map((cat) => [cat, 0])
+  ) as Record<ContractNewsCategory, number>;
+  for (const f of features) {
+    const resolved = resolveNewsCategory(f.properties.category);
+    counts[resolved] = (counts[resolved] ?? 0) + 1;
+  }
+  return counts;
+}
+
+export function filterNewsByNormalizedCategory(
+  features: readonly NewsPinFeature[],
+  selectedCategory: ContractNewsCategory | 'all'
+): NewsPinFeature[] {
+  if (selectedCategory === 'all') return [...features];
+  return features.filter(
+    (f) => resolveNewsCategory(f.properties.category) === selectedCategory
+  );
+}
+
+function mergeUniqueNewsFeatures(
+  primary: NewsPinFeature[],
+  overrides: NewsPinFeature[]
+): NewsPinFeature[] {
+  const byId = new Map<string, NewsPinFeature>();
+  for (const f of primary) {
+    const key = String(f.id ?? f.properties.id ?? '');
+    if (key) byId.set(key, f);
+  }
+  for (const f of overrides) {
+    const key = String(f.id ?? f.properties.id ?? '');
+    if (key) byId.set(key, f);
+  }
+  return Array.from(byId.values());
+}
+
+export function formatColocatedBannerText(
+  count: number,
+  language: Language,
+  scopeLabel?: string | null
+): string {
+  const formattedCount = formatNumber(count, language);
+  const isBn = language === 'bn';
+  if (scopeLabel) {
+    return isBn
+      ? `${scopeLabel} · ${formattedCount}টি সংবাদ`
+      : `${scopeLabel} · ${formattedCount} ${count === 1 ? 'story' : 'stories'}`;
+  }
+  return isBn
+    ? `এই স্থানের ${formattedCount}টি সংবাদ`
+    : `Showing ${formattedCount} ${count === 1 ? 'story' : 'stories'} at this location`;
+}
+
 function LiveNewsDistrictView({
   features,
   language,
   isDark,
   onSelectPin,
+  colocatedCount,
+  colocatedLabel,
+  initialCategory = 'all',
+  onClearColocated,
 }: {
   features: NewsPinFeature[];
   language: Language;
   isDark: boolean;
   onSelectPin: (feature: NewsPinFeature) => void;
+  colocatedCount: number | null;
+  colocatedLabel?: string | null;
+  initialCategory?: ContractNewsCategory | 'all';
+  onClearColocated?: () => void;
 }) {
-  const [selectedCategory, setSelectedCategory] = useState<ContractNewsCategory | 'all'>('all');
+  const [selectedCategory, setSelectedCategory] = useState<ContractNewsCategory | 'all'>(
+    initialCategory
+  );
   const isBn = language === 'bn';
 
   const options = useMemo<CategoryOption<ContractNewsCategory | 'all'>[]>(() => {
-    const counts: Record<string, number> = {};
-    for (const f of features) {
-      counts[f.properties.category] = (counts[f.properties.category] ?? 0) + 1;
-    }
+    const counts = normalizeNewsCategoryCounts(features);
     return [
       { id: 'all', label: isBn ? 'সব' : 'All', count: features.length },
       ...NEWS_CATEGORIES.map((cat) => ({
         id: cat,
         label: isBn ? NEWS_CATEGORY_STYLE[cat].label_bn : NEWS_CATEGORY_STYLE[cat].label_en,
-        color: NEWS_CATEGORY_STYLE[cat].color,
+        iconCategory: cat,
         count: counts[cat] ?? 0,
       })),
     ];
   }, [features, isBn]);
 
   const filtered = useMemo(() => {
-    const list =
-      selectedCategory === 'all'
-        ? features
-        : features.filter((f) => f.properties.category === selectedCategory);
+    const list = filterNewsByNormalizedCategory(features, selectedCategory);
     return [...list].sort(
       (a, b) => b.properties.event_time_epoch - a.properties.event_time_epoch
     );
@@ -256,6 +373,25 @@ function LiveNewsDistrictView({
 
   return (
     <div className="space-y-3 pb-4">
+      {colocatedCount !== null && onClearColocated && (
+        <div
+          data-testid="news-colocated-banner"
+          className="flex items-center justify-between gap-2 rounded-lg border border-[var(--hud-border)] bg-slate-900/[0.04] px-3 py-2 text-xs text-[var(--hud-text)] dark:bg-white/[0.05]"
+        >
+          <span className="min-w-0 truncate font-medium tabular-nums">
+            {formatColocatedBannerText(colocatedCount, language, colocatedLabel)}
+          </span>
+          <button
+            type="button"
+            data-testid="news-colocated-show-all"
+            onClick={onClearColocated}
+            className="shrink-0 cursor-pointer rounded px-2 py-1 text-xs font-semibold text-[var(--hud-text)] underline underline-offset-2 transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)] dark:hover:bg-white/10"
+          >
+            {isBn ? 'সব দেখান' : 'Show all'}
+          </button>
+        </div>
+      )}
+
       <div className="flex items-center justify-between gap-2">
         <NewsCategoryFilter
           options={options}
@@ -284,11 +420,19 @@ function LiveNewsDistrictView({
           </div>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div
+          className={cn(
+            'divide-y divide-[var(--hud-border)] border-y border-[var(--hud-border)]',
+            isDark ? 'bg-transparent' : 'bg-transparent'
+          )}
+        >
           {filtered.map((feature) => {
             const props = feature.properties;
-            const catMeta = NEWS_CATEGORY_STYLE[props.category];
-            const precMeta = NEWS_LOCATION_PRECISION_META[props.location_precision];
+            const resolvedCategory = resolveNewsCategory(props.category);
+            const catMeta = NEWS_CATEGORY_STYLE[resolvedCategory] ?? NEWS_CATEGORY_STYLE.other;
+            const precMeta =
+              NEWS_LOCATION_PRECISION_META[props.location_precision] ??
+              NEWS_LOCATION_PRECISION_META.Exact;
             const corrMeta = getCorroborationMeta(props.corroboration_index);
             return (
               <button
@@ -296,73 +440,70 @@ function LiveNewsDistrictView({
                 type="button"
                 onClick={() => onSelectPin(feature)}
                 className={cn(
-                  'w-full text-left p-4 rounded-xl border transition-all duration-200 space-y-2.5 cursor-pointer group',
-                  isDark
-                    ? 'bg-slate-900/80 border-slate-800/90 hover:border-sky-500/50 hover:bg-slate-900'
-                    : 'bg-slate-50 border-slate-200/90 shadow-sm hover:border-sky-400 hover:bg-white'
+                  'w-full text-left py-3.5 px-1 transition-colors duration-[var(--motion-fast)] space-y-1.5 cursor-pointer group',
+                  'hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.04]'
                 )}
               >
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span
-                      className={cn(
-                        'inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded text-[var(--hud-text)]',
-                        latinCaps(language)
-                      )}
-                      style={{ backgroundColor: `${catMeta.color}18` }}
-                    >
-                      <span
-                        className="h-1.5 w-1.5 rounded-full"
-                        style={{ backgroundColor: catMeta.color }}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-[var(--hud-text-muted)]">
+                      <NewsCategoryIcon
+                        category={props.category}
+                        size={13}
+                        className="shrink-0 text-[var(--hud-text)]"
                       />
-                      {isBn ? catMeta.label_bn : catMeta.label_en}
-                    </span>
-                    <span
-                      className={cn(
-                        'text-[10px] font-semibold px-1.5 py-0.5 rounded',
-                        isDark ? 'bg-slate-800 text-slate-300' : 'bg-slate-200/80 text-slate-700'
-                      )}
-                    >
-                      {isBn ? precMeta.label_bn : precMeta.label_en}
-                    </span>
-                    {props.is_travel_alert && (
-                      <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-300">
-                        <AlertTriangle size={10} />
-                        {isBn ? 'সতর্কতা' : 'Alert'}
+                      <span
+                        className={cn(
+                          'font-bold text-[var(--hud-text)]',
+                          latinCaps(language, 'tracking-wider')
+                        )}
+                      >
+                        {isBn ? catMeta.label_bn : catMeta.label_en}
                       </span>
-                    )}
+                      <span aria-hidden="true">·</span>
+                      <span>{isBn ? precMeta.label_bn : precMeta.label_en}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1 tabular-nums">
+                        <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        {formatStoryTime(props.event_time, language)}
+                      </span>
+                      {props.is_travel_alert && (
+                        <span className="inline-flex items-center gap-1 font-semibold text-[#b43222] dark:text-[#f87171]">
+                          <span
+                            aria-hidden="true"
+                            className="h-1.5 w-1.5 rounded-full bg-[#b43222] dark:bg-[#f87171]"
+                          />
+                          {isBn ? 'সতর্কতা' : 'Alert'}
+                        </span>
+                      )}
+                    </div>
+
+                    <h3 className="text-sm font-bold text-[var(--hud-text)] leading-snug">
+                      {isBn
+                        ? props.headline_bn || props.headline_en
+                        : props.headline_en || props.headline_bn}
+                    </h3>
+
+                    <div className="pt-0.5 text-[11px] font-semibold text-[var(--hud-text-muted)] group-hover:text-[var(--hud-text)] inline-flex items-center gap-0.5 transition-colors duration-[var(--motion-fast)]">
+                      <span>{isBn ? 'বিস্তারিত' : 'Open briefing'}</span>
+                      <ChevronRight size={13} aria-hidden="true" />
+                    </div>
                   </div>
 
                   <span
                     title={isBn ? 'সহ-প্রতিবেদন সূচক' : 'Corroboration Index'}
                     className={cn(
-                      'inline-flex items-center gap-1 text-[11px] font-bold tabular-nums',
+                      'inline-flex items-center gap-1 shrink-0 pt-0.5 text-[11px] font-bold tabular-nums',
                       corrMeta.textClass
                     )}
                   >
                     {corrMeta.tone === 'slate' ? (
-                      <Info size={12} />
+                      <Info size={12} aria-hidden="true" />
                     ) : (
-                      <ShieldCheck size={12} />
+                      <ShieldCheck size={12} aria-hidden="true" />
                     )}
-                    {Math.round(props.corroboration_index)}/100
-                  </span>
-                </div>
-
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
-                  {isBn
-                    ? props.headline_bn || props.headline_en
-                    : props.headline_en || props.headline_bn}
-                </h3>
-
-                <div className="flex items-center justify-between pt-1 text-[11px] text-slate-500 dark:text-slate-400 border-t border-slate-200/70 dark:border-slate-800/60">
-                  <span className="flex items-center gap-1">
-                    <Clock className="h-3 w-3" />
-                    {formatStoryTime(props.event_time, language)}
-                  </span>
-                  <span className="inline-flex items-center gap-0.5 font-semibold text-sky-600 dark:text-sky-400">
-                    {isBn ? 'বিস্তারিত' : 'Open briefing'}
-                    <ChevronRight size={13} />
+                    {formatNumber(Math.round(props.corroboration_index), language)}/
+                    {formatNumber(100, language)}
                   </span>
                 </div>
               </button>
@@ -378,8 +519,14 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
   const activeCategory = useMapStore((s) => s.activeNewsCategory);
   const setActiveCategory = useMapStore((s) => s.setActiveNewsCategory);
   const newsDaySlice = useMapStore((s) => s.newsDaySlice);
+  const travelNewsAlertsSlice = useMapStore((s) => s.travelNewsAlertsSlice);
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
+  const newsColocatedFilterIds = useMapStore((s) => s.newsColocatedFilterIds);
+  const newsColocatedTravelOnly = useMapStore((s) => s.newsColocatedTravelOnly);
+  const newsColocatedCategory = useMapStore((s) => s.newsColocatedCategory);
+  const newsColocatedLabel = useMapStore((s) => s.newsColocatedLabel);
+  const clearNewsColocatedFilter = useMapStore((s) => s.clearNewsColocatedFilter);
   const storeDistrictPcode = useMapStore((s) => s.selectedDistrictPcode);
   const openNewsPin = useMapStore((s) => s.openNewsPin);
   const theme = useMapStore((s) => s.theme);
@@ -390,15 +537,42 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
   const effectivePcode = districtPcode ?? storeDistrictPcode;
 
   const liveDistrictFeatures = useMemo(() => {
-    if (!newsDaySlice || !effectivePcode) return null;
-    const target = effectivePcode.toUpperCase();
+    const hasColocatedScope = newsColocatedFilterIds !== null;
+    if (!effectivePcode && !hasColocatedScope) return null;
+
+    if (newsColocatedTravelOnly) {
+      if (!travelNewsAlertsSlice && !newsDaySlice) return null;
+      const pool = mergeUniqueNewsFeatures(
+        travelNewsAlertsSlice?.features ?? [],
+        newsDaySlice?.features ?? []
+      );
+      return filterDistrictLiveNews({
+        features: pool,
+        targetPcode: effectivePcode ?? null,
+        timeWindow: null,
+        colocatedIds: newsColocatedFilterIds,
+        travelOnly: true,
+      });
+    }
+
+    if (!newsDaySlice) return null;
     const timeWindow = getNewsTimeWindow(newsDate, newsScrubberMinute);
-    return newsDaySlice.features.filter(
-      (f) =>
-        f.properties.district_id.toUpperCase() === target &&
-        isEpochInNewsWindow(f.properties.event_time_epoch, timeWindow)
-    );
-  }, [newsDaySlice, effectivePcode, newsDate, newsScrubberMinute]);
+    return filterDistrictLiveNews({
+      features: newsDaySlice.features,
+      targetPcode: effectivePcode ?? null,
+      timeWindow,
+      colocatedIds: newsColocatedFilterIds,
+      travelOnly: false,
+    });
+  }, [
+    newsDaySlice,
+    travelNewsAlertsSlice,
+    effectivePcode,
+    newsDate,
+    newsScrubberMinute,
+    newsColocatedFilterIds,
+    newsColocatedTravelOnly,
+  ]);
 
   // Legacy fallback computations (used when NEXT_PUBLIC_NEWS_API_BASE_URL is unset)
   const categoryCounts = useMemo(() => {
@@ -437,11 +611,19 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
   }, [news, activeCategory, selectedOutlet]);
 
   if (liveDistrictFeatures !== null) {
+    const colocatedScopeKey = `${newsColocatedCategory}:${
+      newsColocatedFilterIds ? newsColocatedFilterIds.join(',') : ''
+    }`;
     return (
       <LiveNewsDistrictView
+        key={colocatedScopeKey}
         features={liveDistrictFeatures}
         language={language}
         isDark={isDark}
+        initialCategory={newsColocatedCategory}
+        colocatedCount={newsColocatedFilterIds !== null ? liveDistrictFeatures.length : null}
+        colocatedLabel={newsColocatedLabel}
+        onClearColocated={clearNewsColocatedFilter}
         onSelectPin={(feature) => openNewsPin(feature.id, feature.geometry.coordinates)}
       />
     );
@@ -454,6 +636,7 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
           options={CATEGORIES.map((cat) => ({
             id: cat,
             label: newsCategoryLabel(cat, language),
+            iconCategory: cat === 'All' ? undefined : legacyCategoryToNewsCategory(cat),
             count: categoryCounts[cat] || 0,
           }))}
           value={activeCategory}
@@ -504,57 +687,47 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
           </div>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="divide-y divide-[var(--hud-border)] border-y border-[var(--hud-border)]">
           {filtered.map((cluster) => (
             <div
               key={cluster.id}
-              className={cn(
-                'p-4 rounded-xl border transition-all duration-200 space-y-3',
-                isDark
-                  ? 'bg-slate-900/80 border-slate-800/90 hover:border-slate-700'
-                  : 'bg-slate-50 border-slate-200/90 shadow-sm hover:border-slate-300'
-              )}
+              className="py-3.5 px-1 space-y-2 transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.04]"
             >
-              {/* Category & Time Header */}
-              <div className="flex items-center justify-between">
+              {/* Broadsheet Dateline Kicker */}
+              <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--hud-text-muted)]">
                 <span
                   className={cn(
-                    'text-[10px] font-bold px-2 py-0.5 rounded',
-                    latinCaps(language),
-                    isDark
-                      ? 'bg-slate-800 text-slate-300'
-                      : 'bg-slate-200/80 text-slate-700'
+                    'inline-flex items-center gap-1.5 font-bold text-[var(--hud-text)]',
+                    latinCaps(language, 'tracking-wider')
                   )}
                 >
+                  <NewsCategoryIcon
+                    category={legacyCategoryToNewsCategory(cluster.category)}
+                    size={13}
+                    className="shrink-0 text-[var(--hud-text)]"
+                  />
                   {newsCategoryLabel(cluster.category, language)}
                 </span>
-                <span className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                  <Clock className="h-3 w-3" />
+                <span className="flex items-center gap-1 tabular-nums">
+                  <Clock className="h-3 w-3" aria-hidden="true" />
                   {formatRelativeTime(cluster.timestamp, language)}
                 </span>
               </div>
 
               {/* Headline */}
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug">
+              <h3 className="text-sm font-bold text-[var(--hud-text)] leading-snug">
                 {language === 'bn' ? cluster.headlineBn : cluster.headline}
               </h3>
 
               {/* Summary */}
-              <p className="text-xs text-slate-700 dark:text-slate-300 line-clamp-3 leading-relaxed">
+              <p className="text-xs text-[var(--hud-text-muted)] line-clamp-3 leading-relaxed">
                 {language === 'bn' ? cluster.summaryBn : cluster.summary}
               </p>
 
               {/* Coverage Summary Pill */}
-              <div className="flex items-center justify-between pt-1">
-                <span
-                  className={cn(
-                    'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border tabular-nums',
-                    isDark
-                      ? 'bg-sky-500/10 text-sky-400 border-sky-500/30'
-                      : 'bg-sky-50 text-sky-700 border-sky-200'
-                  )}
-                >
-                  <Newspaper className="h-3 w-3" />
+              <div className="flex items-center justify-between pt-0.5">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border border-[var(--hud-border)] text-[var(--hud-text-muted)] tabular-nums">
+                  <Newspaper className="h-3 w-3" aria-hidden="true" />
                   {t(
                     cluster.outlets.length === 1
                       ? 'news.coveredByOne'
@@ -563,10 +736,21 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
                     { n: cluster.outlets.length }
                   )}
                 </span>
+                {cluster.outlets[0]?.url && (
+                  <a
+                    href={cluster.outlets[0].url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--hud-text)] underline-offset-2 hover:underline"
+                  >
+                    <span>{t('news.readOutlets', language)}</span>
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                )}
               </div>
 
               {/* Attribution-First Outlet Outbound Links */}
-              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                 {cluster.outlets.map((outlet) => (
                   <a
                     key={outlet.name}
@@ -574,10 +758,10 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
                     target="_blank"
                     rel="noopener noreferrer"
                     className={cn(
-                      'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold border transition-all hover:scale-105 select-none cursor-pointer',
+                      'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold border transition-colors duration-[var(--motion-fast)] select-none cursor-pointer',
                       isDark
                         ? 'bg-slate-950/80 border-slate-800 text-slate-300 hover:border-slate-600 hover:text-white'
-                        : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:text-slate-950 shadow-xs'
+                        : 'bg-white border-slate-200 text-slate-700 hover:border-slate-400 hover:text-slate-950'
                     )}
                     title={t('news.outletTitle', language, {
                       outlet: language === 'bn' ? outlet.nameBn : outlet.name,
@@ -588,25 +772,10 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
                       style={{ backgroundColor: outlet.logoColor }}
                     />
                     <span>{language === 'bn' ? outlet.nameBn : outlet.name}</span>
-                    <ExternalLink className="h-2.5 w-2.5 opacity-50 shrink-0" />
+                    <ExternalLink className="h-2.5 w-2.5 opacity-50 shrink-0" aria-hidden="true" />
                   </a>
                 ))}
               </div>
-
-              {/* Card Footer: Read Outlets Primary Link */}
-              {cluster.outlets[0]?.url && (
-                <div className="pt-2 flex items-center justify-end text-xs border-t border-slate-200 dark:border-slate-800/60">
-                  <a
-                    href={cluster.outlets[0].url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline"
-                  >
-                    <span>{t('news.readOutlets', language)}</span>
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                </div>
-              )}
             </div>
           ))}
         </div>

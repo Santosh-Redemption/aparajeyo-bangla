@@ -46,10 +46,10 @@ export function renderSummaryWithCitations(
             rel="noopener noreferrer"
             title={matched.title}
             className={cn(
-              'inline-flex items-center gap-0.5 mx-0.5 px-1.5 py-0.2 rounded text-[11px] font-semibold underline-offset-2 hover:underline transition-colors',
+              'inline-flex items-center gap-0.5 mx-0.5 px-1.5 py-0.2 rounded text-[11px] font-semibold underline decoration-slate-400/70 underline-offset-2 hover:decoration-current transition-colors',
               isDark
-                ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25'
-                : 'bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100'
+                ? 'bg-slate-800/80 text-slate-200 border border-slate-700 hover:bg-slate-800'
+                : 'bg-slate-100 text-[var(--hud-text)] border border-slate-300/80 hover:bg-slate-200/80'
             )}
           >
             <span>{inner}</span>
