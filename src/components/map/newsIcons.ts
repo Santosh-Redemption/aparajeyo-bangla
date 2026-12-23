@@ -230,6 +230,14 @@ export function getNewsAlertPipImageId(theme: Theme): string {
   return `news-alert-pip-${theme}`;
 }
 
+export function getNewsDcOfficeImageId(theme: Theme): string {
+  return `news-dc-office-${theme}`;
+}
+
+export function getNewsOrbitBadgeImageId(theme: Theme): string {
+  return `news-orbit-badge-${theme}`;
+}
+
 function drawRoundedRectPath(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -285,6 +293,9 @@ const TEARDROP_CANVAS_W = 88; // 44×50 CSS px at pixelRatio: 2
 const TEARDROP_CANVAS_H = 100;
 const SQUIRCLE_CANVAS_SIZE = 88; // 44×44 CSS px at pixelRatio: 2
 const DISTRICT_CANVAS_SIZE = 92; // 46×46 CSS px at pixelRatio: 2
+const DC_OFFICE_CANVAS_SIZE = 88; // 44×44 CSS px at pixelRatio: 2
+const ORBIT_BADGE_CANVAS_W = 48; // 24×15 CSS px at pixelRatio: 2
+const ORBIT_BADGE_CANVAS_H = 30;
 const PIP_CANVAS_SIZE = 28; // 14×14 CSS px at pixelRatio: 2
 
 function drawTeardropPath(
@@ -511,6 +522,85 @@ function drawDistrictDiamondPin(
   return ctx.getImageData(0, 0, DISTRICT_CANVAS_SIZE, DISTRICT_CANVAS_SIZE);
 }
 
+function drawDcOfficeCrest(theme: Theme): ImageData | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = DC_OFFICE_CANVAS_SIZE;
+  canvas.height = DC_OFFICE_CANVAS_SIZE;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const palette = NEWS_PIN_PALETTE[theme];
+  const bodyColor = '#172026';
+  const frameColor = theme === 'dark' ? '#c9a875' : '#8d7a5e';
+  const glyphColor = theme === 'dark' ? '#f4f1ea' : '#ffffff';
+
+  ctx.clearRect(0, 0, DC_OFFICE_CANVAS_SIZE, DC_OFFICE_CANVAS_SIZE);
+
+  // Rounded Broadsheet Ink crest with elevation shadow
+  ctx.save();
+  ctx.shadowColor = theme === 'dark' ? 'rgba(0, 0, 0, 0.55)' : 'rgba(15, 23, 42, 0.28)';
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 3;
+  drawRoundedRectPath(ctx, 16, 16, 56, 56, 12);
+  ctx.fillStyle = bodyColor;
+  ctx.fill();
+  ctx.restore();
+
+  // Crisp outer rim
+  drawRoundedRectPath(ctx, 16, 16, 56, 56, 12);
+  ctx.strokeStyle = palette.rim;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  // Warm collectorate inner hairline frame
+  drawRoundedRectPath(ctx, 21.5, 21.5, 45, 45, 8);
+  ctx.strokeStyle = frameColor;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Centered 4-pillar pediment collectorate silhouette
+  ctx.fillStyle = glyphColor;
+  ctx.beginPath();
+  ctx.moveTo(44, 29);
+  ctx.lineTo(59.5, 38);
+  ctx.lineTo(28.5, 38);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillRect(28, 38, 32, 3);
+  for (const colX of [30, 38, 46, 54]) {
+    ctx.fillRect(colX, 41, 4, 12);
+  }
+  ctx.fillRect(28, 53, 32, 2.5);
+  ctx.fillRect(26, 55.5, 36, 3);
+
+  return ctx.getImageData(0, 0, DC_OFFICE_CANVAS_SIZE, DC_OFFICE_CANVAS_SIZE);
+}
+
+function drawOrbitBadgePill(theme: Theme): ImageData | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = ORBIT_BADGE_CANVAS_W;
+  canvas.height = ORBIT_BADGE_CANVAS_H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const pillFill = theme === 'dark' ? '#f4f1ea' : '#172026';
+  const rimColor = theme === 'dark' ? '#161e27' : '#ffffff';
+
+  ctx.clearRect(0, 0, ORBIT_BADGE_CANVAS_W, ORBIT_BADGE_CANVAS_H);
+  drawRoundedRectPath(ctx, 4, 3, 40, 24, 12);
+  ctx.fillStyle = pillFill;
+  ctx.fill();
+  ctx.strokeStyle = rimColor;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  return ctx.getImageData(0, 0, ORBIT_BADGE_CANVAS_W, ORBIT_BADGE_CANVAS_H);
+}
+
 function drawAlertPip(theme: Theme): ImageData | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
@@ -538,8 +628,9 @@ function drawAlertPip(theme: Theme): ImageData | null {
 /**
  * Idempotently registers Direction 3 Signal Hierarchy News composite pin icons
  * (Exact teardrop, Upazila squircle, District-wide diamond — solid high-contrast print
- * inks with pure-white glyphs and soft halos on high-signal beats — plus travel-alert pip)
- * for the given theme. Safe no-op in Node/SSR environments without `document` or `Path2D`.
+ * inks with pure-white glyphs and soft halos on high-signal beats — plus DC Office
+ * collectorate crest, orbit count badge pill, and travel-alert pip) for the given theme.
+ * Safe no-op in Node/SSR environments without `document` or `Path2D`.
  */
 export function registerNewsMapIcons(map: MapLibreMap, theme: Theme): void {
   if (typeof document === 'undefined' || typeof Path2D === 'undefined') return;
@@ -557,6 +648,30 @@ export function registerNewsMapIcons(map: MapLibreMap, theme: Theme): void {
       if (!data) continue;
       try {
         map.addImage(id, data, { pixelRatio: 2 });
+      } catch {
+        // Ignore concurrent registration
+      }
+    }
+  }
+
+  const dcOfficeId = getNewsDcOfficeImageId(theme);
+  if (!map.hasImage(dcOfficeId)) {
+    const data = drawDcOfficeCrest(theme);
+    if (data) {
+      try {
+        map.addImage(dcOfficeId, data, { pixelRatio: 2 });
+      } catch {
+        // Ignore concurrent registration
+      }
+    }
+  }
+
+  const orbitBadgeId = getNewsOrbitBadgeImageId(theme);
+  if (!map.hasImage(orbitBadgeId)) {
+    const data = drawOrbitBadgePill(theme);
+    if (data) {
+      try {
+        map.addImage(orbitBadgeId, data, { pixelRatio: 2 });
       } catch {
         // Ignore concurrent registration
       }

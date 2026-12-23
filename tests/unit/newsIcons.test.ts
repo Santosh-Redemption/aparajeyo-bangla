@@ -14,9 +14,17 @@ import {
   NEWS_HIGH_SIGNAL_CATEGORIES,
   NEWS_PIN_PALETTE,
   getNewsAlertPipImageId,
+  getNewsDcOfficeImageId,
+  getNewsOrbitBadgeImageId,
   getNewsPinImageId,
   registerNewsMapIcons,
 } from '@/components/map/newsIcons';
+import {
+  DISTRICT_OFFICE_COORDS,
+  getDistrictOfficeCoord,
+  getDistrictOfficeLabels,
+} from '@/lib/districtOfficeCoords';
+import { DISTRICT_SLUG_TO_PCODE } from '@/lib/districtPcodes';
 import {
   NewsCategoryIcon,
   legacyCategoryToNewsCategory,
@@ -204,5 +212,127 @@ describe('Broadsheet Ink News icons and category metadata', () => {
     );
     assert.ok(markup.includes('Prothom Alo'));
     assert.equal(markup.includes('sky-'), false, 'citation chips must not use sky classes');
+  });
+});
+
+describe('DC Office coordinates, labels, and orbit sprite icons', () => {
+  it('returns Dhaka DC Office coordinates and copies fallback for unknown pcode', () => {
+    assert.deepEqual(getDistrictOfficeCoord('BD3026', [90, 23]), [90.4111, 23.7104]);
+    const fallback: readonly [number, number] = [90, 23];
+    const resolved = getDistrictOfficeCoord('BD9999', fallback);
+    assert.deepEqual(resolved, [90, 23]);
+    assert.notEqual(resolved, fallback, 'fallback must be returned as a new array copy');
+  });
+
+  it('returns bilingual DC Office labels and falls back cleanly for unknown pcode', () => {
+    const dhaka = getDistrictOfficeLabels('BD3026');
+    assert.equal(dhaka.en, 'DC OFFICE · DHAKA');
+    assert.equal(dhaka.bn, 'জেলা প্রশাসকের কার্যালয় · ঢাকা');
+    assert.equal(dhaka.shortEn, 'Dhaka DC Office');
+    assert.equal(dhaka.shortBn, 'ঢাকা জেলা প্রশাসকের কার্যালয়');
+
+    const fallback = getDistrictOfficeLabels('BD9999');
+    assert.equal(fallback.en, 'DC OFFICE');
+    assert.equal(fallback.bn, 'জেলা প্রশাসকের কার্যালয়');
+    assert.ok(fallback.shortEn.length > 0);
+    assert.ok(fallback.shortBn.length > 0);
+  });
+
+  it('keeps every DISTRICT_OFFICE_COORDS key in DISTRICT_SLUG_TO_PCODE within Bangladesh bounds', () => {
+    const slugs = Object.keys(DISTRICT_OFFICE_COORDS);
+    assert.ok(slugs.length >= 22, 'expected DC Office coords for major districts');
+    for (const slug of slugs) {
+      assert.ok(
+        Object.prototype.hasOwnProperty.call(DISTRICT_SLUG_TO_PCODE, slug),
+        `unknown district slug '${slug}'`
+      );
+      const [lng, lat] = DISTRICT_OFFICE_COORDS[slug];
+      assert.ok(lng >= 88 && lng <= 93, `${slug} lng ${lng} out of Bangladesh bounds`);
+      assert.ok(lat >= 20.5 && lat <= 26.8, `${slug} lat ${lat} out of Bangladesh bounds`);
+    }
+  });
+
+  it('builds deterministic theme-aware DC Office crest and orbit badge image IDs', () => {
+    assert.equal(getNewsDcOfficeImageId('light'), 'news-dc-office-light');
+    assert.equal(getNewsDcOfficeImageId('dark'), 'news-dc-office-dark');
+    assert.equal(getNewsOrbitBadgeImageId('light'), 'news-orbit-badge-light');
+    assert.equal(getNewsOrbitBadgeImageId('dark'), 'news-orbit-badge-dark');
+  });
+
+  it('registers news-dc-office-light and news-orbit-badge-light at pixelRatio 2 when canvas is available', () => {
+    const prevDocument = globalThis.document;
+    const prevPath2D = globalThis.Path2D;
+    const added = new Map<string, { data: ImageData; options: { pixelRatio?: number } | undefined }>();
+    const noop = () => {};
+    const makeCtx = (w: number, h: number) => ({
+      clearRect: noop,
+      save: noop,
+      restore: noop,
+      scale: noop,
+      translate: noop,
+      rotate: noop,
+      beginPath: noop,
+      closePath: noop,
+      moveTo: noop,
+      lineTo: noop,
+      quadraticCurveTo: noop,
+      bezierCurveTo: noop,
+      arc: noop,
+      rect: noop,
+      fillRect: noop,
+      fill: noop,
+      stroke: noop,
+      drawImage: noop,
+      getImageData: () => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineJoin: 'round',
+      lineCap: 'round',
+      globalAlpha: 1,
+      globalCompositeOperation: 'source-over',
+      shadowColor: '',
+      shadowBlur: 0,
+      shadowOffsetX: 0,
+      shadowOffsetY: 0,
+    });
+
+    try {
+      (globalThis as Record<string, unknown>).Path2D = class MockPath2D {};
+      (globalThis as Record<string, unknown>).document = {
+        createElement: () => {
+          const canvas = {
+            width: 0,
+            height: 0,
+            getContext: () => makeCtx(canvas.width, canvas.height),
+          };
+          return canvas;
+        },
+      };
+
+      const stubMap = {
+        hasImage: (id: string) => added.has(id),
+        addImage: (id: string, data: ImageData, options?: { pixelRatio?: number }) => {
+          added.set(id, { data, options });
+        },
+      };
+
+      registerNewsMapIcons(stubMap as never, 'light');
+
+      const dcOffice = added.get('news-dc-office-light');
+      const badge = added.get('news-orbit-badge-light');
+      assert.ok(dcOffice, 'expected news-dc-office-light to be registered');
+      assert.equal(dcOffice.data.width, 88);
+      assert.equal(dcOffice.data.height, 88);
+      assert.equal(dcOffice.options?.pixelRatio, 2);
+
+      assert.ok(badge, 'expected news-orbit-badge-light to be registered');
+      assert.equal(badge.data.width, 48);
+      assert.equal(badge.data.height, 30);
+      assert.equal(badge.options?.pixelRatio, 2);
+    } finally {
+      (globalThis as Record<string, unknown>).document = prevDocument;
+      (globalThis as Record<string, unknown>).Path2D = prevPath2D;
+    }
   });
 });
