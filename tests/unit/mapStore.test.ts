@@ -693,6 +693,17 @@ describe('useMapStore v2.2 News & Official Alerts mutations and drawer mutual ex
     store.getState().selectTravelPlace('travel-1', 'map');
     assert.equal(store.getState().newsColocatedFilterIds, null);
     assert.equal(store.getState().newsColocatedTravelOnly, false);
+
+    store.getState().selectDistrict('dhaka', 'map');
+    store.getState().openColocatedNews(null, ['c', 'd'], false);
+    assert.equal(store.getState().selectedDistrictCode, null);
+    assert.equal(store.getState().selectedDistrictPcode, null);
+    assert.deepEqual(store.getState().newsColocatedFilterIds, ['c', 'd']);
+
+    store.getState().selectDistrict('dhaka', 'map');
+    store.getState().openColocatedNews('unknown-district-slug', ['e'], false);
+    assert.equal(store.getState().selectedDistrictCode, null);
+    assert.equal(store.getState().selectedDistrictPcode, null);
   });
 });
 

@@ -1228,7 +1228,10 @@ export const useMapStore = create<MapState>((set, get) => ({
               selectedDistrictCode: slug,
               selectedDistrictPcode: pcode,
             }
-          : {}),
+          : {
+              selectedDistrictCode: null,
+              selectedDistrictPcode: null,
+            }),
         panel: {
           ...state.panel,
           open: true,

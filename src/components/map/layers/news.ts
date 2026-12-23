@@ -36,39 +36,49 @@ export function getNewsLayerFilters(
   timeWindow: NewsTimeWindow | null,
   travelAlertsOnly = false
 ) {
-  const extra: unknown[] = [];
+  const sharedExtra: unknown[] = [];
+  if (timeWindow !== null) {
+    sharedExtra.push(['>=', ['get', 'event_time_epoch'], timeWindow.startEpoch]);
+    if (timeWindow.endEpoch !== null) {
+      sharedExtra.push(['<=', ['get', 'event_time_epoch'], timeWindow.endEpoch]);
+    }
+  }
+  const singleExtra: unknown[] = [];
+  const colocatedExtra: unknown[] = [];
   if (travelAlertsOnly) {
-    extra.push([
+    singleExtra.push(['==', ['get', 'is_travel_alert'], true]);
+    colocatedExtra.push([
       '==',
       ['coalesce', ['get', 'has_travel_alert'], ['get', 'is_travel_alert'], false],
       true,
     ]);
   } else if (newsCategories.length > 0) {
-    extra.push(['in', ['get', 'category'], ['literal', newsCategories]]);
+    const categoryPredicate = ['in', ['get', 'category'], ['literal', newsCategories]];
+    singleExtra.push(categoryPredicate);
+    colocatedExtra.push(categoryPredicate);
   }
-  if (timeWindow !== null) {
-    extra.push(['>=', ['get', 'event_time_epoch'], timeWindow.startEpoch]);
-    if (timeWindow.endEpoch !== null) {
-      extra.push(['<=', ['get', 'event_time_epoch'], timeWindow.endEpoch]);
-    }
-  }
-  const unclusteredPredicates: unknown[] = [
+  singleExtra.push(...sharedExtra);
+  colocatedExtra.push(...sharedExtra);
+
+  const colocatedBasePredicates: unknown[] = [
     ['!', ['has', 'point_count']],
     ['!=', ['get', 'location_precision'], 'National'],
-    ...extra,
+    ...colocatedExtra,
   ];
   const singlePinPredicates: unknown[] = [
-    ...unclusteredPredicates,
+    ['!', ['has', 'point_count']],
+    ['!=', ['get', 'location_precision'], 'National'],
     ['==', ['coalesce', ['get', 'colocated_count'], 1], 1],
+    ...singleExtra,
   ];
-  const allUnclustered = ['all', ...unclusteredPredicates];
+  const allUnclustered = ['all', ...colocatedBasePredicates];
   return {
     exact: [
       'all',
       ['!', ['has', 'point_count']],
       ['==', ['get', 'location_precision'], 'Exact'],
       ['==', ['coalesce', ['get', 'colocated_count'], 1], 1],
-      ...extra,
+      ...singleExtra,
     ],
     upazila: [
       'all',
@@ -78,27 +88,29 @@ export function getNewsLayerFilters(
         ['in', ['get', 'location_precision'], ['literal', ['Exact', 'District-wide', 'National']]],
       ],
       ['==', ['coalesce', ['get', 'colocated_count'], 1], 1],
-      ...extra,
+      ...singleExtra,
     ],
     district: [
       'all',
       ['!', ['has', 'point_count']],
       ['==', ['get', 'location_precision'], 'District-wide'],
       ['==', ['coalesce', ['get', 'colocated_count'], 1], 1],
-      ...extra,
+      ...singleExtra,
     ],
     colocated: [
       'all',
-      ...unclusteredPredicates,
+      ...colocatedBasePredicates,
       ['>=', ['coalesce', ['get', 'colocated_count'], 1], 2],
     ],
     colocatedAlertPip: [
       'all',
-      ...unclusteredPredicates,
+      ...colocatedBasePredicates,
       ['>=', ['coalesce', ['get', 'colocated_count'], 1], 2],
       ['==', ['get', 'has_travel_alert'], true],
     ],
-    alertPip: ['all', ...singlePinPredicates, ['==', ['get', 'is_travel_alert'], true]],
+    alertPip: travelAlertsOnly
+      ? ['all', ...singlePinPredicates]
+      : ['all', ...singlePinPredicates, ['==', ['get', 'is_travel_alert'], true]],
     label: ['all', ...singlePinPredicates],
     allUnclustered,
   };
