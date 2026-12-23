@@ -41,6 +41,7 @@ import {
   getAffectedDistrictSlugs,
   getDevelopingEventAccentColor,
 } from '../layers';
+import { parseColocatedMemberIds } from '../layers/news';
 import { syncMapLayerState } from '../installMapLayers';
 import {
   renderAlertPinTooltip,
@@ -128,6 +129,7 @@ export function useDistrictInteractions({
   const openTravelPin = useMapStore((s) => s.openTravelPin);
   const setHoveredTravelPinId = useMapStore((s) => s.setHoveredTravelPinId);
   const openCoRenderedTravelAlertPin = useMapStore((s) => s.openCoRenderedTravelAlertPin);
+  const openColocatedNews = useMapStore((s) => s.openColocatedNews);
   const openNewsPin = useMapStore((s) => s.openNewsPin);
   const setHoveredNewsPinId = useMapStore((s) => s.setHoveredNewsPinId);
   const openAlertDetail = useMapStore((s) => s.openAlertDetail);
@@ -650,12 +652,13 @@ export function useDistrictInteractions({
         activeDevelopingEventIdRef.current === null
       ) {
         const newsLayers = [
+          'news-pins-colocated-alert-pip',
+          'news-pins-colocated-count',
+          'news-pins-colocated',
           'news-pins-alert-pip',
           'news-pins-exact',
           'news-pins-upazila',
           'news-pins-district',
-          'news-pins-colocated-count',
-          'news-pins-colocated',
           'news-clusters',
         ].filter((id) => map.getLayer(id));
 
@@ -671,11 +674,12 @@ export function useDistrictInteractions({
             clearDistrictHover();
             canvas.style.cursor = 'pointer';
 
-            if (
-              hit.layer.id === 'news-clusters' ||
+            const isColocatedHit =
               hit.layer.id === 'news-pins-colocated' ||
-              hit.layer.id === 'news-pins-colocated-count'
-            ) {
+              hit.layer.id === 'news-pins-colocated-count' ||
+              hit.layer.id === 'news-pins-colocated-alert-pip';
+
+            if (hit.layer.id === 'news-clusters' || isColocatedHit) {
               setNewsHoverState(null);
               const count = Number(
                 hit.properties?.sumCount ??
@@ -687,6 +691,7 @@ export function useDistrictInteractions({
                 renderNewsClusterTooltip(tooltipRef.current, {
                   count,
                   language: languageRef.current,
+                  kind: isColocatedHit ? 'colocated' : 'cluster',
                 });
                 showClampedTooltip(tooltipRef.current, e.point);
               }
@@ -799,38 +804,6 @@ export function useDistrictInteractions({
       }
 
       setAlertHoverState(null);
-
-      // 3. Check Official Public-Safety Alert pins when Alerts overlay is ON
-      if (overlaysRef.current.alerts) {
-        const alertInteractiveLayers = [
-          'alert-pins-glyph',
-          'alert-pins-circle',
-          'alert-pins-ring',
-        ].filter((id) => map.getLayer(id));
-
-        if (alertInteractiveLayers.length > 0) {
-          const queryGeometry: [[number, number], [number, number]] = [
-            [e.point.x - 8, e.point.y - 8],
-            [e.point.x + 8, e.point.y + 8],
-          ];
-          const alertHits = map.queryRenderedFeatures(queryGeometry, {
-            layers: alertInteractiveLayers,
-          });
-          if (alertHits.length > 0) {
-            const hit = alertHits[0];
-            if (hit.properties?.pin_type === ALERT_OVERLAY_SPEC.pin_type) {
-              const alertId = String(hit.properties.id ?? hit.id ?? '');
-              if (!alertId) return;
-              const coords: [number, number] =
-                hit.geometry.type === 'Point'
-                  ? (hit.geometry.coordinates as [number, number])
-                  : [e.lngLat.lng, e.lngLat.lat];
-              openAlertDetail(alertId, coords);
-              return;
-            }
-          }
-        }
-      }
 
       const interactiveLayers = [
         'districts-alert-badge',
@@ -1045,12 +1018,13 @@ export function useDistrictInteractions({
         activeDevelopingEventIdRef.current === null
       ) {
         const newsInteractiveLayers = [
+          'news-pins-colocated-alert-pip',
+          'news-pins-colocated-count',
+          'news-pins-colocated',
           'news-pins-alert-pip',
           'news-pins-exact',
           'news-pins-upazila',
           'news-pins-district',
-          'news-pins-colocated-count',
-          'news-pins-colocated',
           'news-clusters',
         ].filter((id) => map.getLayer(id));
 
@@ -1085,12 +1059,15 @@ export function useDistrictInteractions({
 
             if (
               hit.layer.id === 'news-pins-colocated' ||
-              hit.layer.id === 'news-pins-colocated-count'
+              hit.layer.id === 'news-pins-colocated-count' ||
+              hit.layer.id === 'news-pins-colocated-alert-pip'
             ) {
+              const memberIds = parseColocatedMemberIds(
+                hit.properties?.colocated_member_ids,
+                hit.properties?.id ?? hit.id
+              );
               const slug = districtPcodeToSlug(String(hit.properties?.district_id ?? ''));
-              if (slug) {
-                selectDistrict(slug, 'news');
-              }
+              openColocatedNews(slug, memberIds, lensRef.current === 'travel');
               return;
             }
 
@@ -1203,6 +1180,7 @@ export function useDistrictInteractions({
     openFoodPin,
     openTravelPin,
     openCoRenderedTravelAlertPin,
+    openColocatedNews,
     openNewsPin,
     openAlertDetail,
     selectEventStep,
@@ -1253,6 +1231,8 @@ export function useDistrictInteractions({
     }
 
     if (!selectedDistrictCode || cameraRestoredRef.current) return;
+    // Clicking a colocated pill at high zoom must not zoom back out to the district overview
+    if (useMapStore.getState().newsColocatedFilterIds !== null) return;
     // A place, story, alert or event over the district frames its own pin
     if (!resolveV2PanelCamera(useMapStore.getState()).districtOpen) return;
     flyToDistrict(selectedDistrictCode);
@@ -1314,14 +1294,26 @@ export function useDistrictInteractions({
     }
 
     if (
-      effectiveLens !== 'news' &&
-      !(effectiveLens === 'travel' && travelShowNewsAlerts) &&
-      tooltipRef.current &&
+      ((effectiveLens !== 'news' &&
+        !(effectiveLens === 'travel' && travelShowNewsAlerts)) ||
+        activeDevelopingEventId !== null) &&
       hoveredNewsIdRef.current !== null
     ) {
+      if (map.getSource('news-pins')) {
+        try {
+          map.setFeatureState(
+            { source: 'news-pins', id: hoveredNewsIdRef.current },
+            { hover: false }
+          );
+        } catch {
+          // Ignore transient source transition
+        }
+      }
       hoveredNewsIdRef.current = null;
       setHoveredNewsPinId(null);
-      tooltipRef.current.style.display = 'none';
+      if (tooltipRef.current) {
+        tooltipRef.current.style.display = 'none';
+      }
     }
   }, [
     map,

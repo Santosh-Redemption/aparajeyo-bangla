@@ -356,6 +356,34 @@ export function prepareAdaptiveDensityNewsFeatures(
 }
 
 /**
+ * Safely parses `colocated_member_ids` from MapLibre rendered feature properties,
+ * handling both `string[]` and JSON-stringified arrays without throwing.
+ */
+export function parseColocatedMemberIds(raw: unknown, fallbackId?: unknown): string[] {
+  const normalizeList = (items: unknown[]): string[] =>
+    items.map((item) => String(item ?? '').trim()).filter((id) => id.length > 0);
+
+  if (Array.isArray(raw)) {
+    const ids = normalizeList(raw);
+    if (ids.length > 0) return ids;
+  } else if (typeof raw === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const ids = normalizeList(parsed);
+        if (ids.length > 0) return ids;
+      }
+    } catch {
+      // Fall through to fallbackId when JSON is invalid
+    }
+  }
+
+  const fallback =
+    fallbackId !== undefined && fallbackId !== null ? String(fallbackId).trim() : '';
+  return fallback.length > 0 ? [fallback] : [];
+}
+
+/**
  * Maps every member ID in `colocated_member_ids` (or feature `id`) to its
  * displayed representative feature `id`.
  */

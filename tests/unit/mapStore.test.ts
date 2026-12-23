@@ -46,6 +46,8 @@ function resetStore() {
     newsDate: '2026-12-08',
     newsScrubberMinute: null,
     newsCategories: [],
+    newsColocatedFilterIds: null,
+    newsColocatedTravelOnly: false,
     newsDaySlice: null,
     travelNewsAlertsSlice: null,
     newsNationalClusters: [],
@@ -647,6 +649,50 @@ describe('useMapStore v2.2 News & Official Alerts mutations and drawer mutual ex
     store.getState().toggleTravelSeason('winter');
     assert.deepEqual(store.getState().travelCategories, ['beach_coast']);
     assert.deepEqual(store.getState().travelSeasons, ['winter']);
+  });
+
+  it('opens colocated news preserving travel lens and resets colocated filters on navigation', () => {
+    const store = useMapStore;
+
+    store.getState().setLens('travel');
+    store.getState().openColocatedNews('dhaka', ['a', 'b'], true);
+
+    assert.equal(store.getState().lens, 'travel');
+    assert.equal(store.getState().panel.open, true);
+    assert.equal(store.getState().panel.section, 'news');
+    assert.equal(store.getState().selectedDistrictCode, 'dhaka');
+    assert.equal(store.getState().selectedDistrictPcode, 'BD3026');
+    assert.deepEqual(store.getState().newsColocatedFilterIds, ['a', 'b']);
+    assert.equal(store.getState().newsColocatedTravelOnly, true);
+
+    store.getState().clearNewsColocatedFilter();
+    assert.equal(store.getState().newsColocatedFilterIds, null);
+    assert.equal(store.getState().newsColocatedTravelOnly, false);
+
+    store.getState().openColocatedNews('dhaka', ['a', 'b'], true);
+    store.getState().selectDistrict('sylhet', 'map');
+    assert.equal(store.getState().newsColocatedFilterIds, null);
+    assert.equal(store.getState().newsColocatedTravelOnly, false);
+
+    store.getState().openColocatedNews('dhaka', ['a', 'b'], true);
+    store.getState().closePanel();
+    assert.equal(store.getState().newsColocatedFilterIds, null);
+    assert.equal(store.getState().newsColocatedTravelOnly, false);
+
+    store.getState().openColocatedNews('dhaka', ['a', 'b'], true);
+    store.getState().setLens('news');
+    assert.equal(store.getState().newsColocatedFilterIds, null);
+    assert.equal(store.getState().newsColocatedTravelOnly, false);
+
+    store.getState().openColocatedNews('dhaka', ['a', 'b'], false);
+    store.getState().selectPlace('food-1', 'map');
+    assert.equal(store.getState().newsColocatedFilterIds, null);
+    assert.equal(store.getState().newsColocatedTravelOnly, false);
+
+    store.getState().openColocatedNews('dhaka', ['a', 'b'], false);
+    store.getState().selectTravelPlace('travel-1', 'map');
+    assert.equal(store.getState().newsColocatedFilterIds, null);
+    assert.equal(store.getState().newsColocatedTravelOnly, false);
   });
 });
 

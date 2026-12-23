@@ -185,6 +185,10 @@ export const MAP_COPY = {
     en: 'Click to expand cluster',
     bn: 'বিস্তারিত দেখতে ক্লিক করুন',
   },
+  'tooltip.colocatedStories': {
+    en: 'Click to view stories at this location',
+    bn: 'এই স্থানের সংবাদগুলো দেখতে ক্লিক করুন',
+  },
   'tooltip.alertSingular': { en: '{n} alert', bn: '{n}টি সতর্কতা' },
   'tooltip.alertPlural': { en: '{n} alerts', bn: '{n}টি সতর্কতা' },
   'tooltip.newsCount': { en: '{n} news', bn: '{n}টি খবর' },

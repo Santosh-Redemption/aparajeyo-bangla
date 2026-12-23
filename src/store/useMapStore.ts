@@ -234,6 +234,8 @@ export interface MapState {
   newsDate: string;
   newsScrubberMinute: number | null;
   newsCategories: ContractNewsCategory[];
+  newsColocatedFilterIds: string[] | null;
+  newsColocatedTravelOnly: boolean;
   newsDaySlice: NewsDaySliceFeatureCollection | null;
   newsNationalClusters: NewsPinDetail[];
   newsStatus: NewsStatus;
@@ -344,6 +346,12 @@ export interface MapState {
   setNewsScrubberMinute: (minute: number | null) => void;
   toggleNewsCategory: (category: ContractNewsCategory) => void;
   clearNewsCategories: () => void;
+  openColocatedNews: (
+    slug: string | null,
+    memberIds: string[],
+    travelOnly: boolean
+  ) => void;
+  clearNewsColocatedFilter: () => void;
   setNewsDaySlice: (fc: NewsDaySliceFeatureCollection | null) => void;
   upsertNewsFeature: (feature: NewsPinFeature) => void;
   removeNewsFeature: (payload: ClusterRemovedPayload) => void;
@@ -521,6 +529,8 @@ export const useMapStore = create<MapState>((set, get) => ({
   newsDate: getTodayBstDate(),
   newsScrubberMinute: null,
   newsCategories: [],
+  newsColocatedFilterIds: null,
+  newsColocatedTravelOnly: false,
   newsDaySlice: null,
   newsNationalClusters: [],
   newsStatus: {
@@ -623,6 +633,8 @@ export const useMapStore = create<MapState>((set, get) => ({
           isTravelListOpen: leavingTravel ? false : state.isTravelListOpen,
           selectedAlertId: null,
           alertFlyToCoordinates: null,
+          newsColocatedFilterIds: null,
+          newsColocatedTravelOnly: false,
           ...newsCleanup,
         };
       }
@@ -649,6 +661,8 @@ export const useMapStore = create<MapState>((set, get) => ({
           isTravelListOpen: leavingTravel ? false : state.isTravelListOpen,
           selectedAlertId: null,
           alertFlyToCoordinates: null,
+          newsColocatedFilterIds: null,
+          newsColocatedTravelOnly: false,
           ...newsCleanup,
         };
       }
@@ -668,6 +682,8 @@ export const useMapStore = create<MapState>((set, get) => ({
         isTravelListOpen: leavingTravel ? false : state.isTravelListOpen,
         selectedAlertId: null,
         alertFlyToCoordinates: null,
+        newsColocatedFilterIds: null,
+        newsColocatedTravelOnly: false,
         ...newsCleanup,
       };
     });
@@ -827,6 +843,8 @@ export const useMapStore = create<MapState>((set, get) => ({
         travelFlyToCoordinates: null,
         selectedNewsPinId: null,
         newsFlyToCoordinates: null,
+        newsColocatedFilterIds: null,
+        newsColocatedTravelOnly: false,
         selectedAlertId: null,
         alertFlyToCoordinates: null,
         ...CLEARED_DEVELOPING_EVENT_STATE,
@@ -853,6 +871,8 @@ export const useMapStore = create<MapState>((set, get) => ({
       isTravelListOpen: false,
       selectedNewsPinId: null,
       newsFlyToCoordinates: null,
+      newsColocatedFilterIds: null,
+      newsColocatedTravelOnly: false,
       selectedAlertId: null,
       alertFlyToCoordinates: null,
       ...CLEARED_DEVELOPING_EVENT_STATE,
@@ -878,6 +898,8 @@ export const useMapStore = create<MapState>((set, get) => ({
       isFoodListOpen: false,
       selectedNewsPinId: null,
       newsFlyToCoordinates: null,
+      newsColocatedFilterIds: null,
+      newsColocatedTravelOnly: false,
       selectedAlertId: null,
       alertFlyToCoordinates: null,
       ...CLEARED_DEVELOPING_EVENT_STATE,
@@ -942,6 +964,8 @@ export const useMapStore = create<MapState>((set, get) => ({
       travelFlyToCoordinates: null,
       selectedNewsPinId: null,
       newsFlyToCoordinates: null,
+      newsColocatedFilterIds: null,
+      newsColocatedTravelOnly: false,
       selectedAlertId: null,
       alertFlyToCoordinates: null,
     })),
@@ -1192,6 +1216,42 @@ export const useMapStore = create<MapState>((set, get) => ({
       return { newsCategories: next };
     }),
   clearNewsCategories: () => set({ newsCategories: [] }),
+  openColocatedNews: (slug, memberIds, travelOnly) => {
+    developingEventDetailSeq += 1;
+    set((state) => {
+      const pcode = slug ? districtSlugToPcode(slug) : null;
+      const hasValidDistrict = Boolean(slug && pcode);
+      return {
+        ...(hasValidDistrict
+          ? {
+              selection: { kind: 'district' as const, slug: slug as string },
+              selectedDistrictCode: slug,
+              selectedDistrictPcode: pcode,
+            }
+          : {}),
+        panel: {
+          ...state.panel,
+          open: true,
+          section: 'news',
+          minimized: false,
+          source: 'news',
+        },
+        newsColocatedFilterIds: [...memberIds],
+        newsColocatedTravelOnly: travelOnly,
+        selectedFoodPinId: null,
+        foodFlyToCoordinates: null,
+        selectedTravelPinId: null,
+        travelFlyToCoordinates: null,
+        selectedNewsPinId: null,
+        newsFlyToCoordinates: null,
+        selectedAlertId: null,
+        alertFlyToCoordinates: null,
+        ...CLEARED_DEVELOPING_EVENT_STATE,
+      };
+    });
+  },
+  clearNewsColocatedFilter: () =>
+    set({ newsColocatedFilterIds: null, newsColocatedTravelOnly: false }),
   setNewsDaySlice: (newsDaySlice) => set({ newsDaySlice }),
   upsertNewsFeature: (feature) =>
     set((state) => {

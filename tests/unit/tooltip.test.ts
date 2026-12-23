@@ -9,6 +9,7 @@ import {
   type TooltipDocumentLike,
   type TooltipElementLike,
 } from '../../src/lib/mapTooltip';
+import { parseColocatedMemberIds } from '../../src/components/map/layers/news';
 
 class FakeElement implements TooltipElementLike<FakeElement> {
   tagName: string;
@@ -181,6 +182,58 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
       distNodes.some((n) => n.textContent?.includes('5') && n.className.includes('text-slate-100')),
       'district news count must use text-slate-100'
     );
+  });
+
+  it('renders colocated hint copy for kind=colocated (EN/BN) and keeps cluster copy by default', () => {
+    const colocatedEn = new FakeElement('div');
+    renderNewsClusterTooltip(
+      colocatedEn,
+      { count: 3, language: 'en', kind: 'colocated' },
+      fakeDoc
+    );
+    assert.ok(
+      collectNodes(colocatedEn).some(
+        (n) => n.textContent === 'Click to view stories at this location'
+      )
+    );
+
+    const colocatedBn = new FakeElement('div');
+    renderNewsClusterTooltip(
+      colocatedBn,
+      { count: 3, language: 'bn', kind: 'colocated' },
+      fakeDoc
+    );
+    assert.ok(
+      collectNodes(colocatedBn).some(
+        (n) => n.textContent === 'এই স্থানের সংবাদগুলো দেখতে ক্লিক করুন'
+      )
+    );
+
+    const clusterDefault = new FakeElement('div');
+    renderNewsClusterTooltip(clusterDefault, { count: 4, language: 'en' }, fakeDoc);
+    assert.ok(
+      collectNodes(clusterDefault).some((n) => n.textContent === 'Click to expand cluster')
+    );
+
+    const clusterExplicit = new FakeElement('div');
+    renderNewsClusterTooltip(
+      clusterExplicit,
+      { count: 4, language: 'en', kind: 'cluster' },
+      fakeDoc
+    );
+    assert.ok(
+      collectNodes(clusterExplicit).some((n) => n.textContent === 'Click to expand cluster')
+    );
+  });
+
+  it('parses colocated_member_ids from arrays, JSON strings, and invalid values safely', () => {
+    assert.deepEqual(parseColocatedMemberIds('["id-1","id-2"]'), ['id-1', 'id-2']);
+    assert.deepEqual(parseColocatedMemberIds(['id-1']), ['id-1']);
+    assert.deepEqual(parseColocatedMemberIds('{not-valid-json', 'fallback-id'), ['fallback-id']);
+    assert.deepEqual(parseColocatedMemberIds(null, 'fallback-id'), ['fallback-id']);
+    assert.deepEqual(parseColocatedMemberIds('[]', 'fallback-id'), ['fallback-id']);
+    assert.deepEqual(parseColocatedMemberIds('{"a":1}', 'fallback-id'), ['fallback-id']);
+    assert.deepEqual(parseColocatedMemberIds(undefined), []);
   });
 });
 

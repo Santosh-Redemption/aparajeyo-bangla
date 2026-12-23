@@ -58,6 +58,7 @@ export interface TravelPinTooltipData {
 export interface NewsClusterTooltipData {
   count: number;
   language: Language;
+  kind?: 'cluster' | 'colocated';
 }
 
 export interface NewsPinTooltipData {
@@ -363,7 +364,9 @@ export function renderNewsClusterTooltip<TNode extends TooltipElementLike<TNode>
     doc,
     'div',
     'text-[11px] text-slate-400 mt-0.5',
-    t('tooltip.expandCluster', data.language)
+    data.kind === 'colocated'
+      ? t('tooltip.colocatedStories', data.language)
+      : t('tooltip.expandCluster', data.language)
   );
   container.replaceChildren(countRow, hintRow);
 }
