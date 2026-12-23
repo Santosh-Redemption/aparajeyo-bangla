@@ -10,8 +10,10 @@ import {
   type AlertDetail,
   type AlertOverlayFeatureCollection,
   type AlertUpsertedPayload,
+  type NewsPinDetail,
   type NewsPinFeature,
 } from '../../src/features/news';
+import type { WeatherOverlayResponse } from '../../src/features/weather';
 import { applyParsedV2UrlToStore } from '../../src/lib/mapHistory';
 import { parseV2UrlState } from '../../src/lib/mapUrlState';
 
@@ -67,6 +69,10 @@ function resetStore() {
     weatherHour: null,
     weatherOverlay: null,
     weatherStatus: { loading: false, source: null, error: null },
+    activeDevelopingEventId: null,
+    activeDevelopingEventDetail: null,
+    selectedEventBstDate: null,
+    selectedEventStepId: null,
   });
 }
 
@@ -846,5 +852,229 @@ describe('useMapStore district switch moves the lens district filter', () => {
 
     assert.equal(state().selectedDistrictPcode, 'BD5088');
     assert.equal(state().foodDistrictPcode, null);
+  });
+});
+
+describe('useMapStore Task 1 state integrity fixes', () => {
+  beforeEach(() => {
+    resetStore();
+  });
+
+  it('preserves weather metric, hour, and overlay when selecting a district while weather is active', () => {
+    const store = useMapStore;
+    const weatherOverlay = {
+      overlay: 'weather',
+      schema_version: 1,
+      issued_at: '2026-12-08T10:00:00+06:00',
+      window_start: '2026-12-08T10:00:00+06:00',
+      window_hours: 24,
+      timezone: 'Asia/Dhaka',
+      districts: [],
+    } as unknown as WeatherOverlayResponse;
+
+    store.getState().setOverlay('weather', true);
+    store.getState().setWeatherMetric('temp');
+    store.getState().setWeatherHour(14);
+    store.getState().setWeatherOverlay(weatherOverlay);
+    store.getState().setWeatherStatus({ loading: false, source: 'live', error: null });
+
+    store.getState().selectDistrict('dhaka', 'map');
+
+    assert.equal(store.getState().overlays.weather, true);
+    assert.equal(store.getState().weatherMetric, 'temp');
+    assert.equal(store.getState().weatherHour, 14);
+    assert.notEqual(store.getState().weatherOverlay, null);
+    assert.equal(store.getState().weatherStatus.source, 'live');
+  });
+
+  it('unminimizes the panel when setPanelDetent is called with the same or a different detent', () => {
+    const store = useMapStore;
+    store.getState().selectDistrict('dhaka', 'map');
+    store.getState().setPanelDetent('full');
+    store.getState().setPanelMinimized(true);
+    assert.equal(store.getState().panel.minimized, true);
+    assert.equal(store.getState().panel.detent, 'full');
+
+    store.getState().setPanelDetent('full');
+    assert.equal(store.getState().panel.minimized, false);
+    assert.equal(store.getState().panel.detent, 'full');
+
+    store.getState().setPanelMinimized(true);
+    store.getState().setPanelDetent('half');
+    assert.equal(store.getState().panel.minimized, false);
+    assert.equal(store.getState().panel.detent, 'half');
+  });
+
+  it('clears stale news pin, colocated state, and developing event in selectStory', () => {
+    const store = useMapStore;
+    useMapStore.setState({
+      selectedNewsPinId: 'old-pin',
+      newsFlyToCoordinates: [90.4, 23.8],
+      newsColocatedFilterIds: ['a', 'b'],
+      newsColocatedTravelOnly: true,
+      newsColocatedCategory: 'crime',
+      newsColocatedLabel: 'DC Office · Dhaka',
+      activeDevelopingEventId: 'ev-1',
+    });
+
+    store.getState().selectStory('story-1', 'search', 'dhaka');
+
+    assert.equal(store.getState().selectedNewsPinId, null);
+    assert.equal(store.getState().newsFlyToCoordinates, null);
+    assert.equal(store.getState().newsColocatedFilterIds, null);
+    assert.equal(store.getState().newsColocatedTravelOnly, false);
+    assert.equal(store.getState().newsColocatedCategory, 'all');
+    assert.equal(store.getState().newsColocatedLabel, null);
+    assert.equal(store.getState().activeDevelopingEventId, null);
+    assert.deepEqual(store.getState().selection, { kind: 'story', id: 'story-1' });
+    assert.equal(store.getState().selectedDistrictCode, 'dhaka');
+    assert.equal(store.getState().selectedDistrictPcode, 'BD3026');
+  });
+
+  it('clears colocated news state when setNewsDate changes the date', () => {
+    const store = useMapStore;
+    store.getState().openColocatedNews('dhaka', ['a', 'b'], true, {
+      initialCategory: 'transport',
+      scopeLabel: 'Highway Stack',
+    });
+
+    store.getState().setNewsDate('2026-12-08');
+    assert.deepEqual(store.getState().newsColocatedFilterIds, ['a', 'b']);
+
+    store.getState().setNewsDate('2026-12-09');
+    assert.equal(store.getState().newsColocatedFilterIds, null);
+    assert.equal(store.getState().newsColocatedTravelOnly, false);
+    assert.equal(store.getState().newsColocatedCategory, 'all');
+    assert.equal(store.getState().newsColocatedLabel, null);
+  });
+
+  it('clears selection in openColocatedNews when district slug is null or invalid', () => {
+    const store = useMapStore;
+    store.getState().selectDistrict('dhaka', 'map');
+    assert.deepEqual(store.getState().selection, { kind: 'district', slug: 'dhaka' });
+
+    store.getState().openColocatedNews(null, ['a'], false);
+    assert.equal(store.getState().selection, null);
+    assert.equal(store.getState().selectedDistrictCode, null);
+    assert.equal(store.getState().selectedDistrictPcode, null);
+  });
+
+  it('enables alerts overlay, disables weather overlay, and clears food/news hover & colocated state in openAlertDetail', () => {
+    const store = useMapStore;
+    useMapStore.setState({
+      overlays: { alerts: false, weather: true, labels: 'auto' },
+      isFoodListOpen: true,
+      hoveredFoodPinId: 'food-1',
+      hoveredNewsPinId: 'news-1',
+      newsColocatedFilterIds: ['a'],
+      newsColocatedTravelOnly: true,
+      newsColocatedCategory: 'crime',
+      newsColocatedLabel: 'DC Office · Dhaka',
+    });
+
+    store.getState().openAlertDetail('alert-1', [90.4, 23.8]);
+
+    assert.equal(store.getState().overlays.alerts, true);
+    assert.equal(store.getState().overlays.weather, false);
+    assert.equal(store.getState().isFoodListOpen, false);
+    assert.equal(store.getState().hoveredFoodPinId, null);
+    assert.equal(store.getState().hoveredNewsPinId, null);
+    assert.equal(store.getState().newsColocatedFilterIds, null);
+    assert.equal(store.getState().newsColocatedTravelOnly, false);
+    assert.equal(store.getState().newsColocatedCategory, 'all');
+    assert.equal(store.getState().newsColocatedLabel, null);
+  });
+
+  it('clears colocated news state on openNewsPin, openCoRenderedTravelAlertPin, and setOverlay alerts/weather', () => {
+    const store = useMapStore;
+
+    const seedColocated = () =>
+      store.getState().openColocatedNews('dhaka', ['a'], true, {
+        initialCategory: 'crime',
+        scopeLabel: 'Scope',
+      });
+
+    seedColocated();
+    useMapStore.setState({ isFoodListOpen: true });
+    store.getState().openNewsPin('news-1', [90.4, 23.8]);
+    assert.equal(store.getState().isFoodListOpen, false);
+    assert.equal(store.getState().newsColocatedFilterIds, null);
+    assert.equal(store.getState().newsColocatedCategory, 'all');
+    assert.equal(store.getState().newsColocatedLabel, null);
+
+    seedColocated();
+    store.getState().openCoRenderedTravelAlertPin('news-2', [90.4, 23.8]);
+    assert.equal(store.getState().newsColocatedFilterIds, null);
+    assert.equal(store.getState().newsColocatedTravelOnly, false);
+    assert.equal(store.getState().newsColocatedCategory, 'all');
+    assert.equal(store.getState().newsColocatedLabel, null);
+
+    seedColocated();
+    store.getState().setOverlay('alerts', true);
+    assert.equal(store.getState().newsColocatedFilterIds, null);
+
+    seedColocated();
+    store.getState().setOverlay('weather', true);
+    assert.equal(store.getState().newsColocatedFilterIds, null);
+  });
+
+  it('filters newsNationalClusters and updates story selection on removeNewsFeature even when slices are null', () => {
+    const store = useMapStore;
+    const nat1: NewsPinDetail = {
+      id: 'nat-1',
+      pin_type: 'news',
+      district_id: null,
+      district_name_en: null,
+      district_name_bn: null,
+      upazila_id: null,
+      upazila_name_en: null,
+      upazila_name_bn: null,
+      location_precision: 'National',
+      resolved_landmark: null,
+      coordinates: null,
+      category: 'politics',
+      is_travel_alert: false,
+      event_time: '2026-12-08T10:00:00+06:00',
+      event_time_epoch: bstDateMinuteToEpoch('2026-12-08', 600),
+      event_time_confidence: 'high',
+      published_time: '2026-12-08T10:05:00+06:00',
+      headline_en: 'National 1',
+      headline_bn: 'জাতীয় ১',
+      summary_en: 'Summary 1',
+      summary_bn: 'সারাংশ ১',
+      corroboration_index: 80,
+      coverage_breakdown: {
+        international_count: 0,
+        national_count: 2,
+        local_count: 0,
+        unique_original_count: 2,
+        syndicated_duplicate_count: 0,
+      },
+      fact_attributions: [],
+      sources: [],
+      portal_url: 'https://example.com/nat-1',
+    };
+    const nat2: NewsPinDetail = { ...nat1, id: 'nat-2', headline_en: 'National 2' };
+
+    useMapStore.setState({
+      newsDaySlice: null,
+      travelNewsAlertsSlice: null,
+      newsNationalClusters: [nat1, nat2],
+      selection: { kind: 'story', id: 'nat-1' },
+      selectedNewsPinId: 'nat-1',
+    });
+
+    store.getState().removeNewsFeature({
+      id: 'nat-1',
+      date: '2026-12-08',
+      merged_into_id: 'nat-2',
+    });
+
+    assert.deepEqual(
+      store.getState().newsNationalClusters.map((item) => item.id),
+      ['nat-2']
+    );
+    assert.deepEqual(store.getState().selection, { kind: 'story', id: 'nat-2' });
+    assert.equal(store.getState().selectedNewsPinId, 'nat-2');
   });
 });
