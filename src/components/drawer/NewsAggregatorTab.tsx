@@ -327,6 +327,14 @@ export function formatColocatedBannerText(
     : `Showing ${formattedCount} ${count === 1 ? 'story' : 'stories'} at this location`;
 }
 
+export function buildNewsColocatedScopeKey(
+  effectivePcode: string | null,
+  category: ContractNewsCategory | 'all',
+  filterIds: readonly string[] | null
+): string {
+  return `${effectivePcode ?? ''}:${category}:${filterIds ? filterIds.join(',') : ''}`;
+}
+
 function LiveNewsDistrictView({
   features,
   language,
@@ -529,6 +537,9 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
   const clearNewsColocatedFilter = useMapStore((s) => s.clearNewsColocatedFilter);
   const storeDistrictPcode = useMapStore((s) => s.selectedDistrictPcode);
   const openNewsPin = useMapStore((s) => s.openNewsPin);
+  const openCoRenderedTravelAlertPin = useMapStore(
+    (s) => s.openCoRenderedTravelAlertPin
+  );
   const theme = useMapStore((s) => s.theme);
   const isDark = theme === 'dark';
 
@@ -611,9 +622,11 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
   }, [news, activeCategory, selectedOutlet]);
 
   if (liveDistrictFeatures !== null) {
-    const colocatedScopeKey = `${newsColocatedCategory}:${
-      newsColocatedFilterIds ? newsColocatedFilterIds.join(',') : ''
-    }`;
+    const colocatedScopeKey = buildNewsColocatedScopeKey(
+      effectivePcode ?? null,
+      newsColocatedCategory,
+      newsColocatedFilterIds
+    );
     return (
       <LiveNewsDistrictView
         key={colocatedScopeKey}
@@ -624,7 +637,11 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
         colocatedCount={newsColocatedFilterIds !== null ? liveDistrictFeatures.length : null}
         colocatedLabel={newsColocatedLabel}
         onClearColocated={clearNewsColocatedFilter}
-        onSelectPin={(feature) => openNewsPin(feature.id, feature.geometry.coordinates)}
+        onSelectPin={(feature) =>
+          newsColocatedTravelOnly
+            ? openCoRenderedTravelAlertPin(feature.id, feature.geometry.coordinates)
+            : openNewsPin(feature.id, feature.geometry.coordinates)
+        }
       />
     );
   }

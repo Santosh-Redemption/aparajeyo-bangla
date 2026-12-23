@@ -172,6 +172,23 @@ export interface DistrictPanelV2Props {
   headingId?: string;
   onRequestClose?: () => void;
   entries?: readonly MapRegistryEntry[];
+  isMobile?: boolean;
+}
+
+export function shouldRenderLiveNewsTab({
+  hasLiveNewsApi,
+  newsDaySlice,
+  newsColocatedTravelOnly,
+  travelNewsAlertsSlice,
+}: {
+  hasLiveNewsApi: boolean;
+  newsDaySlice: unknown | null;
+  newsColocatedTravelOnly: boolean;
+  travelNewsAlertsSlice: unknown | null;
+}): boolean {
+  if (!hasLiveNewsApi) return true;
+  if (newsDaySlice !== null) return true;
+  return newsColocatedTravelOnly && travelNewsAlertsSlice !== null;
 }
 
 /**
@@ -182,6 +199,7 @@ export function DistrictPanelV2({
   headingId = 'map-panel-heading',
   onRequestClose,
   entries = MAP_REGISTRY,
+  isMobile = false,
 }: DistrictPanelV2Props) {
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
   const isPanelOpen = useMapStore(
@@ -207,6 +225,8 @@ export function DistrictPanelV2({
   const alertsStoreStatus = useMapStore((s) => s.alertsStatus);
   const openAlertDetail = useMapStore((s) => s.openAlertDetail);
   const newsDaySlice = useMapStore((s) => s.newsDaySlice);
+  const travelNewsAlertsSlice = useMapStore((s) => s.travelNewsAlertsSlice);
+  const newsColocatedTravelOnly = useMapStore((s) => s.newsColocatedTravelOnly);
   const newsDate = useMapStore((s) => s.newsDate);
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
@@ -629,16 +649,18 @@ export function DistrictPanelV2({
 
             {/* Floating neo-brutalist minimize & close buttons */}
             <div className="absolute right-2.5 top-2.5 flex items-center gap-1.5">
-              <button
-                type="button"
-                data-testid="district-panel-minimize"
-                onClick={() => setPanelMinimized(true)}
-                aria-label={t('panel.sheet.collapse', language)}
-                aria-expanded={true}
-                className={HEADER_BUTTON_CLASS}
-              >
-                <ChevronUp size={17} aria-hidden="true" />
-              </button>
+              {!(isMobile && isPeek) && (
+                <button
+                  type="button"
+                  data-testid="district-panel-minimize"
+                  onClick={() => setPanelMinimized(true)}
+                  aria-label={t('panel.sheet.collapse', language)}
+                  aria-expanded={true}
+                  className={HEADER_BUTTON_CLASS}
+                >
+                  <ChevronUp size={17} aria-hidden="true" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onRequestClose ?? closePanel}
@@ -731,7 +753,7 @@ export function DistrictPanelV2({
             </div>
 
             {/* Mobile peek fallback action buttons (since banner is hidden at peek) */}
-            {isPeek && (
+            {isMobile && isPeek && (
               <div className="hidden max-md:flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
@@ -1159,7 +1181,12 @@ export function DistrictPanelV2({
                   {t('hud.sampleData', language)}
                 </span>
               )}
-              {hasLiveNewsApi && newsDaySlice === null ? (
+              {!shouldRenderLiveNewsTab({
+                hasLiveNewsApi,
+                newsDaySlice,
+                newsColocatedTravelOnly,
+                travelNewsAlertsSlice,
+              }) ? (
                 // Never fall back to the built-in stories here: they would pass for live news
                 newsFetchFailed ? (
                   <p

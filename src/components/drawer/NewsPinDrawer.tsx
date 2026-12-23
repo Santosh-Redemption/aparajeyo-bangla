@@ -84,6 +84,16 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
   } | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [retrySeq, setRetrySeq] = useState(0);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        clearTimeout(copiedTimerRef.current);
+        copiedTimerRef.current = null;
+      }
+    };
+  }, [selectedNewsPinId]);
 
   const cachedNationalDetail = useMemo(
     () =>
@@ -144,7 +154,14 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
         if (cancelled) return;
         setFetchState({ pinId, retrySeq: seq, detail: data, error: null });
         if (data.coordinates) {
-          setNewsFlyToCoordinates(data.coordinates);
+          const prev = useMapStore.getState().newsFlyToCoordinates;
+          const isSame =
+            prev !== null &&
+            Math.abs(prev[0] - data.coordinates[0]) < 1e-6 &&
+            Math.abs(prev[1] - data.coordinates[1]) < 1e-6;
+          if (!isSame) {
+            setNewsFlyToCoordinates(data.coordinates);
+          }
         }
       })
       .catch((err: unknown) => {
@@ -204,7 +221,13 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
     try {
       await navigator.clipboard.writeText(absolute);
       setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 1800);
+      if (copiedTimerRef.current !== null) {
+        clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = setTimeout(() => {
+        copiedTimerRef.current = null;
+        setCopiedLink(false);
+      }, 1800);
     } catch {
       window.history.replaceState(null, '', relative);
     }

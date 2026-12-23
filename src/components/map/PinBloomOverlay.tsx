@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Marker, type Map as MapLibreMap } from 'maplibre-gl';
 import { SUGGESTED_CATEGORY_STYLE } from '@/features/food';
@@ -34,6 +34,7 @@ import {
   computeOrbitalBloomOffsets,
   computeOrbitalBloomRadius,
 } from './newsBloomGeometry';
+import { attachNativeBloomEventGuards } from './bloomEventGuards';
 import type { FoodBloomGroup } from './layers/food';
 import type { TravelBloomGroup } from './layers/travel';
 import type { AlertBloomGroup } from './layers/alerts';
@@ -334,50 +335,89 @@ export default function PinBloomOverlay({
       ? hoverTipState.text
       : null;
 
+  const hoveredId = hoveredModel?.id ?? null;
+  const hoveredLng = hoveredModel?.coordinates[0] ?? null;
+  const hoveredLat = hoveredModel?.coordinates[1] ?? null;
+  const activeId = activeModel?.id ?? null;
+  const activeLng = activeModel?.coordinates[0] ?? null;
+  const activeLat = activeModel?.coordinates[1] ?? null;
+
+  const peekMarkerRef = useRef<Marker | null>(null);
+  const peekCoordsRef = useRef<[number, number] | null>(null);
+  const activeMarkerRef = useRef<Marker | null>(null);
+  const activeCoordsRef = useRef<[number, number] | null>(null);
+
   const peekContainer = useMemo(() => {
-    if (typeof document === 'undefined' || !map || !hoveredModel || activeModel) {
+    if (typeof document === 'undefined' || !map || !hoveredId || activeId !== null) {
       return null;
     }
     const el = document.createElement('div');
     el.className = 'news-bloom-marker-peek';
     return el;
-  }, [map, hoveredModel, activeModel]);
+  }, [map, hoveredId, activeId]);
 
   const activeContainer = useMemo(() => {
-    if (typeof document === 'undefined' || !map || !activeModel) {
+    if (typeof document === 'undefined' || !map || !activeId) {
       return null;
     }
     const el = document.createElement('div');
     el.className = 'news-bloom-marker-active';
     return el;
-  }, [map, activeModel]);
+  }, [map, activeId]);
 
-  // Attach/detach non-interactive Hover-Peek MapLibre Marker
+  // Keep hover-peek Marker coordinates in sync without recreating the Marker
   useEffect(() => {
-    if (!map || !hoveredModel || !peekContainer) return;
+    const nextCoords: [number, number] | null =
+      hoveredLng !== null && hoveredLat !== null ? [hoveredLng, hoveredLat] : null;
+    peekCoordsRef.current = nextCoords;
+    if (nextCoords) {
+      peekMarkerRef.current?.setLngLat(nextCoords);
+    }
+  }, [hoveredLng, hoveredLat]);
+
+  // Attach/detach non-interactive Hover-Peek MapLibre Marker keyed on stable ID
+  useEffect(() => {
+    if (!map || !hoveredId || !peekContainer || !peekCoordsRef.current) return;
     const marker = new Marker({ element: peekContainer, anchor: 'center' })
-      .setLngLat(hoveredModel.coordinates)
+      .setLngLat(peekCoordsRef.current)
       .addTo(map);
+    peekMarkerRef.current = marker;
     return () => {
       marker.remove();
+      peekMarkerRef.current = null;
     };
-  }, [map, hoveredModel, peekContainer]);
+  }, [map, hoveredId, peekContainer]);
+
+  // Keep active bloom Marker coordinates in sync without recreating the Marker
+  useEffect(() => {
+    const nextCoords: [number, number] | null =
+      activeLng !== null && activeLat !== null ? [activeLng, activeLat] : null;
+    activeCoordsRef.current = nextCoords;
+    if (nextCoords) {
+      activeMarkerRef.current?.setLngLat(nextCoords);
+    }
+  }, [activeLng, activeLat]);
 
   // Attach/detach interactive Top-Layer Active Bloom MapLibre Marker + spring open on rAF
   useEffect(() => {
-    if (!map || !activeModel || !activeContainer) return;
+    if (!map || !activeId || !activeContainer || !activeCoordsRef.current) return;
     const marker = new Marker({ element: activeContainer, anchor: 'center' })
-      .setLngLat(activeModel.coordinates)
+      .setLngLat(activeCoordsRef.current)
       .addTo(map);
-    const bloomId = activeModel.id;
+    activeMarkerRef.current = marker;
+    const detachGuards = attachNativeBloomEventGuards(activeContainer);
+    const bloomId = activeId;
     const rafId = window.requestAnimationFrame(() => {
       setOpenForBloomId(bloomId);
     });
     return () => {
       window.cancelAnimationFrame(rafId);
+      detachGuards();
       marker.remove();
+      activeMarkerRef.current = null;
+      setOpenForBloomId(null);
     };
-  }, [map, activeModel, activeContainer]);
+  }, [map, activeId, activeContainer]);
 
   // Escape key dismisses active bloom
   useEffect(() => {

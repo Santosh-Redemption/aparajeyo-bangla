@@ -8,6 +8,11 @@ import {
   shouldShowBloomHalo,
   travelGroupToBloomModel,
 } from '@/components/map/PinBloomOverlay';
+import {
+  NATIVE_BLOOM_GUARD_EVENTS,
+  attachNativeBloomEventGuards,
+  shouldDismissBloomOnZoom,
+} from '@/components/map/bloomEventGuards';
 import { FOOD_CATEGORY_PIN_FILL } from '@/components/map/foodIcons';
 import { TRAVEL_CATEGORY_PIN_FILL } from '@/components/map/travelIcons';
 import { ALERT_SEVERITY_PIN_FILL } from '@/components/map/alertIcons';
@@ -359,5 +364,122 @@ describe('PinBloomOverlay source safety', () => {
     assert.equal(/innerHTML/.test(src), false);
     assert.equal(/dangerouslySetInnerHTML/.test(src), false);
     assert.equal(/outerHTML/.test(src), false);
+  });
+
+  it('keys activeContainer on stable ID and resets openForBloomId on cleanup in both bloom overlays', () => {
+    for (const file of [
+      'src/components/map/NewsBloomOverlay.tsx',
+      'src/components/map/PinBloomOverlay.tsx',
+    ]) {
+      const src = readFileSync(resolve(process.cwd(), file), 'utf8');
+      assert.ok(
+        /const activeContainer = useMemo\([\s\S]*?\[map, activeId\]\);/.test(src),
+        `${file} activeContainer must depend on [map, activeId]`
+      );
+      assert.ok(
+        src.includes('attachNativeBloomEventGuards(activeContainer)'),
+        `${file} must attach native bloom event guards`
+      );
+      assert.ok(
+        src.includes('setOpenForBloomId(null)'),
+        `${file} must reset openForBloomId to null on cleanup`
+      );
+      assert.ok(
+        src.includes('activeMarkerRef.current?.setLngLat'),
+        `${file} must sync marker coordinates via setLngLat`
+      );
+    }
+  });
+});
+
+describe('attachNativeBloomEventGuards', () => {
+  it('stops propagation for all native guard events and removes listeners on cleanup', () => {
+    const listeners = new Map<string, Set<(e: Event) => void>>();
+    const el = {
+      addEventListener(type: string, fn: EventListenerOrEventListenerObject) {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type)!.add(fn as (e: Event) => void);
+      },
+      removeEventListener(type: string, fn: EventListenerOrEventListenerObject) {
+        listeners.get(type)?.delete(fn as (e: Event) => void);
+      },
+    } as unknown as HTMLElement;
+
+    const detach = attachNativeBloomEventGuards(el);
+
+    for (const eventName of NATIVE_BLOOM_GUARD_EVENTS) {
+      let stopped = false;
+      const fakeEvent = {
+        stopPropagation() {
+          stopped = true;
+        },
+      } as unknown as Event;
+      const set = listeners.get(eventName);
+      assert.ok(set && set.size === 1, `expected listener registered for ${eventName}`);
+      for (const fn of set) fn(fakeEvent);
+      assert.equal(stopped, true, `expected stopPropagation called for ${eventName}`);
+    }
+
+    detach();
+    for (const eventName of NATIVE_BLOOM_GUARD_EVENTS) {
+      assert.equal(
+        listeners.get(eventName)?.size ?? 0,
+        0,
+        `expected listener removed for ${eventName}`
+      );
+    }
+  });
+});
+
+describe('shouldDismissBloomOnZoom', () => {
+  it('dismisses only when zooming out across or below the threshold', () => {
+    assert.equal(shouldDismissBloomOnZoom(8.0, 8.5, 10.05), false);
+    assert.equal(shouldDismissBloomOnZoom(9.0, 11.5, 10.05), false);
+    assert.equal(shouldDismissBloomOnZoom(11.5, 10.0, 10.05), true);
+    assert.equal(shouldDismissBloomOnZoom(13.0, 12.0, 10.05), false);
+    assert.equal(shouldDismissBloomOnZoom(10.0, 10.0, 10.05), false);
+  });
+});
+
+describe('pinBloom.css regression checks', () => {
+  it('defines high-specificity open close hover, reduced-motion pill, and visible focus-visible outlines', () => {
+    const css = readFileSync(
+      resolve(process.cwd(), 'src/components/map/pinBloom.css'),
+      'utf8'
+    );
+    assert.ok(
+      css.includes('.news-bloom-root.is-open .news-bloom-close:hover'),
+      'close hover selector must include .news-bloom-root.is-open'
+    );
+
+    const reducedMotionBlocks = css.match(
+      /@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\n\}/g
+    );
+    assert.ok(
+      reducedMotionBlocks &&
+        reducedMotionBlocks.some((block) => block.includes('.news-bloom-pill')),
+      '.news-bloom-pill must appear inside @media (prefers-reduced-motion: reduce)'
+    );
+
+    for (const selector of [
+      '.news-bloom-root.is-open .news-bloom-pin:focus-visible',
+      '.news-bloom-root.is-open .news-bloom-beat:focus-visible',
+      '.news-bloom-root.is-open .news-bloom-close:focus-visible',
+      '.pin-bloom-hub-label:focus-visible',
+    ]) {
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const matches = [
+        ...css.matchAll(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`, 'g')),
+      ];
+      assert.ok(matches.length > 0, `expected rule for ${selector}`);
+      assert.ok(
+        matches.some((m) => /outline:\s*2px solid/.test(m[1])),
+        `${selector} must define a visible outline`
+      );
+      assert.ok(
+        matches.every((m) => !/outline:\s*none/.test(m[1])),
+        `${selector} must not set outline: none`
+      );
+    }
   });
 });

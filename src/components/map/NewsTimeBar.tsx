@@ -17,6 +17,7 @@ import { NewsCategoryIcon } from '@/components/news/NewsCategoryIcon';
 import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
+import { resolveNewsCategory } from './newsIcons';
 import { BstTimeBar, TIME_BAR_CONTROL_CLASS } from './BstTimeBar';
 
 /** A chosen category, or the filter button while a filter is on. */
@@ -71,7 +72,9 @@ export function NewsTimeBar() {
   const categorySet = newsCategories.length > 0 ? new Set(newsCategories) : null;
   const totalPins = (newsDaySlice?.features ?? []).filter((f) => {
     if ((f.properties.location_precision as string) === 'National') return false;
-    if (categorySet && !categorySet.has(f.properties.category)) return false;
+    if (categorySet && !categorySet.has(resolveNewsCategory(f.properties.category))) {
+      return false;
+    }
     return isEpochInNewsWindow(f.properties.event_time_epoch, newsTimeWindow);
   }).length;
   const todayBst = getTodayBstDate();

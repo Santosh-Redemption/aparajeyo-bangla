@@ -8,11 +8,13 @@ import {
   type NewsPinFeature,
 } from '../../src/features/news';
 import {
+  buildNewsColocatedScopeKey,
   filterDistrictLiveNews,
   filterNewsByNormalizedCategory,
   formatColocatedBannerText,
   normalizeNewsCategoryCounts,
 } from '../../src/components/drawer/NewsAggregatorTab';
+import { shouldRenderLiveNewsTab } from '../../src/components/drawer/DistrictPanelV2';
 import {
   NEWS_BLOOM_DIM_OPACITY,
   NEWS_PIN_LAYER_IDS,
@@ -1702,6 +1704,70 @@ describe('NewsAggregatorTab helpers (null-safety, colocated scope, category norm
     assert.equal(
       formatColocatedBannerText(3, 'bn', null),
       'এই স্থানের ৩টি সংবাদ'
+    );
+  });
+
+  it('includes effectivePcode in buildNewsColocatedScopeKey so district switches reset view state', () => {
+    assert.notEqual(
+      buildNewsColocatedScopeKey('BD3026', 'all', null),
+      buildNewsColocatedScopeKey('BD2015', 'all', null)
+    );
+    assert.notEqual(
+      buildNewsColocatedScopeKey('BD3026', 'crime', ['a']),
+      buildNewsColocatedScopeKey('BD3026', 'all', ['a'])
+    );
+    assert.notEqual(
+      buildNewsColocatedScopeKey('BD3026', 'all', ['a']),
+      buildNewsColocatedScopeKey('BD3026', 'all', ['a', 'b'])
+    );
+  });
+
+  it('skips live news loading skeleton when travelNewsAlertsSlice satisfies colocated travel mode', () => {
+    const nonNullSlice = { type: 'FeatureCollection', features: [] };
+    assert.equal(
+      shouldRenderLiveNewsTab({
+        hasLiveNewsApi: true,
+        newsDaySlice: null,
+        newsColocatedTravelOnly: true,
+        travelNewsAlertsSlice: nonNullSlice,
+      }),
+      true
+    );
+    assert.equal(
+      shouldRenderLiveNewsTab({
+        hasLiveNewsApi: true,
+        newsDaySlice: null,
+        newsColocatedTravelOnly: false,
+        travelNewsAlertsSlice: nonNullSlice,
+      }),
+      false
+    );
+    assert.equal(
+      shouldRenderLiveNewsTab({
+        hasLiveNewsApi: true,
+        newsDaySlice: null,
+        newsColocatedTravelOnly: true,
+        travelNewsAlertsSlice: null,
+      }),
+      false
+    );
+    assert.equal(
+      shouldRenderLiveNewsTab({
+        hasLiveNewsApi: true,
+        newsDaySlice: nonNullSlice,
+        newsColocatedTravelOnly: false,
+        travelNewsAlertsSlice: null,
+      }),
+      true
+    );
+    assert.equal(
+      shouldRenderLiveNewsTab({
+        hasLiveNewsApi: false,
+        newsDaySlice: null,
+        newsColocatedTravelOnly: false,
+        travelNewsAlertsSlice: null,
+      }),
+      true
     );
   });
 });
