@@ -11,9 +11,11 @@ import {
   applyNewsCountsToCentroids,
   buildNewsLayers,
   buildNewsPinIconImageExpression,
+  buildNewsPinIconSizeExpression,
   getNewsLayerFilters,
   getNewsPinOpacity,
 } from '../../src/components/map/layers/news';
+import { NEWS_PIN_PALETTE } from '../../src/components/map/newsIcons';
 import { syncMapLayerState } from '../../src/components/map/installMapLayers';
 import { MAP_TOKENS } from '../../src/styles/mapTokens';
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
@@ -321,8 +323,25 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     const darkCluster = darkLayers.find((l) => l.id === 'news-clusters') as {
       paint?: Record<string, unknown>;
     };
-    assert.equal(lightCluster.paint?.['circle-color'], MAP_TOKENS.light.lensNews);
-    assert.equal(darkCluster.paint?.['circle-color'], MAP_TOKENS.dark.lensNews);
+    const darkCount = darkLayers.find((l) => l.id === 'news-cluster-count') as {
+      paint?: Record<string, unknown>;
+    };
+    assert.equal(lightCluster.paint?.['circle-color'], NEWS_PIN_PALETTE.light.clusterFill);
+    assert.equal(lightCluster.paint?.['circle-stroke-color'], NEWS_PIN_PALETTE.light.clusterRing);
+    assert.equal(darkCluster.paint?.['circle-color'], NEWS_PIN_PALETTE.dark.clusterFill);
+    assert.equal(darkCluster.paint?.['circle-stroke-color'], NEWS_PIN_PALETTE.dark.clusterRing);
+    assert.equal(darkCount.paint?.['text-color'], NEWS_PIN_PALETTE.dark.clusterText);
+
+    const iconSizeExpr = buildNewsPinIconSizeExpression();
+    assert.equal(iconSizeExpr[0], 'interpolate');
+    assert.deepEqual(iconSizeExpr[1], ['linear']);
+    assert.deepEqual(iconSizeExpr[2], ['zoom']);
+    const sizeJson = JSON.stringify(iconSizeExpr);
+    assert.ok(sizeJson.includes('"case"'), 'icon-size must use case expressions for priority tiers');
+    assert.ok(sizeJson.includes('"crime"'), 'icon-size must check crime');
+    assert.ok(sizeJson.includes('"weather_disaster"'), 'icon-size must check weather_disaster');
+    assert.ok(sizeJson.includes('"is_travel_alert"'), 'icon-size must check is_travel_alert');
+    assert.ok(sizeJson.includes('"corroboration_index"'), 'icon-size must check corroboration_index');
 
     const halo = lightLayers.find((l) => l.id === 'news-pins-selected-halo') as {
       paint?: Record<string, unknown>;
@@ -379,7 +398,17 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     const clusterColorCall = paintCalls.find(
       (c) => c[0] === 'news-clusters' && c[1] === 'circle-color'
     );
-    assert.equal(clusterColorCall?.[2], MAP_TOKENS.dark.lensNews);
+    assert.equal(clusterColorCall?.[2], NEWS_PIN_PALETTE.dark.clusterFill);
+
+    const clusterRingCall = paintCalls.find(
+      (c) => c[0] === 'news-clusters' && c[1] === 'circle-stroke-color'
+    );
+    assert.equal(clusterRingCall?.[2], NEWS_PIN_PALETTE.dark.clusterRing);
+
+    const clusterTextCall = paintCalls.find(
+      (c) => c[0] === 'news-cluster-count' && c[1] === 'text-color'
+    );
+    assert.equal(clusterTextCall?.[2], NEWS_PIN_PALETTE.dark.clusterText);
 
     const pipIconCall = layoutCalls.find(
       (c) => c[0] === 'news-pins-alert-pip' && c[1] === 'icon-image'

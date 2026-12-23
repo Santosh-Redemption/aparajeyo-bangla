@@ -70,7 +70,7 @@ export function getNewsPinOpacity(
 }
 
 /**
- * Pure MapLibre `match` expression mapping `category` to baked Broadsheet Ink pin image IDs.
+ * Pure MapLibre `match` expression mapping `category` to baked Direction 3 pin image IDs.
  * Unknown or future category slugs fall back cleanly to `'other'` (`Newspaper`).
  */
 export function buildNewsPinIconImageExpression(
@@ -83,6 +83,42 @@ export function buildNewsPinIconImageExpression(
   }
   expr.push(getNewsPinImageId(precision, 'other', theme));
   return expr;
+}
+
+function buildPriorityTierScale(high: number, std: number, quiet: number): unknown[] {
+  return [
+    'case',
+    [
+      'any',
+      ['in', ['get', 'category'], ['literal', ['crime', 'weather_disaster']]],
+      ['==', ['get', 'is_travel_alert'], true],
+      ['>=', ['coalesce', ['get', 'corroboration_index'], 0], 75],
+    ],
+    high,
+    ['in', ['get', 'category'], ['literal', ['politics', 'civic', 'transport']]],
+    std,
+    quiet,
+  ];
+}
+
+/**
+ * Pure zoom + feature-property expression for Direction 3 3-tier priority pin sizing.
+ * High-signal beats (`crime`, `weather_disaster`, travel alerts, corroboration >= 75)
+ * scale largest; standard beats (`politics`, `civic`, `transport`) mid; local beats smallest.
+ * Uses only zoom and feature properties so MapLibre `validateStyleMin` accepts it.
+ */
+export function buildNewsPinIconSizeExpression(): unknown[] {
+  return [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    6,
+    buildPriorityTierScale(1.04, 0.9, 0.78),
+    10,
+    buildPriorityTierScale(1.14, 1.0, 0.86),
+    14,
+    buildPriorityTierScale(1.28, 1.14, 0.98),
+  ];
 }
 
 export function applyNewsCountsToCentroids(
@@ -149,19 +185,9 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
       ? ['coalesce', ['get', 'headline_bn'], ['get', 'headline_en'], '']
       : ['coalesce', ['get', 'headline_en'], ['get', 'headline_bn'], ''];
 
-  // Pure zoom interpolation: MapLibre rejects feature-state expressions in layout icon-size.
+  // Pure zoom + feature-property interpolation: MapLibre rejects feature-state in layout icon-size.
   // Hover and selected states are expressed by the paint-driven `news-pins-selected-halo` layer.
-  const pinIconSize: unknown[] = [
-    'interpolate',
-    ['linear'],
-    ['zoom'],
-    6,
-    0.92,
-    10,
-    1.0,
-    14,
-    1.15,
-  ];
+  const pinIconSize = buildNewsPinIconSizeExpression();
 
   return [
     {
@@ -171,11 +197,11 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
       filter: ['has', 'point_count'],
       layout: { visibility },
       paint: {
-        'circle-color': tokens.lensNews,
+        'circle-color': palette.clusterFill,
         'circle-radius': ['step', ['get', 'point_count'], 13, 10, 17, 30, 21],
-        'circle-stroke-width': 2.2,
-        'circle-stroke-color': palette.rim,
-        'circle-opacity': 0.94,
+        'circle-stroke-width': 2.4,
+        'circle-stroke-color': palette.clusterRing,
+        'circle-opacity': 0.92,
       },
     } as LayerSpecification,
     {
@@ -190,7 +216,7 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
         'text-size': 11.5,
       },
       paint: {
-        'text-color': palette.glyphOnInk,
+        'text-color': palette.clusterText,
       },
     } as LayerSpecification,
     {
@@ -205,11 +231,11 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
           ['linear'],
           ['zoom'],
           6,
-          19,
+          20,
           10,
-          21,
+          23,
           14,
-          24,
+          26,
         ] as never,
         'circle-color': tokens.selectionHalo,
         'circle-opacity': [
@@ -310,10 +336,10 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
           'match',
           ['get', 'location_precision'],
           'Exact',
-          ['literal', [9.5, -13]],
+          ['literal', [10, -13.5]],
           'District-wide',
-          ['literal', [8.5, -8.5]],
-          ['literal', [11, -11]],
+          ['literal', [9, -9]],
+          ['literal', [11.5, -11.5]],
         ] as never,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,

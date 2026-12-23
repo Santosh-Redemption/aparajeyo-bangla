@@ -33,7 +33,7 @@ import {
   WEATHER_TEMP_SCALE,
 } from '@/components/map/layers/weather';
 import {
-  NEWS_CATEGORY_PIN_ACCENT,
+  NEWS_CATEGORY_PIN_FILL,
   NEWS_PIN_PALETTE,
 } from '@/components/map/newsIcons';
 import { NewsCategoryIcon } from '@/components/news/NewsCategoryIcon';
@@ -109,12 +109,13 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
   const weatherScale =
     weatherMetric === 'temp' ? WEATHER_TEMP_SCALE[theme] : WEATHER_RAIN_SCALE[theme];
   const newsPalette = NEWS_PIN_PALETTE[theme];
+  const pinFills = NEWS_CATEGORY_PIN_FILL[theme];
   const travelAlertMiniPin = (
     <span className="relative inline-flex h-4 w-4 items-center justify-center">
       <span
         className="inline-block h-3.5 w-3.5 rounded-[4px]"
         style={{
-          backgroundColor: newsPalette.stamp,
+          backgroundColor: pinFills.transport,
           border: `1.5px solid ${newsPalette.rim}`,
         }}
       />
@@ -292,7 +293,7 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
                     >
                       <path
                         d="M8 17C5.4 13.7 2 10.6 2 7a6 6 0 1 1 12 0c0 3.6-3.4 6.7-6 10Z"
-                        fill={newsPalette.stamp}
+                        fill={pinFills.politics}
                         stroke={newsPalette.rim}
                         strokeWidth="1.5"
                         strokeLinejoin="round"
@@ -307,7 +308,7 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
                     <span
                       className="inline-block h-3.5 w-3.5 rounded-[4px] shadow-xs"
                       style={{
-                        backgroundColor: newsPalette.stamp,
+                        backgroundColor: pinFills.politics,
                         border: `1.5px solid ${newsPalette.rim}`,
                       }}
                     />
@@ -320,7 +321,7 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
                     <span
                       className="inline-block h-3 w-3 rotate-45 rounded-[2px] shadow-xs"
                       style={{
-                        backgroundColor: newsPalette.stamp,
+                        backgroundColor: pinFills.politics,
                         border: `1.5px solid ${newsPalette.rim}`,
                       }}
                     />
@@ -336,9 +337,9 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
                     <span
                       className="inline-flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold tabular-nums"
                       style={{
-                        backgroundColor: newsPalette.ink,
-                        color: newsPalette.glyphOnInk,
-                        border: `1.5px solid ${newsPalette.rim}`,
+                        backgroundColor: newsPalette.clusterFill,
+                        color: newsPalette.clusterText,
+                        border: `2px solid ${newsPalette.clusterRing}`,
                       }}
                     >
                       {formatNumber(12, language)}
@@ -352,29 +353,19 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
               <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-[var(--hud-border)] pt-2">
                 {NEWS_CATEGORIES.map((category) => {
                   const meta = NEWS_CATEGORY_STYLE[category];
-                  const accent = NEWS_CATEGORY_PIN_ACCENT[category];
                   return (
                     <KeyRow
                       key={category}
                       icon={
                         <span
-                          className="relative inline-flex h-5 w-5 flex-col items-center justify-center overflow-hidden rounded-[5px] shadow-xs"
+                          className="inline-flex h-5 w-5 items-center justify-center rounded-[5px] shadow-xs"
                           style={{
-                            backgroundColor: newsPalette.stamp,
-                            border: `1px solid ${newsPalette.rim}`,
-                            color: accent.glyph,
+                            backgroundColor: pinFills[category],
+                            border: `1.5px solid ${newsPalette.rim}`,
+                            color: newsPalette.glyph,
                           }}
                         >
-                          <span
-                            aria-hidden="true"
-                            className="absolute inset-x-0 top-0 h-[2.5px]"
-                            style={{ backgroundColor: accent.crown }}
-                          />
-                          <NewsCategoryIcon
-                            category={category}
-                            size={11}
-                            className="mt-[1.5px]"
-                          />
+                          <NewsCategoryIcon category={category} size={12} />
                         </span>
                       }
                     >

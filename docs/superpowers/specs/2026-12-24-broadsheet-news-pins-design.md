@@ -187,19 +187,22 @@ Every surface displaying News categories or pins is updated:
 - **Developing Event tier colors left for Part 2** (`crisis` `#b91c1c` / `trending` `#1d4ed8` and selected-step amber border untouched; only News category dots, `sky` links, and `indigo` National badge updated in `DevelopingEventDrawer.tsx`).
 - **`--lens-news` switched to Broadsheet Ink** (`#172026` light / `#f4f1ea` dark) so active dock pill, time bar, clusters, and pins match.
 
-### 7.1 Visual Iteration — Direction 2: Matte Charcoal Stamps + Color Crown
+### 7.1 Visual Iteration — Direction 3: Signal Hierarchy (Solid High-Contrast Inks + Soft Frosted Clusters)
 
-Live inspection against Azure DB data showed three readability issues with the first Broadsheet Ink pin pass at national zoom (`z7–z8`):
-- Most real stories carry `location_precision: 'Upazila'`, so paper-filled outlined squircles (`#faf8f4`) camouflaged into the light Positron basemap while solid black clusters dominated.
-- `0.78×` scaling shrank the 21px squircle and ~9.5px inner glyph too far to read categories without zooming in.
-- Pure monochrome black/white pins gave zero at-a-glance beat separation, and hollow `District-wide` diamonds lacked a glyph.
+Live inspection against Azure DB data progressed through two visual passes:
+- Initial monochrome Broadsheet Ink (`#faf8f4` Upazila squircles) camouflaged into Positron Light at `z7–z8`.
+- Direction 2 (matte charcoal `#1c252c` / `#232d37` stamps with thin top crown) still lacked punch against Dark Matter's dark land and kept solid clusters too visually loud.
 
-Approved replacement (**Direction 2** from `news_pin_directions_mock.html`) keeps drawers, banners, and list badges monochrome Broadsheet Ink (`NEWS_CATEGORY_STYLE[cat].color === '#172026'`), while upgrading **map pins** and **Map Key swatches** to matte charcoal stamps with top color crowns and luminous tinted icons (`NEWS_CATEGORY_PIN_ACCENT`):
-- **Stamp body:** `#1c252c` (light) / `#232d37` (dark), crisp `rim` outline (`#ffffff` light / `#0b0f14` dark), generous canvas padding so drop shadows never clip.
-- **Precision shapes (all 3 carry crown + tinted category glyph):**
-  - `Exact` → Teardrop marker (`76×88` canvas @ `pixelRatio: 2`)
-  - `Upazila` → Rounded square / squircle (`76×76` canvas @ `pixelRatio: 2`)
-  - `District-wide` → Rotated diamond (`80×80` canvas @ `pixelRatio: 2`)
-- **Crown & glyph accents:** `crime` (`#dc2626` / `#fca5a5`), `weather_disaster` (`#d97706` / `#fcd34d`), `politics` & `civic` (`#3b82f6` / `#93c5fd`), `transport` (`#0891b2` / `#67e8f9`), `economy` & `health` (`#10b981` / `#6ee7b7`), `education` & `other` (`#94a3b8` / `#cbd5e1`).
-- **Travel alert pip:** `#dc2626` (light) / `#f87171` (dark) on `28×28` canvas, offset per precision shape (`Exact [9.5, -13]`, `District-wide [8.5, -8.5]`, `Upazila [11, -11]`).
-- **Zoom & cluster balance:** `pinIconSize` interpolated `0.92` (`z6`) → `1.0` (`z10`) → `1.15` (`z14`); cluster circles tightened to `13 / 17 / 21` px with `2.2px` rim and `11.5px` bold count.
+Approved replacement (**Direction 3** from `news_pin_directions_mock.html`) keeps drawers, banners, and list badges monochrome Broadsheet Ink (`NEWS_CATEGORY_STYLE[cat].color === '#172026'`), while upgrading **map pins** and **Map Key swatches** to solid high-contrast print inks, larger pure-white icons, 3-tier priority sizing, and soft frosted clusters:
+- **Pin fills (`NEWS_CATEGORY_PIN_FILL`):**
+  - `crime`: `#b91c1c` (light) / `#dc2626` (dark)
+  - `weather_disaster`: `#b45309` (light) / `#c25e0a` (dark)
+  - `politics` & `civic`: `#1e40af` (light) / `#2563eb` (dark)
+  - `transport`: `#0e7490` (light) / `#0d7c96` (dark)
+  - `economy` & `health`: `#047857` (light) / `#04845f` (dark)
+  - `education` & `other`: `#475569` (light) / `#64748b` (dark)
+- **Rim & glyph:** Pure white `#ffffff` icons; crisp `#ffffff` (light) / `#f1f5f9` (dark) outer rims (`lineWidth: 4`); subtle outer halo on high-signal beats (`crime`, `weather_disaster`).
+- **Precision shapes (`pixelRatio: 2`, generous shadow padding):** `Exact` teardrop (`88×100`), `Upazila` squircle (`88×88`), `District-wide` rotated diamond (`92×92`).
+- **3-tier priority sizing (`buildNewsPinIconSizeExpression`):** pure zoom + feature-property expression (`z6 → z10 → z14`): High signal (`crime`, `weather_disaster`, `is_travel_alert`, `corroboration_index >= 75`) `1.04 → 1.14 → 1.28`; Standard (`politics`, `civic`, `transport`) `0.90 → 1.00 → 1.14`; Quiet (`economy`, `health`, `education`, `other`) `0.78 → 0.86 → 0.98`.
+- **Soft Frosted Clusters:** light `#f8fafc` fill / `#1e293b` ring / `#0f172a` text; dark `#161e27` fill / `#cbd5e1` ring / `#f8fafc` text (`13/17/21` px, `2.4px` stroke, `0.92` opacity).
+- **Travel alert pip:** `#dc2626` (light) / `#f87171` (dark), offset per shape (`Exact [10, -13.5]`, `District-wide [9, -9]`, `Upazila [11.5, -11.5]`).

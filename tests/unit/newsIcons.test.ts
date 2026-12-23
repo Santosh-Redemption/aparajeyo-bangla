@@ -9,8 +9,9 @@ import {
   getCorroborationMeta,
 } from '@/features/news';
 import {
-  NEWS_CATEGORY_PIN_ACCENT,
+  NEWS_CATEGORY_PIN_FILL,
   NEWS_CATEGORY_SILHOUETTES,
+  NEWS_HIGH_SIGNAL_CATEGORIES,
   NEWS_PIN_PALETTE,
   getNewsAlertPipImageId,
   getNewsDistrictPinImageId,
@@ -71,14 +72,20 @@ describe('Broadsheet Ink News icons and category metadata', () => {
     }
   });
 
-  it('defines Direction 2 matte charcoal stamp palette and per-category crown/glyph accents', () => {
-    assert.equal(NEWS_PIN_PALETTE.light.stamp, '#1c252c');
-    assert.equal(NEWS_PIN_PALETTE.dark.stamp, '#232d37');
-    for (const cat of NEWS_CATEGORIES) {
-      const accent = NEWS_CATEGORY_PIN_ACCENT[cat];
-      assert.ok(accent, `missing pin accent for ${cat}`);
-      assert.match(accent.glyph, /^#[0-9a-f]{6}$/i, `${cat} glyph must be hex`);
-      assert.match(accent.crown, /^#[0-9a-f]{6}$/i, `${cat} crown must be hex`);
+  it('defines Direction 3 Signal Hierarchy palette, high-contrast fills, and soft frosted clusters', () => {
+    assert.equal(NEWS_PIN_PALETTE.light.rim, '#ffffff');
+    assert.equal(NEWS_PIN_PALETTE.dark.rim, '#f1f5f9');
+    assert.equal(NEWS_PIN_PALETTE.light.clusterFill, '#f8fafc');
+    assert.equal(NEWS_PIN_PALETTE.dark.clusterFill, '#161e27');
+    assert.equal(NEWS_PIN_PALETTE.light.clusterRing, '#1e293b');
+    assert.equal(NEWS_PIN_PALETTE.dark.clusterRing, '#cbd5e1');
+    assert.ok(NEWS_HIGH_SIGNAL_CATEGORIES.includes('crime'));
+    assert.ok(NEWS_HIGH_SIGNAL_CATEGORIES.includes('weather_disaster'));
+    for (const theme of ['light', 'dark'] as const) {
+      for (const cat of NEWS_CATEGORIES) {
+        const fill = NEWS_CATEGORY_PIN_FILL[theme][cat];
+        assert.match(fill, /^#[0-9a-f]{6}$/i, `${theme}.${cat} fill must be hex`);
+      }
     }
   });
 

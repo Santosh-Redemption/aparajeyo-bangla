@@ -332,9 +332,9 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
   const eventDimFactor = ctx.developingEventActive ? 0.2 : 1;
   const newsPinOpacity = getNewsPinOpacity(newsTimeWindow, 0.95) * eventDimFactor;
   if (map.getLayer('news-clusters')) {
-    map.setPaintProperty('news-clusters', 'circle-color', tokens.lensNews);
-    map.setPaintProperty('news-clusters', 'circle-stroke-color', newsPalette.rim);
-    map.setPaintProperty('news-clusters', 'circle-opacity', (0.94 * eventDimFactor) as never);
+    map.setPaintProperty('news-clusters', 'circle-color', newsPalette.clusterFill);
+    map.setPaintProperty('news-clusters', 'circle-stroke-color', newsPalette.clusterRing);
+    map.setPaintProperty('news-clusters', 'circle-opacity', (0.92 * eventDimFactor) as never);
     map.setPaintProperty(
       'news-clusters',
       'circle-stroke-opacity',
@@ -342,7 +342,7 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     );
   }
   if (map.getLayer('news-cluster-count')) {
-    map.setPaintProperty('news-cluster-count', 'text-color', newsPalette.glyphOnInk);
+    map.setPaintProperty('news-cluster-count', 'text-color', newsPalette.clusterText);
     map.setPaintProperty('news-cluster-count', 'text-opacity', eventDimFactor as never);
   }
   for (const id of [
