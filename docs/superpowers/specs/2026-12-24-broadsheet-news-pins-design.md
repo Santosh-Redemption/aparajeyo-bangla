@@ -186,3 +186,20 @@ Every surface displaying News categories or pins is updated:
 - **Drawer & tooltip `sky` chrome neutralized** to Broadsheet Ink / slate; real publisher `outlet.logoColor` dots kept in legacy fallback.
 - **Developing Event tier colors left for Part 2** (`crisis` `#b91c1c` / `trending` `#1d4ed8` and selected-step amber border untouched; only News category dots, `sky` links, and `indigo` National badge updated in `DevelopingEventDrawer.tsx`).
 - **`--lens-news` switched to Broadsheet Ink** (`#172026` light / `#f4f1ea` dark) so active dock pill, time bar, clusters, and pins match.
+
+### 7.1 Visual Iteration — Direction 2: Matte Charcoal Stamps + Color Crown
+
+Live inspection against Azure DB data showed three readability issues with the first Broadsheet Ink pin pass at national zoom (`z7–z8`):
+- Most real stories carry `location_precision: 'Upazila'`, so paper-filled outlined squircles (`#faf8f4`) camouflaged into the light Positron basemap while solid black clusters dominated.
+- `0.78×` scaling shrank the 21px squircle and ~9.5px inner glyph too far to read categories without zooming in.
+- Pure monochrome black/white pins gave zero at-a-glance beat separation, and hollow `District-wide` diamonds lacked a glyph.
+
+Approved replacement (**Direction 2** from `news_pin_directions_mock.html`) keeps drawers, banners, and list badges monochrome Broadsheet Ink (`NEWS_CATEGORY_STYLE[cat].color === '#172026'`), while upgrading **map pins** and **Map Key swatches** to matte charcoal stamps with top color crowns and luminous tinted icons (`NEWS_CATEGORY_PIN_ACCENT`):
+- **Stamp body:** `#1c252c` (light) / `#232d37` (dark), crisp `rim` outline (`#ffffff` light / `#0b0f14` dark), generous canvas padding so drop shadows never clip.
+- **Precision shapes (all 3 carry crown + tinted category glyph):**
+  - `Exact` → Teardrop marker (`76×88` canvas @ `pixelRatio: 2`)
+  - `Upazila` → Rounded square / squircle (`76×76` canvas @ `pixelRatio: 2`)
+  - `District-wide` → Rotated diamond (`80×80` canvas @ `pixelRatio: 2`)
+- **Crown & glyph accents:** `crime` (`#dc2626` / `#fca5a5`), `weather_disaster` (`#d97706` / `#fcd34d`), `politics` & `civic` (`#3b82f6` / `#93c5fd`), `transport` (`#0891b2` / `#67e8f9`), `economy` & `health` (`#10b981` / `#6ee7b7`), `education` & `other` (`#94a3b8` / `#cbd5e1`).
+- **Travel alert pip:** `#dc2626` (light) / `#f87171` (dark) on `28×28` canvas, offset per precision shape (`Exact [9.5, -13]`, `District-wide [8.5, -8.5]`, `Upazila [11, -11]`).
+- **Zoom & cluster balance:** `pinIconSize` interpolated `0.92` (`z6`) → `1.0` (`z10`) → `1.15` (`z14`); cluster circles tightened to `13 / 17 / 21` px with `2.2px` rim and `11.5px` bold count.

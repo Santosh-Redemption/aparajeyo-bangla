@@ -2,8 +2,11 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
 import { NEWS_CATEGORIES, type NewsCategory } from '@/features/news';
 import type { Theme } from '@/types';
 
+export type NewsPinPrecision = 'Exact' | 'Upazila' | 'District-wide';
+
 export interface NewsPinPalette {
   readonly ink: string;
+  readonly stamp: string;
   readonly paper: string;
   readonly rim: string;
   readonly alertPip: string;
@@ -14,20 +17,45 @@ export interface NewsPinPalette {
 export const NEWS_PIN_PALETTE: Record<Theme, NewsPinPalette> = {
   light: {
     ink: '#172026',
+    stamp: '#1c252c',
     paper: '#faf8f4',
     rim: '#ffffff',
-    alertPip: '#b43222',
+    alertPip: '#dc2626',
     glyphOnInk: '#ffffff',
     glyphOnPaper: '#172026',
   },
   dark: {
     ink: '#f4f1ea',
+    stamp: '#232d37',
     paper: '#14191f',
     rim: '#0b0f14',
     alertPip: '#f87171',
     glyphOnInk: '#172026',
     glyphOnPaper: '#f4f1ea',
   },
+};
+
+export interface NewsCategoryPinAccent {
+  readonly glyph: string;
+  readonly crown: string;
+}
+
+/**
+ * Direction 2 (Matte Charcoal Stamps) per-category luminous tinted glyph + top crown bar.
+ * Drawers, banners, and list badges stay monochrome Broadsheet Ink (`NEWS_CATEGORY_STYLE`).
+ */
+export const NEWS_CATEGORY_PIN_ACCENT: Readonly<
+  Record<NewsCategory, NewsCategoryPinAccent>
+> = {
+  crime: { glyph: '#fca5a5', crown: '#dc2626' },
+  weather_disaster: { glyph: '#fcd34d', crown: '#d97706' },
+  politics: { glyph: '#93c5fd', crown: '#3b82f6' },
+  civic: { glyph: '#93c5fd', crown: '#3b82f6' },
+  transport: { glyph: '#67e8f9', crown: '#0891b2' },
+  economy: { glyph: '#6ee7b7', crown: '#10b981' },
+  health: { glyph: '#6ee7b7', crown: '#10b981' },
+  education: { glyph: '#cbd5e1', crown: '#94a3b8' },
+  other: { glyph: '#cbd5e1', crown: '#94a3b8' },
 };
 
 export interface NewsSilhouettePath {
@@ -173,16 +201,21 @@ export function resolveNewsCategory(category: string | null | undefined): NewsCa
 }
 
 export function getNewsPinImageId(
-  precision: 'Exact' | 'Upazila',
+  precision: NewsPinPrecision,
   category: NewsCategory,
   theme: Theme
 ): string {
-  const prefix = precision === 'Exact' ? 'exact' : 'upazila';
+  const prefix =
+    precision === 'Exact'
+      ? 'exact'
+      : precision === 'District-wide'
+        ? 'district'
+        : 'upazila';
   return `news-pin-${prefix}-${category}-${theme}`;
 }
 
 export function getNewsDistrictPinImageId(theme: Theme): string {
-  return `news-pin-district-${theme}`;
+  return getNewsPinImageId('District-wide', 'other', theme);
 }
 
 export function getNewsAlertPipImageId(theme: Theme): string {
@@ -240,65 +273,165 @@ function drawGlyphCanvas(
   return glyphCanvas;
 }
 
-const PIN_CANVAS_SIZE = 56; // 28×28 CSS px at pixelRatio: 2
-const SQUIRCLE_SIZE = 42;
-const SQUIRCLE_RADIUS = 11.5;
-const GLYPH_DRAW_SIZE = 24;
-const DISTRICT_CANVAS_SIZE = 40; // 20×20 CSS px at pixelRatio: 2
-const PIP_CANVAS_SIZE = 24; // 12×12 CSS px at pixelRatio: 2
+const TEARDROP_CANVAS_W = 76; // 38×44 CSS px at pixelRatio: 2
+const TEARDROP_CANVAS_H = 88;
+const SQUIRCLE_CANVAS_SIZE = 76; // 38×38 CSS px at pixelRatio: 2
+const DISTRICT_CANVAS_SIZE = 80; // 40×40 CSS px at pixelRatio: 2
+const PIP_CANVAS_SIZE = 28; // 14×14 CSS px at pixelRatio: 2
 
-function drawSquirclePin(
-  precision: 'Exact' | 'Upazila',
+function drawTeardropPath(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  headCy: number,
+  r: number,
+  tipY: number
+): void {
+  ctx.beginPath();
+  ctx.moveTo(cx, tipY);
+  ctx.bezierCurveTo(
+    cx - r * 0.42,
+    headCy + r * 1.15,
+    cx - r,
+    headCy + r * 0.55,
+    cx - r,
+    headCy
+  );
+  ctx.arc(cx, headCy, r, Math.PI, 0, false);
+  ctx.bezierCurveTo(
+    cx + r,
+    headCy + r * 0.55,
+    cx + r * 0.42,
+    headCy + r * 1.15,
+    cx,
+    tipY
+  );
+  ctx.closePath();
+}
+
+function drawExactTeardropPin(
   category: NewsCategory,
   theme: Theme
 ): ImageData | null {
   if (typeof document === 'undefined' || typeof Path2D === 'undefined') return null;
   const canvas = document.createElement('canvas');
-  canvas.width = PIN_CANVAS_SIZE;
-  canvas.height = PIN_CANVAS_SIZE;
+  canvas.width = TEARDROP_CANVAS_W;
+  canvas.height = TEARDROP_CANVAS_H;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
   const palette = NEWS_PIN_PALETTE[theme];
-  const isUpazila = precision === 'Upazila';
-  const offset = (PIN_CANVAS_SIZE - SQUIRCLE_SIZE) / 2;
+  const accent = NEWS_CATEGORY_PIN_ACCENT[category];
+  const cx = 38;
+  const headCy = 36;
+  const r = 27;
+  const tipY = 75;
 
-  ctx.clearRect(0, 0, PIN_CANVAS_SIZE, PIN_CANVAS_SIZE);
+  ctx.clearRect(0, 0, TEARDROP_CANVAS_W, TEARDROP_CANVAS_H);
 
-  // Draw squircle body with subtle elevation shadow
+  // Stamp body with elevation shadow
   ctx.save();
-  ctx.shadowColor = theme === 'dark' ? 'rgba(0, 0, 0, 0.55)' : 'rgba(15, 23, 42, 0.24)';
-  ctx.shadowBlur = 4;
+  ctx.shadowColor = theme === 'dark' ? 'rgba(0, 0, 0, 0.6)' : 'rgba(15, 23, 42, 0.28)';
+  ctx.shadowBlur = 6;
   ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 2;
-  drawRoundedRectPath(ctx, offset, offset, SQUIRCLE_SIZE, SQUIRCLE_SIZE, SQUIRCLE_RADIUS);
-  ctx.fillStyle = isUpazila ? palette.paper : palette.ink;
+  ctx.shadowOffsetY = 3;
+  drawTeardropPath(ctx, cx, headCy, r, tipY);
+  ctx.fillStyle = palette.stamp;
   ctx.fill();
   ctx.restore();
 
-  // Crisp rim / border
-  drawRoundedRectPath(ctx, offset, offset, SQUIRCLE_SIZE, SQUIRCLE_SIZE, SQUIRCLE_RADIUS);
-  ctx.strokeStyle = isUpazila ? palette.ink : palette.rim;
-  ctx.lineWidth = isUpazila ? 4 : 3.6;
+  // Top color crown clipped inside teardrop
+  ctx.save();
+  drawTeardropPath(ctx, cx, headCy, r, tipY);
+  ctx.clip();
+  ctx.fillStyle = accent.crown;
+  ctx.fillRect(0, 9, TEARDROP_CANVAS_W, 11);
+  ctx.restore();
+
+  // Crisp outer rim
+  drawTeardropPath(ctx, cx, headCy, r, tipY);
+  ctx.strokeStyle = palette.rim;
+  ctx.lineWidth = 4;
+  ctx.lineJoin = 'round';
   ctx.stroke();
 
-  // Centered category glyph (offscreen composited so HeartPulse cutout stays transparent)
-  const glyphColor = isUpazila ? palette.glyphOnPaper : palette.glyphOnInk;
+  // Centered tinted glyph (offscreen composited so HeartPulse cutout stays transparent)
+  const glyphSize = 29;
   const glyphCanvas = drawGlyphCanvas(
     NEWS_CATEGORY_SILHOUETTES[category],
-    glyphColor,
-    GLYPH_DRAW_SIZE
+    accent.glyph,
+    glyphSize
   );
   if (glyphCanvas) {
-    const gOffset = (PIN_CANVAS_SIZE - GLYPH_DRAW_SIZE) / 2;
-    ctx.drawImage(glyphCanvas, gOffset, gOffset);
+    ctx.drawImage(glyphCanvas, cx - glyphSize / 2, 38.5 - glyphSize / 2);
   }
 
-  return ctx.getImageData(0, 0, PIN_CANVAS_SIZE, PIN_CANVAS_SIZE);
+  return ctx.getImageData(0, 0, TEARDROP_CANVAS_W, TEARDROP_CANVAS_H);
 }
 
-function drawDistrictDiamondPin(theme: Theme): ImageData | null {
-  if (typeof document === 'undefined') return null;
+function drawUpazilaSquirclePin(
+  category: NewsCategory,
+  theme: Theme
+): ImageData | null {
+  if (typeof document === 'undefined' || typeof Path2D === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = SQUIRCLE_CANVAS_SIZE;
+  canvas.height = SQUIRCLE_CANVAS_SIZE;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const palette = NEWS_PIN_PALETTE[theme];
+  const accent = NEWS_CATEGORY_PIN_ACCENT[category];
+  const x = 11;
+  const y = 11;
+  const size = 54;
+  const radius = 14.5;
+
+  ctx.clearRect(0, 0, SQUIRCLE_CANVAS_SIZE, SQUIRCLE_CANVAS_SIZE);
+
+  // Stamp body with elevation shadow
+  ctx.save();
+  ctx.shadowColor = theme === 'dark' ? 'rgba(0, 0, 0, 0.6)' : 'rgba(15, 23, 42, 0.28)';
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 3;
+  drawRoundedRectPath(ctx, x, y, size, size, radius);
+  ctx.fillStyle = palette.stamp;
+  ctx.fill();
+  ctx.restore();
+
+  // Top color crown clipped inside squircle
+  ctx.save();
+  drawRoundedRectPath(ctx, x, y, size, size, radius);
+  ctx.clip();
+  ctx.fillStyle = accent.crown;
+  ctx.fillRect(x, y, size, 10);
+  ctx.restore();
+
+  // Crisp outer rim
+  drawRoundedRectPath(ctx, x, y, size, size, radius);
+  ctx.strokeStyle = palette.rim;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  // Centered tinted glyph
+  const glyphSize = 30;
+  const glyphCanvas = drawGlyphCanvas(
+    NEWS_CATEGORY_SILHOUETTES[category],
+    accent.glyph,
+    glyphSize
+  );
+  if (glyphCanvas) {
+    ctx.drawImage(glyphCanvas, 38 - glyphSize / 2, 40.5 - glyphSize / 2);
+  }
+
+  return ctx.getImageData(0, 0, SQUIRCLE_CANVAS_SIZE, SQUIRCLE_CANVAS_SIZE);
+}
+
+function drawDistrictDiamondPin(
+  category: NewsCategory,
+  theme: Theme
+): ImageData | null {
+  if (typeof document === 'undefined' || typeof Path2D === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = DISTRICT_CANVAS_SIZE;
   canvas.height = DISTRICT_CANVAS_SIZE;
@@ -306,30 +439,57 @@ function drawDistrictDiamondPin(theme: Theme): ImageData | null {
   if (!ctx) return null;
 
   const palette = NEWS_PIN_PALETTE[theme];
+  const accent = NEWS_CATEGORY_PIN_ACCENT[category];
   const center = DISTRICT_CANVAS_SIZE / 2;
-  const box = 18;
+  const side = 42;
+  const rx = 8;
 
   ctx.clearRect(0, 0, DISTRICT_CANVAS_SIZE, DISTRICT_CANVAS_SIZE);
+
+  // Stamp body with elevation shadow
   ctx.save();
   ctx.translate(center, center);
   ctx.rotate(Math.PI / 4);
-  ctx.shadowColor = theme === 'dark' ? 'rgba(0, 0, 0, 0.55)' : 'rgba(15, 23, 42, 0.24)';
-  ctx.shadowBlur = 4;
+  ctx.shadowColor = theme === 'dark' ? 'rgba(0, 0, 0, 0.6)' : 'rgba(15, 23, 42, 0.28)';
+  ctx.shadowBlur = 6;
   ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 2;
-  drawRoundedRectPath(ctx, -box / 2, -box / 2, box, box, 3.5);
-  ctx.fillStyle = palette.paper;
+  ctx.shadowOffsetY = 3;
+  drawRoundedRectPath(ctx, -side / 2, -side / 2, side, side, rx);
+  ctx.fillStyle = palette.stamp;
   ctx.fill();
   ctx.restore();
 
+  // Top horizontal crown band clipped inside rotated diamond
   ctx.save();
   ctx.translate(center, center);
   ctx.rotate(Math.PI / 4);
-  drawRoundedRectPath(ctx, -box / 2, -box / 2, box, box, 3.5);
-  ctx.strokeStyle = palette.ink;
+  drawRoundedRectPath(ctx, -side / 2, -side / 2, side, side, rx);
+  ctx.clip();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = accent.crown;
+  ctx.fillRect(0, 10, DISTRICT_CANVAS_SIZE, 14);
+  ctx.restore();
+
+  // Crisp outer rim
+  ctx.save();
+  ctx.translate(center, center);
+  ctx.rotate(Math.PI / 4);
+  drawRoundedRectPath(ctx, -side / 2, -side / 2, side, side, rx);
+  ctx.strokeStyle = palette.rim;
   ctx.lineWidth = 4;
   ctx.stroke();
   ctx.restore();
+
+  // Centered tinted glyph
+  const glyphSize = 27;
+  const glyphCanvas = drawGlyphCanvas(
+    NEWS_CATEGORY_SILHOUETTES[category],
+    accent.glyph,
+    glyphSize
+  );
+  if (glyphCanvas) {
+    ctx.drawImage(glyphCanvas, center - glyphSize / 2, 42 - glyphSize / 2);
+  }
 
   return ctx.getImageData(0, 0, DISTRICT_CANVAS_SIZE, DISTRICT_CANVAS_SIZE);
 }
@@ -347,10 +507,10 @@ function drawAlertPip(theme: Theme): ImageData | null {
 
   ctx.clearRect(0, 0, PIP_CANVAS_SIZE, PIP_CANVAS_SIZE);
   ctx.beginPath();
-  ctx.arc(center, center, 8, 0, Math.PI * 2);
+  ctx.arc(center, center, 8.5, 0, Math.PI * 2);
   ctx.fillStyle = palette.alertPip;
   ctx.fill();
-  ctx.lineWidth = 3.5;
+  ctx.lineWidth = 3.6;
   ctx.strokeStyle = palette.rim;
   ctx.stroke();
 
@@ -358,33 +518,27 @@ function drawAlertPip(theme: Theme): ImageData | null {
 }
 
 /**
- * Idempotently registers Broadsheet Ink News composite pin icons (Exact, Upazila,
- * District-wide diamond, and burnt-terracotta travel-alert pip) for the given theme.
+ * Idempotently registers Direction 2 Matte Charcoal Stamp News composite pin icons
+ * (Exact teardrop, Upazila squircle, District-wide diamond — all with category crown +
+ * tinted glyph — plus red travel-alert pip) for the given theme.
  * Safe no-op in Node/SSR environments where `document` or `Path2D` is unavailable.
  */
 export function registerNewsMapIcons(map: MapLibreMap, theme: Theme): void {
   if (typeof document === 'undefined' || typeof Path2D === 'undefined') return;
 
-  for (const precision of ['Exact', 'Upazila'] as const) {
+  for (const precision of ['Exact', 'Upazila', 'District-wide'] as const) {
     for (const category of NEWS_CATEGORIES) {
       const id = getNewsPinImageId(precision, category, theme);
       if (map.hasImage(id)) continue;
-      const data = drawSquirclePin(precision, category, theme);
+      const data =
+        precision === 'Exact'
+          ? drawExactTeardropPin(category, theme)
+          : precision === 'District-wide'
+            ? drawDistrictDiamondPin(category, theme)
+            : drawUpazilaSquirclePin(category, theme);
       if (!data) continue;
       try {
         map.addImage(id, data, { pixelRatio: 2 });
-      } catch {
-        // Ignore concurrent registration
-      }
-    }
-  }
-
-  const districtId = getNewsDistrictPinImageId(theme);
-  if (!map.hasImage(districtId)) {
-    const data = drawDistrictDiamondPin(theme);
-    if (data) {
-      try {
-        map.addImage(districtId, data, { pixelRatio: 2 });
       } catch {
         // Ignore concurrent registration
       }

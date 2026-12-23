@@ -37,7 +37,6 @@ import {
 import {
   NEWS_PIN_PALETTE,
   getNewsAlertPipImageId,
-  getNewsDistrictPinImageId,
   registerNewsMapIcons,
 } from './newsIcons';
 
@@ -298,7 +297,7 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     map.setLayoutProperty(
       'news-pins-district',
       'icon-image',
-      getNewsDistrictPinImageId(ctx.theme)
+      buildNewsPinIconImageExpression('District-wide', ctx.theme) as never
     );
   }
   if (map.getLayer('news-pins-alert-pip')) {

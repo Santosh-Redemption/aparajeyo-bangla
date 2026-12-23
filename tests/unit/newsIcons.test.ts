@@ -9,7 +9,9 @@ import {
   getCorroborationMeta,
 } from '@/features/news';
 import {
+  NEWS_CATEGORY_PIN_ACCENT,
   NEWS_CATEGORY_SILHOUETTES,
+  NEWS_PIN_PALETTE,
   getNewsAlertPipImageId,
   getNewsDistrictPinImageId,
   getNewsPinImageId,
@@ -69,7 +71,18 @@ describe('Broadsheet Ink News icons and category metadata', () => {
     }
   });
 
-  it('builds deterministic theme-aware news pin image IDs', () => {
+  it('defines Direction 2 matte charcoal stamp palette and per-category crown/glyph accents', () => {
+    assert.equal(NEWS_PIN_PALETTE.light.stamp, '#1c252c');
+    assert.equal(NEWS_PIN_PALETTE.dark.stamp, '#232d37');
+    for (const cat of NEWS_CATEGORIES) {
+      const accent = NEWS_CATEGORY_PIN_ACCENT[cat];
+      assert.ok(accent, `missing pin accent for ${cat}`);
+      assert.match(accent.glyph, /^#[0-9a-f]{6}$/i, `${cat} glyph must be hex`);
+      assert.match(accent.crown, /^#[0-9a-f]{6}$/i, `${cat} crown must be hex`);
+    }
+  });
+
+  it('builds deterministic theme-aware news pin image IDs across all 3 precisions', () => {
     assert.equal(
       getNewsPinImageId('Exact', 'politics', 'light'),
       'news-pin-exact-politics-light'
@@ -78,7 +91,11 @@ describe('Broadsheet Ink News icons and category metadata', () => {
       getNewsPinImageId('Upazila', 'crime', 'dark'),
       'news-pin-upazila-crime-dark'
     );
-    assert.equal(getNewsDistrictPinImageId('light'), 'news-pin-district-light');
+    assert.equal(
+      getNewsPinImageId('District-wide', 'transport', 'light'),
+      'news-pin-district-transport-light'
+    );
+    assert.equal(getNewsDistrictPinImageId('light'), 'news-pin-district-other-light');
     assert.equal(getNewsAlertPipImageId('dark'), 'news-alert-pip-dark');
   });
 

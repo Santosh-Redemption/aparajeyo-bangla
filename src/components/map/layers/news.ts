@@ -12,8 +12,8 @@ import type { Theme } from '@/types';
 import {
   NEWS_PIN_PALETTE,
   getNewsAlertPipImageId,
-  getNewsDistrictPinImageId,
   getNewsPinImageId,
+  type NewsPinPrecision,
 } from '../newsIcons';
 import type { MapLayerContext } from './types';
 
@@ -74,7 +74,7 @@ export function getNewsPinOpacity(
  * Unknown or future category slugs fall back cleanly to `'other'` (`Newspaper`).
  */
 export function buildNewsPinIconImageExpression(
-  precision: 'Exact' | 'Upazila',
+  precision: NewsPinPrecision,
   theme: Theme
 ): unknown[] {
   const expr: unknown[] = ['match', ['get', 'category']];
@@ -156,11 +156,11 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
     ['linear'],
     ['zoom'],
     6,
-    0.78,
-    12,
     0.92,
-    16,
+    10,
     1.0,
+    14,
+    1.15,
   ];
 
   return [
@@ -172,8 +172,8 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
       layout: { visibility },
       paint: {
         'circle-color': tokens.lensNews,
-        'circle-radius': ['step', ['get', 'point_count'], 15, 10, 19, 30, 24],
-        'circle-stroke-width': 2,
+        'circle-radius': ['step', ['get', 'point_count'], 13, 10, 17, 30, 21],
+        'circle-stroke-width': 2.2,
         'circle-stroke-color': palette.rim,
         'circle-opacity': 0.94,
       },
@@ -187,7 +187,7 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
         visibility,
         'text-field': ['get', 'point_count_abbreviated'],
         'text-font': ['Open Sans Bold'],
-        'text-size': 11,
+        'text-size': 11.5,
       },
       paint: {
         'text-color': palette.glyphOnInk,
@@ -205,11 +205,11 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
           ['linear'],
           ['zoom'],
           6,
-          16,
-          12,
           19,
-          16,
+          10,
           21,
+          14,
+          24,
         ] as never,
         'circle-color': tokens.selectionHalo,
         'circle-opacity': [
@@ -246,7 +246,7 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
       filter: filters.district as never,
       layout: {
         visibility,
-        'icon-image': getNewsDistrictPinImageId(ctx.theme),
+        'icon-image': buildNewsPinIconImageExpression('District-wide', ctx.theme) as never,
         'icon-size': pinIconSize as never,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
@@ -300,18 +300,20 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
           ['linear'],
           ['zoom'],
           6,
-          0.72,
-          12,
-          0.85,
-          16,
-          0.92,
+          0.86,
+          10,
+          0.94,
+          14,
+          1.05,
         ] as never,
         'icon-offset': [
           'match',
           ['get', 'location_precision'],
+          'Exact',
+          ['literal', [9.5, -13]],
           'District-wide',
-          ['literal', [5.5, -5.5]],
-          ['literal', [9.5, -9.5]],
+          ['literal', [8.5, -8.5]],
+          ['literal', [11, -11]],
         ] as never,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
@@ -331,7 +333,7 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
         'text-field': labelField as never,
         'text-font': ['Open Sans Regular'],
         'text-size': 11,
-        'text-offset': [0, 1.55],
+        'text-offset': [0, 1.85],
         'text-anchor': 'top',
         'text-optional': true,
       },

@@ -32,7 +32,10 @@ import {
   WEATHER_RAIN_SCALE,
   WEATHER_TEMP_SCALE,
 } from '@/components/map/layers/weather';
-import { NEWS_PIN_PALETTE } from '@/components/map/newsIcons';
+import {
+  NEWS_CATEGORY_PIN_ACCENT,
+  NEWS_PIN_PALETTE,
+} from '@/components/map/newsIcons';
 import { NewsCategoryIcon } from '@/components/news/NewsCategoryIcon';
 import { SEVERITY_GLYPH } from '@/lib/alerts';
 import { useMapStore } from '@/store/useMapStore';
@@ -111,7 +114,7 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
       <span
         className="inline-block h-3.5 w-3.5 rounded-[4px]"
         style={{
-          backgroundColor: newsPalette.ink,
+          backgroundColor: newsPalette.stamp,
           border: `1.5px solid ${newsPalette.rim}`,
         }}
       />
@@ -280,13 +283,21 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
               <div className="flex flex-col gap-1.5">
                 <KeyRow
                   icon={
-                    <span
-                      className="inline-block h-3.5 w-3.5 rounded-[4px] shadow-xs"
-                      style={{
-                        backgroundColor: newsPalette.ink,
-                        border: `1.5px solid ${newsPalette.rim}`,
-                      }}
-                    />
+                    <svg
+                      viewBox="0 0 16 18"
+                      width="16"
+                      height="18"
+                      aria-hidden="true"
+                      className="drop-shadow-xs"
+                    >
+                      <path
+                        d="M8 17C5.4 13.7 2 10.6 2 7a6 6 0 1 1 12 0c0 3.6-3.4 6.7-6 10Z"
+                        fill={newsPalette.stamp}
+                        stroke={newsPalette.rim}
+                        strokeWidth="1.5"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
                   }
                 >
                   {t('news.key.exact', language)}
@@ -294,10 +305,10 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
                 <KeyRow
                   icon={
                     <span
-                      className="inline-block h-3.5 w-3.5 rounded-[4px]"
+                      className="inline-block h-3.5 w-3.5 rounded-[4px] shadow-xs"
                       style={{
-                        backgroundColor: newsPalette.paper,
-                        border: `1.5px solid ${newsPalette.ink}`,
+                        backgroundColor: newsPalette.stamp,
+                        border: `1.5px solid ${newsPalette.rim}`,
                       }}
                     />
                   }
@@ -307,10 +318,10 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
                 <KeyRow
                   icon={
                     <span
-                      className="inline-block h-3 w-3 rotate-45 rounded-[2px]"
+                      className="inline-block h-3 w-3 rotate-45 rounded-[2px] shadow-xs"
                       style={{
-                        backgroundColor: newsPalette.paper,
-                        border: `1.5px solid ${newsPalette.ink}`,
+                        backgroundColor: newsPalette.stamp,
+                        border: `1.5px solid ${newsPalette.rim}`,
                       }}
                     />
                   }
@@ -341,15 +352,30 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
               <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-[var(--hud-border)] pt-2">
                 {NEWS_CATEGORIES.map((category) => {
                   const meta = NEWS_CATEGORY_STYLE[category];
+                  const accent = NEWS_CATEGORY_PIN_ACCENT[category];
                   return (
                     <KeyRow
                       key={category}
                       icon={
-                        <NewsCategoryIcon
-                          category={category}
-                          size={13}
-                          className="text-[var(--hud-text)]"
-                        />
+                        <span
+                          className="relative inline-flex h-5 w-5 flex-col items-center justify-center overflow-hidden rounded-[5px] shadow-xs"
+                          style={{
+                            backgroundColor: newsPalette.stamp,
+                            border: `1px solid ${newsPalette.rim}`,
+                            color: accent.glyph,
+                          }}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-x-0 top-0 h-[2.5px]"
+                            style={{ backgroundColor: accent.crown }}
+                          />
+                          <NewsCategoryIcon
+                            category={category}
+                            size={11}
+                            className="mt-[1.5px]"
+                          />
+                        </span>
                       }
                     >
                       {isBn ? meta.label_bn : meta.label_en}

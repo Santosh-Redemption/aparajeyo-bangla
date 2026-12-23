@@ -293,6 +293,11 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     assert.equal(exactLight[exactLight.length - 1], 'news-pin-exact-other-light');
     const upazilaDark = buildNewsPinIconImageExpression('Upazila', 'dark');
     assert.equal(upazilaDark[upazilaDark.length - 1], 'news-pin-upazila-other-dark');
+    const districtLight = buildNewsPinIconImageExpression('District-wide', 'light');
+    assert.equal(districtLight[districtLight.length - 1], 'news-pin-district-other-light');
+    const crimeIdx = districtLight.indexOf('crime');
+    assert.ok(crimeIdx >= 0, 'District-wide expression must map crime');
+    assert.equal(districtLight[crimeIdx + 1], 'news-pin-district-crime-light');
 
     const lightLayers = buildNewsLayers({
       theme: 'light',
@@ -384,7 +389,12 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     const distIconCall = layoutCalls.find(
       (c) => c[0] === 'news-pins-district' && c[1] === 'icon-image'
     );
-    assert.equal(distIconCall?.[2], 'news-pin-district-dark');
+    assert.ok(
+      Array.isArray(distIconCall?.[2]) &&
+        distIconCall[2][0] === 'match' &&
+        distIconCall[2][distIconCall[2].length - 1] === 'news-pin-district-other-dark',
+      'news-pins-district icon-image must be category match expression with dark other fallback'
+    );
   });
 
   it('passes MapLibre validateStyleMin with zero errors and flat alertPip filter', () => {
@@ -429,8 +439,11 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       };
       const pipOffset = pipLayer.layout?.['icon-offset'];
       assert.ok(
-        Array.isArray(pipOffset) && pipOffset[0] !== 11,
-        'news-pins-alert-pip icon-offset must adapt to pin shape/zoom instead of fixed [11, -11]'
+        Array.isArray(pipOffset) &&
+          pipOffset[0] === 'match' &&
+          pipOffset.includes('Exact') &&
+          pipOffset.includes('District-wide'),
+        'news-pins-alert-pip icon-offset must match Exact and District-wide pin shapes explicitly'
       );
     }
   });
