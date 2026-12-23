@@ -25,7 +25,11 @@ import {
   prepareAdaptiveDensityNewsFeatures,
 } from '../../src/components/map/layers/news';
 import { NEWS_CLUSTER_SOURCE_OPTIONS } from '../../src/components/map/layers/types';
-import { NEWS_PIN_PALETTE } from '../../src/components/map/newsIcons';
+import {
+  NEWS_PIN_PALETTE,
+  getNewsDcOfficeImageId,
+  getNewsOrbitBadgeImageId,
+} from '../../src/components/map/newsIcons';
 import {
   buildTransformedStyle,
   CUSTOM_MAP_LAYER_IDS,
@@ -207,6 +211,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       ['!', ['has', 'point_count']],
       ['==', ['get', 'location_precision'], 'Exact'],
       ['==', ['coalesce', ['get', 'colocated_count'], 1], 1],
+      ['==', ['coalesce', ['get', 'news_node_kind'], 'pin'], 'pin'],
       ['>=', ['get', 'event_time_epoch'], win.startEpoch],
       ['<=', ['get', 'event_time_epoch'], win.endEpoch],
     ]);
@@ -218,6 +223,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       ['!', ['has', 'point_count']],
       ['==', ['get', 'location_precision'], 'Exact'],
       ['==', ['coalesce', ['get', 'colocated_count'], 1], 1],
+      ['==', ['coalesce', ['get', 'news_node_kind'], 'pin'], 'pin'],
       ['>=', ['get', 'event_time_epoch'], liveWin.startEpoch],
     ]);
 
@@ -252,7 +258,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     assert.equal(count2200.features[0]?.properties?.newsCount, 2);
   });
 
-  it('omits legacy density/ring layers and exposes Option 1 adaptive layers for News and Travel overlays', () => {
+  it('omits legacy density/ring/colocated layers and exposes all 17 3-tier adaptive layers in canonical z-order', () => {
     const newsLayers = buildNewsLayers({
       theme: 'light',
       language: 'en',
@@ -264,19 +270,47 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     const ids = newsLayers.map((l) => l.id);
     assert.equal(ids.includes('news-density-circles'), false);
     assert.equal(ids.includes('news-pins-upazila-ring'), false);
+    assert.equal(ids.includes('news-pins-colocated'), false);
+    assert.equal(ids.includes('news-pins-colocated-count'), false);
+    assert.equal(ids.includes('news-pins-colocated-alert-pip'), false);
+    assert.deepEqual(ids, [
+      'news-clusters',
+      'news-cluster-count',
+      'news-pins-spread-halo',
+      'news-pins-orbit-ring',
+      'news-pins-selected-halo',
+      'news-pins-district',
+      'news-pins-upazila',
+      'news-pins-exact',
+      'news-pins-alert-pip',
+      'news-pins-orbit-beat',
+      'news-pins-orbit-count',
+      'news-pins-orbit-alert-pip',
+      'news-pins-mini-orbit-center',
+      'news-pins-mini-orbit-center-count',
+      'news-pins-dc-office',
+      'news-pins-dc-office-count',
+      'news-pins-label',
+    ]);
     assert.deepEqual(ids, [...NEWS_PIN_LAYER_IDS]);
 
     const byId = new Map(newsLayers.map((l) => [l.id, l]));
     assert.equal(byId.get('news-clusters')?.type, 'circle');
     assert.equal(byId.get('news-cluster-count')?.type, 'symbol');
+    assert.equal(byId.get('news-pins-spread-halo')?.type, 'circle');
+    assert.equal(byId.get('news-pins-orbit-ring')?.type, 'circle');
     assert.equal(byId.get('news-pins-selected-halo')?.type, 'circle');
     assert.equal(byId.get('news-pins-district')?.type, 'symbol');
     assert.equal(byId.get('news-pins-upazila')?.type, 'symbol');
     assert.equal(byId.get('news-pins-exact')?.type, 'symbol');
-    assert.equal(byId.get('news-pins-colocated')?.type, 'circle');
-    assert.equal(byId.get('news-pins-colocated-count')?.type, 'symbol');
-    assert.equal(byId.get('news-pins-colocated-alert-pip')?.type, 'symbol');
     assert.equal(byId.get('news-pins-alert-pip')?.type, 'symbol');
+    assert.equal(byId.get('news-pins-orbit-beat')?.type, 'symbol');
+    assert.equal(byId.get('news-pins-orbit-count')?.type, 'symbol');
+    assert.equal(byId.get('news-pins-orbit-alert-pip')?.type, 'symbol');
+    assert.equal(byId.get('news-pins-mini-orbit-center')?.type, 'circle');
+    assert.equal(byId.get('news-pins-mini-orbit-center-count')?.type, 'symbol');
+    assert.equal(byId.get('news-pins-dc-office')?.type, 'symbol');
+    assert.equal(byId.get('news-pins-dc-office-count')?.type, 'symbol');
     assert.equal(byId.get('news-pins-label')?.type, 'symbol');
 
     // Travel overlay co-rendering ON
@@ -374,9 +408,10 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     assert.equal(JSON.stringify(halo).includes('#fbbf24'), false);
   });
 
-  it('syncMapLayerState dims symbol layers with icon-opacity and updates theme-reactive news properties', () => {
+  it('syncMapLayerState updates filters, icons, bilingual DC label, theme paint, and dim opacity on all 17 layers', () => {
     const paintCalls: Array<[string, string, unknown]> = [];
     const layoutCalls: Array<[string, string, unknown]> = [];
+    const filterCalls: Array<[string, unknown]> = [];
     const existingLayers = new Set<string>(NEWS_PIN_LAYER_IDS);
 
     const mockMap = {
@@ -385,7 +420,9 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       setLayoutProperty: (id: string, prop: string, val: unknown) => {
         layoutCalls.push([id, prop, val]);
       },
-      setFilter: () => {},
+      setFilter: (id: string, val: unknown) => {
+        filterCalls.push([id, val]);
+      },
       setPaintProperty: (id: string, prop: string, val: unknown) => {
         paintCalls.push([id, prop, val]);
       },
@@ -395,7 +432,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
 
     syncMapLayerState(mockMap as never, {
       theme: 'dark',
-      language: 'en',
+      language: 'bn',
       lens: 'news',
       overlays: { alerts: false, labels: 'auto' },
       hoveredDistrictCode: null,
@@ -408,7 +445,11 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       'news-pins-upazila',
       'news-pins-district',
       'news-pins-alert-pip',
-      'news-pins-colocated-alert-pip',
+      'news-pins-orbit-beat',
+      'news-pins-orbit-count',
+      'news-pins-orbit-alert-pip',
+      'news-pins-dc-office',
+      'news-pins-dc-office-count',
     ];
     for (const id of symbolIds) {
       const opacityCall = paintCalls.find((c) => c[0] === id && c[1] === 'icon-opacity');
@@ -418,6 +459,30 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
         (c) => c[0] === id && (c[1] === 'circle-opacity' || c[1] === 'circle-stroke-opacity')
       );
       assert.equal(circleOpacityCall, undefined, `${id} must not set circle-opacity`);
+    }
+
+    const filteredLayerIds = [
+      'news-pins-spread-halo',
+      'news-pins-orbit-ring',
+      'news-pins-selected-halo',
+      'news-pins-exact',
+      'news-pins-upazila',
+      'news-pins-district',
+      'news-pins-alert-pip',
+      'news-pins-orbit-beat',
+      'news-pins-orbit-count',
+      'news-pins-orbit-alert-pip',
+      'news-pins-mini-orbit-center',
+      'news-pins-mini-orbit-center-count',
+      'news-pins-dc-office',
+      'news-pins-dc-office-count',
+      'news-pins-label',
+    ];
+    for (const id of filteredLayerIds) {
+      assert.ok(
+        filterCalls.some((c) => c[0] === id),
+        `${id} must sync filter in syncMapLayerState`
+      );
     }
 
     const clusterColorCall = paintCalls.find(
@@ -435,45 +500,83 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     );
     assert.equal(clusterTextCall?.[2], NEWS_PIN_PALETTE.dark.clusterText);
 
-    const colocatedColorCall = paintCalls.find(
-      (c) => c[0] === 'news-pins-colocated' && c[1] === 'circle-color'
+    const spreadHaloOpacity = paintCalls.find(
+      (c) => c[0] === 'news-pins-spread-halo' && c[1] === 'circle-opacity'
     );
-    assert.equal(colocatedColorCall?.[2], NEWS_PIN_PALETTE.dark.clusterFill);
+    assert.ok(spreadHaloOpacity && Math.abs(Number(spreadHaloOpacity[2]) - 0.2) < 0.001);
 
-    const colocatedRingCall = paintCalls.find(
-      (c) => c[0] === 'news-pins-colocated' && c[1] === 'circle-stroke-color'
+    const orbitRingOpacity = paintCalls.find(
+      (c) => c[0] === 'news-pins-orbit-ring' && c[1] === 'circle-stroke-opacity'
     );
-    assert.deepEqual(colocatedRingCall?.[2], [
-      'case',
-      ['==', ['get', 'has_travel_alert'], true],
-      NEWS_PIN_PALETTE.dark.alertPip,
-      NEWS_PIN_PALETTE.dark.clusterRing,
-    ]);
+    assert.ok(orbitRingOpacity && Math.abs(Number(orbitRingOpacity[2]) - 0.2) < 0.001);
 
-    const colocatedOpacityCall = paintCalls.find(
-      (c) => c[0] === 'news-pins-colocated' && c[1] === 'circle-opacity'
+    const miniCenterRingCall = paintCalls.find(
+      (c) => c[0] === 'news-pins-mini-orbit-center' && c[1] === 'circle-stroke-color'
     );
-    assert.ok(colocatedOpacityCall, 'news-pins-colocated must set circle-opacity');
+    assert.ok(
+      miniCenterRingCall && JSON.stringify(miniCenterRingCall[2]).includes(NEWS_PIN_PALETTE.dark.alertPip),
+      'mini orbit center ring must highlight travel alert'
+    );
 
-    const colocatedTextColorCall = paintCalls.find(
-      (c) => c[0] === 'news-pins-colocated-count' && c[1] === 'text-color'
+    const miniCenterTextOpacity = paintCalls.find(
+      (c) => c[0] === 'news-pins-mini-orbit-center-count' && c[1] === 'text-opacity'
     );
-    assert.equal(colocatedTextColorCall?.[2], NEWS_PIN_PALETTE.dark.clusterText);
+    assert.ok(miniCenterTextOpacity && Math.abs(Number(miniCenterTextOpacity[2]) - 0.2) < 0.001);
 
-    const colocatedTextOpacityCall = paintCalls.find(
-      (c) => c[0] === 'news-pins-colocated-count' && c[1] === 'text-opacity'
+    const orbitCountTextOpacity = paintCalls.find(
+      (c) => c[0] === 'news-pins-orbit-count' && c[1] === 'text-opacity'
     );
-    assert.ok(colocatedTextOpacityCall, 'news-pins-colocated-count must set text-opacity');
+    assert.ok(orbitCountTextOpacity && Math.abs(Number(orbitCountTextOpacity[2]) - 0.19) < 0.001);
+
+    const dcCountTextOpacity = paintCalls.find(
+      (c) => c[0] === 'news-pins-dc-office-count' && c[1] === 'text-opacity'
+    );
+    assert.ok(dcCountTextOpacity && Math.abs(Number(dcCountTextOpacity[2]) - 0.19) < 0.001);
 
     const pipIconCall = layoutCalls.find(
       (c) => c[0] === 'news-pins-alert-pip' && c[1] === 'icon-image'
     );
     assert.equal(pipIconCall?.[2], 'news-alert-pip-dark');
 
-    const colocatedPipIconCall = layoutCalls.find(
-      (c) => c[0] === 'news-pins-colocated-alert-pip' && c[1] === 'icon-image'
+    const orbitPipIconCall = layoutCalls.find(
+      (c) => c[0] === 'news-pins-orbit-alert-pip' && c[1] === 'icon-image'
     );
-    assert.equal(colocatedPipIconCall?.[2], 'news-alert-pip-dark');
+    assert.equal(orbitPipIconCall?.[2], 'news-alert-pip-dark');
+
+    const dcIconCall = layoutCalls.find(
+      (c) => c[0] === 'news-pins-dc-office' && c[1] === 'icon-image'
+    );
+    assert.equal(dcIconCall?.[2], getNewsDcOfficeImageId('dark'));
+
+    const dcLabelCall = layoutCalls.find(
+      (c) => c[0] === 'news-pins-dc-office' && c[1] === 'text-field'
+    );
+    assert.deepEqual(dcLabelCall?.[2], [
+      'coalesce',
+      ['get', 'dc_label_bn'],
+      ['get', 'dc_label_en'],
+      '',
+    ]);
+
+    const orbitCountBadgeCall = layoutCalls.find(
+      (c) => c[0] === 'news-pins-orbit-count' && c[1] === 'icon-image'
+    );
+    assert.equal(orbitCountBadgeCall?.[2], getNewsOrbitBadgeImageId('dark'));
+
+    const dcCountBadgeCall = layoutCalls.find(
+      (c) => c[0] === 'news-pins-dc-office-count' && c[1] === 'icon-image'
+    );
+    assert.equal(dcCountBadgeCall?.[2], getNewsOrbitBadgeImageId('dark'));
+
+    const orbitBeatIconCall = layoutCalls.find(
+      (c) => c[0] === 'news-pins-orbit-beat' && c[1] === 'icon-image'
+    );
+    assert.ok(
+      Array.isArray(orbitBeatIconCall?.[2]) &&
+        orbitBeatIconCall[2][0] === 'match' &&
+        orbitBeatIconCall[2][orbitBeatIconCall[2].length - 1] === 'news-pin-district-other-dark',
+      'news-pins-orbit-beat icon-image must be District-wide category match expression'
+    );
 
     const distIconCall = layoutCalls.find(
       (c) => c[0] === 'news-pins-district' && c[1] === 'icon-image'
@@ -484,6 +587,26 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
         distIconCall[2][distIconCall[2].length - 1] === 'news-pin-district-other-dark',
       'news-pins-district icon-image must be category match expression with dark other fallback'
     );
+
+    // Also verify EN label switch
+    layoutCalls.length = 0;
+    syncMapLayerState(mockMap as never, {
+      theme: 'light',
+      language: 'en',
+      lens: 'news',
+      overlays: { alerts: false, labels: 'auto' },
+      hoveredDistrictCode: null,
+      selectedDistrictCode: null,
+    });
+    const dcLabelEnCall = layoutCalls.find(
+      (c) => c[0] === 'news-pins-dc-office' && c[1] === 'text-field'
+    );
+    assert.deepEqual(dcLabelEnCall?.[2], [
+      'coalesce',
+      ['get', 'dc_label_en'],
+      ['get', 'dc_label_bn'],
+      '',
+    ]);
   });
 
   it('passes MapLibre validateStyleMin with zero errors and flat alertPip filter', () => {
@@ -528,31 +651,22 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       };
       const pipOffset = pipLayer.layout?.['icon-offset'];
       assert.deepEqual(pipOffset, [
-        'match',
-        ['get', 'location_precision'],
-        'Exact',
-        ['literal', [10.5, -29.5]],
-        'District-wide',
-        ['literal', [10, -10]],
-        ['literal', [12.5, -12.5]],
+        'coalesce',
+        ['array', 'number', 2, ['get', 'alert_pip_offset']],
+        [
+          'match',
+          ['get', 'location_precision'],
+          'Exact',
+          ['literal', [10.5, -29.5]],
+          'District-wide',
+          ['literal', [10, -10]],
+          ['literal', [12.5, -12.5]],
+        ],
       ]);
     }
   });
 
-  it('aligns teardrop anchor, label offset, alert pip scale, colocated alert pip, cluster sizing, halo scale, and z-order', () => {
-    const pipIdx = NEWS_PIN_LAYER_IDS.indexOf('news-pins-alert-pip');
-    const colocatedIdx = NEWS_PIN_LAYER_IDS.indexOf('news-pins-colocated');
-    const colocatedCountIdx = NEWS_PIN_LAYER_IDS.indexOf('news-pins-colocated-count');
-    const colocatedPipIdx = NEWS_PIN_LAYER_IDS.indexOf(
-      'news-pins-colocated-alert-pip' as (typeof NEWS_PIN_LAYER_IDS)[number]
-    );
-    assert.ok(pipIdx >= 0 && colocatedIdx > pipIdx, 'news-pins-alert-pip must precede news-pins-colocated');
-    assert.equal(
-      colocatedPipIdx,
-      colocatedCountIdx + 1,
-      'news-pins-colocated-alert-pip must immediately follow news-pins-colocated-count'
-    );
-
+  it('aligns data-driven offsets, teardrop anchor, label filter, alert pip scale, orbit layers, cluster sizing, and halo scale', () => {
     const layers = buildNewsLayers({
       theme: 'light',
       language: 'en',
@@ -569,9 +683,23 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
 
     const exact = byId.get('news-pins-exact') as { layout?: Record<string, unknown> };
     assert.equal(exact.layout?.['icon-anchor'], 'bottom');
-    assert.deepEqual(exact.layout?.['icon-offset'], [0, 9.5]);
+    assert.deepEqual(exact.layout?.['icon-offset'], [
+      'coalesce',
+      ['array', 'number', 2, ['get', 'icon_offset']],
+      ['literal', [0, 9.5]],
+    ]);
 
-    const label = byId.get('news-pins-label') as { layout?: Record<string, unknown> };
+    const upazila = byId.get('news-pins-upazila') as { layout?: Record<string, unknown> };
+    assert.deepEqual(upazila.layout?.['icon-offset'], [
+      'coalesce',
+      ['array', 'number', 2, ['get', 'icon_offset']],
+      ['literal', [0, 0]],
+    ]);
+
+    const label = byId.get('news-pins-label') as {
+      filter?: unknown[];
+      layout?: Record<string, unknown>;
+    };
     assert.deepEqual(label.layout?.['text-offset'], [
       'match',
       ['get', 'location_precision'],
@@ -579,6 +707,10 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       ['literal', [0, 0.55]],
       ['literal', [0, 1.85]],
     ]);
+    assert.ok(
+      JSON.stringify(label.filter).includes('["==",["coalesce",["get","spread_group_size"],1],1]'),
+      'news-pins-label must filter to spread_group_size === 1'
+    );
 
     const pip = byId.get('news-pins-alert-pip') as { layout?: Record<string, unknown> };
     assert.deepEqual(pip.layout?.['icon-size'], [
@@ -593,35 +725,116 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       ['*', 1.24, ['coalesce', ['get', 'density_scale'], 1]],
     ]);
     assert.deepEqual(pip.layout?.['icon-offset'], [
-      'match',
-      ['get', 'location_precision'],
-      'Exact',
-      ['literal', [10.5, -29.5]],
-      'District-wide',
-      ['literal', [10, -10]],
-      ['literal', [12.5, -12.5]],
+      'coalesce',
+      ['array', 'number', 2, ['get', 'alert_pip_offset']],
+      [
+        'match',
+        ['get', 'location_precision'],
+        'Exact',
+        ['literal', [10.5, -29.5]],
+        'District-wide',
+        ['literal', [10, -10]],
+        ['literal', [12.5, -12.5]],
+      ],
     ]);
 
-    const colocated = byId.get('news-pins-colocated') as { paint?: Record<string, unknown> };
-    assert.deepEqual(colocated.paint?.['circle-stroke-color'], [
-      'case',
-      ['==', ['get', 'has_travel_alert'], true],
-      NEWS_PIN_PALETTE.light.alertPip,
-      NEWS_PIN_PALETTE.light.clusterRing,
+    const orbitBeat = byId.get('news-pins-orbit-beat') as {
+      filter?: unknown[];
+      layout?: Record<string, unknown>;
+    };
+    assert.deepEqual(orbitBeat.layout?.['icon-offset'], [
+      'coalesce',
+      ['array', 'number', 2, ['get', 'orbit_icon_offset']],
+      ['literal', [0, 0]],
+    ]);
+    assert.equal(orbitBeat.layout?.['icon-allow-overlap'], true);
+    assert.ok(
+      JSON.stringify(orbitBeat.filter).includes('dc_orbit_beat') &&
+        JSON.stringify(orbitBeat.filter).includes('mini_orbit_beat')
+    );
+
+    const orbitCount = byId.get('news-pins-orbit-count') as {
+      layout?: Record<string, unknown>;
+    };
+    assert.equal(orbitCount.layout?.['icon-image'], getNewsOrbitBadgeImageId('light'));
+    assert.equal(orbitCount.layout?.['icon-allow-overlap'], true);
+    assert.equal(orbitCount.layout?.['text-allow-overlap'], true);
+    assert.deepEqual(orbitCount.layout?.['icon-offset'], [
+      'coalesce',
+      ['array', 'number', 2, ['get', 'orbit_badge_offset']],
+      ['literal', [11, -11]],
+    ]);
+    assert.deepEqual(orbitCount.layout?.['text-offset'], [
+      'coalesce',
+      ['array', 'number', 2, ['get', 'orbit_text_offset']],
+      ['literal', [1.15, -1.15]],
     ]);
 
-    const colocatedPip = byId.get('news-pins-colocated-alert-pip') as {
+    const orbitPip = byId.get('news-pins-orbit-alert-pip') as {
       type?: string;
       filter?: unknown[];
       layout?: Record<string, unknown>;
     };
-    assert.equal(colocatedPip?.type, 'symbol');
+    assert.equal(orbitPip?.type, 'symbol');
     assert.ok(
-      JSON.stringify(colocatedPip?.filter).includes('["==",["get","has_travel_alert"],true]'),
-      'news-pins-colocated-alert-pip must filter has_travel_alert === true'
+      JSON.stringify(orbitPip?.filter).includes('["==",["get","has_travel_alert"],true]'),
+      'news-pins-orbit-alert-pip must filter has_travel_alert === true'
     );
-    assert.equal(colocatedPip?.layout?.['icon-allow-overlap'], true);
-    assert.equal(colocatedPip?.layout?.['icon-ignore-placement'], true);
+    assert.equal(orbitPip?.layout?.['icon-allow-overlap'], true);
+    assert.equal(orbitPip?.layout?.['icon-ignore-placement'], true);
+    assert.deepEqual(orbitPip?.layout?.['icon-offset'], [
+      'coalesce',
+      ['array', 'number', 2, ['get', 'orbit_alert_offset']],
+      ['literal', [-10, -10]],
+    ]);
+
+    const dcOffice = byId.get('news-pins-dc-office') as {
+      layout?: Record<string, unknown>;
+    };
+    assert.equal(dcOffice.layout?.['icon-image'], getNewsDcOfficeImageId('light'));
+    assert.equal(dcOffice.layout?.['icon-allow-overlap'], true);
+    assert.deepEqual(dcOffice.layout?.['text-field'], [
+      'coalesce',
+      ['get', 'dc_label_en'],
+      ['get', 'dc_label_bn'],
+      '',
+    ]);
+
+    const dcOfficeCount = byId.get('news-pins-dc-office-count') as {
+      layout?: Record<string, unknown>;
+    };
+    assert.equal(dcOfficeCount.layout?.['icon-image'], getNewsOrbitBadgeImageId('light'));
+    assert.equal(dcOfficeCount.layout?.['text-allow-overlap'], true);
+
+    const spreadHalo = byId.get('news-pins-spread-halo') as {
+      filter?: unknown[];
+      paint?: Record<string, unknown>;
+    };
+    assert.deepEqual(spreadHalo.paint?.['circle-radius'], [
+      'coalesce',
+      ['get', 'spread_halo_radius'],
+      0,
+    ]);
+    assert.ok(
+      JSON.stringify(spreadHalo.filter).includes(
+        '[">",["coalesce",["get","spread_halo_radius"],0],0]'
+      )
+    );
+
+    const orbitRing = byId.get('news-pins-orbit-ring') as {
+      filter?: unknown[];
+      paint?: Record<string, unknown>;
+    };
+    assert.deepEqual(orbitRing.paint?.['circle-radius'], [
+      'coalesce',
+      ['get', 'orbit_ring_radius'],
+      0,
+    ]);
+    assert.ok(
+      JSON.stringify(orbitRing.filter).includes(
+        '[">",["coalesce",["get","orbit_ring_radius"],0],0]'
+      )
+    );
 
     for (const pinId of ['news-pins-district', 'news-pins-upazila', 'news-pins-exact']) {
       const pinLayer = byId.get(pinId) as { layout?: Record<string, unknown> };
@@ -714,26 +927,27 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       hoveredDistrictCode: null,
       selectedDistrictCode: null,
     });
-    const travelColocated = travelLayers.find((l) => l.id === 'news-pins-colocated') as {
+    const travelOrbitBeat = travelLayers.find((l) => l.id === 'news-pins-orbit-beat') as {
       filter?: unknown[];
     };
-    const travelColocatedJson = JSON.stringify(travelColocated.filter);
+    const travelOrbitBeatJson = JSON.stringify(travelOrbitBeat.filter);
     assert.equal(
-      travelColocatedJson.includes('event_time_epoch'),
+      travelOrbitBeatJson.includes('event_time_epoch'),
       false,
       'travel alerts mode must ignore newsTimeWindow'
     );
-    const colExpr = createExpression(travelColocated.filter, 'layers[0].filter');
-    assert.equal(colExpr.result, 'success');
-    if (colExpr.result === 'success') {
+    const orbitExpr = createExpression(travelOrbitBeat.filter, 'layers[0].filter');
+    assert.equal(orbitExpr.result, 'success');
+    if (orbitExpr.result === 'success') {
       assert.equal(
-        colExpr.value.evaluate(
+        orbitExpr.value.evaluate(
           { zoom: 10 },
           {
             type: 1,
             geometry: [],
             properties: {
               location_precision: 'Upazila',
+              news_node_kind: 'mini_orbit_beat',
               colocated_count: 2,
               is_travel_alert: false,
               has_travel_alert: true,
@@ -741,7 +955,62 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
           }
         ),
         true,
-        'colocated travel alert pill must pass when has_travel_alert is true even if rep is_travel_alert is false'
+        'orbit beat diamond must pass in travel alerts mode when has_travel_alert is true even if is_travel_alert is false'
+      );
+      assert.equal(
+        orbitExpr.value.evaluate(
+          { zoom: 10 },
+          {
+            type: 1,
+            geometry: [],
+            properties: {
+              location_precision: 'District-wide',
+              news_node_kind: 'dc_office',
+              colocated_count: 0,
+              is_travel_alert: false,
+              has_travel_alert: true,
+            },
+          }
+        ),
+        false,
+        'dc_office must not match news-pins-orbit-beat filter'
+      );
+    }
+
+    // Verify single-pin filters exclude orbit nodes
+    const exactExpr = createExpression(filters.exact, 'layers[0].filter');
+    assert.equal(exactExpr.result, 'success');
+    if (exactExpr.result === 'success') {
+      assert.equal(
+        exactExpr.value.evaluate(
+          { zoom: 12 },
+          {
+            type: 1,
+            geometry: [],
+            properties: {
+              location_precision: 'Exact',
+              news_node_kind: 'mini_orbit_beat',
+              colocated_count: 1,
+            },
+          }
+        ),
+        false,
+        'news-pins-exact must exclude orbit beat nodes'
+      );
+      assert.equal(
+        exactExpr.value.evaluate(
+          { zoom: 12 },
+          {
+            type: 1,
+            geometry: [],
+            properties: {
+              location_precision: 'Exact',
+              colocated_count: 1,
+            },
+          }
+        ),
+        true,
+        'news-pins-exact must still accept raw pin features lacking news_node_kind'
       );
     }
   });

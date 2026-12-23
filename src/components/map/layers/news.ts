@@ -16,6 +16,8 @@ import type { Theme } from '@/types';
 import {
   NEWS_PIN_PALETTE,
   getNewsAlertPipImageId,
+  getNewsDcOfficeImageId,
+  getNewsOrbitBadgeImageId,
   getNewsPinImageId,
   type NewsPinPrecision,
 } from '../newsIcons';
@@ -24,14 +26,20 @@ import type { MapLayerContext } from './types';
 export const NEWS_PIN_LAYER_IDS = [
   'news-clusters',
   'news-cluster-count',
+  'news-pins-spread-halo',
+  'news-pins-orbit-ring',
   'news-pins-selected-halo',
   'news-pins-district',
   'news-pins-upazila',
   'news-pins-exact',
   'news-pins-alert-pip',
-  'news-pins-colocated',
-  'news-pins-colocated-count',
-  'news-pins-colocated-alert-pip',
+  'news-pins-orbit-beat',
+  'news-pins-orbit-count',
+  'news-pins-orbit-alert-pip',
+  'news-pins-mini-orbit-center',
+  'news-pins-mini-orbit-center-count',
+  'news-pins-dc-office',
+  'news-pins-dc-office-count',
   'news-pins-label',
 ] as const;
 
@@ -48,10 +56,10 @@ export function getNewsLayerFilters(
     }
   }
   const singleExtra: unknown[] = [];
-  const colocatedExtra: unknown[] = [];
+  const orbitExtra: unknown[] = [];
   if (travelAlertsOnly) {
     singleExtra.push(['==', ['get', 'is_travel_alert'], true]);
-    colocatedExtra.push([
+    orbitExtra.push([
       '==',
       ['coalesce', ['get', 'has_travel_alert'], ['get', 'is_travel_alert'], false],
       true,
@@ -59,29 +67,31 @@ export function getNewsLayerFilters(
   } else if (newsCategories.length > 0) {
     const categoryPredicate = ['in', ['get', 'category'], ['literal', newsCategories]];
     singleExtra.push(categoryPredicate);
-    colocatedExtra.push(categoryPredicate);
+    orbitExtra.push(categoryPredicate);
   }
   singleExtra.push(...sharedExtra);
-  colocatedExtra.push(...sharedExtra);
+  orbitExtra.push(...sharedExtra);
 
-  const colocatedBasePredicates: unknown[] = [
+  const orbitBasePredicates: unknown[] = [
     ['!', ['has', 'point_count']],
     ['!=', ['get', 'location_precision'], 'National'],
-    ...colocatedExtra,
+    ...orbitExtra,
   ];
   const singlePinPredicates: unknown[] = [
     ['!', ['has', 'point_count']],
     ['!=', ['get', 'location_precision'], 'National'],
     ['==', ['coalesce', ['get', 'colocated_count'], 1], 1],
+    ['==', ['coalesce', ['get', 'news_node_kind'], 'pin'], 'pin'],
     ...singleExtra,
   ];
-  const allUnclustered = ['all', ...colocatedBasePredicates];
+  const allUnclustered = ['all', ...orbitBasePredicates];
   return {
     exact: [
       'all',
       ['!', ['has', 'point_count']],
       ['==', ['get', 'location_precision'], 'Exact'],
       ['==', ['coalesce', ['get', 'colocated_count'], 1], 1],
+      ['==', ['coalesce', ['get', 'news_node_kind'], 'pin'], 'pin'],
       ...singleExtra,
     ],
     upazila: [
@@ -92,6 +102,7 @@ export function getNewsLayerFilters(
         ['in', ['get', 'location_precision'], ['literal', ['Exact', 'District-wide', 'National']]],
       ],
       ['==', ['coalesce', ['get', 'colocated_count'], 1], 1],
+      ['==', ['coalesce', ['get', 'news_node_kind'], 'pin'], 'pin'],
       ...singleExtra,
     ],
     district: [
@@ -99,23 +110,48 @@ export function getNewsLayerFilters(
       ['!', ['has', 'point_count']],
       ['==', ['get', 'location_precision'], 'District-wide'],
       ['==', ['coalesce', ['get', 'colocated_count'], 1], 1],
+      ['==', ['coalesce', ['get', 'news_node_kind'], 'pin'], 'pin'],
       ...singleExtra,
     ],
-    colocated: [
+    spreadHalo: [
       'all',
-      ...colocatedBasePredicates,
-      ['>=', ['coalesce', ['get', 'colocated_count'], 1], 2],
+      ...singlePinPredicates,
+      ['>', ['coalesce', ['get', 'spread_halo_radius'], 0], 0],
     ],
-    colocatedAlertPip: [
+    orbitRing: [
       'all',
-      ...colocatedBasePredicates,
-      ['>=', ['coalesce', ['get', 'colocated_count'], 1], 2],
+      ...orbitBasePredicates,
+      ['>', ['coalesce', ['get', 'orbit_ring_radius'], 0], 0],
+    ],
+    orbitBeat: [
+      'all',
+      ...orbitBasePredicates,
+      ['in', ['get', 'news_node_kind'], ['literal', ['dc_orbit_beat', 'mini_orbit_beat']]],
+    ],
+    orbitAlertPip: [
+      'all',
+      ...orbitBasePredicates,
+      ['in', ['get', 'news_node_kind'], ['literal', ['dc_orbit_beat', 'mini_orbit_beat']]],
       ['==', ['get', 'has_travel_alert'], true],
+    ],
+    miniOrbitCenter: [
+      'all',
+      ...orbitBasePredicates,
+      ['==', ['get', 'news_node_kind'], 'mini_orbit_center'],
+    ],
+    dcOffice: [
+      'all',
+      ...orbitBasePredicates,
+      ['==', ['get', 'news_node_kind'], 'dc_office'],
     ],
     alertPip: travelAlertsOnly
       ? ['all', ...singlePinPredicates]
       : ['all', ...singlePinPredicates, ['==', ['get', 'is_travel_alert'], true]],
-    label: ['all', ...singlePinPredicates],
+    label: [
+      'all',
+      ...singlePinPredicates,
+      ['==', ['coalesce', ['get', 'spread_group_size'], 1], 1],
+    ],
     allUnclustered,
   };
 }
@@ -896,6 +932,13 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
     ctx.language === 'bn'
       ? ['coalesce', ['get', 'headline_bn'], ['get', 'headline_en'], '']
       : ['coalesce', ['get', 'headline_en'], ['get', 'headline_bn'], ''];
+  const dcLabelField =
+    ctx.language === 'bn'
+      ? ['coalesce', ['get', 'dc_label_bn'], ['get', 'dc_label_en'], '']
+      : ['coalesce', ['get', 'dc_label_en'], ['get', 'dc_label_bn'], ''];
+  const orbitPillTextColor = isDark ? '#172026' : '#f4f1ea';
+  const miniCenterFill = isDark ? '#f4f1ea' : '#172026';
+  const miniCenterRing = isDark ? '#161e27' : '#ffffff';
 
   // Pure zoom + feature-property interpolation: MapLibre rejects feature-state in layout icon-size.
   // Hover and selected states are expressed by the paint-driven `news-pins-selected-halo` layer.
@@ -939,6 +982,36 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
       },
       paint: {
         'text-color': palette.clusterText,
+      },
+    } as LayerSpecification,
+    {
+      id: 'news-pins-spread-halo',
+      type: 'circle',
+      source: 'news-pins',
+      filter: filters.spreadHalo as never,
+      layout: { visibility },
+      paint: {
+        'circle-radius': ['coalesce', ['get', 'spread_halo_radius'], 0] as never,
+        'circle-color': isDark ? 'rgba(241, 245, 249, 0.14)' : 'rgba(23, 32, 38, 0.08)',
+        'circle-stroke-color': isDark ? 'rgba(241, 245, 249, 0.34)' : 'rgba(23, 32, 38, 0.22)',
+        'circle-stroke-width': 1.2,
+        'circle-opacity': 1,
+        'circle-stroke-opacity': 1,
+      },
+    } as LayerSpecification,
+    {
+      id: 'news-pins-orbit-ring',
+      type: 'circle',
+      source: 'news-pins',
+      filter: filters.orbitRing as never,
+      layout: { visibility },
+      paint: {
+        'circle-radius': ['coalesce', ['get', 'orbit_ring_radius'], 0] as never,
+        'circle-color': isDark ? 'rgba(244, 241, 234, 0.03)' : 'rgba(23, 32, 38, 0.02)',
+        'circle-stroke-color': isDark ? 'rgba(244, 241, 234, 0.28)' : 'rgba(23, 32, 38, 0.18)',
+        'circle-stroke-width': 1.25,
+        'circle-opacity': 1,
+        'circle-stroke-opacity': 1,
       },
     } as LayerSpecification,
     {
@@ -1013,6 +1086,11 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
         visibility,
         'icon-image': buildNewsPinIconImageExpression('Upazila', ctx.theme) as never,
         'icon-size': pinIconSize as never,
+        'icon-offset': [
+          'coalesce',
+          ['array', 'number', 2, ['get', 'icon_offset']],
+          ['literal', [0, 0]],
+        ] as never,
         'symbol-sort-key': prioritySortKey as never,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
@@ -1031,7 +1109,11 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
         'icon-image': buildNewsPinIconImageExpression('Exact', ctx.theme) as never,
         'icon-size': pinIconSize as never,
         'icon-anchor': 'bottom',
-        'icon-offset': [0, 9.5],
+        'icon-offset': [
+          'coalesce',
+          ['array', 'number', 2, ['get', 'icon_offset']],
+          ['literal', [0, 9.5]],
+        ] as never,
         'symbol-sort-key': prioritySortKey as never,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
@@ -1060,13 +1142,17 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
           ['*', 1.24, ['coalesce', ['get', 'density_scale'], 1]],
         ] as never,
         'icon-offset': [
-          'match',
-          ['get', 'location_precision'],
-          'Exact',
-          ['literal', [10.5, -29.5]],
-          'District-wide',
-          ['literal', [10, -10]],
-          ['literal', [12.5, -12.5]],
+          'coalesce',
+          ['array', 'number', 2, ['get', 'alert_pip_offset']],
+          [
+            'match',
+            ['get', 'location_precision'],
+            'Exact',
+            ['literal', [10.5, -29.5]],
+            'District-wide',
+            ['literal', [10, -10]],
+            ['literal', [12.5, -12.5]],
+          ],
         ] as never,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
@@ -1076,64 +1162,185 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
       },
     } as LayerSpecification,
     {
-      id: 'news-pins-colocated',
+      id: 'news-pins-orbit-beat',
+      type: 'symbol',
+      source: 'news-pins',
+      filter: filters.orbitBeat as never,
+      layout: {
+        visibility,
+        'icon-image': buildNewsPinIconImageExpression('District-wide', ctx.theme) as never,
+        'icon-size': [
+          'case',
+          ['==', ['get', 'news_node_kind'], 'dc_orbit_beat'],
+          DC_ORBIT_ICON_SCALE,
+          MINI_ORBIT_ICON_SCALE,
+        ] as never,
+        'icon-offset': [
+          'coalesce',
+          ['array', 'number', 2, ['get', 'orbit_icon_offset']],
+          ['literal', [0, 0]],
+        ] as never,
+        'symbol-sort-key': prioritySortKey as never,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+      paint: {
+        'icon-opacity': pinOpacity as never,
+      },
+    } as LayerSpecification,
+    {
+      id: 'news-pins-orbit-count',
+      type: 'symbol',
+      source: 'news-pins',
+      filter: filters.orbitBeat as never,
+      layout: {
+        visibility,
+        'icon-image': getNewsOrbitBadgeImageId(ctx.theme),
+        'icon-size': 1,
+        'icon-offset': [
+          'coalesce',
+          ['array', 'number', 2, ['get', 'orbit_badge_offset']],
+          ['literal', [11, -11]],
+        ] as never,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+        'text-field': ['to-string', ['coalesce', ['get', 'colocated_count'], 0]] as never,
+        'text-font': ['Open Sans Bold'],
+        'text-size': [
+          'case',
+          ['==', ['get', 'news_node_kind'], 'dc_orbit_beat'],
+          DC_ORBIT_TEXT_SCALE,
+          MINI_ORBIT_TEXT_SCALE,
+        ] as never,
+        'text-offset': [
+          'coalesce',
+          ['array', 'number', 2, ['get', 'orbit_text_offset']],
+          ['literal', [1.15, -1.15]],
+        ] as never,
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
+      },
+      paint: {
+        'icon-opacity': pinOpacity as never,
+        'text-color': orbitPillTextColor,
+        'text-opacity': pinOpacity as never,
+      },
+    } as LayerSpecification,
+    {
+      id: 'news-pins-orbit-alert-pip',
+      type: 'symbol',
+      source: 'news-pins',
+      filter: filters.orbitAlertPip as never,
+      layout: {
+        visibility,
+        'icon-image': getNewsAlertPipImageId(ctx.theme),
+        'icon-size': 1,
+        'icon-offset': [
+          'coalesce',
+          ['array', 'number', 2, ['get', 'orbit_alert_offset']],
+          ['literal', [-10, -10]],
+        ] as never,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+      paint: {
+        'icon-opacity': pinOpacity as never,
+      },
+    } as LayerSpecification,
+    {
+      id: 'news-pins-mini-orbit-center',
       type: 'circle',
       source: 'news-pins',
-      filter: filters.colocated as never,
+      filter: filters.miniOrbitCenter as never,
       layout: { visibility },
       paint: {
-        'circle-color': palette.clusterFill,
-        'circle-radius': ['step', ['coalesce', ['get', 'colocated_count'], 2], 13, 10, 16, 30, 20],
+        'circle-color': miniCenterFill,
+        'circle-radius': 14,
         'circle-stroke-width': 2.4,
         'circle-stroke-color': [
           'case',
           ['==', ['get', 'has_travel_alert'], true],
           palette.alertPip,
-          palette.clusterRing,
+          miniCenterRing,
         ] as never,
-        'circle-opacity': 0.92,
+        'circle-opacity': 0.96,
+        'circle-stroke-opacity': 1,
       },
     } as LayerSpecification,
     {
-      id: 'news-pins-colocated-count',
+      id: 'news-pins-mini-orbit-center-count',
       type: 'symbol',
       source: 'news-pins',
-      filter: filters.colocated as never,
+      filter: filters.miniOrbitCenter as never,
       layout: {
         visibility,
-        'text-field': ['to-string', ['get', 'colocated_count']] as never,
+        'text-field': [
+          'to-string',
+          ['coalesce', ['get', 'orbit_total_count'], ['get', 'colocated_count'], 0],
+        ] as never,
         'text-font': ['Open Sans Bold'],
         'text-size': 11.5,
         'text-allow-overlap': true,
         'text-ignore-placement': true,
       },
       paint: {
-        'text-color': palette.clusterText,
+        'text-color': orbitPillTextColor,
+        'text-opacity': 1,
       },
     } as LayerSpecification,
     {
-      id: 'news-pins-colocated-alert-pip',
+      id: 'news-pins-dc-office',
       type: 'symbol',
       source: 'news-pins',
-      filter: filters.colocatedAlertPip as never,
+      filter: filters.dcOffice as never,
       layout: {
         visibility,
-        'icon-image': getNewsAlertPipImageId(ctx.theme),
+        'icon-image': getNewsDcOfficeImageId(ctx.theme),
         'icon-size': 1,
-        'icon-offset': [
-          'step',
-          ['coalesce', ['get', 'colocated_count'], 2],
-          ['literal', [10, -10]],
-          10,
-          ['literal', [12, -12]],
-          30,
-          ['literal', [15, -15]],
-        ] as never,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
+        'text-field': dcLabelField as never,
+        'text-font': ['Open Sans Bold'],
+        'text-size': 9,
+        'text-anchor': 'top',
+        'text-offset': [0, 2.0],
+        'text-letter-spacing': 0.04,
+        'text-optional': true,
       },
       paint: {
         'icon-opacity': pinOpacity as never,
+        'text-color': isDark ? '#f4f1ea' : '#172026',
+        'text-halo-color': isDark ? '#0b1218' : '#ffffff',
+        'text-halo-width': 1.6,
+        'text-opacity': pinOpacity as never,
+      },
+    } as LayerSpecification,
+    {
+      id: 'news-pins-dc-office-count',
+      type: 'symbol',
+      source: 'news-pins',
+      filter: filters.dcOffice as never,
+      layout: {
+        visibility,
+        'icon-image': getNewsOrbitBadgeImageId(ctx.theme),
+        'icon-size': 1,
+        'icon-offset': [15, -15],
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+        'text-field': [
+          'to-string',
+          ['coalesce', ['get', 'orbit_total_count'], ['get', 'colocated_count'], 0],
+        ] as never,
+        'text-font': ['Open Sans Bold'],
+        'text-size': 10,
+        'text-offset': [1.5, -1.5],
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
+      },
+      paint: {
+        'icon-opacity': pinOpacity as never,
+        'text-color': orbitPillTextColor,
+        'text-opacity': pinOpacity as never,
       },
     } as LayerSpecification,
     {
