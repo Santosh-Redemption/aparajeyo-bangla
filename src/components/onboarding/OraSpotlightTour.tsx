@@ -185,6 +185,23 @@ function computeCoachCoords(
     }
   }
 
+  // If an open right-side District/Place panel overlaps the coach bubble (e.g. Step 4 below
+  // the top-right Passport pill), slide the coach cleanly to the left of the panel so both remain visible.
+  if (typeof document !== 'undefined' && vw >= 768) {
+    const panelEl = document.querySelector<HTMLElement>('[data-hud-zone="panel"]');
+    if (panelEl) {
+      const pr = panelEl.getBoundingClientRect();
+      const overlapsHoriz = x + cardWidth > pr.left - 8 && x < pr.right + 8;
+      const overlapsVert = y + cardHeight > pr.top - 8 && y < pr.bottom + 8;
+      if (pr.width > 120 && pr.height > 80 && overlapsHoriz && overlapsVert) {
+        const leftOfPanel = pr.left - cardWidth - 16;
+        if (leftOfPanel >= pad) {
+          x = leftOfPanel;
+        }
+      }
+    }
+  }
+
   x = Math.max(pad, Math.min(vw - cardWidth - pad, x));
   y = Math.max(pad + 56, Math.min(vh - cardHeight - pad, y));
 
@@ -204,6 +221,8 @@ export function OraSpotlightTour({
 }: OraSpotlightTourProps) {
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
+  const panelOpen = useMapStore((s) => s.panel.open);
+  const panelMinimized = useMapStore((s) => Boolean(s.panel.minimized));
   const selectDistrict = useMapStore((s) => s.selectDistrict);
   const setLens = useMapStore((s) => s.setLens);
   const setOverlay = useMapStore((s) => s.setOverlay);
@@ -275,7 +294,7 @@ export function OraSpotlightTour({
       window.removeEventListener('resize', onResize);
       window.clearTimeout(settleTimer);
     };
-  }, [activeStep, paused, syncRect, completedSteps.length]);
+  }, [activeStep, paused, syncRect, completedSteps.length, panelOpen, panelMinimized]);
 
   if (!hydrated || paused || arrivedViaDeepLink) {
     return null;

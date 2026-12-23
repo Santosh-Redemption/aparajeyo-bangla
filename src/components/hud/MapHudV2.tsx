@@ -1083,20 +1083,6 @@ export default function MapHudV2({
         </div>
       )}
 
-      {/* Flying 60fps Ora Interactive Spotlight Tour (remains active across district panel & lens switches;
-          pauses cleanly during Alerts overlay, Chat, Passport modal, or full-screen mobile sheets) */}
-      <OraSpotlightTour
-        onOpenChat={() => setChatOpen(true)}
-        paused={
-          overlays.alerts ||
-          chatOpen ||
-          passportOpen ||
-          isSheetFullModal ||
-          isAlertOpen ||
-          isDevelopingEventOpen
-        }
-      />
-
       {/* Dock zone (bottom-centre of visible canvas; hidden on <768px while a panel or drawer is open) */}
       {showDock && (
         <div
@@ -1272,6 +1258,20 @@ export default function MapHudV2({
           )}
         </MapPanel>
       </div>
+
+      {/* Flying 60fps Ora Interactive Spotlight Tour — mounted AFTER MapPanel outside backgroundHudRef
+          so z-[45] always paints cleanly above open District/Place drawers and below Passport modal (z-50). */}
+      <OraSpotlightTour
+        onOpenChat={() => setChatOpen(true)}
+        paused={
+          overlays.alerts ||
+          chatOpen ||
+          passportOpen ||
+          isSheetFullModal ||
+          isAlertOpen ||
+          isDevelopingEventOpen
+        }
+      />
     </div>
   );
 }
