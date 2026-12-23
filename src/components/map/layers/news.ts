@@ -246,10 +246,15 @@ const NEIGHBOR_RADIUS_DEG = 0.018; // ~2km neighborhood density radius
 const DC_ORBIT_RADIUS_PX = 46;
 const DC_ORBIT_ICON_SCALE = 0.85;
 const DC_ORBIT_TEXT_SCALE = 9.5;
+const DC_SINGLE_OFFSET: readonly [number, number] = [40, -6];
 const MINI_ORBIT_RADIUS_PX = 34;
 const MINI_ORBIT_ICON_SCALE = 0.78;
 const MINI_ORBIT_TEXT_SCALE = 9;
+const MINI_SINGLE_OFFSET: readonly [number, number] = [28, -4];
 const NEWS_CATEGORY_SET = new Set<string>(NEWS_CATEGORIES);
+const MAX_ORBIT_BEAT_COUNT = NEWS_CATEGORIES.length;
+const MIN_SPREAD_GROUP_SIZE = 2;
+const MAX_SPREAD_GROUP_SIZE = 6;
 
 function compareLex(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -413,6 +418,115 @@ function computeOrbitOffset(
   ];
 }
 
+function computeSpreadOffset(index: number, count: number): [number, number] {
+  const radiusPx = count === 2 ? 17 : count === 3 ? 20 : count <= 5 ? 24 : 27;
+  const angle = -Math.PI / 2 + (index * 2 * Math.PI) / count;
+  return [
+    normalizeZero(Math.round(Math.cos(angle) * radiusPx)),
+    normalizeZero(Math.round(Math.sin(angle) * radiusPx)),
+  ];
+}
+
+function computeOrbitOffsetsForKind(
+  kind: 'dc' | 'mini',
+  index: number,
+  total: number
+): {
+  icon: [number, number];
+  badge: [number, number];
+  text: [number, number];
+  alert: [number, number];
+} {
+  const isDc = kind === 'dc';
+  const [dx, dy] = computeOrbitOffset(
+    index,
+    total,
+    isDc ? DC_ORBIT_RADIUS_PX : MINI_ORBIT_RADIUS_PX,
+    isDc ? DC_SINGLE_OFFSET : MINI_SINGLE_OFFSET
+  );
+  const iconScale = isDc ? DC_ORBIT_ICON_SCALE : MINI_ORBIT_ICON_SCALE;
+  const textScale = isDc ? DC_ORBIT_TEXT_SCALE : MINI_ORBIT_TEXT_SCALE;
+  const badgeShift = isDc ? 11 : 10;
+  const alertShift = isDc ? 10 : 9;
+  return {
+    icon: [normalizeZero(dx / iconScale), normalizeZero(dy / iconScale)],
+    badge: [normalizeZero(dx + badgeShift), normalizeZero(dy - badgeShift)],
+    text: [
+      normalizeZero((dx + badgeShift) / textScale),
+      normalizeZero((dy - badgeShift) / textScale),
+    ],
+    alert: [normalizeZero(dx - alertShift), normalizeZero(dy - alertShift)],
+  };
+}
+
+/**
+ * Pure primitive-key `match` expressions for offsets.
+ * MapLibre GL JS 6.23.1 omits `JSON_PREFIX` when encoding overzoomed GeoJSON
+ * tiles (`fromVectorTileJs(overzoomedVectorTile)`), turning array properties
+ * into raw JSON strings and triggering `Expected value to be of type
+ * array<number, 2>, but found string instead`. Matching on a string key
+ * keeps every offset exact at all zoom levels with zero warnings.
+ */
+function buildOrbitOffsetExpression(
+  slot: 'icon' | 'badge' | 'text' | 'alert',
+  fallback: readonly [number, number]
+): unknown[] {
+  const expr: unknown[] = ['match', ['get', 'orbit_offset_key']];
+  for (const kind of ['dc', 'mini'] as const) {
+    for (let total = 1; total <= MAX_ORBIT_BEAT_COUNT; total++) {
+      for (let i = 0; i < total; i++) {
+        const offsets = computeOrbitOffsetsForKind(kind, i, total);
+        expr.push(`${kind}:${total}:${i}`, ['literal', offsets[slot]]);
+      }
+    }
+  }
+  expr.push(['literal', [fallback[0], fallback[1]]]);
+  return expr;
+}
+
+function buildPinIconOffsetExpression(kind: 'exact' | 'upazila'): unknown[] {
+  const fallback: [number, number] = kind === 'exact' ? [0, 9.5] : [0, 0];
+  const expr: unknown[] = ['match', ['get', 'offset_key']];
+  for (let count = MIN_SPREAD_GROUP_SIZE; count <= MAX_SPREAD_GROUP_SIZE; count++) {
+    for (let k = 0; k < count; k++) {
+      const [dx, dy] = computeSpreadOffset(k, count);
+      expr.push(
+        `${kind}:${count}:${k}`,
+        ['literal', kind === 'exact' ? [dx, normalizeZero(29 + dy)] : [dx, dy]]
+      );
+    }
+  }
+  expr.push(['literal', fallback]);
+  return expr;
+}
+
+function buildAlertPipOffsetExpression(): unknown[] {
+  const expr: unknown[] = ['match', ['get', 'offset_key']];
+  for (let count = MIN_SPREAD_GROUP_SIZE; count <= MAX_SPREAD_GROUP_SIZE; count++) {
+    for (let k = 0; k < count; k++) {
+      const [dx, dy] = computeSpreadOffset(k, count);
+      expr.push(
+        `exact:${count}:${k}`,
+        ['literal', [normalizeZero(10.5 + dx), normalizeZero(-10 + dy)]]
+      );
+      expr.push(
+        `upazila:${count}:${k}`,
+        ['literal', [normalizeZero(12.5 + dx), normalizeZero(-12.5 + dy)]]
+      );
+    }
+  }
+  expr.push([
+    'match',
+    ['get', 'location_precision'],
+    'Exact',
+    ['literal', [10.5, -29.5]],
+    'District-wide',
+    ['literal', [10, -10]],
+    ['literal', [12.5, -12.5]],
+  ]);
+  return expr;
+}
+
 /**
  * Unified 3-tier preprocessor (pure & idempotent):
  * - Strips `'National'` and non-Point features (and non-finite coordinates).
@@ -525,7 +639,7 @@ export function prepareAdaptiveDensityNewsFeatures(
     for (let i = 0; i < stats.beats.length; i++) {
       const beat = stats.beats[i];
       const beatRep = beat.items[0];
-      const [dx, dy] = computeOrbitOffset(i, stats.beats.length, DC_ORBIT_RADIUS_PX, [40, -6]);
+      const orbitOffsets = computeOrbitOffsetsForKind('dc', i, stats.beats.length);
       const beatId = `dc-orbit:${districtKey}:${beat.category}`;
 
       output.push({
@@ -548,16 +662,11 @@ export function prepareAdaptiveDensityNewsFeatures(
           colocated_member_ids: beat.memberIds,
           has_travel_alert: beat.hasTravelAlert,
           is_travel_alert: beat.hasTravelAlert,
-          orbit_icon_offset: [
-            normalizeZero(dx / DC_ORBIT_ICON_SCALE),
-            normalizeZero(dy / DC_ORBIT_ICON_SCALE),
-          ],
-          orbit_badge_offset: [normalizeZero(dx + 11), normalizeZero(dy - 11)],
-          orbit_text_offset: [
-            normalizeZero((dx + 11) / DC_ORBIT_TEXT_SCALE),
-            normalizeZero((dy - 11) / DC_ORBIT_TEXT_SCALE),
-          ],
-          orbit_alert_offset: [normalizeZero(dx - 10), normalizeZero(dy - 10)],
+          orbit_offset_key: `dc:${stats.beats.length}:${i}`,
+          orbit_icon_offset: orbitOffsets.icon,
+          orbit_badge_offset: orbitOffsets.badge,
+          orbit_text_offset: orbitOffsets.text,
+          orbit_alert_offset: orbitOffsets.alert,
           density_scale: 1,
           event_time_epoch: beat.maxEpoch,
           event_time: beat.maxEventTime,
@@ -679,9 +788,7 @@ export function prepareAdaptiveDensityNewsFeatures(
         const item = sortedItems[k];
         const props = item.properties as unknown as Record<string, unknown>;
         const isExact = item.properties.location_precision === 'Exact';
-        const angle = -Math.PI / 2 + (k * 2 * Math.PI) / count;
-        const dx = normalizeZero(Math.round(Math.cos(angle) * radiusPx));
-        const dy = normalizeZero(Math.round(Math.sin(angle) * radiusPx));
+        const [dx, dy] = computeSpreadOffset(k, count);
         const storyId = getFeatureStoryId(item);
 
         output.push({
@@ -695,6 +802,7 @@ export function prepareAdaptiveDensityNewsFeatures(
             has_travel_alert: Boolean(props.has_travel_alert || item.properties.is_travel_alert),
             spread_group_size: count,
             spread_halo_radius: k === 0 ? radiusPx + 17 : 0,
+            offset_key: `${isExact ? 'exact' : 'upazila'}:${count}:${k}`,
             icon_offset: isExact
               ? [dx, normalizeZero(29 + dy)]
               : [dx, dy],
@@ -739,7 +847,7 @@ export function prepareAdaptiveDensityNewsFeatures(
       for (let b = 0; b < stats.beats.length; b++) {
         const beat = stats.beats[b];
         const beatRep = beat.items[0];
-        const [dx, dy] = computeOrbitOffset(b, stats.beats.length, MINI_ORBIT_RADIUS_PX, [28, -4]);
+        const orbitOffsets = computeOrbitOffsetsForKind('mini', b, stats.beats.length);
         const beatId = `mini-orbit:${repId}:${beat.category}`;
 
         output.push({
@@ -759,16 +867,11 @@ export function prepareAdaptiveDensityNewsFeatures(
             colocated_member_ids: beat.memberIds,
             has_travel_alert: beat.hasTravelAlert,
             is_travel_alert: beat.hasTravelAlert,
-            orbit_icon_offset: [
-              normalizeZero(dx / MINI_ORBIT_ICON_SCALE),
-              normalizeZero(dy / MINI_ORBIT_ICON_SCALE),
-            ],
-            orbit_badge_offset: [normalizeZero(dx + 10), normalizeZero(dy - 10)],
-            orbit_text_offset: [
-              normalizeZero((dx + 10) / MINI_ORBIT_TEXT_SCALE),
-              normalizeZero((dy - 10) / MINI_ORBIT_TEXT_SCALE),
-            ],
-            orbit_alert_offset: [normalizeZero(dx - 9), normalizeZero(dy - 9)],
+            orbit_offset_key: `mini:${stats.beats.length}:${b}`,
+            orbit_icon_offset: orbitOffsets.icon,
+            orbit_badge_offset: orbitOffsets.badge,
+            orbit_text_offset: orbitOffsets.text,
+            orbit_alert_offset: orbitOffsets.alert,
             density_scale: 1,
             event_time_epoch: beat.maxEpoch,
             event_time: beat.maxEventTime,
@@ -1086,11 +1189,7 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
         visibility,
         'icon-image': buildNewsPinIconImageExpression('Upazila', ctx.theme) as never,
         'icon-size': pinIconSize as never,
-        'icon-offset': [
-          'coalesce',
-          ['array', 'number', 2, ['get', 'icon_offset']],
-          ['literal', [0, 0]],
-        ] as never,
+        'icon-offset': buildPinIconOffsetExpression('upazila') as never,
         'symbol-sort-key': prioritySortKey as never,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
@@ -1109,11 +1208,7 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
         'icon-image': buildNewsPinIconImageExpression('Exact', ctx.theme) as never,
         'icon-size': pinIconSize as never,
         'icon-anchor': 'bottom',
-        'icon-offset': [
-          'coalesce',
-          ['array', 'number', 2, ['get', 'icon_offset']],
-          ['literal', [0, 9.5]],
-        ] as never,
+        'icon-offset': buildPinIconOffsetExpression('exact') as never,
         'symbol-sort-key': prioritySortKey as never,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
@@ -1141,19 +1236,7 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
           14,
           ['*', 1.24, ['coalesce', ['get', 'density_scale'], 1]],
         ] as never,
-        'icon-offset': [
-          'coalesce',
-          ['array', 'number', 2, ['get', 'alert_pip_offset']],
-          [
-            'match',
-            ['get', 'location_precision'],
-            'Exact',
-            ['literal', [10.5, -29.5]],
-            'District-wide',
-            ['literal', [10, -10]],
-            ['literal', [12.5, -12.5]],
-          ],
-        ] as never,
+        'icon-offset': buildAlertPipOffsetExpression() as never,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },
@@ -1175,11 +1258,7 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
           DC_ORBIT_ICON_SCALE,
           MINI_ORBIT_ICON_SCALE,
         ] as never,
-        'icon-offset': [
-          'coalesce',
-          ['array', 'number', 2, ['get', 'orbit_icon_offset']],
-          ['literal', [0, 0]],
-        ] as never,
+        'icon-offset': buildOrbitOffsetExpression('icon', [0, 0]) as never,
         'symbol-sort-key': prioritySortKey as never,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
@@ -1197,11 +1276,7 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
         visibility,
         'icon-image': getNewsOrbitBadgeImageId(ctx.theme),
         'icon-size': 1,
-        'icon-offset': [
-          'coalesce',
-          ['array', 'number', 2, ['get', 'orbit_badge_offset']],
-          ['literal', [11, -11]],
-        ] as never,
+        'icon-offset': buildOrbitOffsetExpression('badge', [11, -11]) as never,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
         'text-field': ['to-string', ['coalesce', ['get', 'colocated_count'], 0]] as never,
@@ -1212,11 +1287,7 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
           DC_ORBIT_TEXT_SCALE,
           MINI_ORBIT_TEXT_SCALE,
         ] as never,
-        'text-offset': [
-          'coalesce',
-          ['array', 'number', 2, ['get', 'orbit_text_offset']],
-          ['literal', [1.15, -1.15]],
-        ] as never,
+        'text-offset': buildOrbitOffsetExpression('text', [1.15, -1.15]) as never,
         'text-allow-overlap': true,
         'text-ignore-placement': true,
       },
@@ -1235,11 +1306,7 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
         visibility,
         'icon-image': getNewsAlertPipImageId(ctx.theme),
         'icon-size': 1,
-        'icon-offset': [
-          'coalesce',
-          ['array', 'number', 2, ['get', 'orbit_alert_offset']],
-          ['literal', [-10, -10]],
-        ] as never,
+        'icon-offset': buildOrbitOffsetExpression('alert', [-10, -10]) as never,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },
@@ -1303,7 +1370,12 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
         'text-font': ['Open Sans Bold'],
         'text-size': 9,
         'text-anchor': 'top',
-        'text-offset': [0, 2.0],
+        'text-offset': [
+          'case',
+          ['>', ['coalesce', ['get', 'orbit_ring_radius'], 0], 0],
+          ['literal', [0, 8.2]],
+          ['literal', [0, 2.6]],
+        ] as never,
         'text-letter-spacing': 0.04,
         'text-optional': true,
       },

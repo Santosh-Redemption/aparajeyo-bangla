@@ -650,24 +650,27 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       const pipLayer = layers.find((l) => l.id === 'news-pins-alert-pip') as {
         layout?: Record<string, unknown>;
       };
-      const pipOffset = pipLayer.layout?.['icon-offset'];
-      assert.deepEqual(pipOffset, [
-        'coalesce',
-        ['array', 'number', 2, ['get', 'alert_pip_offset']],
-        [
-          'match',
-          ['get', 'location_precision'],
-          'Exact',
-          ['literal', [10.5, -29.5]],
-          'District-wide',
-          ['literal', [10, -10]],
-          ['literal', [12.5, -12.5]],
-        ],
+      const pipOffset = pipLayer.layout?.['icon-offset'] as unknown[];
+      assert.equal(pipOffset[0], 'match');
+      assert.deepEqual(pipOffset[1], ['get', 'offset_key']);
+      assert.equal(
+        JSON.stringify(pipOffset).includes('["array","number",2'),
+        false,
+        'news-pins-alert-pip icon-offset must not read array properties directly'
+      );
+      assert.deepEqual(pipOffset[pipOffset.length - 1], [
+        'match',
+        ['get', 'location_precision'],
+        'Exact',
+        ['literal', [10.5, -29.5]],
+        'District-wide',
+        ['literal', [10, -10]],
+        ['literal', [12.5, -12.5]],
       ]);
     }
   });
 
-  it('aligns data-driven offsets, teardrop anchor, label filter, alert pip scale, orbit layers, cluster sizing, and halo scale', () => {
+  it('aligns data-driven primitive-key offsets, teardrop anchor, label filter, alert pip scale, orbit layers, cluster sizing, and halo scale', () => {
     const layers = buildNewsLayers({
       theme: 'light',
       language: 'en',
@@ -684,18 +687,16 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
 
     const exact = byId.get('news-pins-exact') as { layout?: Record<string, unknown> };
     assert.equal(exact.layout?.['icon-anchor'], 'bottom');
-    assert.deepEqual(exact.layout?.['icon-offset'], [
-      'coalesce',
-      ['array', 'number', 2, ['get', 'icon_offset']],
-      ['literal', [0, 9.5]],
-    ]);
+    const exactOffset = exact.layout?.['icon-offset'] as unknown[];
+    assert.equal(exactOffset[0], 'match');
+    assert.deepEqual(exactOffset[1], ['get', 'offset_key']);
+    assert.deepEqual(exactOffset[exactOffset.length - 1], ['literal', [0, 9.5]]);
 
     const upazila = byId.get('news-pins-upazila') as { layout?: Record<string, unknown> };
-    assert.deepEqual(upazila.layout?.['icon-offset'], [
-      'coalesce',
-      ['array', 'number', 2, ['get', 'icon_offset']],
-      ['literal', [0, 0]],
-    ]);
+    const upazilaOffset = upazila.layout?.['icon-offset'] as unknown[];
+    assert.equal(upazilaOffset[0], 'match');
+    assert.deepEqual(upazilaOffset[1], ['get', 'offset_key']);
+    assert.deepEqual(upazilaOffset[upazilaOffset.length - 1], ['literal', [0, 0]]);
 
     const label = byId.get('news-pins-label') as {
       filter?: unknown[];
@@ -725,29 +726,27 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       14,
       ['*', 1.24, ['coalesce', ['get', 'density_scale'], 1]],
     ]);
-    assert.deepEqual(pip.layout?.['icon-offset'], [
-      'coalesce',
-      ['array', 'number', 2, ['get', 'alert_pip_offset']],
-      [
-        'match',
-        ['get', 'location_precision'],
-        'Exact',
-        ['literal', [10.5, -29.5]],
-        'District-wide',
-        ['literal', [10, -10]],
-        ['literal', [12.5, -12.5]],
-      ],
+    const pipOffset = pip.layout?.['icon-offset'] as unknown[];
+    assert.equal(pipOffset[0], 'match');
+    assert.deepEqual(pipOffset[1], ['get', 'offset_key']);
+    assert.deepEqual(pipOffset[pipOffset.length - 1], [
+      'match',
+      ['get', 'location_precision'],
+      'Exact',
+      ['literal', [10.5, -29.5]],
+      'District-wide',
+      ['literal', [10, -10]],
+      ['literal', [12.5, -12.5]],
     ]);
 
     const orbitBeat = byId.get('news-pins-orbit-beat') as {
       filter?: unknown[];
       layout?: Record<string, unknown>;
     };
-    assert.deepEqual(orbitBeat.layout?.['icon-offset'], [
-      'coalesce',
-      ['array', 'number', 2, ['get', 'orbit_icon_offset']],
-      ['literal', [0, 0]],
-    ]);
+    const orbitBeatOffset = orbitBeat.layout?.['icon-offset'] as unknown[];
+    assert.equal(orbitBeatOffset[0], 'match');
+    assert.deepEqual(orbitBeatOffset[1], ['get', 'orbit_offset_key']);
+    assert.deepEqual(orbitBeatOffset[orbitBeatOffset.length - 1], ['literal', [0, 0]]);
     assert.equal(orbitBeat.layout?.['icon-allow-overlap'], true);
     assert.ok(
       JSON.stringify(orbitBeat.filter).includes('dc_orbit_beat') &&
@@ -760,16 +759,14 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     assert.equal(orbitCount.layout?.['icon-image'], getNewsOrbitBadgeImageId('light'));
     assert.equal(orbitCount.layout?.['icon-allow-overlap'], true);
     assert.equal(orbitCount.layout?.['text-allow-overlap'], true);
-    assert.deepEqual(orbitCount.layout?.['icon-offset'], [
-      'coalesce',
-      ['array', 'number', 2, ['get', 'orbit_badge_offset']],
-      ['literal', [11, -11]],
-    ]);
-    assert.deepEqual(orbitCount.layout?.['text-offset'], [
-      'coalesce',
-      ['array', 'number', 2, ['get', 'orbit_text_offset']],
-      ['literal', [1.15, -1.15]],
-    ]);
+    const orbitBadgeOffset = orbitCount.layout?.['icon-offset'] as unknown[];
+    assert.equal(orbitBadgeOffset[0], 'match');
+    assert.deepEqual(orbitBadgeOffset[1], ['get', 'orbit_offset_key']);
+    assert.deepEqual(orbitBadgeOffset[orbitBadgeOffset.length - 1], ['literal', [11, -11]]);
+    const orbitTextOffset = orbitCount.layout?.['text-offset'] as unknown[];
+    assert.equal(orbitTextOffset[0], 'match');
+    assert.deepEqual(orbitTextOffset[1], ['get', 'orbit_offset_key']);
+    assert.deepEqual(orbitTextOffset[orbitTextOffset.length - 1], ['literal', [1.15, -1.15]]);
 
     const orbitPip = byId.get('news-pins-orbit-alert-pip') as {
       type?: string;
@@ -783,17 +780,133 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     );
     assert.equal(orbitPip?.layout?.['icon-allow-overlap'], true);
     assert.equal(orbitPip?.layout?.['icon-ignore-placement'], true);
-    assert.deepEqual(orbitPip?.layout?.['icon-offset'], [
-      'coalesce',
-      ['array', 'number', 2, ['get', 'orbit_alert_offset']],
-      ['literal', [-10, -10]],
-    ]);
+    const orbitAlertOffset = orbitPip?.layout?.['icon-offset'] as unknown[];
+    assert.equal(orbitAlertOffset[0], 'match');
+    assert.deepEqual(orbitAlertOffset[1], ['get', 'orbit_offset_key']);
+    assert.deepEqual(orbitAlertOffset[orbitAlertOffset.length - 1], ['literal', [-10, -10]]);
+
+    // Ensure no layer reads array offset properties directly (MapLibre 6.23.1 overzoom string bug)
+    for (const [id, expr] of [
+      ['news-pins-exact.icon-offset', exactOffset],
+      ['news-pins-upazila.icon-offset', upazilaOffset],
+      ['news-pins-alert-pip.icon-offset', pipOffset],
+      ['news-pins-orbit-beat.icon-offset', orbitBeatOffset],
+      ['news-pins-orbit-count.icon-offset', orbitBadgeOffset],
+      ['news-pins-orbit-count.text-offset', orbitTextOffset],
+      ['news-pins-orbit-alert-pip.icon-offset', orbitAlertOffset],
+    ] as const) {
+      assert.equal(
+        JSON.stringify(expr).includes('["array","number",2'),
+        false,
+        `${id} must not use ["array","number",2,...]`
+      );
+      const compiled = createExpression(expr, `layers[0].layout.${id.split('.')[1]}`);
+      assert.equal(compiled.result, 'success', `${id} must compile cleanly`);
+    }
+
+    // Verify exact evaluation + zero warnings even if legacy array fields are serialized as strings
+    const warnCalls: string[] = [];
+    const origWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnCalls.push(args.map(String).join(' '));
+    };
+    try {
+      const evalOffset = (expr: unknown[], rk: string, props: Record<string, unknown>) => {
+        const compiled = createExpression(expr, rk);
+        assert.equal(compiled.result, 'success');
+        if (compiled.result !== 'success') throw new Error('compile failed');
+        return compiled.value.evaluate(
+          { zoom: 15.5 },
+          { type: 1, geometry: [], properties: props }
+        );
+      };
+
+      assert.deepEqual(
+        evalOffset(orbitBeatOffset, 'layers[0].layout.icon-offset', {
+          orbit_offset_key: 'dc:1:0',
+          orbit_icon_offset: '[47.05,-7.05]',
+        }),
+        [40 / 0.85, -6 / 0.85]
+      );
+      assert.deepEqual(
+        evalOffset(orbitBeatOffset, 'layers[0].layout.icon-offset', {
+          orbit_offset_key: 'dc:4:0',
+          orbit_icon_offset: '[0,-54.1]',
+        }),
+        [0, -46 / 0.85]
+      );
+      assert.deepEqual(
+        evalOffset(orbitBeatOffset, 'layers[0].layout.icon-offset', {
+          orbit_offset_key: 'mini:4:2',
+          orbit_icon_offset: 'bad-string',
+        }),
+        [0, 34 / 0.78]
+      );
+      assert.deepEqual(
+        evalOffset(orbitBeatOffset, 'layers[0].layout.icon-offset', {
+          orbit_icon_offset: '[0,-54]',
+        }),
+        [0, 0]
+      );
+      assert.deepEqual(
+        evalOffset(exactOffset, 'layers[0].layout.icon-offset', {
+          offset_key: 'exact:3:0',
+          icon_offset: '[0,9]',
+        }),
+        [0, 9]
+      );
+      assert.deepEqual(
+        evalOffset(pipOffset, 'layers[0].layout.icon-offset', {
+          offset_key: 'exact:3:0',
+          alert_pip_offset: '[10.5,-30]',
+          location_precision: 'Exact',
+        }),
+        [10.5, -30]
+      );
+    } finally {
+      console.warn = origWarn;
+    }
+    assert.deepEqual(warnCalls, [], `expected zero warnings, got: ${warnCalls.join('; ')}`);
 
     const dcOffice = byId.get('news-pins-dc-office') as {
       layout?: Record<string, unknown>;
     };
     assert.equal(dcOffice.layout?.['icon-image'], getNewsDcOfficeImageId('light'));
     assert.equal(dcOffice.layout?.['icon-allow-overlap'], true);
+    assert.deepEqual(dcOffice.layout?.['text-offset'], [
+      'case',
+      ['>', ['coalesce', ['get', 'orbit_ring_radius'], 0], 0],
+      ['literal', [0, 8.2]],
+      ['literal', [0, 2.6]],
+    ]);
+    const dcTextOffsetCompiled = createExpression(
+      dcOffice.layout?.['text-offset'],
+      'layers[0].layout.text-offset'
+    );
+    assert.equal(dcTextOffsetCompiled.result, 'success');
+    if (dcTextOffsetCompiled.result === 'success') {
+      assert.deepEqual(
+        dcTextOffsetCompiled.value.evaluate(
+          { zoom: 14 },
+          { type: 1, geometry: [], properties: { orbit_ring_radius: 46 } }
+        ),
+        [0, 8.2]
+      );
+      assert.deepEqual(
+        dcTextOffsetCompiled.value.evaluate(
+          { zoom: 14 },
+          { type: 1, geometry: [], properties: { orbit_ring_radius: 0 } }
+        ),
+        [0, 2.6]
+      );
+      assert.deepEqual(
+        dcTextOffsetCompiled.value.evaluate(
+          { zoom: 14 },
+          { type: 1, geometry: [], properties: {} }
+        ),
+        [0, 2.6]
+      );
+    }
     assert.deepEqual(dcOffice.layout?.['text-field'], [
       'coalesce',
       ['get', 'dc_label_en'],
@@ -1322,6 +1435,7 @@ describe('prepareAdaptiveDensityNewsFeatures (Unified 3-Tier Orbit & Neighbor Sp
     assert.equal(cp.orbit_ring_radius, 0);
     assert.equal(bp.colocated_count, 5);
     assert.equal(bp.category, 'economy');
+    assert.equal(bp.orbit_offset_key, 'dc:1:0');
     assert.deepEqual(bp.orbit_icon_offset, [40 / 0.85, -6 / 0.85]);
     assert.deepEqual(bp.orbit_badge_offset, [51, -17]);
     assert.deepEqual(bp.orbit_text_offset, [51 / 9.5, -17 / 9.5]);
@@ -1406,6 +1520,10 @@ describe('prepareAdaptiveDensityNewsFeatures (Unified 3-Tier Orbit & Neighbor Sp
     assert.deepEqual(haloRadii, [37, 0, 0]);
     // Highest priority (crime) gets slot 0 (12 o'clock: dx=0, dy=-20 -> Exact icon_offset [0, 9])
     assert.equal(out.features[0].properties.id, 'd-high');
+    assert.equal(
+      (out.features[0].properties as unknown as Record<string, unknown>).offset_key,
+      'exact:3:0'
+    );
     assert.deepEqual(
       (out.features[0].properties as unknown as Record<string, unknown>).icon_offset,
       [0, 9]
@@ -1477,6 +1595,10 @@ describe('prepareAdaptiveDensityNewsFeatures (Unified 3-Tier Orbit & Neighbor Sp
       0
     );
     assert.equal(beatSum, 8);
+    assert.equal(
+      (beatNodes[0].properties as unknown as Record<string, unknown>).orbit_offset_key,
+      'mini:4:0'
+    );
     assert.equal(fc.features.length, 8);
   });
 
