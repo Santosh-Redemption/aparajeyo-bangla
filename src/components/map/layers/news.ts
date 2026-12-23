@@ -7,6 +7,10 @@ import {
   type NewsTimeWindow,
 } from '@/features/news';
 import { districtPcodeToSlug } from '@/lib/districtPcodes';
+import {
+  getDistrictOfficeCoord,
+  getDistrictOfficeLabels,
+} from '@/lib/districtOfficeCoords';
 import { MAP_TOKENS } from '@/styles/mapTokens';
 import type { Theme } from '@/types';
 import {
@@ -193,29 +197,203 @@ export function buildNewsPinIconSizeExpression(): unknown[] {
   ];
 }
 
+export type NewsNodeKind =
+  | 'pin'
+  | 'dc_office'
+  | 'dc_orbit_beat'
+  | 'mini_orbit_center'
+  | 'mini_orbit_beat';
+
 const EXACT_COLLISION_DEG = 0.0005; // ~55m exact same-centroid tolerance
 const CLOSE_NEIGHBOR_DEG = 0.006; // ~650m close neighbor radius
 const NEIGHBOR_RADIUS_DEG = 0.018; // ~2km neighborhood density radius
+const DC_ORBIT_RADIUS_PX = 46;
+const DC_ORBIT_ICON_SCALE = 0.85;
+const DC_ORBIT_TEXT_SCALE = 9.5;
+const MINI_ORBIT_RADIUS_PX = 34;
+const MINI_ORBIT_ICON_SCALE = 0.78;
+const MINI_ORBIT_TEXT_SCALE = 9;
+const NEWS_CATEGORY_SET = new Set<string>(NEWS_CATEGORIES);
 
-/**
- * Option 1 (Adaptive Neighbor Sizing) preprocessor (pure & immutable):
- * - Strips `'National'` and non-Point features (and non-finite coordinates).
- * - Deterministically sorts localized features by `id` before grouping.
- * - Collapses exact same-centroid stories (`<= 0.0005°` / ~55m) sharing the same
- *   `district_id` (case-insensitive) into ONE frosted count pill feature
- *   (`colocated_count`, `has_travel_alert`, `colocated_member_ids`, `density_scale: 1`).
- * - Idempotent across repeated passes (preserves/sums existing `colocated_count`,
- *   ORs `has_travel_alert`, and unions deduplicated sorted `colocated_member_ids`).
- * - Leaves distinct nearby landmarks separate and computes `density_scale` from neighbors:
- *   - `closeNeighbors >= 1` (`<= 0.006°`) OR `neighbors >= 4` (`<= 0.018°`) -> `0.58`
- *   - `neighbors >= 2` -> `0.72`
- *   - `neighbors === 1` -> `0.86`
- *   - Isolated (`0` neighbors) -> `1`
- */
 function compareLex(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+function normalizeZero(n: number): number {
+  return n === 0 ? 0 : n;
+}
+
+function normalizeNewsCategory(raw: unknown): ContractNewsCategory {
+  if (typeof raw === 'string' && NEWS_CATEGORY_SET.has(raw)) {
+    return raw as ContractNewsCategory;
+  }
+  return 'other';
+}
+
+function getFeatureStoryId(feature: NewsDaySliceFeatureCollection['features'][number]): string {
+  return String(feature.properties.id ?? feature.id ?? '');
+}
+
+function getPriorityRank(feature: NewsDaySliceFeatureCollection['features'][number]): number {
+  const cat = normalizeNewsCategory(feature.properties.category);
+  const props = feature.properties as unknown as Record<string, unknown>;
+  const corroboration = Number(props.corroboration_index ?? 0);
+  if (
+    cat === 'crime' ||
+    cat === 'weather_disaster' ||
+    Boolean(feature.properties.is_travel_alert) ||
+    corroboration >= 75
+  ) {
+    return 3;
+  }
+  if (cat === 'politics' || cat === 'civic' || cat === 'transport') {
+    return 2;
+  }
+  return 1;
+}
+
+function readColocatedCount(props: Record<string, unknown>): number {
+  const raw = props.colocated_count;
+  const parsed = raw !== undefined && raw !== null ? Number(raw) : 1;
+  return Number.isFinite(parsed) ? Math.max(0, parsed) : 1;
+}
+
+interface BeatBucket {
+  category: ContractNewsCategory;
+  items: NewsDaySliceFeatureCollection['features'];
+  count: number;
+  hasTravelAlert: boolean;
+  memberIds: string[];
+  maxEpoch: number;
+  maxEventTime: string;
+}
+
+function collectBeatStats(items: NewsDaySliceFeatureCollection['features']): {
+  beats: BeatBucket[];
+  totalCount: number;
+  hasTravelAlert: boolean;
+  allIds: string[];
+  maxEpoch: number;
+  maxEventTime: string;
+} {
+  const bucketMap = new Map<ContractNewsCategory, NewsDaySliceFeatureCollection['features']>();
+  for (const item of items) {
+    const cat = normalizeNewsCategory(item.properties.category);
+    const list = bucketMap.get(cat);
+    if (list) {
+      list.push(item);
+    } else {
+      bucketMap.set(cat, [item]);
+    }
+  }
+
+  let totalCount = 0;
+  let overallTravelAlert = false;
+  const allIdSet = new Set<string>();
+  let overallMaxEpoch = -Infinity;
+  let overallMaxEventTime = '';
+  const beats: BeatBucket[] = [];
+
+  for (const [category, bucketItems] of bucketMap.entries()) {
+    let count = 0;
+    let hasTravelAlert = false;
+    const memberIdSet = new Set<string>();
+    let maxEpoch = -Infinity;
+    let maxEventTime = bucketItems[0].properties.event_time;
+
+    for (const item of bucketItems) {
+      const props = item.properties as unknown as Record<string, unknown>;
+      count += readColocatedCount(props);
+      if (props.has_travel_alert || item.properties.is_travel_alert) {
+        hasTravelAlert = true;
+      }
+      const existingIds = props.colocated_member_ids;
+      if (Array.isArray(existingIds) && existingIds.length > 0) {
+        for (const rawId of existingIds) {
+          const id = String(rawId ?? '');
+          if (id) memberIdSet.add(id);
+        }
+      } else {
+        const id = getFeatureStoryId(item);
+        if (id) memberIdSet.add(id);
+      }
+      const epoch = Number(item.properties.event_time_epoch);
+      if (Number.isFinite(epoch) && epoch > maxEpoch) {
+        maxEpoch = epoch;
+        maxEventTime = item.properties.event_time;
+      }
+    }
+
+    const memberIds = Array.from(memberIdSet).sort(compareLex);
+    for (const id of memberIds) allIdSet.add(id);
+    totalCount += count;
+    if (hasTravelAlert) overallTravelAlert = true;
+    if (maxEpoch > overallMaxEpoch) {
+      overallMaxEpoch = maxEpoch;
+      overallMaxEventTime = maxEventTime;
+    }
+
+    beats.push({
+      category,
+      items: bucketItems,
+      count,
+      hasTravelAlert,
+      memberIds,
+      maxEpoch: Number.isFinite(maxEpoch) ? maxEpoch : bucketItems[0].properties.event_time_epoch,
+      maxEventTime,
+    });
+  }
+
+  beats.sort((a, b) => {
+    if (b.count !== a.count) return b.count - a.count;
+    if (a.hasTravelAlert !== b.hasTravelAlert) return a.hasTravelAlert ? -1 : 1;
+    return compareLex(a.category, b.category);
+  });
+
+  const rep = items[0];
+  return {
+    beats,
+    totalCount,
+    hasTravelAlert: overallTravelAlert,
+    allIds: Array.from(allIdSet).sort(compareLex),
+    maxEpoch: Number.isFinite(overallMaxEpoch) ? overallMaxEpoch : rep.properties.event_time_epoch,
+    maxEventTime: overallMaxEventTime || rep.properties.event_time,
+  };
+}
+
+function computeOrbitOffset(
+  index: number,
+  total: number,
+  radiusPx: number,
+  singleOffset: readonly [number, number]
+): [number, number] {
+  if (total === 1) {
+    return [singleOffset[0], singleOffset[1]];
+  }
+  const angle = -Math.PI / 2 + (index * 2 * Math.PI) / total;
+  return [
+    normalizeZero(Math.round(Math.cos(angle) * radiusPx)),
+    normalizeZero(Math.round(Math.sin(angle) * radiusPx)),
+  ];
+}
+
+/**
+ * Unified 3-tier preprocessor (pure & idempotent):
+ * - Strips `'National'` and non-Point features (and non-finite coordinates).
+ * - Returns already-prepared collections untouched (every valid localized feature
+ *   carries `news_node_kind`).
+ * - Tier 1 (`District-wide`): anchors per district to the DC Office coordinate with
+ *   a `dc_office` center (`colocated_count: 0`) and `dc_orbit_beat` diamonds whose
+ *   counts sum to the exact district-wide story total. Quiet 1-beat days omit the
+ *   dashed ring (`orbit_ring_radius: 0`) and tether the beat right at `[40, -6]`.
+ * - Tier 2 (`Exact` / `Upazila` / fallback, `N === 1`): keeps original `[lng, lat]`
+ *   with adaptive `density_scale` (`0.58 / 0.72 / 0.86 / 1`) against distinct group anchors.
+ * - Tier 3a (`2 <= N <= 6` co-located non-District-wide): keeps all `N` individual
+ *   clickable `pin` features at their **original unchanged `[lng, lat]`**, spread via
+ *   screen-pixel `icon_offset` with a single Soft Halo (`spread_halo_radius > 0` on slot 0).
+ * - Tier 3b (`N > 6` co-located non-District-wide): groups into a Mini Beat Orbit with
+ *   `mini_orbit_center` (`colocated_count: 0`) + `mini_orbit_beat` diamonds summing to `N`.
+ */
 export function prepareAdaptiveDensityNewsFeatures(
   fc: NewsDaySliceFeatureCollection
 ): NewsDaySliceFeatureCollection {
@@ -228,26 +406,146 @@ export function prepareAdaptiveDensityNewsFeatures(
     localized.push(f);
   }
 
-  localized.sort((a, b) =>
-    compareLex(
-      String(a.properties.id ?? a.id ?? ''),
-      String(b.properties.id ?? b.id ?? '')
+  // Idempotency guard: already-prepared features carry `news_node_kind`.
+  if (
+    localized.every((f) =>
+      Object.prototype.hasOwnProperty.call(
+        f.properties as unknown as Record<string, unknown>,
+        'news_node_kind'
+      )
     )
-  );
+  ) {
+    return {
+      ...fc,
+      features: localized,
+    };
+  }
 
-  const localizedGroups: Array<{
+  const districtWideByDistrict = new Map<string, NewsDaySliceFeatureCollection['features']>();
+  const streetOrArea: NewsDaySliceFeatureCollection['features'] = [];
+
+  for (const f of localized) {
+    if (f.properties.location_precision === 'District-wide') {
+      const districtId = (f.properties.district_id ?? '').toUpperCase();
+      const bucket = districtWideByDistrict.get(districtId);
+      if (bucket) {
+        bucket.push(f);
+      } else {
+        districtWideByDistrict.set(districtId, [f]);
+      }
+    } else {
+      streetOrArea.push(f);
+    }
+  }
+
+  const output: NewsDaySliceFeatureCollection['features'] = [];
+
+  // Tier 1: District-wide -> DC Office anchor + Beat Constellation Orbit
+  const sortedDistrictKeys = Array.from(districtWideByDistrict.keys()).sort(compareLex);
+  for (const districtId of sortedDistrictKeys) {
+    const items = districtWideByDistrict.get(districtId)!;
+    items.sort((a, b) => compareLex(getFeatureStoryId(a), getFeatureStoryId(b)));
+
+    let sumLng = 0;
+    let sumLat = 0;
+    for (const item of items) {
+      sumLng += item.geometry.coordinates[0];
+      sumLat += item.geometry.coordinates[1];
+    }
+    const meanCoord: [number, number] = [sumLng / items.length, sumLat / items.length];
+    const dcCoord = getDistrictOfficeCoord(districtId, meanCoord);
+    const labels = getDistrictOfficeLabels(districtId);
+    const districtKey = districtId || 'UNKNOWN';
+    const rep = items[0];
+    const stats = collectBeatStats(items);
+
+    const dcId = `dc-office:${districtKey}`;
+    output.push({
+      ...rep,
+      id: dcId,
+      geometry: {
+        type: 'Point',
+        coordinates: [dcCoord[0], dcCoord[1]],
+      },
+      properties: {
+        ...rep.properties,
+        id: dcId,
+        location_precision: 'District-wide',
+        news_node_kind: 'dc_office',
+        colocated_count: 0,
+        orbit_total_count: stats.totalCount,
+        orbit_ring_radius: stats.beats.length > 1 ? DC_ORBIT_RADIUS_PX : 0,
+        dc_label_en: labels.en,
+        dc_label_bn: labels.bn,
+        colocated_member_ids: stats.allIds,
+        has_travel_alert: stats.hasTravelAlert,
+        is_travel_alert: stats.hasTravelAlert,
+        density_scale: 1,
+        event_time_epoch: stats.maxEpoch,
+        event_time: stats.maxEventTime,
+      } as typeof rep.properties,
+    });
+
+    for (let i = 0; i < stats.beats.length; i++) {
+      const beat = stats.beats[i];
+      const beatRep = beat.items[0];
+      const [dx, dy] = computeOrbitOffset(i, stats.beats.length, DC_ORBIT_RADIUS_PX, [40, -6]);
+      const beatId = `dc-orbit:${districtKey}:${beat.category}`;
+
+      output.push({
+        ...beatRep,
+        id: beatId,
+        geometry: {
+          type: 'Point',
+          coordinates: [dcCoord[0], dcCoord[1]],
+        },
+        properties: {
+          ...beatRep.properties,
+          id: beatId,
+          location_precision: 'District-wide',
+          news_node_kind: 'dc_orbit_beat',
+          category: beat.category,
+          colocated_count: beat.count,
+          orbit_total_count: stats.totalCount,
+          dc_label_en: labels.en,
+          dc_label_bn: labels.bn,
+          colocated_member_ids: beat.memberIds,
+          has_travel_alert: beat.hasTravelAlert,
+          is_travel_alert: beat.hasTravelAlert,
+          orbit_icon_offset: [
+            normalizeZero(dx / DC_ORBIT_ICON_SCALE),
+            normalizeZero(dy / DC_ORBIT_ICON_SCALE),
+          ],
+          orbit_badge_offset: [normalizeZero(dx + 11), normalizeZero(dy - 11)],
+          orbit_text_offset: [
+            normalizeZero((dx + 11) / DC_ORBIT_TEXT_SCALE),
+            normalizeZero((dy - 11) / DC_ORBIT_TEXT_SCALE),
+          ],
+          orbit_alert_offset: [normalizeZero(dx - 10), normalizeZero(dy - 10)],
+          density_scale: 1,
+          event_time_epoch: beat.maxEpoch,
+          event_time: beat.maxEventTime,
+        } as typeof beatRep.properties,
+      });
+    }
+  }
+
+  // Tier 2 & Tier 3: Exact / Upazila / fallback
+  streetOrArea.sort((a, b) => compareLex(getFeatureStoryId(a), getFeatureStoryId(b)));
+
+  const streetGroups: Array<{
     lng: number;
     lat: number;
     districtId: string;
     items: NewsDaySliceFeatureCollection['features'];
   }> = [];
 
-  for (const f of localized) {
+  for (const f of streetOrArea) {
     const [lng, lat] = f.geometry.coordinates;
     const districtId = (f.properties.district_id ?? '').toUpperCase();
 
     let matched = false;
-    for (const grp of localizedGroups) {
+    for (const grp of streetGroups) {
       if (
         districtId === grp.districtId &&
         Math.abs(lng - grp.lng) <= EXACT_COLLISION_DEG &&
@@ -260,110 +558,193 @@ export function prepareAdaptiveDensityNewsFeatures(
       }
     }
     if (!matched) {
-      localizedGroups.push({ lng, lat, districtId, items: [f] });
+      streetGroups.push({ lng, lat, districtId, items: [f] });
     }
   }
 
-  const collapsed: NewsDaySliceFeatureCollection['features'] = localizedGroups.map((grp) => {
-    let totalCount = 0;
-    let hasTravelAlert = false;
-    const memberIdSet = new Set<string>();
+  // Distinct group anchors for Tier 2 adaptive neighbor sizing
+  const groupAnchors: Array<[number, number]> = streetGroups.map((grp) => {
+    if (grp.items.length === 1) {
+      return [grp.items[0].geometry.coordinates[0], grp.items[0].geometry.coordinates[1]];
+    }
     let sumLng = 0;
     let sumLat = 0;
-
     for (const item of grp.items) {
-      const props = item.properties as unknown as Record<string, unknown>;
-      const rawCount = Number(props.colocated_count ?? 1);
-      totalCount += Number.isFinite(rawCount) ? Math.max(1, rawCount) : 1;
-      if (props.has_travel_alert || item.properties.is_travel_alert) {
-        hasTravelAlert = true;
-      }
-      const existingIds = props.colocated_member_ids;
-      if (Array.isArray(existingIds) && existingIds.length > 0) {
-        for (const rawId of existingIds) {
-          const id = String(rawId ?? '');
-          if (id) memberIdSet.add(id);
-        }
-      } else {
-        const id = String(item.properties.id ?? item.id ?? '');
-        if (id) memberIdSet.add(id);
-      }
       sumLng += item.geometry.coordinates[0];
       sumLat += item.geometry.coordinates[1];
     }
-
-    const rep = grp.items[0];
-    const memberIds = Array.from(memberIdSet).sort(compareLex);
-    return {
-      ...rep,
-      geometry:
-        grp.items.length === 1
-          ? rep.geometry
-          : {
-              ...rep.geometry,
-              coordinates: [sumLng / grp.items.length, sumLat / grp.items.length],
-            },
-      properties: {
-        ...rep.properties,
-        colocated_count: totalCount,
-        has_travel_alert: hasTravelAlert,
-        colocated_member_ids: memberIds,
-      } as typeof rep.properties,
-    };
+    return [sumLng / grp.items.length, sumLat / grp.items.length];
   });
 
-  const finalLocalized = collapsed.map((f, i) => {
-    const props = f.properties as unknown as Record<string, unknown>;
-    const colocatedCount = Number(props.colocated_count ?? 1);
-    if (colocatedCount >= 2) {
-      return {
+  for (let i = 0; i < streetGroups.length; i++) {
+    const grp = streetGroups[i];
+    const count = grp.items.length;
+
+    if (count === 1) {
+      // Tier 2: Unique Exact / Upazila / fallback pin
+      const f = grp.items[0];
+      const props = f.properties as unknown as Record<string, unknown>;
+      const isExact = f.properties.location_precision === 'Exact';
+      const [lng, lat] = groupAnchors[i];
+
+      let closeNeighbors = 0;
+      let neighbors = 0;
+      for (let j = 0; j < groupAnchors.length; j++) {
+        if (i === j) continue;
+        const [olng, olat] = groupAnchors[j];
+        const dLng = Math.abs(lng - olng);
+        const dLat = Math.abs(lat - olat);
+        if (dLng > NEIGHBOR_RADIUS_DEG || dLat > NEIGHBOR_RADIUS_DEG) continue;
+        const d = Math.hypot(dLng, dLat);
+        if (d <= NEIGHBOR_RADIUS_DEG) {
+          neighbors += 1;
+          if (d <= CLOSE_NEIGHBOR_DEG) {
+            closeNeighbors += 1;
+          }
+        }
+      }
+
+      const densityScale =
+        closeNeighbors >= 1 || neighbors >= 4
+          ? 0.58
+          : neighbors >= 2
+            ? 0.72
+            : neighbors === 1
+              ? 0.86
+              : 1;
+      const storyId = getFeatureStoryId(f);
+
+      output.push({
         ...f,
         properties: {
           ...f.properties,
-          density_scale: 1,
+          news_node_kind: 'pin',
+          colocated_count: 1,
+          colocated_member_ids: storyId ? [storyId] : [],
+          has_travel_alert: Boolean(props.has_travel_alert || f.properties.is_travel_alert),
+          spread_group_size: 1,
+          spread_halo_radius: 0,
+          icon_offset: isExact ? [0, 9.5] : [0, 0],
+          alert_pip_offset: isExact ? [10.5, -29.5] : [12.5, -12.5],
+          density_scale: densityScale,
         } as typeof f.properties,
-      };
-    }
+      });
+    } else if (count <= 6) {
+      // Tier 3a: Neighbor Spread (2 <= N <= 6) — unchanged [lng, lat], screen-pixel offsets
+      const sortedItems = [...grp.items].sort((a, b) => {
+        const prioDiff = getPriorityRank(b) - getPriorityRank(a);
+        if (prioDiff !== 0) return prioDiff;
+        return compareLex(getFeatureStoryId(a), getFeatureStoryId(b));
+      });
+      const radiusPx = count === 2 ? 17 : count === 3 ? 20 : count <= 5 ? 24 : 27;
+      const densityScale = count <= 3 ? 0.84 : count <= 5 ? 0.78 : 0.74;
 
-    const [lng, lat] = f.geometry.coordinates;
-    let closeNeighbors = 0;
-    let neighbors = 0;
-    for (let j = 0; j < collapsed.length; j++) {
-      if (i === j) continue;
-      const [olng, olat] = collapsed[j].geometry.coordinates;
-      const dLng = Math.abs(lng - olng);
-      const dLat = Math.abs(lat - olat);
-      if (dLng > NEIGHBOR_RADIUS_DEG || dLat > NEIGHBOR_RADIUS_DEG) continue;
-      const d = Math.hypot(dLng, dLat);
-      if (d <= NEIGHBOR_RADIUS_DEG) {
-        neighbors += 1;
-        if (d <= CLOSE_NEIGHBOR_DEG) {
-          closeNeighbors += 1;
-        }
+      for (let k = 0; k < sortedItems.length; k++) {
+        const item = sortedItems[k];
+        const props = item.properties as unknown as Record<string, unknown>;
+        const isExact = item.properties.location_precision === 'Exact';
+        const angle = -Math.PI / 2 + (k * 2 * Math.PI) / count;
+        const dx = normalizeZero(Math.round(Math.cos(angle) * radiusPx));
+        const dy = normalizeZero(Math.round(Math.sin(angle) * radiusPx));
+        const storyId = getFeatureStoryId(item);
+
+        output.push({
+          ...item,
+          geometry: item.geometry,
+          properties: {
+            ...item.properties,
+            news_node_kind: 'pin',
+            colocated_count: 1,
+            colocated_member_ids: storyId ? [storyId] : [],
+            has_travel_alert: Boolean(props.has_travel_alert || item.properties.is_travel_alert),
+            spread_group_size: count,
+            spread_halo_radius: k === 0 ? radiusPx + 17 : 0,
+            icon_offset: isExact
+              ? [dx, normalizeZero(29 + dy)]
+              : [dx, dy],
+            alert_pip_offset: isExact
+              ? [normalizeZero(10.5 + dx), normalizeZero(-10 + dy)]
+              : [normalizeZero(12.5 + dx), normalizeZero(-12.5 + dy)],
+            density_scale: densityScale,
+          } as typeof item.properties,
+        });
+      }
+    } else {
+      // Tier 3b: Mini Beat Orbit (N > 6)
+      const rep = grp.items[0];
+      const repId = getFeatureStoryId(rep);
+      const [avgLng, avgLat] = groupAnchors[i];
+      const stats = collectBeatStats(grp.items);
+
+      const centerId = `mini-orbit-center:${repId}`;
+      output.push({
+        ...rep,
+        id: centerId,
+        geometry: {
+          type: 'Point',
+          coordinates: [avgLng, avgLat],
+        },
+        properties: {
+          ...rep.properties,
+          id: centerId,
+          news_node_kind: 'mini_orbit_center',
+          colocated_count: 0,
+          orbit_total_count: stats.totalCount,
+          orbit_ring_radius: stats.beats.length > 1 ? MINI_ORBIT_RADIUS_PX : 0,
+          colocated_member_ids: stats.allIds,
+          has_travel_alert: stats.hasTravelAlert,
+          is_travel_alert: stats.hasTravelAlert,
+          density_scale: 1,
+          event_time_epoch: stats.maxEpoch,
+          event_time: stats.maxEventTime,
+        } as typeof rep.properties,
+      });
+
+      for (let b = 0; b < stats.beats.length; b++) {
+        const beat = stats.beats[b];
+        const beatRep = beat.items[0];
+        const [dx, dy] = computeOrbitOffset(b, stats.beats.length, MINI_ORBIT_RADIUS_PX, [28, -4]);
+        const beatId = `mini-orbit:${repId}:${beat.category}`;
+
+        output.push({
+          ...beatRep,
+          id: beatId,
+          geometry: {
+            type: 'Point',
+            coordinates: [avgLng, avgLat],
+          },
+          properties: {
+            ...beatRep.properties,
+            id: beatId,
+            news_node_kind: 'mini_orbit_beat',
+            category: beat.category,
+            colocated_count: beat.count,
+            orbit_total_count: stats.totalCount,
+            colocated_member_ids: beat.memberIds,
+            has_travel_alert: beat.hasTravelAlert,
+            is_travel_alert: beat.hasTravelAlert,
+            orbit_icon_offset: [
+              normalizeZero(dx / MINI_ORBIT_ICON_SCALE),
+              normalizeZero(dy / MINI_ORBIT_ICON_SCALE),
+            ],
+            orbit_badge_offset: [normalizeZero(dx + 10), normalizeZero(dy - 10)],
+            orbit_text_offset: [
+              normalizeZero((dx + 10) / MINI_ORBIT_TEXT_SCALE),
+              normalizeZero((dy - 10) / MINI_ORBIT_TEXT_SCALE),
+            ],
+            orbit_alert_offset: [normalizeZero(dx - 9), normalizeZero(dy - 9)],
+            density_scale: 1,
+            event_time_epoch: beat.maxEpoch,
+            event_time: beat.maxEventTime,
+          } as typeof beatRep.properties,
+        });
       }
     }
-
-    const densityScale =
-      closeNeighbors >= 1 || neighbors >= 4
-        ? 0.58
-        : neighbors >= 2
-          ? 0.72
-          : neighbors === 1
-            ? 0.86
-            : 1;
-
-    return {
-      ...f,
-      properties: {
-        ...f.properties,
-        density_scale: densityScale,
-      } as typeof f.properties,
-    };
-  });
+  }
 
   return {
     ...fc,
-    features: finalLocalized,
+    features: output,
   };
 }
 
@@ -409,6 +790,12 @@ export function buildColocatedMemberRepMap(
     if (!repId) continue;
     repMap.set(repId, repId);
     const props = feature.properties as unknown as Record<string, unknown>;
+    const nodeKind = props.news_node_kind;
+    // Center crests carry all orbit story IDs; keep beat nodes as the canonical
+    // representative regardless of feature ordering.
+    if (nodeKind === 'dc_office' || nodeKind === 'mini_orbit_center') {
+      continue;
+    }
     const memberIds = props.colocated_member_ids;
     if (Array.isArray(memberIds)) {
       for (const rawId of memberIds) {
@@ -439,8 +826,7 @@ function computeNewsCountsByDistrictSlug(
     const slug = districtPcodeToSlug(feature.properties.district_id);
     if (!slug) continue;
     const props = feature.properties as unknown as Record<string, unknown>;
-    const rawCount = Number(props.colocated_count ?? 1);
-    const increment = Number.isFinite(rawCount) ? Math.max(1, rawCount) : 1;
+    const increment = readColocatedCount(props);
     countsBySlug.set(slug, (countsBySlug.get(slug) ?? 0) + increment);
   }
   return countsBySlug;

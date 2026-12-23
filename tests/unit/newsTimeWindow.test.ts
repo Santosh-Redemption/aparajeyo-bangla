@@ -805,7 +805,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
   });
 });
 
-describe('prepareAdaptiveDensityNewsFeatures (Option 1: Adaptive Neighbor Sizing)', () => {
+describe('prepareAdaptiveDensityNewsFeatures (Unified 3-Tier Orbit & Neighbor Spread)', () => {
   function makeFc(
     items: Array<{
       id: string;
@@ -813,7 +813,9 @@ describe('prepareAdaptiveDensityNewsFeatures (Option 1: Adaptive Neighbor Sizing
       lat: number;
       districtId?: string;
       precision?: 'Exact' | 'Upazila' | 'District-wide' | 'National';
+      category?: string;
       isTravelAlert?: boolean;
+      corroborationIndex?: number;
       geometryType?: 'Point' | 'Polygon';
     }>
   ): NewsDaySliceFeatureCollection {
@@ -851,8 +853,9 @@ describe('prepareAdaptiveDensityNewsFeatures (Option 1: Adaptive Neighbor Sizing
           upazila_id: null,
           location_precision: (item.precision ??
             'Upazila') as NewsDaySliceFeatureCollection['features'][number]['properties']['location_precision'],
-          corroboration_index: 60,
-          category: 'civic',
+          corroboration_index: item.corroborationIndex ?? 60,
+          category: (item.category ??
+            'civic') as NewsDaySliceFeatureCollection['features'][number]['properties']['category'],
           is_travel_alert: item.isTravelAlert ?? false,
           event_time: '2026-12-08T10:00:00+06:00',
           event_time_epoch: epochBst(DATE, 10, 0),
@@ -882,11 +885,177 @@ describe('prepareAdaptiveDensityNewsFeatures (Option 1: Adaptive Neighbor Sizing
     const out = prepareAdaptiveDensityNewsFeatures(fc);
     const solo = out.features.find((f) => f.properties.id === 'solo')!;
     assert.deepEqual(solo.geometry.coordinates, [90.41, 23.81]);
+    assert.equal(propOf(out, 'solo').news_node_kind, 'pin');
     assert.equal(propOf(out, 'solo').density_scale, 1);
     assert.equal(propOf(out, 'solo').colocated_count, 1);
+    assert.equal(propOf(out, 'solo').spread_group_size, 1);
+    assert.equal(propOf(out, 'solo').spread_halo_radius, 0);
+    assert.deepEqual(propOf(out, 'solo').icon_offset, [0, 9.5]);
+    assert.deepEqual(propOf(out, 'solo').alert_pip_offset, [10.5, -29.5]);
     assert.equal(propOf(out, 'solo').has_travel_alert, false);
     assert.deepEqual(propOf(out, 'solo').colocated_member_ids, ['solo']);
     assert.equal(out.features.length, 1);
+  });
+
+  it('Tier 1 Busy Day: emits 1 DC Office crest (colocated_count: 0) + 7 beat diamonds summing to 50 with zero double-counting', () => {
+    const beatCounts: Array<[string, number]> = [
+      ['politics', 24],
+      ['crime', 14],
+      ['civic', 4],
+      ['economy', 3],
+      ['transport', 3],
+      ['health', 1],
+      ['education', 1],
+    ];
+    const items: Parameters<typeof makeFc>[0] = [];
+    let idx = 0;
+    for (const [category, count] of beatCounts) {
+      for (let i = 0; i < count; i++) {
+        items.push({
+          id: `dw-${String(idx).padStart(2, '0')}`,
+          lng: 90.411145,
+          lat: 23.711525,
+          districtId: 'BD3026',
+          precision: 'District-wide',
+          category,
+          isTravelAlert: category === 'transport' && i === 0,
+        });
+        idx += 1;
+      }
+    }
+    const fc = makeFc(items);
+    const out = prepareAdaptiveDensityNewsFeatures(fc);
+
+    const centers = out.features.filter(
+      (f) => (f.properties as unknown as Record<string, unknown>).news_node_kind === 'dc_office'
+    );
+    const beats = out.features.filter(
+      (f) => (f.properties as unknown as Record<string, unknown>).news_node_kind === 'dc_orbit_beat'
+    );
+    assert.equal(centers.length, 1);
+    assert.equal(beats.length, 7);
+
+    const cp = centers[0].properties as unknown as Record<string, unknown>;
+    assert.deepEqual(centers[0].geometry.coordinates, [90.4111, 23.7104]);
+    assert.equal(cp.colocated_count, 0);
+    assert.equal(cp.orbit_total_count, 50);
+    assert.equal(cp.orbit_ring_radius, 46);
+    assert.equal(cp.dc_label_en, 'DC OFFICE · DHAKA');
+    assert.equal(cp.dc_label_bn, 'জেলা প্রশাসকের কার্যালয় · ঢাকা');
+    assert.equal(cp.has_travel_alert, true);
+    assert.equal(cp.density_scale, 1);
+    assert.equal((cp.colocated_member_ids as string[]).length, 50);
+
+    const beatSum = beats.reduce(
+      (acc, b) => acc + Number((b.properties as unknown as Record<string, unknown>).colocated_count),
+      0
+    );
+    assert.equal(beatSum, 50);
+    const transportBeat = beats.find((b) => b.properties.category === 'transport')!;
+    assert.equal(
+      (transportBeat.properties as unknown as Record<string, unknown>).has_travel_alert,
+      true
+    );
+    assert.equal(transportBeat.properties.id, 'dc-orbit:BD3026:transport');
+
+    // Supercluster sumCount expression must evaluate to exactly 50 (no double-counting explicit 0)
+    const sumCountExpr = (
+      NEWS_CLUSTER_SOURCE_OPTIONS as { clusterProperties?: Record<string, unknown> }
+    ).clusterProperties?.sumCount as unknown[];
+    const leafExpr = createExpression(sumCountExpr[1], 'sumCount');
+    assert.equal(leafExpr.result, 'success');
+    if (leafExpr.result === 'success') {
+      const total = out.features.reduce(
+        (acc, f) =>
+          acc +
+          Number(
+            leafExpr.value.evaluate(
+              { zoom: 8 },
+              {
+                type: 1,
+                geometry: [],
+                properties: f.properties as unknown as Record<string, unknown>,
+              }
+            )
+          ),
+        0
+      );
+      assert.equal(total, 50);
+    }
+
+    // District & centroid news counts must also be exactly 50 (NOT 51)
+    const centroids: GeoJSON.FeatureCollection = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [90.41, 23.71] },
+          properties: { district_code: 'dhaka', newsCount: 0 },
+        },
+      ],
+    };
+    const districts: GeoJSON.FeatureCollection = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: {
+            type: 'Polygon',
+            coordinates: [
+              [
+                [90.3, 23.6],
+                [90.5, 23.6],
+                [90.5, 23.8],
+                [90.3, 23.6],
+              ],
+            ],
+          },
+          properties: { district_code: 'dhaka', newsCount: 0 },
+        },
+      ],
+    };
+    assert.equal(
+      applyNewsCountsToCentroids(centroids, out, null).features[0]?.properties?.newsCount,
+      50
+    );
+    assert.equal(
+      applyNewsCountsToDistricts(districts, out, null).features[0]?.properties?.newsCount,
+      50
+    );
+  });
+
+  it('Tier 1 Quiet Day: omits orbit ring and tethers single beat diamond to the right [40/0.85, -6/0.85]', () => {
+    const fc = makeFc(
+      Array.from({ length: 5 }, (_, i) => ({
+        id: `q-${i}`,
+        lng: 90.411145,
+        lat: 23.711525,
+        districtId: 'BD3026',
+        precision: 'District-wide' as const,
+        category: 'economy',
+      }))
+    );
+    const out = prepareAdaptiveDensityNewsFeatures(fc);
+    assert.equal(out.features.length, 2);
+
+    const center = out.features.find(
+      (f) => (f.properties as unknown as Record<string, unknown>).news_node_kind === 'dc_office'
+    )!;
+    const beat = out.features.find(
+      (f) => (f.properties as unknown as Record<string, unknown>).news_node_kind === 'dc_orbit_beat'
+    )!;
+    const cp = center.properties as unknown as Record<string, unknown>;
+    const bp = beat.properties as unknown as Record<string, unknown>;
+
+    assert.equal(cp.colocated_count, 0);
+    assert.equal(cp.orbit_total_count, 5);
+    assert.equal(cp.orbit_ring_radius, 0);
+    assert.equal(bp.colocated_count, 5);
+    assert.equal(bp.category, 'economy');
+    assert.deepEqual(bp.orbit_icon_offset, [40 / 0.85, -6 / 0.85]);
+    assert.deepEqual(bp.orbit_badge_offset, [51, -17]);
+    assert.deepEqual(bp.orbit_text_offset, [51 / 9.5, -17 / 9.5]);
+    assert.deepEqual(bp.orbit_alert_offset, [30, -16]);
   });
 
   it('scales neighbor pins across 0.86 / 0.72 / 0.58 tiers based on proximity and count', () => {
@@ -899,6 +1068,8 @@ describe('prepareAdaptiveDensityNewsFeatures (Option 1: Adaptive Neighbor Sizing
     );
     assert.equal(propOf(pair, 'p1').density_scale, 0.86);
     assert.equal(propOf(pair, 'p2').density_scale, 0.86);
+    assert.deepEqual(propOf(pair, 'p1').icon_offset, [0, 0]);
+    assert.deepEqual(propOf(pair, 'p1').alert_pip_offset, [12.5, -12.5]);
 
     // 2 neighbors within 0.018 (outside 0.006) -> 0.72 for center pin
     const trio = prepareAdaptiveDensityNewsFeatures(
@@ -937,50 +1108,130 @@ describe('prepareAdaptiveDensityNewsFeatures (Option 1: Adaptive Neighbor Sizing
     assert.equal(propOf(closeDistinct, 'l2').density_scale, 0.58);
   });
 
-  it('collapses 11 exact same-centroid stories into 1 frosted count pill without mutating input', () => {
+  it('Tier 3a Neighbor Spread: preserves unchanged [lng, lat] for 3 Dhanmondi Exact stories with screen-pixel offsets and single Soft Halo', () => {
+    const dhanmondiCoord: [number, number] = [90.3742, 23.7461];
+    const fc = makeFc([
+      { id: 'd-quiet', lng: dhanmondiCoord[0], lat: dhanmondiCoord[1], precision: 'Exact', category: 'education' },
+      { id: 'd-high', lng: dhanmondiCoord[0], lat: dhanmondiCoord[1], precision: 'Exact', category: 'crime' },
+      { id: 'd-std', lng: dhanmondiCoord[0], lat: dhanmondiCoord[1], precision: 'Exact', category: 'civic' },
+    ]);
+    const out = prepareAdaptiveDensityNewsFeatures(fc);
+    assert.equal(out.features.length, 3);
+
+    const offsets = new Set<string>();
+    const haloRadii: number[] = [];
+    for (const f of out.features) {
+      assert.deepEqual(f.geometry.coordinates, dhanmondiCoord);
+      const p = f.properties as unknown as Record<string, unknown>;
+      assert.equal(p.news_node_kind, 'pin');
+      assert.equal(p.colocated_count, 1);
+      assert.equal(p.spread_group_size, 3);
+      assert.equal(p.density_scale, 0.84);
+      const offset = p.icon_offset as [number, number];
+      assert.equal(Array.isArray(offset) && offset.length === 2, true);
+      offsets.add(offset.join(','));
+      haloRadii.push(Number(p.spread_halo_radius));
+    }
+    assert.equal(offsets.size, 3);
+    assert.deepEqual(haloRadii, [37, 0, 0]);
+    // Highest priority (crime) gets slot 0 (12 o'clock: dx=0, dy=-20 -> Exact icon_offset [0, 9])
+    assert.equal(out.features[0].properties.id, 'd-high');
+    assert.deepEqual(
+      (out.features[0].properties as unknown as Record<string, unknown>).icon_offset,
+      [0, 9]
+    );
+    assert.deepEqual(
+      (out.features[0].properties as unknown as Record<string, unknown>).alert_pip_offset,
+      [10.5, -30]
+    );
+
+    const districts: GeoJSON.FeatureCollection = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: {
+            type: 'Polygon',
+            coordinates: [
+              [
+                [90.3, 23.7],
+                [90.5, 23.7],
+                [90.5, 23.9],
+                [90.3, 23.7],
+              ],
+            ],
+          },
+          properties: { district_code: 'dhaka', newsCount: 0 },
+        },
+      ],
+    };
+    assert.equal(
+      applyNewsCountsToDistricts(districts, out, null).features[0]?.properties?.newsCount,
+      3
+    );
+  });
+
+  it('Tier 3b Mini Beat Orbit: groups 8 Mohammadpur Upazila stories across 4 beats into 1 center (colocated_count: 0) + 4 beat diamonds summing to 8', () => {
+    const beats = ['crime', 'crime', 'crime', 'civic', 'civic', 'transport', 'transport', 'economy'];
     const fc = makeFc(
-      Array.from({ length: 11 }, (_, i) => ({
-        id: `same-${String(i).padStart(2, '0')}`,
-        lng: 90.41 + (i % 2) * 0.0001,
-        lat: 23.81,
+      beats.map((category, i) => ({
+        id: `mp-${String(i).padStart(2, '0')}`,
+        lng: 90.3587 + (i % 2) * 0.0001,
+        lat: 23.7662,
         districtId: 'BD3026',
+        precision: 'Upazila' as const,
+        category,
+        isTravelAlert: i === 5,
       }))
     );
     const out = prepareAdaptiveDensityNewsFeatures(fc);
-    assert.equal(out.features.length, 1);
-    const props = out.features[0].properties as unknown as Record<string, unknown>;
-    assert.equal(props.colocated_count, 11);
-    assert.equal(props.density_scale, 1);
-    assert.equal(out.features[0].properties.district_id, 'BD3026');
-    // Original input untouched
-    assert.equal(fc.features.length, 11);
+    const centers = out.features.filter(
+      (f) => (f.properties as unknown as Record<string, unknown>).news_node_kind === 'mini_orbit_center'
+    );
+    const beatNodes = out.features.filter(
+      (f) => (f.properties as unknown as Record<string, unknown>).news_node_kind === 'mini_orbit_beat'
+    );
+    assert.equal(centers.length, 1);
+    assert.equal(beatNodes.length, 4);
+
+    const cp = centers[0].properties as unknown as Record<string, unknown>;
+    assert.equal(cp.colocated_count, 0);
+    assert.equal(cp.orbit_total_count, 8);
+    assert.equal(cp.orbit_ring_radius, 34);
+    assert.equal(cp.has_travel_alert, true);
+    assert.equal(cp.density_scale, 1);
+    assert.equal((cp.colocated_member_ids as string[]).length, 8);
+
+    const beatSum = beatNodes.reduce(
+      (acc, b) => acc + Number((b.properties as unknown as Record<string, unknown>).colocated_count),
+      0
+    );
+    assert.equal(beatSum, 8);
+    assert.equal(fc.features.length, 8);
   });
 
   it('is idempotent across double-pass and buildTransformedStyle even with a leading National feature', () => {
     const baseFc = makeFc([
       { id: 'nat-lead', lng: 90.41, lat: 23.81, precision: 'National' },
-      { id: 'c-1', lng: 90.41, lat: 23.81, isTravelAlert: false },
-      { id: 'c-2', lng: 90.4101, lat: 23.81, isTravelAlert: true },
-      { id: 'c-3', lng: 90.4101, lat: 23.8101, isTravelAlert: false },
+      { id: 'dw-1', lng: 90.411, lat: 23.711, precision: 'District-wide', category: 'politics' },
+      { id: 'dw-2', lng: 90.411, lat: 23.711, precision: 'District-wide', category: 'crime' },
+      { id: 'c-1', lng: 90.41, lat: 23.81, precision: 'Exact', isTravelAlert: false },
+      { id: 'c-2', lng: 90.4101, lat: 23.81, precision: 'Exact', isTravelAlert: true },
+      { id: 'c-3', lng: 90.4101, lat: 23.8101, precision: 'Exact', isTravelAlert: false },
+      ...Array.from({ length: 7 }, (_, i) => ({
+        id: `m-${i}`,
+        lng: 90.36,
+        lat: 23.76,
+        precision: 'Upazila' as const,
+        category: i < 4 ? 'civic' : 'health',
+      })),
     ]);
 
     const pass1 = prepareAdaptiveDensityNewsFeatures(baseFc);
-    assert.equal(pass1.features.length, 1);
-    const p1 = pass1.features[0].properties as unknown as Record<string, unknown>;
-    assert.equal(p1.colocated_count, 3);
-    assert.equal(p1.has_travel_alert, true);
-    assert.deepEqual(p1.colocated_member_ids, ['c-1', 'c-2', 'c-3']);
-    assert.equal(p1.density_scale, 1);
-
     const pass2 = prepareAdaptiveDensityNewsFeatures(pass1);
-    assert.equal(pass2.features.length, 1);
-    const p2 = pass2.features[0].properties as unknown as Record<string, unknown>;
-    assert.equal(p2.colocated_count, 3);
-    assert.equal(p2.has_travel_alert, true);
-    assert.deepEqual(p2.colocated_member_ids, ['c-1', 'c-2', 'c-3']);
-    assert.equal(p2.density_scale, 1);
+    assert.deepEqual(pass2.features, pass1.features);
 
-    // Simulate a slice where a National feature sits at index 0 ahead of an already-prepared pill
+    // Simulate a slice where a National feature sits at index 0 ahead of already-prepared output
     const withLeadingNational: NewsDaySliceFeatureCollection = {
       ...pass1,
       features: [baseFc.features[0], ...pass1.features],
@@ -1008,12 +1259,7 @@ describe('prepareAdaptiveDensityNewsFeatures (Option 1: Adaptive Neighbor Sizing
     const newsSourceData = (
       style.sources['news-pins'] as unknown as { data: NewsDaySliceFeatureCollection }
     ).data;
-    assert.equal(newsSourceData.features.length, 1);
-    const sp = newsSourceData.features[0].properties as unknown as Record<string, unknown>;
-    assert.equal(sp.colocated_count, 3);
-    assert.equal(sp.has_travel_alert, true);
-    assert.deepEqual(sp.colocated_member_ids, ['c-1', 'c-2', 'c-3']);
-    assert.equal(sp.density_scale, 1);
+    assert.deepEqual(newsSourceData.features, pass1.features);
   });
 
   it('groups deterministically regardless of input order and does not merge across districts', () => {
@@ -1024,9 +1270,10 @@ describe('prepareAdaptiveDensityNewsFeatures (Option 1: Adaptive Neighbor Sizing
     const outABC = prepareAdaptiveDensityNewsFeatures(makeFc([a, b, c]));
     const outBAC = prepareAdaptiveDensityNewsFeatures(makeFc([b, a, c]));
     assert.deepEqual(outABC.features, outBAC.features);
-    assert.equal(outABC.features.length, 2);
-    assert.deepEqual(propOf(outABC, 'a').colocated_member_ids, ['a', 'b']);
-    assert.deepEqual(propOf(outABC, 'c').colocated_member_ids, ['c']);
+    assert.equal(outABC.features.length, 3);
+    assert.equal(propOf(outABC, 'a').spread_group_size, 2);
+    assert.equal(propOf(outABC, 'b').spread_group_size, 2);
+    assert.equal(propOf(outABC, 'c').spread_group_size, 1);
 
     const crossDistrict = prepareAdaptiveDensityNewsFeatures(
       makeFc([
@@ -1035,34 +1282,52 @@ describe('prepareAdaptiveDensityNewsFeatures (Option 1: Adaptive Neighbor Sizing
       ])
     );
     assert.equal(crossDistrict.features.length, 2);
-    assert.equal(propOf(crossDistrict, 'd1').colocated_count, 1);
-    assert.equal(propOf(crossDistrict, 'd2').colocated_count, 1);
+    assert.equal(propOf(crossDistrict, 'd1').spread_group_size, 1);
+    assert.equal(propOf(crossDistrict, 'd2').spread_group_size, 1);
   });
 
-  it('aggregates has_travel_alert, colocated_member_ids, and maps members to representative id', () => {
+  it('maps orbit beat members to their beat node id and neighbor spread pins to themselves', () => {
     const prepared = prepareAdaptiveDensityNewsFeatures(
       makeFc([
-        { id: 'b', lng: 90.41, lat: 23.81, isTravelAlert: true },
-        { id: 'a', lng: 90.41, lat: 23.81, isTravelAlert: false },
+        { id: 'dw-b', lng: 90.41, lat: 23.71, precision: 'District-wide', category: 'crime', isTravelAlert: true },
+        { id: 'dw-a', lng: 90.41, lat: 23.71, precision: 'District-wide', category: 'crime', isTravelAlert: false },
+        { id: 'sp-1', lng: 90.37, lat: 23.75, precision: 'Exact', category: 'civic' },
+        { id: 'sp-2', lng: 90.37, lat: 23.75, precision: 'Exact', category: 'health' },
+        ...Array.from({ length: 7 }, (_, i) => ({
+          id: `mo-${i}`,
+          lng: 90.35,
+          lat: 23.76,
+          precision: 'Upazila' as const,
+          category: i < 5 ? 'transport' : 'economy',
+        })),
       ])
     );
-    assert.equal(prepared.features.length, 1);
-    const props = propOf(prepared, 'a');
-    assert.equal(props.colocated_count, 2);
-    assert.equal(props.has_travel_alert, true);
-    assert.deepEqual(props.colocated_member_ids, ['a', 'b']);
 
     const repMap = buildColocatedMemberRepMap(prepared);
-    assert.equal(repMap.get('a'), 'a');
-    assert.equal(repMap.get('b'), 'a');
+    assert.equal(repMap.get('dw-a'), 'dc-orbit:BD3026:crime');
+    assert.equal(repMap.get('dw-b'), 'dc-orbit:BD3026:crime');
+    assert.equal(repMap.get('sp-1'), 'sp-1');
+    assert.equal(repMap.get('sp-2'), 'sp-2');
+    assert.equal(repMap.get('mo-0'), 'mini-orbit:mo-0:transport');
+    assert.equal(repMap.get('mo-6'), 'mini-orbit:mo-0:economy');
   });
 
-  it('sums colocated_count in applyNewsCountsToCentroids and applyNewsCountsToDistricts', () => {
-    const collapsed = prepareAdaptiveDensityNewsFeatures(
+  it('sums colocated_count cleanly across pins, DC Office orbits, and Mini Beat Orbits in district counts', () => {
+    const prepared = prepareAdaptiveDensityNewsFeatures(
       makeFc([
-        { id: 's1', lng: 90.41, lat: 23.81, districtId: 'BD3026' },
-        { id: 's2', lng: 90.41, lat: 23.81, districtId: 'BD3026' },
-        { id: 's3', lng: 90.41, lat: 23.81, districtId: 'BD3026' },
+        { id: 'dw-1', lng: 90.41, lat: 23.71, districtId: 'BD3026', precision: 'District-wide', category: 'politics' },
+        { id: 'dw-2', lng: 90.41, lat: 23.71, districtId: 'BD3026', precision: 'District-wide', category: 'crime' },
+        { id: 's1', lng: 90.37, lat: 23.75, districtId: 'BD3026', precision: 'Exact' },
+        { id: 's2', lng: 90.37, lat: 23.75, districtId: 'BD3026', precision: 'Exact' },
+        { id: 's3', lng: 90.37, lat: 23.75, districtId: 'BD3026', precision: 'Exact' },
+        ...Array.from({ length: 8 }, (_, i) => ({
+          id: `mo-${i}`,
+          lng: 90.35,
+          lat: 23.76,
+          districtId: 'BD3026',
+          precision: 'Upazila' as const,
+          category: i < 4 ? 'civic' : 'transport',
+        })),
       ])
     );
     const centroids: GeoJSON.FeatureCollection = {
@@ -1096,11 +1361,11 @@ describe('prepareAdaptiveDensityNewsFeatures (Option 1: Adaptive Neighbor Sizing
       ],
     };
 
-    const countedCentroids = applyNewsCountsToCentroids(centroids, collapsed, null);
-    assert.equal(countedCentroids.features[0]?.properties?.newsCount, 3);
+    const countedCentroids = applyNewsCountsToCentroids(centroids, prepared, null);
+    assert.equal(countedCentroids.features[0]?.properties?.newsCount, 13);
 
-    const countedDistricts = applyNewsCountsToDistricts(districts, collapsed, null);
-    assert.equal(countedDistricts.features[0]?.properties?.newsCount, 3);
+    const countedDistricts = applyNewsCountsToDistricts(districts, prepared, null);
+    assert.equal(countedDistricts.features[0]?.properties?.newsCount, 13);
   });
 });
 

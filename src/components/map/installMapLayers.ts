@@ -79,7 +79,7 @@ function getPreparedNewsPinsData(
     const props = f.properties as unknown as Record<string, unknown>;
     return (
       (f.properties.location_precision as string) !== 'National' &&
-      'density_scale' in props
+      'news_node_kind' in props
     );
   });
   if (allPrepared) {
