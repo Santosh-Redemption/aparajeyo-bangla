@@ -88,6 +88,7 @@ export default function TravelFilterStripV2({
     } else {
       setTravelSort(sort);
       setIsTravelListOpen(true);
+      onMoreOpenChange(false);
     }
   };
 

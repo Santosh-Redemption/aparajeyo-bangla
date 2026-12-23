@@ -781,7 +781,7 @@ export default function MapHudV2({
     (isNewsOpen ||
       isAlertOpen ||
       isDevelopingEventOpen ||
-      (isPanelOpen && effectiveDetent !== 'peek'))
+      (isPanelOpen && !panelMinimized && effectiveDetent !== 'peek'))
   );
   const selectionKey = isTravelPlaceOpen
     ? `travel:${selectedTravelPinId}`
@@ -1089,7 +1089,7 @@ export default function MapHudV2({
             }
             hideZoom={
               controlsOverlapColumn ||
-              (isMobile && isPanelOpen && effectiveDetent !== 'peek')
+              (isMobile && isPanelOpen && !panelMinimized && effectiveDetent !== 'peek')
             }
           />
         </div>
@@ -1266,7 +1266,11 @@ export default function MapHudV2({
           ) : isFoodPlaceOpen ? (
             <PlacePanelV2 headingId="map-panel-heading" onRequestClose={handleClosePanel} />
           ) : (
-            <DistrictPanelV2 headingId="map-panel-heading" onRequestClose={handleClosePanel} />
+            <DistrictPanelV2
+              headingId="map-panel-heading"
+              onRequestClose={handleClosePanel}
+              isMobile={isMobile}
+            />
           )}
         </MapPanel>
       </div>

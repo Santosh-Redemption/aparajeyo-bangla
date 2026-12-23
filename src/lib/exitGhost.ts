@@ -81,6 +81,9 @@ export function playExitGhosts(
     const parent = source?.parentElement;
     if (!source || !parent || !source.isConnected) continue;
     const isBackdrop = source.hasAttribute('data-exit-backdrop');
+    const currentTransform = isBackdrop ? '' : getComputedStyle(source).transform;
+    const startTransform =
+      currentTransform && currentTransform !== 'none' ? currentTransform : 'translate(0, 0)';
     const ghost: Ghost = { el: makeGhost(source), animation: null };
     source.after(ghost.el);
 
@@ -88,7 +91,7 @@ export function playExitGhosts(
       direction === 'down' ? 'translateY(100%)' : 'translateX(calc(100% + 1rem))';
     const frames: Keyframe[] = isBackdrop
       ? [{ opacity: 1 }, { opacity: 0 }]
-      : [{ transform: 'translate(0, 0)' }, { transform: slideTo }];
+      : [{ transform: startTransform }, { transform: slideTo }];
     try {
       ghost.animation = ghost.el.animate(frames, {
         duration: EXIT_DURATION_MS,

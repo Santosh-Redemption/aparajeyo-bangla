@@ -82,6 +82,7 @@ export default function FoodFilterStripV2({
     } else {
       setFoodSort(sort);
       setIsFoodListOpen(true);
+      onMoreOpenChange(false);
     }
   };
 

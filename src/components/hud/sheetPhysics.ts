@@ -12,6 +12,8 @@ export const STRONG_FLICK_VELOCITY = 1.2;
 /** A slow release below this share of the peek height closes the sheet. */
 export const CLOSE_RATIO = 0.65;
 export const VELOCITY_WINDOW_MS = 100;
+/** Silence before release (ms) beyond which a flick counts as a hold (zero velocity). */
+export const PAUSE_THRESHOLD_MS = 60;
 /** Room kept above the full sheet, on top of the safe area. */
 const FULL_TOP_GAP_PX = 8;
 
@@ -46,6 +48,7 @@ export function releaseVelocity(samples: readonly DragSample[], now: number): nu
   // Nothing recent: the finger was held still before lifting
   if (from === -1) return 0;
   const last = samples[samples.length - 1];
+  if (now - last.t > PAUSE_THRESHOLD_MS) return 0;
   // A slow frame can leave one sample in the window, so measure from the one before it
   const first = samples[from === samples.length - 1 ? Math.max(0, from - 1) : from];
   return last.t > first.t ? (last.y - first.y) / (last.t - first.t) : 0;

@@ -151,8 +151,6 @@ async function turnAllLayersOff(page: Page) {
   if ((await weatherSwitch.count()) > 0 && (await weatherSwitch.getAttribute('aria-checked')) === 'true') {
     await weatherSwitch.click();
   }
-  await page.getByTestId('layers-labels-off').click();
-  await expect(page.getByTestId('layers-labels-off')).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
 }
 

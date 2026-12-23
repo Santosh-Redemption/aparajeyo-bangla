@@ -44,6 +44,10 @@ describe('Release velocity', () => {
   it('is zero when the finger held still before lifting', () => {
     assert.equal(releaseVelocity([{ y: 500, t: 0 }, { y: 300, t: 50 }], 400), 0);
   });
+
+  it('is zero when a fast flick is followed by a brief pause before lifting', () => {
+    assert.equal(releaseVelocity([{ y: 600, t: 0 }, { y: 400, t: 16 }], 106), 0);
+  });
 });
 
 describe('Release snapping', () => {

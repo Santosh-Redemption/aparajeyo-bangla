@@ -78,17 +78,22 @@ export function useSheetDrag(
     if (!open || !isMobile || !sheet) return;
 
     let drag: SheetDrag | null = null;
-    let pending: { id: number; x: number; y: number } | null = null;
-    let touch: { x: number; y: number; target: Element } | null = null;
+    let pending: { id: number; x: number; y: number; t: number } | null = null;
+    let touch: { x: number; y: number; t: number; target: Element } | null = null;
     let pointerId: number | null = null;
     let suppressClick = false;
+    let cachedSafeTop = safeAreaTop();
+    const onResize = () => {
+      cachedSafeTop = safeAreaTop();
+    };
+    window.addEventListener('resize', onResize);
 
     const begin = (startY: number, t: number) => {
       const { detent, isShortViewport } = optionsRef.current;
       // What shows now, which is between two detents when the sheet is caught while it settles
       const translateY = new DOMMatrixReadOnly(getComputedStyle(sheet).transform).m42;
       const visible = sheet.getBoundingClientRect().height - translateY;
-      const heights = sheetSnapHeights(window.innerHeight, isShortViewport, safeAreaTop());
+      const heights = sheetSnapHeights(window.innerHeight, isShortViewport, cachedSafeTop);
       const fromBar = Boolean(useMapStore.getState().panel.minimized);
       drag = {
         startY,
@@ -104,8 +109,9 @@ export function useSheetDrag(
         moved: false,
         samples: [{ y: startY, t }],
       };
-      sheet.style.transition = 'none';
-      sheet.style.height = `${Math.max(visible, drag.minHeight)}px`;
+      sheet.setAttribute('data-sheet-dragging', '');
+      sheet.style.setProperty('--sheet-drag-h', `${Math.max(visible, drag.minHeight)}px`);
+      sheet.style.transform = translateY > 0 ? `translateY(${translateY}px)` : '';
     };
 
     const move = (y: number, t: number) => {
@@ -123,14 +129,15 @@ export function useSheetDrag(
       const height = Math.max(visible, drag.minHeight);
       drag.visible = visible;
       drag.samples.push({ y, t });
-      sheet.style.transition = 'none';
-      sheet.style.height = `${height}px`;
+      sheet.style.setProperty('--sheet-drag-h', `${height}px`);
       sheet.style.transform = height > visible ? `translateY(${height - visible}px)` : '';
     };
 
     /** Hands the sheet back to CSS, which settles it on `target` from wherever it is now. */
     const settle = (target: SheetSnap, bar: boolean) => {
       const { isShortViewport } = optionsRef.current;
+      sheet.removeAttribute('data-sheet-dragging');
+      sheet.style.removeProperty('--sheet-drag-h');
       sheet.style.transition = '';
       sheet.style.transform = '';
       sheet.style.height = bar ? 'auto' : `${sheetSnapDvh(target, isShortViewport)}dvh`;
@@ -175,7 +182,7 @@ export function useSheetDrag(
       if (!e.isPrimary || e.button !== 0) return;
       const zone = (e.target as Element).closest('[data-sheet-drag]');
       if (!zone) return;
-      pending = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      pending = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp };
       pointerId = null;
       // The handle catches a settling sheet at once; other zones wait, so their buttons stay taps
       if (zone.getAttribute('data-sheet-drag') === 'handle') {
@@ -195,7 +202,7 @@ export function useSheetDrag(
           return;
         }
         pointerId = e.pointerId;
-        begin(pending.y, e.timeStamp);
+        begin(pending.y, pending.t);
       }
       move(e.clientY, e.timeStamp);
       // Captured only once it moves: capturing on press would take the click from the button
@@ -235,30 +242,39 @@ export function useSheetDrag(
     };
 
     const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) {
+        touch = null;
+        cancel();
+        return;
+      }
       const target = e.target as Element;
-      touch =
-        e.touches.length === 1 && !target.closest('[data-sheet-drag]')
-          ? { x: e.touches[0].clientX, y: e.touches[0].clientY, target }
-          : null;
+      touch = !target.closest('[data-sheet-drag]')
+        ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: e.timeStamp, target }
+        : null;
     };
 
     const onTouchMove = (e: TouchEvent) => {
       if (!touch) return;
+      if (e.touches.length !== 1) {
+        touch = null;
+        cancel();
+        return;
+      }
       const { clientX, clientY } = e.touches[0];
       if (!drag) {
         const dx = Math.abs(clientX - touch.x);
         const dy = clientY - touch.y;
-        if (dx === 0 && dy === 0) return;
+        if (dx <= SLOP_PX && Math.abs(dy) <= SLOP_PX) return;
         const pullsSheet =
-          e.touches.length === 1 &&
           e.cancelable &&
+          dy > SLOP_PX &&
           dy > dx &&
           isScrolledToTop(touch.target, sheet);
         if (!pullsSheet) {
           touch = null;
           return;
         }
-        begin(touch.y, e.timeStamp);
+        begin(touch.y, touch.t);
       }
       e.preventDefault();
       move(clientY, e.timeStamp);
@@ -296,7 +312,10 @@ export function useSheetDrag(
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerCancel);
+      window.removeEventListener('resize', onResize);
       // A rotation to the desktop column removes the handle mid-drag, so no pointerup will clean up
+      sheet.removeAttribute('data-sheet-dragging');
+      sheet.style.removeProperty('--sheet-drag-h');
       sheet.style.transition = '';
       sheet.style.transform = '';
     };

@@ -83,7 +83,7 @@ export default function MapPanel({
 
   const effectiveDetent = effectiveSheetDetent(detent, isShortViewport);
   const sheetHeight = panelMinimized ? 'auto' : `${sheetSnapDvh(detent, isShortViewport)}dvh`;
-  const isFullModal = open && isMobile && effectiveDetent === 'full';
+  const isFullModal = open && isMobile && !panelMinimized && effectiveDetent === 'full';
   const expandAction = isSheetExpandAction(detent, isShortViewport);
 
   useSheetDrag(panelRef, {
@@ -244,6 +244,7 @@ export default function MapPanel({
             ? cn(
                 'inset-x-0 bottom-0 rounded-t-[22px] border-b-0',
                 'transition-[height,transform] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+                'data-[sheet-dragging]:!h-[var(--sheet-drag-h)] data-[sheet-dragging]:transition-none',
                 'max-h-[calc(100dvh-env(safe-area-inset-top,0px)-8px)]',
                 // Header zones drag the sheet; the tab strip still pans sideways
                 '[&_[data-sheet-drag]]:touch-none [&_[data-sheet-drag]_[role=tablist]]:touch-pan-x'

@@ -277,7 +277,7 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
         page.evaluate(() => {
           const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
             .__aparajeyo_map;
-          return map?.getLayoutProperty('food-pois-circle', 'visibility');
+          return map?.getLayoutProperty('food-pois-pin', 'visibility');
         })
       )
       .toBe('visible');
@@ -289,7 +289,7 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
         page.evaluate(() => {
           const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
             .__aparajeyo_map;
-          return map?.getLayoutProperty('food-pois-circle', 'visibility');
+          return map?.getLayoutProperty('food-pois-pin', 'visibility');
         })
       )
       .toBe('none');
@@ -344,17 +344,7 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     expect(alertLayersState.outlineVis).toBe('visible');
     expect(alertLayersState.badgeVis).toBe('visible');
 
-    // Place names Auto -> Off updates civic-labels layer
-    await page.getByTestId('layers-labels-off').click();
-    await expect(page.getByTestId('layers-labels-off')).toHaveAttribute('aria-checked', 'true');
-    const labelsOffVis = await page.evaluate(() => {
-      const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
-        .__aparajeyo_map;
-      return map?.getLayoutProperty('civic-labels', 'visibility');
-    });
-    expect(labelsOffVis).toBe('none');
-
-    await page.getByTestId('layers-labels-auto').click();
+    // Place names toggle was removed from LayersMenu; verify civic-labels remains visible
     const labelsOnVis = await page.evaluate(() => {
       const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
         .__aparajeyo_map;
@@ -548,14 +538,14 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await expect(page.getByTestId('map-key-alerts')).toHaveCount(0);
     await page.keyboard.press('Escape');
 
-    // Theme switch preserves v2 food layers and SDF + video play icons
+    // Theme switch preserves Direction 3 food layers and pin/video sprites
     await page.getByTestId('theme-toggle').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.waitForFunction(
       () => {
         const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
           .__aparajeyo_map;
-        return Boolean(map && map.hasImage('food-video-play-dark'));
+        return Boolean(map && map.hasImage('food-video-pip-dark'));
       },
       undefined,
       { timeout: 25_000 }
@@ -565,20 +555,20 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
       const map = (window as unknown as { __aparajeyo_map?: PaddingHandle })
         .__aparajeyo_map;
       return {
-        hasGlyphLayer: Boolean(map?.getLayer('food-pois-glyph')),
+        hasPinLayer: Boolean(map?.getLayer('food-pois-pin')),
         hasVideoBadgeLayer: Boolean(map?.getLayer('food-pois-video-badge')),
         hasVideoRing: Boolean(map?.getLayer('food-pois-video-ring')),
-        hasRestGlyph: Boolean(map?.hasImage('food-glyph-restaurants')),
-        hasStreetGlyph: Boolean(map?.hasImage('food-glyph-street_tea')),
-        hasPlayIcon: Boolean(map?.hasImage('food-video-play-dark')),
+        hasRestPin: Boolean(map?.hasImage('food-pin-restaurant-dark')),
+        hasStreetPin: Boolean(map?.hasImage('food-pin-street_food-dark')),
+        hasVideoPipIcon: Boolean(map?.hasImage('food-video-pip-dark')),
       };
     });
-    expect(foodMapState.hasGlyphLayer).toBe(true);
+    expect(foodMapState.hasPinLayer).toBe(true);
     expect(foodMapState.hasVideoBadgeLayer).toBe(true);
     expect(foodMapState.hasVideoRing).toBe(false);
-    expect(foodMapState.hasRestGlyph).toBe(true);
-    expect(foodMapState.hasStreetGlyph).toBe(true);
-    expect(foodMapState.hasPlayIcon).toBe(true);
+    expect(foodMapState.hasRestPin).toBe(true);
+    expect(foodMapState.hasStreetPin).toBe(true);
+    expect(foodMapState.hasVideoPipIcon).toBe(true);
 
     // District filter deep link displays localized name (no raw BD3026) and clears cleanly
     await page.goto('/?overlay=food&district=BD3026');

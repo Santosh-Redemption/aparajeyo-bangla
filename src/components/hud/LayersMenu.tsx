@@ -117,7 +117,8 @@ export default function LayersMenu({
   const layersLabel = t('hud.layers', language);
   const badgeCount = isMobile ? filterCount : 0;
   const showError = isMobile && lensFailed;
-  const showAlertsFilters = isMobile && overlays.alerts && alertsStatus !== 'hidden';
+  const showAlertsFilters =
+    isMobile && overlays.alerts && alertsStatus !== 'hidden' && !alertsStoreStatus.unsupported;
   const hasLensFilters =
     isMobile && (lens === 'food' || lens === 'travel' || showAlertsFilters);
   const buttonName = [

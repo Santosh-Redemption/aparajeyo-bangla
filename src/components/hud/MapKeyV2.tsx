@@ -454,6 +454,17 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
                         ? 'একাধিক সতর্কতা (জরুরি চিহ্নসহ)'
                         : 'Alert cluster (with severe pip)'}
                     </KeyRow>
+                    <KeyRow
+                      icon={
+                        <StreetStackBadge
+                          fill={alertFills.severe}
+                          rim={pinRim}
+                          theme={theme}
+                        />
+                      }
+                    >
+                      {isBn ? 'একই স্থানের দল / ধরন-হাব' : 'Co-located stack / hub'}
+                    </KeyRow>
                   </div>
 
                   <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-[var(--hud-border)] pt-2">
@@ -643,26 +654,39 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
                 </KeyRow>
                 <KeyRow
                   icon={
-                    <span className="relative inline-flex h-4 w-4 items-center justify-center">
+                    <span className="relative inline-flex h-5 w-5 items-center justify-center">
                       <span
-                        className="inline-block h-3 w-3 rotate-45 rounded-[2px] shadow-xs"
+                        className="inline-block h-3.5 w-3.5 rounded-[4px] shadow-xs"
                         style={{
                           backgroundColor: pinFills.politics,
                           border: `1.5px solid ${newsPalette.rim}`,
                         }}
                       />
                       <span
-                        className="absolute -top-0.5 -right-1 h-2.5 min-w-2.5 rounded-full px-0.5 text-[7px] leading-2.5 font-bold tabular-nums"
+                        className="absolute -top-0.5 -right-0.5 inline-flex h-3 min-w-3 items-center justify-center rounded-full px-0.5 text-[8px] leading-none font-bold tabular-nums"
                         style={{
                           backgroundColor: theme === 'dark' ? '#f4f1ea' : '#172026',
                           color: theme === 'dark' ? '#172026' : '#ffffff',
                           border: `1px solid ${theme === 'dark' ? '#161e27' : '#ffffff'}`,
                         }}
-                      />
+                      >
+                        {formatNumber(3, language)}
+                      </span>
                     </span>
                   }
                 >
                   {t('news.key.orbitBeat', language)}
+                </KeyRow>
+                <KeyRow
+                  icon={
+                    <StreetStackBadge
+                      fill={pinFills.politics}
+                      rim={newsPalette.rim}
+                      theme={theme}
+                    />
+                  }
+                >
+                  {isBn ? 'একই স্থানের দল / ধরন-হাব' : 'Co-located stack / hub'}
                 </KeyRow>
                 <KeyRow icon={travelAlertMiniPin}>
                   {t('news.key.travelAlert', language)}
