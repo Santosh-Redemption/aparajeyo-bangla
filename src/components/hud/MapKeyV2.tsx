@@ -318,16 +318,106 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
                 </KeyRow>
                 <KeyRow
                   icon={
-                    <span
-                      className="inline-block h-3 w-3 rotate-45 rounded-[2px] shadow-xs"
-                      style={{
-                        backgroundColor: pinFills.politics,
-                        border: `1.5px solid ${newsPalette.rim}`,
-                      }}
-                    />
+                    <svg
+                      viewBox="0 0 22 22"
+                      width="18"
+                      height="18"
+                      aria-hidden="true"
+                      className="drop-shadow-xs"
+                    >
+                      <rect
+                        x="2"
+                        y="2"
+                        width="18"
+                        height="18"
+                        rx="4"
+                        fill="#172026"
+                        stroke={newsPalette.rim}
+                        strokeWidth="1.5"
+                      />
+                      <rect
+                        x="3.75"
+                        y="3.75"
+                        width="14.5"
+                        height="14.5"
+                        rx="2.6"
+                        fill="none"
+                        stroke={theme === 'dark' ? '#c9a875' : '#8d7a5e'}
+                        strokeWidth="0.75"
+                      />
+                      <path
+                        d="M11 6.2 15.8 9H6.2Z"
+                        fill={theme === 'dark' ? '#f4f1ea' : '#ffffff'}
+                      />
+                      <rect
+                        x="6"
+                        y="9"
+                        width="10"
+                        height="1.1"
+                        fill={theme === 'dark' ? '#f4f1ea' : '#ffffff'}
+                      />
+                      <rect
+                        x="6.7"
+                        y="10.2"
+                        width="1.3"
+                        height="3.9"
+                        fill={theme === 'dark' ? '#f4f1ea' : '#ffffff'}
+                      />
+                      <rect
+                        x="9.2"
+                        y="10.2"
+                        width="1.3"
+                        height="3.9"
+                        fill={theme === 'dark' ? '#f4f1ea' : '#ffffff'}
+                      />
+                      <rect
+                        x="11.5"
+                        y="10.2"
+                        width="1.3"
+                        height="3.9"
+                        fill={theme === 'dark' ? '#f4f1ea' : '#ffffff'}
+                      />
+                      <rect
+                        x="14"
+                        y="10.2"
+                        width="1.3"
+                        height="3.9"
+                        fill={theme === 'dark' ? '#f4f1ea' : '#ffffff'}
+                      />
+                      <rect
+                        x="5.5"
+                        y="14.2"
+                        width="11"
+                        height="1.2"
+                        fill={theme === 'dark' ? '#f4f1ea' : '#ffffff'}
+                      />
+                    </svg>
                   }
                 >
-                  {t('news.key.district', language)}
+                  {t('news.key.dcOffice', language)}
+                </KeyRow>
+                <KeyRow
+                  icon={
+                    <span className="relative inline-flex h-4 w-4 items-center justify-center">
+                      <span
+                        className="inline-block h-3 w-3 rotate-45 rounded-[2px] shadow-xs"
+                        style={{
+                          backgroundColor: pinFills.politics,
+                          border: `1.5px solid ${newsPalette.rim}`,
+                        }}
+                      />
+                      <span
+                        className="absolute -top-0.5 -right-1 h-2.5 min-w-2.5 rounded-full px-0.5 text-[7px] leading-2.5 font-bold tabular-nums"
+                        style={{
+                          backgroundColor: theme === 'dark' ? '#f4f1ea' : '#172026',
+                          color: theme === 'dark' ? '#172026' : '#ffffff',
+                          border: `1px solid ${theme === 'dark' ? '#161e27' : '#ffffff'}`,
+                        }}
+                      />
+                    </span>
+                  }
+                >
+                  {t('news.key.orbitBeat', language)}
                 </KeyRow>
                 <KeyRow icon={travelAlertMiniPin}>
                   {t('news.key.travelAlert', language)}

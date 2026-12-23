@@ -10,6 +10,7 @@ import {
 import {
   filterDistrictLiveNews,
   filterNewsByNormalizedCategory,
+  formatColocatedBannerText,
   normalizeNewsCategoryCounts,
 } from '../../src/components/drawer/NewsAggregatorTab';
 import {
@@ -1753,6 +1754,72 @@ describe('NewsAggregatorTab helpers (null-safety, colocated scope, category norm
     assert.deepEqual(
       otherFiltered.map((f) => f.id),
       ['u1', 'o1']
+    );
+  });
+
+  it('scopes DC Office crime beat colocatedIds + initialCategory crime to only matching crime stories', () => {
+    const rawFeatures = [
+      makePin({ id: 'dw-crime-1', district_id: 'BD3026', location_precision: 'District-wide', category: 'crime' }),
+      makePin({ id: 'dw-crime-2', district_id: 'BD3026', location_precision: 'District-wide', category: 'crime' }),
+      makePin({ id: 'dw-econ-1', district_id: 'BD3026', location_precision: 'District-wide', category: 'economy' }),
+      makePin({ id: 'dw-pol-1', district_id: 'BD3026', location_precision: 'District-wide', category: 'politics' }),
+      makePin({ id: 'exact-crime-1', district_id: 'BD3026', location_precision: 'Exact', category: 'crime' }),
+    ];
+    const prepared = prepareAdaptiveDensityNewsFeatures({
+      type: 'FeatureCollection',
+      metadata: {
+        overlay: 'news',
+        date: DATE,
+        timezone: 'Asia/Dhaka',
+        window_default_minutes: 60,
+        decay_tail_minutes: 60,
+        lookback_start_epoch: epochBst(PREV_DATE, 22, 0),
+      },
+      features: rawFeatures,
+    });
+    const crimeBeat = prepared.features.find(
+      (f) =>
+        (f.properties as unknown as Record<string, unknown>).news_node_kind === 'dc_orbit_beat' &&
+        f.properties.category === 'crime'
+    );
+    assert.ok(crimeBeat, 'expected dc_orbit_beat node for crime');
+    const colocatedIds = (
+      crimeBeat.properties as unknown as Record<string, unknown>
+    ).colocated_member_ids as string[];
+    assert.deepEqual([...colocatedIds].sort(), ['dw-crime-1', 'dw-crime-2']);
+
+    const scoped = filterDistrictLiveNews({
+      features: rawFeatures,
+      targetPcode: 'BD3026',
+      timeWindow: null,
+      colocatedIds,
+      travelOnly: false,
+    });
+    const beatFiltered = filterNewsByNormalizedCategory(scoped, 'crime');
+    assert.deepEqual(
+      beatFiltered.map((f) => f.id).sort(),
+      ['dw-crime-1', 'dw-crime-2']
+    );
+
+    assert.equal(
+      formatColocatedBannerText(4, 'en', 'DC Office · Dhaka · Crime'),
+      'DC Office · Dhaka · Crime · 4 stories'
+    );
+    assert.equal(
+      formatColocatedBannerText(1, 'en', 'DC Office · Dhaka'),
+      'DC Office · Dhaka · 1 story'
+    );
+    assert.equal(
+      formatColocatedBannerText(4, 'bn', 'জেলা প্রশাসকের কার্যালয় · ঢাকা · অপরাধ'),
+      'জেলা প্রশাসকের কার্যালয় · ঢাকা · অপরাধ · ৪টি সংবাদ'
+    );
+    assert.equal(
+      formatColocatedBannerText(3, 'en', null),
+      'Showing 3 stories at this location'
+    );
+    assert.equal(
+      formatColocatedBannerText(3, 'bn', null),
+      'এই স্থানের ৩টি সংবাদ'
     );
   });
 });

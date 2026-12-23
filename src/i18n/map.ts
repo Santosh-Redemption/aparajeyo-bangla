@@ -269,6 +269,14 @@ export const MAP_COPY = {
   'news.key.exact': { en: 'Exact location', bn: 'সুনির্দিষ্ট স্থান' },
   'news.key.upazila': { en: 'Upazila area', bn: 'উপজেলা এলাকা' },
   'news.key.district': { en: 'District-wide', bn: 'জেলা-ব্যাপী' },
+  'news.key.dcOffice': {
+    en: 'DC Office (district-wide)',
+    bn: 'জেলা প্রশাসকের কার্যালয় (জেলা-ব্যাপী)',
+  },
+  'news.key.orbitBeat': {
+    en: 'Beat count in orbit',
+    bn: 'অরবিটে ক্যাটাগরিভিত্তিক সংখ্যা',
+  },
   'news.key.cluster': { en: 'Cluster of stories', bn: 'একাধিক সংবাদ' },
   'news.key.travelAlert': { en: 'Live travel disruption', bn: 'চলমান ভ্রমণ সতর্কতা' },
 

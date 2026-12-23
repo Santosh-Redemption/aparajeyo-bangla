@@ -310,12 +310,31 @@ function mergeUniqueNewsFeatures(
   return Array.from(byId.values());
 }
 
+export function formatColocatedBannerText(
+  count: number,
+  language: Language,
+  scopeLabel?: string | null
+): string {
+  const formattedCount = formatNumber(count, language);
+  const isBn = language === 'bn';
+  if (scopeLabel) {
+    return isBn
+      ? `${scopeLabel} · ${formattedCount}টি সংবাদ`
+      : `${scopeLabel} · ${formattedCount} ${count === 1 ? 'story' : 'stories'}`;
+  }
+  return isBn
+    ? `এই স্থানের ${formattedCount}টি সংবাদ`
+    : `Showing ${formattedCount} ${count === 1 ? 'story' : 'stories'} at this location`;
+}
+
 function LiveNewsDistrictView({
   features,
   language,
   isDark,
   onSelectPin,
   colocatedCount,
+  colocatedLabel,
+  initialCategory = 'all',
   onClearColocated,
 }: {
   features: NewsPinFeature[];
@@ -323,9 +342,13 @@ function LiveNewsDistrictView({
   isDark: boolean;
   onSelectPin: (feature: NewsPinFeature) => void;
   colocatedCount: number | null;
+  colocatedLabel?: string | null;
+  initialCategory?: ContractNewsCategory | 'all';
   onClearColocated?: () => void;
 }) {
-  const [selectedCategory, setSelectedCategory] = useState<ContractNewsCategory | 'all'>('all');
+  const [selectedCategory, setSelectedCategory] = useState<ContractNewsCategory | 'all'>(
+    initialCategory
+  );
   const isBn = language === 'bn';
 
   const options = useMemo<CategoryOption<ContractNewsCategory | 'all'>[]>(() => {
@@ -356,9 +379,7 @@ function LiveNewsDistrictView({
           className="flex items-center justify-between gap-2 rounded-lg border border-[var(--hud-border)] bg-slate-900/[0.04] px-3 py-2 text-xs text-[var(--hud-text)] dark:bg-white/[0.05]"
         >
           <span className="min-w-0 truncate font-medium tabular-nums">
-            {isBn
-              ? `এই স্থানের ${formatNumber(colocatedCount, language)}টি সংবাদ`
-              : `Showing ${formatNumber(colocatedCount, language)} ${colocatedCount === 1 ? 'story' : 'stories'} at this location`}
+            {formatColocatedBannerText(colocatedCount, language, colocatedLabel)}
           </span>
           <button
             type="button"
@@ -503,6 +524,8 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
   const newsColocatedFilterIds = useMapStore((s) => s.newsColocatedFilterIds);
   const newsColocatedTravelOnly = useMapStore((s) => s.newsColocatedTravelOnly);
+  const newsColocatedCategory = useMapStore((s) => s.newsColocatedCategory);
+  const newsColocatedLabel = useMapStore((s) => s.newsColocatedLabel);
   const clearNewsColocatedFilter = useMapStore((s) => s.clearNewsColocatedFilter);
   const storeDistrictPcode = useMapStore((s) => s.selectedDistrictPcode);
   const openNewsPin = useMapStore((s) => s.openNewsPin);
@@ -588,12 +611,18 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
   }, [news, activeCategory, selectedOutlet]);
 
   if (liveDistrictFeatures !== null) {
+    const colocatedScopeKey = `${newsColocatedCategory}:${
+      newsColocatedFilterIds ? newsColocatedFilterIds.join(',') : ''
+    }`;
     return (
       <LiveNewsDistrictView
+        key={colocatedScopeKey}
         features={liveDistrictFeatures}
         language={language}
         isDark={isDark}
+        initialCategory={newsColocatedCategory}
         colocatedCount={newsColocatedFilterIds !== null ? liveDistrictFeatures.length : null}
+        colocatedLabel={newsColocatedLabel}
         onClearColocated={clearNewsColocatedFilter}
         onSelectPin={(feature) => openNewsPin(feature.id, feature.geometry.coordinates)}
       />
