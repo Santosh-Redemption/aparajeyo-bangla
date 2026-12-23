@@ -16,6 +16,7 @@ import {
   getNewsAlertPipImageId,
   getNewsDistrictPinImageId,
   getNewsPinImageId,
+  getNewsStackPillImageId,
   registerNewsMapIcons,
 } from '@/components/map/newsIcons';
 import {
@@ -72,13 +73,17 @@ describe('Broadsheet Ink News icons and category metadata', () => {
     }
   });
 
-  it('defines Direction 3 Signal Hierarchy palette, high-contrast fills, and soft frosted clusters', () => {
+  it('defines Direction 3 Signal Hierarchy palette, high-contrast fills, soft frosted clusters, and stack pills', () => {
     assert.equal(NEWS_PIN_PALETTE.light.rim, '#ffffff');
     assert.equal(NEWS_PIN_PALETTE.dark.rim, '#f1f5f9');
     assert.equal(NEWS_PIN_PALETTE.light.clusterFill, '#f8fafc');
     assert.equal(NEWS_PIN_PALETTE.dark.clusterFill, '#161e27');
     assert.equal(NEWS_PIN_PALETTE.light.clusterRing, '#1e293b');
     assert.equal(NEWS_PIN_PALETTE.dark.clusterRing, '#cbd5e1');
+    assert.equal(NEWS_PIN_PALETTE.light.pillBg, '#0f172a');
+    assert.equal(NEWS_PIN_PALETTE.light.pillText, '#f8fafc');
+    assert.equal(NEWS_PIN_PALETTE.dark.pillBg, '#f8fafc');
+    assert.equal(NEWS_PIN_PALETTE.dark.pillText, '#0f172a');
     assert.ok(NEWS_HIGH_SIGNAL_CATEGORIES.includes('crime'));
     assert.ok(NEWS_HIGH_SIGNAL_CATEGORIES.includes('weather_disaster'));
     for (const theme of ['light', 'dark'] as const) {
@@ -89,7 +94,7 @@ describe('Broadsheet Ink News icons and category metadata', () => {
     }
   });
 
-  it('builds deterministic theme-aware news pin image IDs across all 3 precisions', () => {
+  it('builds deterministic theme-aware news pin image IDs across all 3 precisions and stack pills', () => {
     assert.equal(
       getNewsPinImageId('Exact', 'politics', 'light'),
       'news-pin-exact-politics-light'
@@ -104,6 +109,9 @@ describe('Broadsheet Ink News icons and category metadata', () => {
     );
     assert.equal(getNewsDistrictPinImageId('light'), 'news-pin-district-other-light');
     assert.equal(getNewsAlertPipImageId('dark'), 'news-alert-pip-dark');
+    assert.equal(getNewsStackPillImageId('sm', 'light'), 'news-stack-pill-sm-light');
+    assert.equal(getNewsStackPillImageId('md', 'dark'), 'news-stack-pill-md-dark');
+    assert.equal(getNewsStackPillImageId('lg', 'light'), 'news-stack-pill-lg-light');
   });
 
   it('keeps registerNewsMapIcons a safe no-op when document is undefined', () => {

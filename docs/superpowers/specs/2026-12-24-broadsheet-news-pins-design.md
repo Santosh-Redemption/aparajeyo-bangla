@@ -206,3 +206,12 @@ Approved replacement (**Direction 3** from `news_pin_directions_mock.html`) keep
 - **3-tier priority sizing (`buildNewsPinIconSizeExpression`):** pure zoom + feature-property expression (`z6 → z10 → z14`): High signal (`crime`, `weather_disaster`, `is_travel_alert`, `corroboration_index >= 75`) `1.04 → 1.14 → 1.28`; Standard (`politics`, `civic`, `transport`) `0.90 → 1.00 → 1.14`; Quiet (`economy`, `health`, `education`, `other`) `0.78 → 0.86 → 0.98`.
 - **Soft Frosted Clusters:** light `#f8fafc` fill / `#1e293b` ring / `#0f172a` text; dark `#161e27` fill / `#cbd5e1` ring / `#f8fafc` text (`13/17/21` px, `2.4px` stroke, `0.92` opacity).
 - **Travel alert pip:** `#dc2626` (light) / `#f87171` (dark), offset per shape (`Exact [10, -13.5]`, `District-wide [9, -9]`, `Upazila [11.5, -11.5]`).
+
+### 7.2 Congestion Handling — Option 4 Hybrid (Adaptive Sizing + Lead `+N` Stacks + In-Place Spiderfy)
+
+Following live Dhaka metro review (`news_congestion_options_mock.html`), pure `z15` clustering hid beats behind blank numbered circles while dense landmarks still felt crowded. Approved replacement (**Option 4 Hybrid**):
+- **Collision cells (`prepareHybridNewsFeatures`, `0.0022°` ~240m):** co-located non-National pins collapse into one **Lead Story Icon** (highest category priority, travel alert, corroboration, recency) paired with a crisp dark/light **`+N` capsule pill** (`news-pins-stack-badge`).
+- **Lead-icon clusters (`clusterMaxZoom: 11`, `clusterRadius: 34`):** MapLibre `clusterProperties` compute `leadRank` and `sumStack`, so `news-clusters` and `news-cluster-count` render real Lead Story icons + `+N` pills instead of blank numbered circles.
+- **In-place interaction:** clicking a small stack (`<= 6` stories) toggles radial **spiderfy fan-out** at the current zoom with dashed `news-spider-lines` connectors; clicking a large stack (`> 6`) opens the **District News drawer** directly.
+- **Adaptive neighbor sizing (`density_scale`):** nearby distinct landmarks (`<= 0.020°`) shrink gently (`1.0` isolated, `0.85` at 2 neighbors, `0.74` at 3+ neighbors; collapsed stacks floor at `0.90` / `1.0`).
+- **Pip placement:** travel alert pip shifts cleanly to the top-left corner whenever `stack_extra >= 1` so it never collides with the top-right `+N` pill.

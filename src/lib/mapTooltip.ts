@@ -68,6 +68,8 @@ export interface NewsPinTooltipData {
   corroborationIndex: number;
   isTravelAlert: boolean;
   language: Language;
+  stackCount?: number;
+  stackAction?: 'fanout' | 'drawer';
 }
 
 /** Escapes HTML special characters so untrusted strings can never inject markup. */
@@ -424,7 +426,28 @@ export function renderNewsPinTooltip<TNode extends TooltipElementLike<TNode> = H
     );
   }
 
-  container.replaceChildren(headerRow, headlineRow, metaRow);
+  const children: TNode[] = [headerRow, headlineRow, metaRow];
+  if (data.stackCount && data.stackCount >= 2) {
+    const extra = data.stackCount - 1;
+    const stackText =
+      data.stackAction === 'fanout'
+        ? isBn
+          ? `+${extra}টি আরও সংবাদ · ছড়াতে ক্লিক করুন`
+          : `+${extra} more stories · Click to fan out`
+        : isBn
+          ? `${data.stackCount}টি সংবাদ এখানে · তালিকা দেখতে ক্লিক করুন`
+          : `${data.stackCount} stories here · Click to view list`;
+    children.push(
+      makeEl(
+        doc,
+        'div',
+        'mt-1.5 pt-1 border-t border-slate-800 text-[10px] font-semibold text-slate-200',
+        stackText
+      )
+    );
+  }
+
+  container.replaceChildren(...children);
 }
 
 /**

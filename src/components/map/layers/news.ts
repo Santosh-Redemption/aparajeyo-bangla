@@ -13,17 +13,23 @@ import {
   NEWS_PIN_PALETTE,
   getNewsAlertPipImageId,
   getNewsPinImageId,
+  getNewsStackPillImageId,
   type NewsPinPrecision,
 } from '../newsIcons';
 import type { MapLayerContext } from './types';
 
+export const NEWS_SPIDER_LINES_SOURCE_ID = 'news-spider-lines' as const;
+export const MAX_SPIDERFY_STACK_SIZE = 6;
+
 export const NEWS_PIN_LAYER_IDS = [
+  'news-spider-lines',
   'news-clusters',
   'news-cluster-count',
   'news-pins-selected-halo',
   'news-pins-district',
   'news-pins-upazila',
   'news-pins-exact',
+  'news-pins-stack-badge',
   'news-pins-alert-pip',
   'news-pins-label',
 ] as const;
@@ -58,6 +64,7 @@ export function getNewsLayerFilters(
     alertPip: travelAlertsOnly
       ? ['all', ...unclusteredPredicates]
       : ['all', ...unclusteredPredicates, ['==', ['get', 'is_travel_alert'], true]],
+    stackBadge: ['all', ...unclusteredPredicates, ['>=', ['coalesce', ['get', 'stack_extra'], 0], 1]],
     allUnclustered,
   };
 }
@@ -85,27 +92,73 @@ export function buildNewsPinIconImageExpression(
   return expr;
 }
 
+/**
+ * Pure MapLibre `match` expression mapping cluster `leadRank` (1..8) to the highest-priority
+ * category's solid pin image ID. Unknown ranks fall back to `'other'`.
+ */
+export function buildNewsClusterIconImageExpression(theme: Theme): unknown[] {
+  return [
+    'match',
+    ['get', 'leadRank'],
+    1,
+    getNewsPinImageId('Upazila', 'crime', theme),
+    2,
+    getNewsPinImageId('Upazila', 'weather_disaster', theme),
+    3,
+    getNewsPinImageId('Upazila', 'transport', theme),
+    4,
+    getNewsPinImageId('Upazila', 'politics', theme),
+    5,
+    getNewsPinImageId('Upazila', 'civic', theme),
+    6,
+    getNewsPinImageId('Upazila', 'economy', theme),
+    7,
+    getNewsPinImageId('Upazila', 'health', theme),
+    8,
+    getNewsPinImageId('Upazila', 'education', theme),
+    getNewsPinImageId('Upazila', 'other', theme),
+  ];
+}
+
+export function buildNewsStackPillImageExpression(
+  extraExpr: unknown[],
+  theme: Theme
+): unknown[] {
+  return [
+    'step',
+    extraExpr,
+    getNewsStackPillImageId('sm', theme),
+    10,
+    getNewsStackPillImageId('md', theme),
+    100,
+    getNewsStackPillImageId('lg', theme),
+  ];
+}
+
 function buildPriorityTierScale(high: number, std: number, quiet: number): unknown[] {
   return [
-    'case',
+    '*',
     [
-      'any',
-      ['in', ['get', 'category'], ['literal', ['crime', 'weather_disaster']]],
-      ['==', ['get', 'is_travel_alert'], true],
-      ['>=', ['coalesce', ['get', 'corroboration_index'], 0], 75],
+      'case',
+      [
+        'any',
+        ['in', ['get', 'category'], ['literal', ['crime', 'weather_disaster']]],
+        ['==', ['get', 'is_travel_alert'], true],
+        ['>=', ['coalesce', ['get', 'corroboration_index'], 0], 75],
+      ],
+      high,
+      ['in', ['get', 'category'], ['literal', ['politics', 'civic', 'transport']]],
+      std,
+      quiet,
     ],
-    high,
-    ['in', ['get', 'category'], ['literal', ['politics', 'civic', 'transport']]],
-    std,
-    quiet,
+    ['coalesce', ['get', 'density_scale'], 1],
   ];
 }
 
 /**
- * Pure zoom + feature-property expression for Direction 3 3-tier priority pin sizing.
- * High-signal beats (`crime`, `weather_disaster`, travel alerts, corroboration >= 75)
- * scale largest; standard beats (`politics`, `civic`, `transport`) mid; local beats smallest.
- * Uses only zoom and feature properties so MapLibre `validateStyleMin` accepts it.
+ * Pure zoom + feature-property expression for Direction 3 priority sizing multiplied by
+ * Hybrid `density_scale` (adaptive neighbor shrinking). Uses only zoom and feature
+ * properties so MapLibre `validateStyleMin` accepts it.
  */
 export function buildNewsPinIconSizeExpression(): unknown[] {
   return [
@@ -121,80 +174,246 @@ export function buildNewsPinIconSizeExpression(): unknown[] {
   ];
 }
 
-const COLOCATED_BASE_RADIUS_DEG = 0.00085; // ~95m
-const GOLDEN_ANGLE_RAD = Math.PI * (3 - Math.sqrt(5));
+const NEWS_CATEGORY_PRIORITY_RANK: Readonly<Record<string, number>> = {
+  crime: 1,
+  weather_disaster: 2,
+  transport: 3,
+  politics: 4,
+  civic: 5,
+  economy: 6,
+  health: 7,
+  education: 8,
+  other: 9,
+};
+
+const COLLISION_CELL_DEG = 0.0022; // ~240m grid cell for collapsing overlapping centroids
+const NEIGHBOR_RADIUS_DEG = 0.02; // ~2.2km radius for adaptive neighbor shrinking
+
+export interface PrepareHybridNewsOptions {
+  expandedStackKey?: string | null;
+  zoom?: number;
+}
+
+export interface PrepareHybridNewsResult {
+  collection: NewsDaySliceFeatureCollection;
+  spiderLines: GeoJSON.FeatureCollection;
+}
+
+function getFeaturePriorityRank(
+  f: NewsDaySliceFeatureCollection['features'][number]
+): number {
+  return NEWS_CATEGORY_PRIORITY_RANK[f.properties.category] ?? 9;
+}
 
 /**
- * Deterministically fans out non-National news pins that share the same (or <11m)
- * coordinates using a golden-angle micro-spiral so co-located stories remain clickable
- * and distinct once expanded past `clusterMaxZoom`, without mutating the input slice.
+ * Option 4 Hybrid preprocessor (pure & immutable):
+ * 1. Collapses non-National pins inside the same ~240m collision cell into one Lead Story
+ *    feature (`stack_count`, `stack_extra`, `stack_key`, OR-aggregated `is_travel_alert`).
+ * 2. When `expandedStackKey` matches a stack of `<= MAX_SPIDERFY_STACK_SIZE` (6) stories,
+ *    fans all stories radially around the centroid and emits dashed `spiderLines`.
+ * 3. Computes adaptive `density_scale` from nearby markers (`<= 0.020°`):
+ *    - Individual pin: `1.0` (0–1 neighbors), `0.85` (2 neighbors), `0.74` (3+ neighbors).
+ *    - Collapsed stack: floor `0.90` (`>= 10` stories `1.0`).
  */
-export function spreadColocatedNewsFeatures(
-  fc: NewsDaySliceFeatureCollection
-): NewsDaySliceFeatureCollection {
-  const buckets = new Map<string, number[]>();
+export function prepareHybridNewsFeatures(
+  fc: NewsDaySliceFeatureCollection,
+  opts: PrepareHybridNewsOptions = {}
+): PrepareHybridNewsResult {
+  const expandedStackKey = opts.expandedStackKey ?? null;
+  const zoom = opts.zoom ?? 12;
 
-  for (let i = 0; i < fc.features.length; i++) {
-    const f = fc.features[i];
-    if ((f.properties.location_precision as string) === 'National') continue;
-    if (f.geometry?.type !== 'Point') continue;
+  const nationalFeatures: NewsDaySliceFeatureCollection['features'] = [];
+  const buckets = new Map<string, NewsDaySliceFeatureCollection['features']>();
+  const bucketAnchors: Array<{ key: string; lng: number; lat: number }> = [];
+
+  for (const f of fc.features) {
+    if ((f.properties.location_precision as string) === 'National') {
+      nationalFeatures.push(f);
+      continue;
+    }
+    if (f.geometry?.type !== 'Point') {
+      nationalFeatures.push(f);
+      continue;
+    }
     const [lng, lat] = f.geometry.coordinates;
     if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
-    const key = `${lng.toFixed(4)},${lat.toFixed(4)}`;
-    const list = buckets.get(key);
-    if (list) {
-      list.push(i);
+
+    // Proximity-based grouping prevents pins ~20m apart from splitting across hard grid lines.
+    let matchedKey: string | null = null;
+    for (const anchor of bucketAnchors) {
+      if (
+        Math.abs(lng - anchor.lng) <= COLLISION_CELL_DEG &&
+        Math.abs(lat - anchor.lat) <= COLLISION_CELL_DEG &&
+        Math.hypot(lng - anchor.lng, lat - anchor.lat) <= COLLISION_CELL_DEG
+      ) {
+        matchedKey = anchor.key;
+        break;
+      }
+    }
+
+    if (matchedKey) {
+      buckets.get(matchedKey)!.push(f);
     } else {
-      buckets.set(key, [i]);
+      const gx = Math.round(lng / COLLISION_CELL_DEG);
+      const gy = Math.round(lat / COLLISION_CELL_DEG);
+      const key = `stack:${gx}:${gy}:${bucketAnchors.length}`;
+      bucketAnchors.push({ key, lng, lat });
+      buckets.set(key, [f]);
     }
   }
 
-  let hasCollision = false;
-  for (const list of buckets.values()) {
-    if (list.length >= 2) {
-      hasCollision = true;
-      break;
+  const workingFeatures: NewsDaySliceFeatureCollection['features'] = [];
+  const spiderLineFeatures: GeoJSON.Feature[] = [];
+
+  for (const [stackKey, group] of buckets.entries()) {
+    if (group.length === 1) {
+      const only = group[0];
+      workingFeatures.push({
+        ...only,
+        properties: {
+          ...only.properties,
+          stack_count: 1,
+          stack_extra: 0,
+          stack_key: stackKey,
+          is_spiderfied: false,
+        } as typeof only.properties,
+      });
+      continue;
     }
-  }
-  if (!hasCollision) return fc;
 
-  const features = fc.features.slice();
-  for (const indices of buckets.values()) {
-    if (indices.length < 2) continue;
-
-    // Sort deterministically by id so coordinate assignment is independent of input order.
-    const sorted = indices.slice().sort((a, b) => {
-      const idA = String(features[a].properties.id ?? features[a].id ?? '');
-      const idB = String(features[b].properties.id ?? features[b].id ?? '');
+    // Sort deterministically: highest category priority, travel alert, corroboration, recency, id
+    const sorted = group.slice().sort((a, b) => {
+      const rankDiff = getFeaturePriorityRank(a) - getFeaturePriorityRank(b);
+      if (rankDiff !== 0) return rankDiff;
+      const alertDiff = Number(Boolean(b.properties.is_travel_alert)) - Number(Boolean(a.properties.is_travel_alert));
+      if (alertDiff !== 0) return alertDiff;
+      const corrDiff = (b.properties.corroboration_index ?? 0) - (a.properties.corroboration_index ?? 0);
+      if (corrDiff !== 0) return corrDiff;
+      const timeDiff = (b.properties.event_time_epoch ?? 0) - (a.properties.event_time_epoch ?? 0);
+      if (timeDiff !== 0) return timeDiff;
+      const idA = String(a.properties.id ?? a.id ?? '');
+      const idB = String(b.properties.id ?? b.id ?? '');
       return idA < idB ? -1 : idA > idB ? 1 : 0;
     });
 
-    const n = sorted.length;
-    for (let k = 0; k < n; k++) {
-      const idx = sorted[k];
-      const f = features[idx];
-      const [lng, lat] = f.geometry.coordinates;
-      const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
-      const r =
-        n === 2
-          ? COLOCATED_BASE_RADIUS_DEG
-          : COLOCATED_BASE_RADIUS_DEG * Math.sqrt(k + 1);
-      const angle = n === 2 ? k * Math.PI : k * GOLDEN_ANGLE_RAD;
-      const nextLng = lng + (r * Math.cos(angle)) / cosLat;
-      const nextLat = lat + r * Math.sin(angle);
-      features[idx] = {
-        ...f,
-        geometry: {
-          ...f.geometry,
-          coordinates: [nextLng, nextLat],
-        },
-      };
+    // Compute centroid
+    let sumLng = 0;
+    let sumLat = 0;
+    let hasTravelAlert = false;
+    for (const f of sorted) {
+      sumLng += f.geometry.coordinates[0];
+      sumLat += f.geometry.coordinates[1];
+      if (f.properties.is_travel_alert) hasTravelAlert = true;
     }
+    const cLng = sumLng / sorted.length;
+    const cLat = sumLat / sorted.length;
+
+    // Fan out radially if expanded and <= MAX_SPIDERFY_STACK_SIZE
+    if (expandedStackKey === stackKey && sorted.length <= MAX_SPIDERFY_STACK_SIZE) {
+      const cosLat = Math.max(0.2, Math.cos((cLat * Math.PI) / 180));
+      // ~44px screen radius at current zoom
+      const metersPerPx = (156543.03392 * cosLat) / Math.pow(2, zoom);
+      const radiusDeg = Math.max(0.00075, (44 * metersPerPx) / 111320);
+
+      for (let i = 0; i < sorted.length; i++) {
+        const f = sorted[i];
+        const angle = -Math.PI / 2 + (i * Math.PI * 2) / sorted.length;
+        const tx = cLng + (radiusDeg * Math.cos(angle)) / cosLat;
+        const ty = cLat + radiusDeg * Math.sin(angle);
+        workingFeatures.push({
+          ...f,
+          geometry: { ...f.geometry, coordinates: [tx, ty] },
+          properties: {
+            ...f.properties,
+            stack_count: 1,
+            stack_extra: 0,
+            stack_key: stackKey,
+            is_spiderfied: true,
+          } as typeof f.properties,
+        });
+        spiderLineFeatures.push({
+          type: 'Feature',
+          geometry: {
+            type: 'LineString',
+            coordinates: [
+              [cLng, cLat],
+              [tx, ty],
+            ],
+          },
+          properties: { stack_key: stackKey },
+        });
+      }
+      continue;
+    }
+
+    // Collapsed Lead Story Stack Feature
+    const lead = sorted[0];
+    workingFeatures.push({
+      ...lead,
+      geometry: { ...lead.geometry, coordinates: [cLng, cLat] },
+      properties: {
+        ...lead.properties,
+        is_travel_alert: hasTravelAlert,
+        stack_count: sorted.length,
+        stack_extra: sorted.length - 1,
+        stack_key: stackKey,
+        is_spiderfied: false,
+      } as typeof lead.properties,
+    });
   }
 
+  // Stage 2: Adaptive neighbor density scaling across resulting localized markers
+  const finalLocalized: NewsDaySliceFeatureCollection['features'] = workingFeatures.map((f, i) => {
+    const props = f.properties as unknown as Record<string, unknown>;
+    const stackCount = Number(props.stack_count ?? 1);
+    const isSpiderfied = Boolean(props.is_spiderfied);
+
+    let densityScale = 1;
+    if (!isSpiderfied) {
+      const [lng, lat] = f.geometry.coordinates;
+      let neighbors = 0;
+      for (let j = 0; j < workingFeatures.length; j++) {
+        if (i === j) continue;
+        const [olng, olat] = workingFeatures[j].geometry.coordinates;
+        if (
+          Math.abs(lng - olng) <= NEIGHBOR_RADIUS_DEG &&
+          Math.abs(lat - olat) <= NEIGHBOR_RADIUS_DEG &&
+          Math.hypot(lng - olng, lat - olat) <= NEIGHBOR_RADIUS_DEG
+        ) {
+          neighbors += 1;
+        }
+      }
+      if (stackCount >= 10) {
+        densityScale = 1;
+      } else if (stackCount >= 2) {
+        densityScale = neighbors >= 2 ? 0.9 : 1;
+      } else if (neighbors >= 3) {
+        densityScale = 0.74;
+      } else if (neighbors === 2) {
+        densityScale = 0.85;
+      } else {
+        densityScale = 1;
+      }
+    }
+
+    return {
+      ...f,
+      properties: {
+        ...f.properties,
+        density_scale: densityScale,
+      } as typeof f.properties,
+    };
+  });
+
   return {
-    ...fc,
-    features,
+    collection: {
+      ...fc,
+      features: [...nationalFeatures, ...finalLocalized],
+    },
+    spiderLines: {
+      type: 'FeatureCollection',
+      features: spiderLineFeatures,
+    },
   };
 }
 
@@ -265,20 +484,39 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
   // Pure zoom + feature-property interpolation: MapLibre rejects feature-state in layout icon-size.
   // Hover and selected states are expressed by the paint-driven `news-pins-selected-halo` layer.
   const pinIconSize = buildNewsPinIconSizeExpression();
+  const clusterExtraExpr = ['-', ['coalesce', ['get', 'sumStack'], ['get', 'point_count']], 1];
+  const stackExtraExpr = ['coalesce', ['get', 'stack_extra'], 0];
 
   return [
     {
+      id: 'news-spider-lines',
+      type: 'line',
+      source: NEWS_SPIDER_LINES_SOURCE_ID,
+      layout: {
+        visibility,
+        'line-cap': 'round',
+      },
+      paint: {
+        'line-color': isDark ? '#94a3b8' : '#64748b',
+        'line-width': 1.5,
+        'line-dasharray': [2, 2],
+        'line-opacity': 0.85,
+      },
+    } as LayerSpecification,
+    {
       id: 'news-clusters',
-      type: 'circle',
+      type: 'symbol',
       source: 'news-pins',
       filter: ['has', 'point_count'],
-      layout: { visibility },
+      layout: {
+        visibility,
+        'icon-image': buildNewsClusterIconImageExpression(ctx.theme) as never,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 6, 0.94, 10, 1.04, 14, 1.12] as never,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
       paint: {
-        'circle-color': palette.clusterFill,
-        'circle-radius': ['step', ['get', 'point_count'], 13, 10, 17, 30, 21],
-        'circle-stroke-width': 2.4,
-        'circle-stroke-color': palette.clusterRing,
-        'circle-opacity': 0.92,
+        'icon-opacity': pinOpacity as never,
       },
     } as LayerSpecification,
     {
@@ -288,12 +526,21 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
       filter: ['has', 'point_count'],
       layout: {
         visibility,
-        'text-field': ['get', 'point_count_abbreviated'],
+        'icon-image': buildNewsStackPillImageExpression(clusterExtraExpr, ctx.theme) as never,
+        'icon-size': 1,
+        'icon-offset': [11, -12],
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+        'text-field': ['concat', '+', ['to-string', clusterExtraExpr]] as never,
         'text-font': ['Open Sans Bold'],
-        'text-size': 11.5,
+        'text-size': 10.5,
+        'text-offset': [1.05, -1.14],
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
       },
       paint: {
-        'text-color': palette.clusterText,
+        'icon-opacity': pinOpacity as never,
+        'text-color': palette.pillText,
       },
     } as LayerSpecification,
     {
@@ -391,6 +638,31 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
       },
     } as LayerSpecification,
     {
+      id: 'news-pins-stack-badge',
+      type: 'symbol',
+      source: 'news-pins',
+      filter: filters.stackBadge as never,
+      layout: {
+        visibility,
+        'icon-image': buildNewsStackPillImageExpression(stackExtraExpr, ctx.theme) as never,
+        'icon-size': 1,
+        'icon-offset': [11, -12],
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+        'text-field': ['concat', '+', ['to-string', stackExtraExpr]] as never,
+        'text-font': ['Open Sans Bold'],
+        'text-size': 10.5,
+        'text-offset': [1.05, -1.14],
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
+      },
+      paint: {
+        'icon-opacity': pinOpacity as never,
+        'text-color': palette.pillText,
+        'text-opacity': pinOpacity as never,
+      },
+    } as LayerSpecification,
+    {
       id: 'news-pins-alert-pip',
       type: 'symbol',
       source: 'news-pins',
@@ -410,13 +682,26 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
           1.05,
         ] as never,
         'icon-offset': [
-          'match',
-          ['get', 'location_precision'],
-          'Exact',
-          ['literal', [10, -13.5]],
-          'District-wide',
-          ['literal', [9, -9]],
-          ['literal', [11.5, -11.5]],
+          'case',
+          ['>=', ['coalesce', ['get', 'stack_extra'], 0], 1],
+          [
+            'match',
+            ['get', 'location_precision'],
+            'Exact',
+            ['literal', [-9.5, -13]],
+            'District-wide',
+            ['literal', [-8.5, -8.5]],
+            ['literal', [-11, -11]],
+          ],
+          [
+            'match',
+            ['get', 'location_precision'],
+            'Exact',
+            ['literal', [10, -13.5]],
+            'District-wide',
+            ['literal', [9, -9]],
+            ['literal', [11.5, -11.5]],
+          ],
         ] as never,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
