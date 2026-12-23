@@ -4,6 +4,7 @@ import {
   computeClampedTooltipPosition,
   escapeHtml,
   renderDistrictTooltip,
+  renderNewsClusterTooltip,
   renderNewsPinTooltip,
   type TooltipDocumentLike,
   type TooltipElementLike,
@@ -78,14 +79,13 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     assert.equal(titleNode.tagName, 'span');
   });
 
-  it('renders NewsPinTooltip with Corroboration Index and calm slate for single-source (<50)', () => {
+  it('renders NewsPinTooltip with Corroboration Index, monochrome label, slate 50-69, and calm travel alert', () => {
     const rootEn = new FakeElement('div');
     renderNewsPinTooltip(
       rootEn,
       {
         headline: 'Local bridge repair begins',
         categoryLabel: 'Transport',
-        categoryColor: '#38bdf8',
         precisionLabel: 'Exact Location',
         corroborationIndex: 30,
         isTravelAlert: false,
@@ -94,11 +94,33 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
       fakeDoc
     );
     const nodesEn = collectNodes(rootEn);
+    assert.equal(
+      nodesEn.some((n) => Boolean(n.style.backgroundColor)),
+      false,
+      'must not render inline colored dot'
+    );
     const badgeEn = nodesEn.find((n) => n.textContent === 'Corroboration 30/100');
     assert.ok(badgeEn, 'must show Corroboration 30/100');
     assert.ok(badgeEn.className.includes('text-slate-300'), 'must use calm slate for < 50');
     assert.equal(badgeEn.className.includes('rose'), false);
     assert.equal(badgeEn.className.includes('red'), false);
+
+    const rootMid = new FakeElement('div');
+    renderNewsPinTooltip(
+      rootMid,
+      {
+        headline: 'Commuter corridor update',
+        categoryLabel: 'Transport',
+        precisionLabel: 'Upazila Area',
+        corroborationIndex: 60,
+        isTravelAlert: false,
+        language: 'en',
+      },
+      fakeDoc
+    );
+    const midBadge = collectNodes(rootMid).find((n) => n.textContent === 'Corroboration 60/100');
+    assert.ok(midBadge?.className.includes('text-slate-300'), 'must use slate for 50-69');
+    assert.equal(midBadge?.className.includes('sky'), false, 'must not use sky for 50-69');
 
     const rootBn = new FakeElement('div');
     renderNewsPinTooltip(
@@ -106,7 +128,6 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
       {
         headline: 'স্থানীয় সেতু মেরামত শুরু',
         categoryLabel: 'পরিবহন',
-        categoryColor: '#38bdf8',
         precisionLabel: 'সুনির্দিষ্ট স্থান',
         corroborationIndex: 76,
         isTravelAlert: true,
@@ -118,6 +139,48 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     const badgeBn = nodesBn.find((n) => n.textContent === 'সহ-প্রতিবেদন 76/100');
     assert.ok(badgeBn, 'must show localized Corroboration Index in Bangla');
     assert.ok(badgeBn.className.includes('text-emerald-300'));
+    const alertBn = nodesBn.find((n) => n.textContent?.includes('ভ্রমণ সতর্কতা'));
+    assert.ok(alertBn?.className.includes('text-red-300'), 'must use calm terracotta/red-300');
+    assert.equal(alertBn?.className.includes('amber'), false, 'must not use amber');
+  });
+
+  it('uses crisp monochrome slate-100 (no sky-300) for news cluster and district news count tooltips', () => {
+    const clusterRoot = new FakeElement('div');
+    renderNewsClusterTooltip(clusterRoot, { count: 14, language: 'en' }, fakeDoc);
+    const clusterNodes = collectNodes(clusterRoot);
+    assert.ok(
+      clusterNodes.some((n) => n.className.includes('text-slate-100')),
+      'cluster heading must use text-slate-100'
+    );
+    assert.equal(
+      clusterNodes.some((n) => n.className.includes('text-sky-300')),
+      false,
+      'cluster heading must not use text-sky-300'
+    );
+
+    const districtRoot = new FakeElement('div');
+    renderDistrictTooltip(
+      districtRoot,
+      {
+        nameEn: 'Dhaka',
+        nameBn: 'ঢাকা',
+        division: 'Dhaka',
+        alerts: 0,
+        news: 5,
+        language: 'en',
+      },
+      fakeDoc
+    );
+    const distNodes = collectNodes(districtRoot);
+    assert.equal(
+      distNodes.some((n) => n.className.includes('text-sky-300')),
+      false,
+      'district news count must not use text-sky-300'
+    );
+    assert.ok(
+      distNodes.some((n) => n.textContent?.includes('5') && n.className.includes('text-slate-100')),
+      'district news count must use text-slate-100'
+    );
   });
 });
 

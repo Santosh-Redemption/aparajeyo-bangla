@@ -702,7 +702,6 @@ export function useDistrictInteractions({
               renderNewsPinTooltip(tooltipRef.current, {
                 headline,
                 categoryLabel,
-                categoryColor: catMeta.color,
                 precisionLabel,
                 corroborationIndex,
                 isTravelAlert,

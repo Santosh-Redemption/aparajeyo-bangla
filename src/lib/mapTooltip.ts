@@ -63,7 +63,7 @@ export interface NewsClusterTooltipData {
 export interface NewsPinTooltipData {
   headline: string;
   categoryLabel: string;
-  categoryColor: string;
+  categoryColor?: string;
   precisionLabel: string;
   corroborationIndex: number;
   isTravelAlert: boolean;
@@ -189,7 +189,7 @@ export function renderDistrictTooltip<TNode extends TooltipElementLike<TNode> = 
   metaRow.appendChild(makeEl(doc, 'span', 'text-slate-600', '·'));
   const newsText = t('tooltip.newsCount', language, { n: news });
   metaRow.appendChild(
-    makeEl(doc, 'span', news > 0 ? 'text-sky-300 font-medium' : 'text-slate-400', newsText)
+    makeEl(doc, 'span', news > 0 ? 'text-slate-100 font-medium' : 'text-slate-400', newsText)
   );
 
   container.replaceChildren(headerRow, metaRow);
@@ -356,7 +356,7 @@ export function renderNewsClusterTooltip<TNode extends TooltipElementLike<TNode>
   const countRow = makeEl(
     doc,
     'div',
-    'text-xs font-bold text-sky-300',
+    'text-xs font-bold text-slate-100',
     isBn ? `${data.count}টি সংবাদ ক্লাস্টার` : `${data.count} news stories`
   );
   const hintRow = makeEl(
@@ -381,18 +381,13 @@ export function renderNewsPinTooltip<TNode extends TooltipElementLike<TNode> = H
   const catWrap = makeEl(
     doc,
     'span',
-    'inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider'
+    `inline-flex items-center text-[10px] font-bold text-slate-200 ${latinCaps(data.language, 'tracking-wider')}`.trim(),
+    data.categoryLabel
   );
-  const dot = makeEl(doc, 'span', 'inline-block w-2 h-2 rounded-full shrink-0');
-  dot.style.backgroundColor = data.categoryColor;
-  catWrap.appendChild(dot);
-  catWrap.appendChild(makeEl(doc, 'span', '', data.categoryLabel));
   headerRow.appendChild(catWrap);
   const toneClass =
     data.corroborationIndex >= 70
       ? 'text-emerald-300'
-      : data.corroborationIndex >= 50
-      ? 'text-sky-300'
       : 'text-slate-300';
   headerRow.appendChild(
     makeEl(
@@ -423,7 +418,7 @@ export function renderNewsPinTooltip<TNode extends TooltipElementLike<TNode> = H
       makeEl(
         doc,
         'span',
-        'text-amber-400 font-semibold',
+        'text-red-300 font-semibold',
         isBn ? '· ভ্রমণ সতর্কতা' : '· Travel Alert'
       )
     );
