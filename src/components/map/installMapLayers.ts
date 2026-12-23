@@ -23,6 +23,7 @@ import {
   getNewsPinOpacity,
   getWeatherOutlineColor,
   resolveV2AlertOutlineState,
+  spreadColocatedNewsFeatures,
   type MapDataSnapshot,
   type MapLayerContext,
 } from './layers';
@@ -108,7 +109,7 @@ export function buildTransformedStyle(
         },
         'news-pins': {
           ...NEWS_CLUSTER_SOURCE_OPTIONS,
-          data: data.newsPins || EMPTY_GEOJSON,
+          data: data.newsPins ? spreadColocatedNewsFeatures(data.newsPins) : EMPTY_GEOJSON,
         },
         'alert-pins': {
           ...ALERT_PIN_SOURCE_OPTIONS,
@@ -639,7 +640,7 @@ export function installMapLayers(
   const centData = data.centroids || EMPTY_GEOJSON;
   const foodData = data.foodPins || EMPTY_GEOJSON;
   const travelData = data.travelPins || EMPTY_GEOJSON;
-  const newsData = data.newsPins || EMPTY_GEOJSON;
+  const newsData = data.newsPins ? spreadColocatedNewsFeatures(data.newsPins) : EMPTY_GEOJSON;
 
   if (!map.getSource('bangladesh-districts')) {
     map.addSource('bangladesh-districts', {

@@ -61,8 +61,8 @@ export const NEWS_CLUSTER_SOURCE_OPTIONS = {
   type: 'geojson' as const,
   promoteId: NEWS_OVERLAY_SPEC.promote_id,
   cluster: true,
-  clusterMaxZoom: 10,
-  clusterRadius: 42,
+  clusterMaxZoom: 15,
+  clusterRadius: 48,
 };
 
 export const ALERT_PIN_SOURCE_OPTIONS = {

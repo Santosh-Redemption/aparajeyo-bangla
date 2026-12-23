@@ -14,7 +14,9 @@ import {
   buildNewsPinIconSizeExpression,
   getNewsLayerFilters,
   getNewsPinOpacity,
+  spreadColocatedNewsFeatures,
 } from '../../src/components/map/layers/news';
+import { NEWS_CLUSTER_SOURCE_OPTIONS } from '../../src/components/map/layers/types';
 import { NEWS_PIN_PALETTE } from '../../src/components/map/newsIcons';
 import { syncMapLayerState } from '../../src/components/map/installMapLayers';
 import { MAP_TOKENS } from '../../src/styles/mapTokens';
@@ -475,5 +477,115 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
         'news-pins-alert-pip icon-offset must match Exact and District-wide pin shapes explicitly'
       );
     }
+  });
+
+  it('extends NEWS_CLUSTER_SOURCE_OPTIONS through city zooms (z15, radius 48)', () => {
+    assert.equal(NEWS_CLUSTER_SOURCE_OPTIONS.clusterMaxZoom, 15);
+    assert.equal(NEWS_CLUSTER_SOURCE_OPTIONS.clusterRadius, 48);
+  });
+});
+
+describe('spreadColocatedNewsFeatures deterministic micro-spiral spreading', () => {
+  function makeFc(
+    items: Array<{
+      id: string;
+      lng: number;
+      lat: number;
+      precision?: 'Exact' | 'Upazila' | 'District-wide' | 'National';
+    }>
+  ): NewsDaySliceFeatureCollection {
+    return {
+      type: 'FeatureCollection',
+      metadata: {
+        overlay: 'news',
+        date: DATE,
+        timezone: 'Asia/Dhaka',
+        window_default_minutes: 60,
+        decay_tail_minutes: 60,
+        lookback_start_epoch: epochBst(PREV_DATE, 22, 0),
+      },
+      features: items.map((item) => ({
+        type: 'Feature',
+        id: item.id,
+        geometry: { type: 'Point', coordinates: [item.lng, item.lat] },
+        properties: {
+          id: item.id,
+          pin_type: 'news',
+          district_id: 'BD3026',
+          upazila_id: null,
+          location_precision: (item.precision ??
+            'Upazila') as NewsDaySliceFeatureCollection['features'][number]['properties']['location_precision'],
+          corroboration_index: 60,
+          category: 'civic',
+          is_travel_alert: false,
+          event_time: '2026-12-08T10:00:00+06:00',
+          event_time_epoch: epochBst(DATE, 10, 0),
+          headline_en: `Headline ${item.id}`,
+          headline_bn: `শিরোনাম ${item.id}`,
+        },
+      })),
+    };
+  }
+
+  function dist(a: [number, number], b: [number, number]): number {
+    return Math.hypot(a[0] - b[0], a[1] - b[1]);
+  }
+
+  it('keeps unique-coordinate and National features completely untouched', () => {
+    const fc = makeFc([
+      { id: 'solo', lng: 90.41, lat: 23.81, precision: 'Exact' },
+      { id: 'nat-1', lng: 90.41, lat: 23.81, precision: 'National' },
+      { id: 'nat-2', lng: 90.41, lat: 23.81, precision: 'National' },
+    ]);
+    const out = spreadColocatedNewsFeatures(fc);
+    for (const f of out.features) {
+      assert.deepEqual(f.geometry.coordinates, [90.41, 23.81]);
+    }
+  });
+
+  it('separates 2 co-located pins symmetrically and deterministically regardless of input order', () => {
+    const fcA = makeFc([
+      { id: 'b', lng: 90.41, lat: 23.81 },
+      { id: 'a', lng: 90.41, lat: 23.81 },
+    ]);
+    const fcB = makeFc([
+      { id: 'a', lng: 90.41, lat: 23.81 },
+      { id: 'b', lng: 90.41, lat: 23.81 },
+    ]);
+    const outA = spreadColocatedNewsFeatures(fcA);
+    const outB = spreadColocatedNewsFeatures(fcB);
+    const coordsById = (fc: NewsDaySliceFeatureCollection) =>
+      new Map(fc.features.map((f) => [f.properties.id, f.geometry.coordinates as [number, number]]));
+    const mapA = coordsById(outA);
+    const mapB = coordsById(outB);
+    assert.deepEqual(mapA.get('a'), mapB.get('a'));
+    assert.deepEqual(mapA.get('b'), mapB.get('b'));
+    assert.ok(dist(mapA.get('a')!, mapA.get('b')!) >= 0.0015, '2 pins must be >= 0.0015 deg apart');
+    // Original input is never mutated
+    assert.deepEqual(fcA.features[0].geometry.coordinates, [90.41, 23.81]);
+    assert.deepEqual(fcA.features[1].geometry.coordinates, [90.41, 23.81]);
+  });
+
+  it('fans out 6 co-located pins with clean pairwise spacing inside the same neighborhood and is idempotent', () => {
+    const origin: [number, number] = [90.41, 23.81];
+    const fc = makeFc(
+      ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].map((id) => ({ id, lng: origin[0], lat: origin[1] }))
+    );
+    const once = spreadColocatedNewsFeatures(fc);
+    const coords = once.features.map((f) => f.geometry.coordinates as [number, number]);
+    for (let i = 0; i < coords.length; i++) {
+      const disp = dist(coords[i], origin);
+      assert.ok(disp <= 0.0035, `pin ${i} displaced ${disp} > 0.0035`);
+      for (let j = i + 1; j < coords.length; j++) {
+        const gap = dist(coords[i], coords[j]);
+        assert.ok(gap >= 0.001, `pins ${i} and ${j} gap ${gap} < 0.0010`);
+      }
+    }
+
+    const twice = spreadColocatedNewsFeatures(once);
+    assert.deepEqual(
+      twice.features.map((f) => f.geometry.coordinates),
+      once.features.map((f) => f.geometry.coordinates)
+    );
   });
 });

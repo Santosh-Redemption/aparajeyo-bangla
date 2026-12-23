@@ -121,6 +121,83 @@ export function buildNewsPinIconSizeExpression(): unknown[] {
   ];
 }
 
+const COLOCATED_BASE_RADIUS_DEG = 0.00085; // ~95m
+const GOLDEN_ANGLE_RAD = Math.PI * (3 - Math.sqrt(5));
+
+/**
+ * Deterministically fans out non-National news pins that share the same (or <11m)
+ * coordinates using a golden-angle micro-spiral so co-located stories remain clickable
+ * and distinct once expanded past `clusterMaxZoom`, without mutating the input slice.
+ */
+export function spreadColocatedNewsFeatures(
+  fc: NewsDaySliceFeatureCollection
+): NewsDaySliceFeatureCollection {
+  const buckets = new Map<string, number[]>();
+
+  for (let i = 0; i < fc.features.length; i++) {
+    const f = fc.features[i];
+    if ((f.properties.location_precision as string) === 'National') continue;
+    if (f.geometry?.type !== 'Point') continue;
+    const [lng, lat] = f.geometry.coordinates;
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
+    const key = `${lng.toFixed(4)},${lat.toFixed(4)}`;
+    const list = buckets.get(key);
+    if (list) {
+      list.push(i);
+    } else {
+      buckets.set(key, [i]);
+    }
+  }
+
+  let hasCollision = false;
+  for (const list of buckets.values()) {
+    if (list.length >= 2) {
+      hasCollision = true;
+      break;
+    }
+  }
+  if (!hasCollision) return fc;
+
+  const features = fc.features.slice();
+  for (const indices of buckets.values()) {
+    if (indices.length < 2) continue;
+
+    // Sort deterministically by id so coordinate assignment is independent of input order.
+    const sorted = indices.slice().sort((a, b) => {
+      const idA = String(features[a].properties.id ?? features[a].id ?? '');
+      const idB = String(features[b].properties.id ?? features[b].id ?? '');
+      return idA < idB ? -1 : idA > idB ? 1 : 0;
+    });
+
+    const n = sorted.length;
+    for (let k = 0; k < n; k++) {
+      const idx = sorted[k];
+      const f = features[idx];
+      const [lng, lat] = f.geometry.coordinates;
+      const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+      const r =
+        n === 2
+          ? COLOCATED_BASE_RADIUS_DEG
+          : COLOCATED_BASE_RADIUS_DEG * Math.sqrt(k + 1);
+      const angle = n === 2 ? k * Math.PI : k * GOLDEN_ANGLE_RAD;
+      const nextLng = lng + (r * Math.cos(angle)) / cosLat;
+      const nextLat = lat + r * Math.sin(angle);
+      features[idx] = {
+        ...f,
+        geometry: {
+          ...f.geometry,
+          coordinates: [nextLng, nextLat],
+        },
+      };
+    }
+  }
+
+  return {
+    ...fc,
+    features,
+  };
+}
+
 export function applyNewsCountsToCentroids(
   centroids: GeoJSON.FeatureCollection,
   newsFc: NewsDaySliceFeatureCollection | null,

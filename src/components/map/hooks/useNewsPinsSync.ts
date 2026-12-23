@@ -10,7 +10,11 @@ import {
 import { getNewsService, isNewsApiError } from '@/services/newsClient';
 import { computeV2MapPadding } from '@/lib/mapPadding';
 import { useMapStore } from '@/store/useMapStore';
-import { EMPTY_GEOJSON, applyNewsCountsToCentroids } from '../layers';
+import {
+  EMPTY_GEOJSON,
+  applyNewsCountsToCentroids,
+  spreadColocatedNewsFeatures,
+} from '../layers';
 
 export interface UseNewsPinsSyncParams {
   map: MapLibreMap | null;
@@ -274,11 +278,12 @@ export function useNewsPinsSync({
       }),
     };
 
-    newsGeoJsonRef.current = visibleSlice;
+    const displaySlice = spreadColocatedNewsFeatures(visibleSlice);
+    newsGeoJsonRef.current = displaySlice;
     if (map) {
       const newsSrc = map.getSource('news-pins') as GeoJSONSource | undefined;
       if (newsSrc) {
-        newsSrc.setData(visibleSlice);
+        newsSrc.setData(displaySlice);
         if (selectedNewsIdRef.current) {
           try {
             map.setFeatureState(
