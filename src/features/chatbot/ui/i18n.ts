@@ -16,15 +16,22 @@ export interface ChatStrings {
   wakeFailed: string;
   placeholder: string;
   send: string;
+  /** Ends the answer being written, or a question still waiting for the API to wake. */
+  stop: string;
   retry: string;
   stopped: string;
   sources: string;
   empty: string;
+  /** Starter questions, sent as written. The first set is for a selected district. */
+  askDistrict: readonly string[];
+  askCountry: readonly string[];
   status: Record<StatusState, string>;
   error: (code: ChatErrorCode, retryAfterS?: number) => string;
 }
 
 const bnDigits = (n: number) => String(n).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
+
+export const localDigits = (n: number, lang: ChatLang) => (lang === "bn" ? bnDigits(n) : String(n));
 
 export const STRINGS: Record<ChatLang, ChatStrings> = {
   en: {
@@ -37,10 +44,13 @@ export const STRINGS: Record<ChatLang, ChatStrings> = {
     wakeFailed: "The assistant didn't wake up. Your message is saved.",
     placeholder: "Ask about food, news or alerts…",
     send: "Send",
+    stop: "Stop",
     retry: "Retry",
     stopped: "Stopped.",
     sources: "Sources",
     empty: "Ask about food, news, official alerts, or how the map works.",
+    askDistrict: ["Are there any alerts in this district?", "Where can I find good khichuri in this district?", "What's the big news in this district today?"],
+    askCountry: ["Are there any alerts today?", "Where can I find good khichuri in Dhaka?", "What's the big news today?"],
     status: {
       planning: "Thinking…",
       "searching:food": "Searching food places…",
@@ -74,10 +84,13 @@ export const STRINGS: Record<ChatLang, ChatStrings> = {
     wakeFailed: "সহকারী জাগেনি। আপনার বার্তা সংরক্ষিত আছে।",
     placeholder: "খাবার, খবর বা সতর্কতা নিয়ে জিজ্ঞেস করুন…",
     send: "পাঠান",
+    stop: "থামান",
     retry: "আবার চেষ্টা করুন",
     stopped: "থামানো হয়েছে।",
     sources: "সূত্র",
     empty: "খাবার, খবর, সরকারি সতর্কতা বা ম্যাপ কীভাবে কাজ করে — জিজ্ঞেস করুন।",
+    askDistrict: ["এই জেলায় কি কোনো সতর্কতা আছে?", "এই জেলায় ভালো খিচুড়ি কোথায় পাব?", "এই জেলার আজকের বড় খবর কী?"],
+    askCountry: ["আজ কি কোনো সতর্কতা আছে?", "ঢাকায় ভালো খিচুড়ি কোথায় পাব?", "আজকের বড় খবর কী?"],
     status: {
       planning: "ভাবছি…",
       "searching:food": "খাবারের জায়গা খুঁজছি…",

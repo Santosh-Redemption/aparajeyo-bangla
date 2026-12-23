@@ -231,6 +231,176 @@ describe("ChatPanel streaming", () => {
   });
 });
 
+const button = (c: HTMLElement, label: string) => Array.from(c.querySelectorAll("button")).find((b) => b.textContent === label);
+
+describe("ChatPanel stop and retry", () => {
+  it("swaps Send for Stop while answering, keeps the partial text, and Retry sends the same request", async () => {
+    const s = controllableStream();
+    net.queue.push(() => sseResponse(s.body));
+    net.queue.push(() => sseResponse(sse("sources", { sources: [] }) + sse("delta", { text: "Full answer." }) + sse("done", done())));
+    const c = await mount();
+    assert.equal(q(c, '[data-testid="chat-stop"]'), null, "no Stop before a question");
+    await ask(c, "q");
+    s.push(sse("sources", { sources: [] }) + sse("delta", { text: "Partial ans" }));
+    await flush();
+
+    const stop = q(c, '[data-testid="chat-stop"]')!;
+    assert.equal(stop.getAttribute("type"), "button");
+    assert.ok(stop.classList.contains("min-h-[44px]"), stop.className);
+    const send = q(c, 'button[type="submit"]') as HTMLButtonElement;
+    assert.ok(send && send.disabled && send.classList.contains("hidden"), "Send stays mounted for the companion");
+
+    await act(async () => stop.click());
+    await flush();
+    assert.equal(q(c, BUBBLE)!.getAttribute("data-phase"), "stopped");
+    assertInOrder(q(c, BUBBLE)!, "Partial ans", "Stopped.", "Retry");
+    assert.equal(q(c, '[data-testid="chat-stop"]'), null);
+    assert.ok(!q(c, 'button[type="submit"]')!.classList.contains("hidden"));
+
+    await act(async () => button(c, "Retry")!.click());
+    await flush();
+    assert.deepEqual(net.chatBodies[1], net.chatBodies[0]);
+    assert.ok(q(c, BUBBLE)!.textContent?.includes("Full answer."));
+    assert.equal(c.querySelectorAll(BUBBLE).length, 1);
+  });
+
+  it("stops a question queued behind a cold start: it is never posted, and Retry sends it once awake", async () => {
+    const { ctl, health } = pendingHealth();
+    net.restore();
+    net = installFetch({ health });
+    net.queue.push(() => sseResponse(sse("sources", { sources: [] }) + sse("delta", { text: "Awake now" }) + sse("done", done())));
+    const c = await mount({ lang: "bn", wakeBannerDelayMs: 5 });
+    await ask(c, "কাচ্চি?");
+    assert.equal(q(c, BUBBLE)!.getAttribute("data-queued"), "true");
+    await act(async () => q(c, '[data-testid="chat-stop"]')!.click());
+    await flush();
+    assert.equal(q(c, BUBBLE)!.getAttribute("data-phase"), "stopped");
+    assert.equal(q(c, BUBBLE)!.getAttribute("data-queued"), null);
+
+    await act(async () => ctl.wake());
+    await flush();
+    assert.equal(net.chatBodies.length, 0, "stopped means not sent");
+    assert.equal(net.calls.health, 1, "the shared warm-up went on");
+
+    await act(async () => button(c, "আবার চেষ্টা করুন")!.click());
+    await flush();
+    assert.equal(net.chatBodies.length, 1);
+    assert.equal(net.chatBodies[0].question, "কাচ্চি?");
+    assert.ok(q(c, BUBBLE)!.textContent?.includes("Awake now"));
+  });
+
+  it("requeues when Retry comes while the API is still waking", async () => {
+    const { ctl, health } = pendingHealth();
+    net.restore();
+    net = installFetch({ health });
+    net.queue.push(() => sseResponse(sse("sources", { sources: [] }) + sse("delta", { text: "Awake now" }) + sse("done", done())));
+    const c = await mount();
+    await ask(c, "kacchi?");
+    await act(async () => q(c, '[data-testid="chat-stop"]')!.click());
+    await act(async () => button(c, "Retry")!.click());
+    await flush();
+    assert.equal(q(c, BUBBLE)!.getAttribute("data-queued"), "true");
+    await act(async () => ctl.wake());
+    await flush();
+    assert.equal(net.chatBodies.length, 1, "posted once, not twice");
+  });
+
+  it("ignores the second click of a double-click on Send", async () => {
+    const s = controllableStream();
+    net.queue.push(() => sseResponse(s.body));
+    const c = await mount();
+    await ask(c, "q");
+    await act(async () => { q(c, '[data-testid="chat-stop"]')!.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 })); });
+    assert.equal(q(c, BUBBLE)!.getAttribute("data-phase"), "streaming");
+  });
+
+  it("hands focus from Send to Stop and back to the text box, but leaves a typing user alone", async () => {
+    const s = controllableStream();
+    net.queue.push(() => sseResponse(s.body));
+    net.queue.push(() => sseResponse(sse("sources", { sources: [] }) + sse("delta", { text: "ok" }) + sse("done", done())));
+    const c = await mount();
+    (q(c, 'button[type="submit"]') as HTMLElement).focus();
+    // Send is disabled while the draft is empty, so focus it again once there is one
+    const input = q(c, "textarea") as HTMLTextAreaElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, "q");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const send = q(c, 'button[type="submit"]') as HTMLButtonElement;
+    await act(async () => { send.focus(); send.click(); });
+    await flush();
+    const stop = q(c, '[data-testid="chat-stop"]')!;
+    assert.equal(document.activeElement, stop);
+    await act(async () => stop.click());
+    await flush();
+    assert.equal(document.activeElement, input);
+    await ask(c, "typed with the keyboard");
+    assert.equal(document.activeElement, input);
+  });
+});
+
+describe("ChatPanel starter questions", () => {
+  for (const [lang, pcode, first] of [
+    ["en", "BD6091", "Are there any alerts in this district?"],
+    ["en", null, "Are there any alerts today?"],
+    ["bn", "BD6091", "এই জেলায় কি কোনো সতর্কতা আছে?"],
+    ["bn", null, "আজ কি কোনো সতর্কতা আছে?"],
+  ] as const) {
+    it(`offers three in ${lang} ${pcode ? "for the selected district" : "for the country"}, sent as written`, async () => {
+      net.queue.push(() => sseResponse(sse("sources", { sources: [] }) + sse("delta", { text: "ok" }) + sse("done", done())));
+      const c = await mount({ lang, selectedDistrictPcode: pcode });
+      const starters = Array.from(c.querySelectorAll<HTMLElement>('[data-testid="starter-question"]'));
+      assert.equal(starters.length, 3);
+      assert.equal(starters[0].textContent, first);
+      assert.ok(starters.every((b) => b.classList.contains("min-h-[44px]")));
+      await act(async () => starters[0].click());
+      await flush();
+      assert.equal(net.chatBodies[0].question, first);
+      assert.equal(net.chatBodies[0].context.selected_district_pcode, pcode);
+      assert.equal(c.querySelectorAll('[data-testid="starter-question"]').length, 0);
+    });
+  }
+});
+
+describe("ChatPanel reading", () => {
+  it("puts Bangla source numbers after the দাঁড়ি", async () => {
+    net.queue.push(() => sseResponse(sse("sources", { sources: [food] }) + sse("delta", { text: "যেতে পারেন [1]। সকালে খোলে।" }) + sse("done", done())));
+    const c = await mount({ lang: "bn" });
+    await ask(c, "q");
+    assertInOrder(q(c, BUBBLE)!, "পারেন।", "১", "সকালে খোলে।");
+    assert.equal(q(c, '[data-testid="citation"]')!.getAttribute("aria-label"), "১: উদাহরণ জিন্দাবাজার কাচ্চি ঘর");
+    assert.ok(q(c, CHIP)!.textContent?.startsWith("১"));
+  });
+
+  it("follows a new answer to its question and no further, until the reader scrolls up", async () => {
+    const s = controllableStream();
+    net.queue.push(() => sseResponse(s.body));
+    const c = await mount();
+    const list = q(c, "ol")!;
+    // happy-dom has no layout, so give the list one: a 300px view with the question at 500px.
+    let height = 700;
+    const size = (el: HTMLElement, props: Record<string, () => number>) => {
+      for (const [k, get] of Object.entries(props)) Object.defineProperty(el, k, { configurable: true, get });
+    };
+    size(list, { clientHeight: () => 300, scrollHeight: () => height });
+    await ask(c, "q");
+    size(q(c, "[data-last-question]")!, { offsetTop: () => 500, offsetHeight: () => 40 });
+    const grow = async (to: number, text: string) => {
+      height = to;
+      s.push(sse("delta", { text }));
+      await flush();
+    };
+    await grow(760, "a ");
+    assert.equal(list.scrollTop, 460, "the end is in view while the answer is short");
+    await grow(2000, "b ");
+    assert.equal(list.scrollTop, 488, "then it stops with the question at the top");
+    list.scrollTop = 100;
+    list.dispatchEvent(new Event("scroll"));
+    await grow(2400, "c ");
+    assert.equal(list.scrollTop, 100, "and never pulls the reader back");
+  });
+});
+
 describe("ChatPanel failures", () => {
   it("keeps partial text when the stream drops and retries the same request", async () => {
     const s = controllableStream();

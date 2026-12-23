@@ -18,7 +18,7 @@ export interface UserMessage {
 export interface AssistantMessage {
   id: string;
   role: "assistant";
-  /** streaming → done | failed | stopped (aborted by a newer question or unmount). */
+  /** streaming → done | failed | stopped (by the user, a newer question or unmount). */
   phase: "streaming" | "done" | "failed" | "stopped";
   text: string;
   sources: Source[];
@@ -81,7 +81,7 @@ export function useChatStream({ baseUrl, context }: ChatStreamOptions) {
     current.controller.abort();
     inFlight.current = null;
     setMessages((ms) =>
-      ms.map((m) => (m.id === current.id && m.role === "assistant" && m.phase === "streaming" ? { ...m, phase: "stopped", status: null } : m)),
+      ms.map((m) => (m.id === current.id && m.role === "assistant" && m.phase === "streaming" ? { ...m, phase: "stopped", status: null, queued: false } : m)),
     );
   }, []);
 
@@ -156,5 +156,6 @@ export function useChatStream({ baseUrl, context }: ChatStreamOptions) {
   );
 
   const pending = messages.some((m) => m.role === "assistant" && m.phase === "streaming");
-  return { messages, send, retry, pending };
+  // Also ends a turn still queued behind the warm-up: its POST is never sent, and the warm-up goes on.
+  return { messages, send, retry, pending, stop: stopInFlight };
 }

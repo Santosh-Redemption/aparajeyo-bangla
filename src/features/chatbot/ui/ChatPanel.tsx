@@ -1,12 +1,13 @@
 "use client";
 // The Aparajeyo Assistant panel (issue 0006, ADR-0003). The host mounts it and passes `navigate`;
 // the panel never touches the Map store. Client-safe: never imports server/.
-import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { QUESTION_MAX_CHARS, type ChatLang, type Source } from "../contract/schemas";
 import { AnswerText, citedNumbers } from "./AnswerText";
-import { STRINGS, type ChatStrings } from "./i18n";
+import { STRINGS, localDigits, type ChatStrings } from "./i18n";
 import { useChatDeepLink, type Navigate } from "./useChatDeepLink";
 import { useChatStream, type AssistantMessage } from "./useChatStream";
+import { useFollowAnswer } from "./useFollowAnswer";
 import { useWarmup } from "./useWarmup";
 import { prewarmFood, prewarmOnClientLoad } from "./warmup";
 
@@ -52,9 +53,35 @@ export function ChatPanel(props: ChatPanelProps) {
     () => ({ lang, selected_district_pcode: selectedDistrictPcode, lens }),
     [lang, selectedDistrictPcode, lens],
   );
-  const { messages, send, retry, pending } = useChatStream({ baseUrl, context });
+  const { messages, send, retry, pending, stop } = useChatStream({ baseUrl, context });
   const open = useChatDeepLink(navigate);
   const [draft, setDraft] = useState("");
+
+  const listRef = useRef<HTMLOListElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const sendRef = useRef<HTMLButtonElement>(null);
+  const stopRef = useRef<HTMLButtonElement>(null);
+  const lastQuestion = messages.findLast((m) => m.role === "user")?.id;
+  useFollowAnswer(listRef, lastQuestion, messages);
+
+  // Send and Stop swap in place, and a starter question goes away once asked. Whichever had focus
+  // hands it on, so a keyboard user is never dropped.
+  const handFocusOn = useRef(false);
+  useLayoutEffect(() => {
+    if (!handFocusOn.current) return;
+    handFocusOn.current = false;
+    // The user has since moved to another control
+    const active = document.activeElement;
+    if (active && active !== document.body && active !== sendRef.current) return;
+    if (pending) stopRef.current?.focus({ preventScroll: true });
+    // On touch, focusing the text box would pop the keyboard open over the answer.
+    else (window.matchMedia("(pointer: coarse)").matches ? listRef : inputRef).current?.focus({ preventScroll: true });
+  }, [pending]);
+  const trackFocus = {
+    onFocus: () => { handFocusOn.current = true; },
+    // No `relatedTarget`: the button was hidden under the focus, not left by the user.
+    onBlur: (e: { relatedTarget: EventTarget | null }) => { if (e.relatedTarget) handFocusOn.current = false; },
+  };
 
   // While the API wakes, a Send is queued behind the shared warm-up instead of being blocked.
   // Once it gave up ("unreachable"), sends go straight out, as before.
@@ -65,6 +92,11 @@ export function ChatPanel(props: ChatPanelProps) {
     if (!canSend) return;
     send(draft, gate());
     setDraft("");
+  };
+  const onStop = (e: MouseEvent) => {
+    // The second half of a double-click on Send lands here; it is not a wish to stop.
+    if (e.detail > 1) return;
+    stop();
   };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // Bangla IMEs compose with Enter: never submit mid-composition.
@@ -115,11 +147,24 @@ export function ChatPanel(props: ChatPanelProps) {
         </p>
       )}
 
-      <ol aria-live="polite" className="custom-scrollbar flex-1 space-y-3 overflow-y-auto px-4 py-3 text-sm">
+      <ol ref={listRef} tabIndex={-1} aria-live="polite" className="custom-scrollbar relative flex-1 outline-none space-y-3 overflow-y-auto px-4 py-3 text-sm">
         {messages.length === 0 && <li className="py-6 text-center text-xs text-[#6B5744] dark:text-amber-200/65">{t.empty}</li>}
+        {messages.length === 0 &&
+          (selectedDistrictPcode ? t.askDistrict : t.askCountry).map((question) => (
+            <li key={question}>
+              <button
+                type="button"
+                data-testid="starter-question"
+                onClick={() => { handFocusOn.current = true; send(question, gate()); }}
+                className="min-h-[44px] w-full rounded-xl border border-[#C24E0A]/30 px-3 py-2 text-left text-sm text-[#9A3805] transition-colors hover:bg-[#D9650E]/10 focus-visible:outline-2 focus-visible:outline-[#D9650E] dark:border-[#F0851B]/35 dark:text-[#FDE68A] dark:hover:bg-[#F0851B]/15"
+              >
+                {question}
+              </button>
+            </li>
+          ))}
         {messages.map((m) =>
           m.role === "user" ? (
-            <li key={m.id} className="ml-8 rounded-2xl rounded-br-sm bg-[#C24E0A] px-3 py-2 text-[#FFFDF7] dark:bg-[#E07410] dark:text-[#160E06]">
+            <li key={m.id} data-last-question={m.id === lastQuestion ? "" : undefined} className="ml-8 rounded-2xl rounded-br-sm bg-[#C24E0A] px-3 py-2 text-[#FFFDF7] dark:bg-[#E07410] dark:text-[#160E06]">
               <span className="whitespace-pre-wrap">{m.text}</span>
             </li>
           ) : (
@@ -138,6 +183,7 @@ export function ChatPanel(props: ChatPanelProps) {
 
       <form onSubmit={submit} className="flex items-end gap-2 border-t border-amber-950/10 p-3 dark:border-amber-500/15">
         <textarea
+          ref={inputRef}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={onKeyDown}
@@ -147,13 +193,29 @@ export function ChatPanel(props: ChatPanelProps) {
           aria-label={t.placeholder}
           className="min-h-10 flex-1 resize-none rounded-xl border border-amber-950/20 bg-transparent px-3 py-2 text-sm outline-none focus:border-[#D9650E] dark:border-amber-500/25 dark:focus:border-[#F0851B]"
         />
+        {/* Send stays mounted while hidden: the companion reads its disabled state. */}
         <button
+          ref={sendRef}
           type="submit"
           disabled={!canSend}
-          className="min-h-[44px] rounded-xl bg-[#C24E0A] px-3 py-2 text-sm font-semibold text-[#FFFDF7] transition-colors hover:bg-[#A64006] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#E07410] dark:text-[#160E06] dark:hover:bg-[#F0851B]"
+          {...trackFocus}
+          className={(pending ? "hidden " : "") + "min-h-[44px] rounded-xl bg-[#C24E0A] px-3 py-2 text-sm font-semibold text-[#FFFDF7] transition-colors hover:bg-[#A64006] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#E07410] dark:text-[#160E06] dark:hover:bg-[#F0851B]"}
         >
           {t.send}
         </button>
+        {pending && (
+          <button
+            ref={stopRef}
+            type="button"
+            data-testid="chat-stop"
+            onClick={onStop}
+            {...trackFocus}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#C24E0A]/40 px-3 py-2 text-sm font-semibold text-[#9A3805] transition-colors hover:bg-[#D9650E]/10 dark:border-[#F0851B]/45 dark:text-[#FDE68A] dark:hover:bg-[#F0851B]/15"
+          >
+            <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[2px] bg-current" />
+            {t.stop}
+          </button>
+        )}
       </form>
     </section>
   );
@@ -170,37 +232,43 @@ function AssistantBubble(props: {
   const { m, t, lang } = props;
   const title = (s: Source) => (lang === "bn" ? s.title_bn : s.title_en);
   const attributions = footerAttributions(m.text, m.sources);
-  const canRetry = m.phase === "failed" && (m.wakeFailed || m.error?.code === "upstream_down" || m.error?.code === "internal");
+  const canRetry = m.phase === "stopped" || (m.phase === "failed" && (m.wakeFailed || m.error?.code === "upstream_down" || m.error?.code === "internal"));
+  const retryButton = canRetry && (
+    <button type="button" onClick={props.onRetry} className="relative ml-2 font-semibold underline after:absolute after:-inset-x-2 after:-inset-y-3.5 after:content-['']">
+      {t.retry}
+    </button>
+  );
   const options = m.done?.clarification?.options ?? [];
 
   return (
     <li data-testid="assistant-bubble" data-phase={m.phase} data-queued={m.queued ? "true" : undefined} className="mr-8 rounded-2xl rounded-bl-sm border border-amber-950/10 bg-[#F7F1E8] px-3 py-2 text-[#1A120B] dark:border-amber-500/15 dark:bg-[#1D150E] dark:text-[#F8F1E7]">
-      {m.text && <AnswerText text={m.text} sources={m.sources} onOpen={props.onOpen} label={title} />}
+      {m.text && <AnswerText text={m.text} sources={m.sources} lang={lang} streaming={m.phase === "streaming"} onOpen={props.onOpen} label={title} />}
       {m.phase === "streaming" && !m.text && (
-        <span className={"text-xs text-slate-500 dark:text-slate-400" + (m.queued ? " animate-pulse" : "")}>
+        <span className={"text-xs text-slate-500 dark:text-slate-400" + (m.queued ? " animate-pulse motion-reduce:animate-none" : "")}>
           {m.queued ? t.queuedWaking : m.status ? t.status[m.status] : t.status.planning}
         </span>
       )}
-      {m.phase === "stopped" && <p className="mt-1 text-xs text-slate-500">{t.stopped}</p>}
+      {m.phase === "stopped" && (
+        <p className="mt-1 text-xs text-[#6B5744] dark:text-amber-200/65">
+          {t.stopped}
+          {retryButton}
+        </p>
+      )}
       {m.phase === "failed" && m.error && (
         <p role="alert" className="mt-1 text-xs text-rose-700 dark:text-rose-300">
           {m.wakeFailed ? t.wakeFailed : t.error(m.error.code, m.error.retry_after_s)}
-          {canRetry && (
-            <button type="button" onClick={props.onRetry} className="ml-2 font-semibold underline">
-              {t.retry}
-            </button>
-          )}
+          {retryButton}
         </p>
       )}
 
       {options.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1.5">
+        <div className="mt-3 flex flex-wrap gap-x-1.5 gap-y-3">
           {options.map((o) => (
             <button
               key={o.reply}
               type="button"
               onClick={() => props.onPick(o.reply)}
-              className="rounded-full border border-[#C24E0A]/40 px-2.5 py-1 text-xs text-[#9A3805] hover:bg-[#D9650E]/10 dark:border-[#F0851B]/45 dark:text-[#FDE68A] dark:hover:bg-[#F0851B]/15"
+              className="relative min-h-8 rounded-full border border-[#C24E0A]/40 px-3 py-1 text-xs after:absolute after:-inset-x-0.5 after:-inset-y-1.5 after:content-[''] text-[#9A3805] hover:bg-[#D9650E]/10 dark:border-[#F0851B]/45 dark:text-[#FDE68A] dark:hover:bg-[#F0851B]/15"
             >
               {lang === "bn" ? o.label_bn : o.label_en}
             </button>
@@ -210,7 +278,7 @@ function AssistantBubble(props: {
 
       {/* Below the text, and only once the turn settles, so chips never flash first or jump while streaming. */}
       {m.phase !== "streaming" && m.sources.length > 0 && (
-        <ul aria-label={t.sources} className="mt-2 flex flex-wrap gap-1.5">
+        <ul aria-label={t.sources} className="mt-3 flex flex-wrap gap-x-1.5 gap-y-3">
           {m.sources.map((s) => (
             <li key={s.n}>
               <button
@@ -218,9 +286,9 @@ function AssistantBubble(props: {
                 data-testid="source-chip"
                 disabled={!s.deep_link}
                 onClick={() => props.onOpen(s)}
-                className="inline-flex max-w-[16rem] items-center gap-1 rounded-full border border-amber-950/20 bg-white px-2 py-0.5 text-[11px] hover:border-[#D9650E] disabled:cursor-default dark:border-amber-500/25 dark:bg-[#120D09] dark:hover:border-[#F0851B]"
+                className="relative inline-flex min-h-8 max-w-[16rem] items-center gap-1.5 rounded-full border border-amber-950/20 bg-white px-3 py-1 text-xs after:absolute after:-inset-x-0.5 after:-inset-y-1.5 after:content-[''] hover:border-[#D9650E] disabled:cursor-default dark:border-amber-500/25 dark:bg-[#120D09] dark:hover:border-[#F0851B]"
               >
-                <span className="font-semibold tabular-nums text-[#B84908] dark:text-[#FBBF24]">{s.n}</span>
+                <span className="font-semibold tabular-nums text-[#B84908] dark:text-[#FBBF24]">{localDigits(s.n, lang)}</span>
                 <span className="truncate">{title(s)}</span>
               </button>
             </li>
