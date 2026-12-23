@@ -54,7 +54,8 @@ export type MapLens = 'map' | 'food' | 'news' | 'travel';
 export interface MapOverlays {
   alerts: boolean;
   weather?: boolean;
-  labels: 'auto' | 'off';
+  /** Place names always follow zoom; there is no off switch. */
+  labels: 'auto';
 }
 
 export type MapSelection =

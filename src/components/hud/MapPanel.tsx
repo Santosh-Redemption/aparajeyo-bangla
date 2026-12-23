@@ -5,9 +5,9 @@ import {
   effectiveSheetDetent,
   isSheetExpandAction,
   nextSheetDetent,
-  sheetHeightDvh,
-  snapDetentFromDrag,
 } from '@/lib/mapSheet';
+import { sheetSnapDvh } from './sheetPhysics';
+import { useSheetDrag } from './useSheetDrag';
 import { drawerExitDirection, useExitGhost } from '@/hooks/useExitGhost';
 import { t } from '@/i18n/map';
 import { useMapStore, type PanelDetent } from '@/store/useMapStore';
@@ -24,33 +24,6 @@ function follows(a: Node, b: Node): boolean {
 
 /** Room for a short name and both buttons when the app controls above are narrower (no bell). */
 const MINIMIZED_MIN_WIDTH_PX = 180;
-
-/** Share of the pointer's movement the sheet follows past its tallest detent. */
-const OVERPULL = 0.2;
-
-interface SheetDrag {
-  pointerId: number;
-  startY: number;
-  /** How much of the sheet showed, in px, when the drag began. */
-  startVisible: number;
-  /** Below this height the sheet slides down instead of shrinking, so its header is not squeezed. */
-  minHeight: number;
-  maxHeight: number;
-}
-
-/**
- * Puts the sheet's top edge under the pointer. Writes the styles directly: a React render for each
- * move would drop frames. Past the tallest detent the sheet resists.
- */
-function moveSheet(el: HTMLElement, drag: SheetDrag, clientY: number) {
-  const wanted = Math.max(0, drag.startVisible + drag.startY - clientY);
-  const visible =
-    wanted > drag.maxHeight ? drag.maxHeight + (wanted - drag.maxHeight) * OVERPULL : wanted;
-  const height = Math.max(visible, drag.minHeight);
-  el.style.transition = 'none';
-  el.style.height = `${height}px`;
-  el.style.transform = height > visible ? `translateY(${height - visible}px)` : '';
-}
 
 export interface MapPanelProps {
   open: boolean;
@@ -79,7 +52,7 @@ export interface MapPanelProps {
 /**
  * Responsive Map UI v2 panel container (Chunk 12 / SPEC.md §2.3, §2.10):
  * - Desktop (`>=768px`): non-modal column docked on the right, under search (`400px` at `>=1024px`, `360px` at `768–1023px`).
- * - Mobile (`<768px`): bottom sheet with `peek` (30dvh), `half` (60dvh), `full` (92dvh, capped at `half` when height `<500px`).
+ * - Mobile (`<768px`): bottom sheet with `peek` (30dvh), `half` (50dvh), `full` (92dvh, capped at `half` when height `<500px`).
  *   Handle is both draggable and a WCAG 2.5.7 button ("Expand"/"Collapse"). `full` is modal with focus trap and inert background.
  * - Moves focus to panel heading (`tabIndex=-1`) on open and restores focus to opener (or search input) on close.
  */
@@ -108,25 +81,19 @@ export default function MapPanel({
   const openerRef = useRef<HTMLElement | null>(null);
   const wasOpenRef = useRef(false);
 
-  // Pointer drag state for mobile sheet handle
-  const dragRef = useRef<SheetDrag | null>(null);
-  const draggedRef = useRef(false);
-
   const effectiveDetent = effectiveSheetDetent(detent, isShortViewport);
-  const sheetHeight = panelMinimized ? 'auto' : `${sheetHeightDvh(detent, isShortViewport)}dvh`;
+  const sheetHeight = panelMinimized ? 'auto' : `${sheetSnapDvh(detent, isShortViewport)}dvh`;
   const isFullModal = open && isMobile && effectiveDetent === 'full';
   const expandAction = isSheetExpandAction(detent, isShortViewport);
 
-  // A rotation to the desktop column removes the handle mid-drag, so no pointerup will clean up
-  useEffect(() => {
-    const el = panelRef.current;
-    return () => {
-      dragRef.current = null;
-      if (!el) return;
-      el.style.transition = '';
-      el.style.transform = '';
-    };
-  }, [open, isMobile]);
+  useSheetDrag(panelRef, {
+    open,
+    isMobile,
+    isShortViewport,
+    detent,
+    onDetentChange,
+    onClose,
+  });
 
   // Notify parent when full-height modal state changes (for `inert` background)
   useEffect(() => {
@@ -227,82 +194,6 @@ export default function MapPanel({
 
   if (!open) return null;
 
-  /** Hands the sheet back to CSS, which settles it on its detent from wherever it is now. */
-  const releaseSheet = () => {
-    dragRef.current = null;
-    const el = panelRef.current;
-    if (!el) return;
-    el.style.transition = '';
-    el.style.transform = '';
-    el.style.height = sheetHeight;
-  };
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    const el = panelRef.current;
-    if (!el || !e.isPrimary || e.button !== 0) return;
-    // What shows now, which is between two detents when the sheet is caught while it settles
-    const translateY = new DOMMatrixReadOnly(getComputedStyle(el).transform).m42;
-    const visible = el.getBoundingClientRect().height - translateY;
-    const detentPx = (target: PanelDetent) =>
-      (window.innerHeight * sheetHeightDvh(target, isShortViewport)) / 100;
-    const maxHeight = detentPx('full');
-    dragRef.current = {
-      pointerId: e.pointerId,
-      startY: e.clientY,
-      // Undoes the resistance, so catching an over-pulled sheet does not make it jump
-      startVisible:
-        visible > maxHeight ? maxHeight + (visible - maxHeight) / OVERPULL : visible,
-      minHeight: panelMinimized ? visible : detentPx('peek'),
-      maxHeight,
-    };
-    draggedRef.current = false;
-    moveSheet(el, dragRef.current, e.clientY);
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore synthetic events without pointer capture
-    }
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
-    const drag = dragRef.current;
-    if (!panelRef.current || drag?.pointerId !== e.pointerId) return;
-    if (Math.abs(e.clientY - drag.startY) > 8) {
-      draggedRef.current = true;
-    }
-    moveSheet(panelRef.current, drag, e.clientY);
-  };
-
-  const handlePointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
-    const drag = dragRef.current;
-    if (drag?.pointerId !== e.pointerId) return;
-    releaseSheet();
-
-    if (draggedRef.current) {
-      const snapped = snapDetentFromDrag(detent, e.clientY - drag.startY, isShortViewport);
-      if (snapped === 'close') {
-        onClose();
-      } else {
-        onDetentChange(snapped);
-      }
-    }
-  };
-
-  // The browser took the gesture over, so its coordinates say nothing about where to settle
-  const handlePointerCancel = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (dragRef.current?.pointerId !== e.pointerId) return;
-    draggedRef.current = false;
-    releaseSheet();
-  };
-
-  const handleDetentButtonClick = () => {
-    if (draggedRef.current) {
-      draggedRef.current = false;
-      return;
-    }
-    onDetentChange(nextSheetDetent(detent, isShortViewport));
-  };
-
   const desktopWidth = panelMinimized
     ? Math.max(MINIMIZED_MIN_WIDTH_PX, minimizedWidthPx)
     : isDesktopWide
@@ -310,6 +201,8 @@ export default function MapPanel({
       : 360;
 
   const isDistrictCard = testId === 'district-drawer';
+  // Minimized and peek read as one card: no rule under the handle
+  const isCompactSheet = panelMinimized || effectiveDetent === 'peek';
 
   return (
     <>
@@ -348,7 +241,13 @@ export default function MapPanel({
                 isDark ? 'bg-slate-950 text-slate-100' : 'bg-white text-slate-900'
               ),
           isMobile
-            ? 'inset-x-0 bottom-0 rounded-t-[22px] border-b-0 transition-[height,transform] duration-[var(--motion-base)] ease-[var(--motion-ease)]'
+            ? cn(
+                'inset-x-0 bottom-0 rounded-t-[22px] border-b-0',
+                'transition-[height,transform] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+                'max-h-[calc(100dvh-env(safe-area-inset-top,0px)-8px)]',
+                // Header zones drag the sheet; the tab strip still pans sideways
+                '[&_[data-sheet-drag]]:touch-none [&_[data-sheet-drag]_[role=tablist]]:touch-pan-x'
+              )
             : panelMinimized
               ? 'rounded-xl md:rounded-[10px]'
               : 'rounded-[20px]'
@@ -378,7 +277,8 @@ export default function MapPanel({
         {/* Mobile non-drag accessible detent handle button (WCAG 2.5.7) + pointer drag */}
         {isMobile && (
           <div
-            className="flex shrink-0 items-center justify-center border-b"
+            data-sheet-drag="handle"
+            className={cn('flex shrink-0 items-center justify-center', !isCompactSheet && 'border-b')}
             style={{ borderColor: 'var(--hud-border)' }}
           >
             <button
@@ -389,11 +289,7 @@ export default function MapPanel({
                   ? t('panel.sheet.expand', language)
                   : t('panel.sheet.collapse', language)
               }
-              onClick={handleDetentButtonClick}
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onPointerCancel={handlePointerCancel}
+              onClick={() => onDetentChange(nextSheetDetent(detent, isShortViewport))}
               className="flex h-11 w-full items-center justify-center touch-none cursor-grab active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--map-brand)]"
             >
               <span

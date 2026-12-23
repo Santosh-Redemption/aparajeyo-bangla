@@ -161,11 +161,10 @@ describe('useMapStore lens, overlay & selection rules', () => {
     assert.equal(store.getState().panel.section, 'news');
   });
 
-  it('updates labels overlay without changing lens and enforces mutual exclusion for alerts/weather overlays', () => {
+  it('keeps place names on auto and enforces mutual exclusion for alerts/weather overlays', () => {
     const store = useMapStore;
     store.getState().setLens('food');
-    store.getState().setOverlay('labels', 'off');
-    assert.equal(store.getState().overlays.labels, 'off');
+    assert.equal(store.getState().overlays.labels, 'auto');
     assert.equal(store.getState().lens, 'food');
 
     store.getState().setOverlay('alerts', true);

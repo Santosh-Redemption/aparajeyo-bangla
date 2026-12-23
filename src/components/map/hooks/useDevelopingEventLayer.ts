@@ -2,7 +2,8 @@
 
 import { useEffect, useRef } from 'react';
 import { LngLatBounds, type GeoJSONSource, type Map as MapLibreMap } from 'maplibre-gl';
-import { computeV2MapPadding, resolveV2PanelCamera } from '@/lib/mapPadding';
+import { computeV2MapPadding } from '@/components/map/sheetPadding';
+import { resolveV2PanelCamera } from '@/lib/mapPadding';
 import { useMapStore } from '@/store/useMapStore';
 import {
   DEVELOPING_EVENT_PINS_SOURCE_ID,

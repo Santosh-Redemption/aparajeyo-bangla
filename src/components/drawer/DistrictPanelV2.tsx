@@ -569,7 +569,7 @@ export function DistrictPanelV2({
     >
       {/* Minimized compact header bar */}
       {panelMinimized ? (
-        <div className="flex items-center justify-between gap-2 shrink-0 px-4 py-2.5 md:h-10 md:gap-1 md:py-0 md:pr-1 md:pl-3">
+        <div data-sheet-drag className="flex items-center justify-between gap-2 shrink-0 px-4 py-2.5 md:h-10 md:gap-1 md:py-0 md:pr-1 md:pl-3">
           <h2
             id={headingId}
             tabIndex={-1}
@@ -614,7 +614,7 @@ export function DistrictPanelV2({
         </div>
       ) : (
         /* Neo-Brutalist Illustrated Hero Header + Overlapping Stamp Emblem */
-        <div className="shrink-0">
+        <div data-sheet-drag className="shrink-0">
           {/* Pastel-pop illustrated landscape banner (hidden at compact mobile peek) */}
           <div
             className={cn(
@@ -761,10 +761,11 @@ export function DistrictPanelV2({
         {/* Section tabs with electric-lime neo-brutalist highlighter indicator */}
         {!panelMinimized && (
           <div
+            data-sheet-drag
             className={cn(
               'shrink-0 border-y-2 border-[#111827]/12 dark:border-slate-200/15 px-3 py-1.5',
               isPeek &&
-                'max-md:flex max-md:flex-1 max-md:flex-col max-md:justify-center max-md:border-b-0 max-md:py-1 max-md:[@container(max-height:104px)]:hidden'
+                'max-md:flex max-md:flex-1 max-md:flex-col max-md:justify-center max-md:border-y-0 max-md:py-1 max-md:[@container(max-height:104px)]:hidden'
             )}
           >
             <div className="@container">

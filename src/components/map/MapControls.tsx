@@ -6,7 +6,8 @@ import { useMapStore } from '@/store/useMapStore';
 import { t } from '@/i18n/map';
 import { HudSurface, IconButton } from '@/components/hud/primitives';
 import { USER_MOVE } from '@/hooks/useMapUrlSync';
-import { computeV2MapPadding, resolveV2PanelCamera } from '@/lib/mapPadding';
+import { computeV2MapPadding } from '@/components/map/sheetPadding';
+import { resolveV2PanelCamera } from '@/lib/mapPadding';
 import { useMapInstance } from './MapContext';
 import { BANGLADESH_BOUNDS } from './layers';
 

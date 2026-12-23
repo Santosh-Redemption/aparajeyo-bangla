@@ -30,10 +30,13 @@ import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { Chip, HudSurface, Popover, ScrollRail } from '@/components/hud/primitives';
 import { cn } from '@/lib/utils';
+import LensFiltersHeader from './LensFiltersHeader';
 
 export interface TravelFilterStripV2Props {
   moreOpen: boolean;
   onMoreOpenChange: (open: boolean) => void;
+  /** Stacked layout for the phone Layers popover, with the "more" filters inline. */
+  embedded?: boolean;
 }
 
 /**
@@ -45,6 +48,7 @@ export interface TravelFilterStripV2Props {
 export default function TravelFilterStripV2({
   moreOpen,
   onMoreOpenChange,
+  embedded = false,
 }: TravelFilterStripV2Props) {
   const lens = useMapStore((s) => s.lens);
   const language = useMapStore((s) => s.language);
@@ -66,6 +70,7 @@ export default function TravelFilterStripV2({
   const setTravelDistrictPcode = useMapStore((s) => s.setTravelDistrictPcode);
   const setTravelSort = useMapStore((s) => s.setTravelSort);
   const setIsTravelListOpen = useMapStore((s) => s.setIsTravelListOpen);
+  const setLens = useMapStore((s) => s.setLens);
   const triggerTravelReload = useMapStore((s) => s.triggerTravelReload);
 
   if (lens !== 'travel') return null;
@@ -86,138 +91,14 @@ export default function TravelFilterStripV2({
     }
   };
 
-  return (
-    <div data-testid="travel-filter-bar" className="relative flex w-full min-w-0 flex-col gap-2">
-      <HudSurface
-        className="relative z-10 flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-0 max-md:w-full"
-        style={{ borderRadius: 'var(--radius-hud-control)' }}
-      >
-        {/* Shared ScrollRail: 24px fade only on sides with hidden chips */}
-        <ScrollRail className="-my-px min-w-0 gap-1.5 py-1 max-md:flex-1">
-          {/* Travel · {count} */}
-          <div
-            className="flex shrink-0 items-center gap-1.5 border-r pr-2.5 text-sm font-semibold"
-            style={{
-              borderColor: 'var(--hud-border)',
-              color: 'var(--lens-travel)',
-            }}
-          >
-            <Compass size={15} aria-hidden="true" />
-            <span>{t('lens.travel', language)}</span>
-            <span aria-hidden="true" className="text-[var(--hud-text-muted)]">
-              ·
-            </span>
-            {travelPinsStatus.loading ? (
-              <Loader2 size={13} className="animate-spin motion-reduce:animate-none text-[var(--hud-text-muted)]" />
-            ) : (
-              <span
-                data-testid="travel-filter-count"
-                className="tabular-nums text-[var(--hud-text)]"
-              >
-                {formatNumber(travelPinsStatus.totalCount, language)}
-              </span>
-            )}
-          </div>
-
-          {/* Travel vlogs toggle */}
-          <Chip
-            data-testid="travel-video-filter"
-            pressed={travelHasVideoOnly}
-            onClick={() => setTravelHasVideoOnly(!travelHasVideoOnly)}
-            className={
-              travelHasVideoOnly
-                ? 'bg-[var(--hud-text)] border-[var(--hud-text)] text-[var(--bg-primary)]'
-                : undefined
-            }
-          >
-            <Video size={14} aria-hidden="true" />
-            <span>{t('travel.videoFilter', language)}</span>
-          </Chip>
-
-          {/* Co-rendered News travel disruptions toggle (default ON) */}
-          <Chip
-            data-testid="travel-news-alerts-toggle"
-            pressed={travelShowNewsAlerts}
-            onClick={() => setTravelShowNewsAlerts(!travelShowNewsAlerts)}
-            className={
-              travelShowNewsAlerts
-                ? 'bg-[var(--lens-travel)] border-[var(--lens-travel)] text-white dark:text-slate-950'
-                : undefined
-            }
-          >
-            <AlertTriangle size={14} aria-hidden="true" />
-            <span>{t('travel.newsAlertsToggle', language)}</span>
-          </Chip>
-
-          {/* Active district filter chip ("Cox's Bazar ✕") */}
-          {districtLabel && (
-            <div
-              data-testid="travel-district-chip"
-              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border pl-3 pr-1.5 text-sm font-medium text-[var(--hud-text)]"
-              style={{
-                backgroundColor: 'var(--hud-bg)',
-                borderColor: 'var(--lens-travel)',
-              }}
-            >
-              <MapPin size={13} className="text-[var(--lens-travel)]" aria-hidden="true" />
-              <span>{districtLabel}</span>
-              <button
-                type="button"
-                data-testid="travel-district-clear"
-                onClick={() => setTravelDistrictPcode(null)}
-                aria-label={t('travel.clearDistrict', language)}
-                className="relative inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--hud-text-muted)] hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer before:absolute before:-inset-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
-              >
-                <X size={13} aria-hidden="true" />
-              </button>
-            </div>
-          )}
-        </ScrollRail>
-
-        {/* Filters ▾ Popover (categories, seasons, sort & list) */}
-        <div className="shrink-0">
-          <Popover
-            open={moreOpen}
-            onOpenChange={onMoreOpenChange}
-            side="bottom"
-            align="end"
-            disableEscapeKey
-            aria-label={t('travel.categoriesHeading', language)}
-            className="w-[316px] max-w-[calc(100vw-24px)] p-3"
-            trigger={(triggerProps) => (
-              <Chip
-                {...triggerProps}
-                data-testid="travel-more-toggle"
-                pressed={moreOpen || moreCount > 0}
-                className={
-                  moreCount > 0
-                    ? 'bg-[var(--lens-travel)] border-[var(--lens-travel)] text-white dark:text-slate-950'
-                    : undefined
-                }
-              >
-                <span>{t('travel.group.more', language)}</span>
-                {moreCount > 0 && (
-                  <span
-                    data-testid="travel-more-count"
-                    className="rounded-full bg-white/20 px-1.5 text-xs font-bold tabular-nums"
-                  >
-                    {formatNumber(moreCount, language)}
-                  </span>
-                )}
-                <ChevronDown
-                  size={14}
-                  aria-hidden="true"
-                  className={cn(
-                    'transition-transform duration-[var(--motion-fast)]',
-                    moreOpen && 'rotate-180'
-                  )}
-                />
-              </Chip>
-            )}
-          >
-            <div
+  const moreContent = (
+    <div
               data-testid="travel-more-popover"
-              className="flex max-h-[calc(100dvh-19rem)] flex-col gap-3 overflow-y-auto overscroll-contain md:max-h-none md:overflow-visible"
+              className={cn(
+                'flex flex-col gap-3',
+                !embedded &&
+                  'max-h-[calc(100dvh-19rem)] overflow-y-auto overscroll-contain md:max-h-none md:overflow-visible'
+              )}
             >
               {/* All 10 TravelCategory checkboxes */}
               <div className="flex flex-col gap-2">
@@ -376,12 +257,68 @@ export default function TravelFilterStripV2({
                 </div>
               </div>
             </div>
-          </Popover>
-        </div>
-      </HudSurface>
+  );
 
-      {/* Single status slot: strict priority error -> stale -> truncated -> empty */}
-      {statusKind && (
+  const toggleChips = (
+    <>
+    <Chip
+            data-testid="travel-video-filter"
+            pressed={travelHasVideoOnly}
+            onClick={() => setTravelHasVideoOnly(!travelHasVideoOnly)}
+            className={
+              travelHasVideoOnly
+                ? 'bg-[var(--hud-text)] border-[var(--hud-text)] text-[var(--bg-primary)]'
+                : undefined
+            }
+          >
+            <Video size={14} aria-hidden="true" />
+            <span>{t('travel.videoFilter', language)}</span>
+          </Chip>
+
+          {/* Co-rendered News travel disruptions toggle (default ON) */}
+          <Chip
+            data-testid="travel-news-alerts-toggle"
+            pressed={travelShowNewsAlerts}
+            onClick={() => setTravelShowNewsAlerts(!travelShowNewsAlerts)}
+            className={
+              travelShowNewsAlerts
+                ? 'bg-[var(--lens-travel)] border-[var(--lens-travel)] text-white dark:text-slate-950'
+                : undefined
+            }
+          >
+            <AlertTriangle size={14} aria-hidden="true" />
+            <span>{t('travel.newsAlertsToggle', language)}</span>
+          </Chip>
+    </>
+  );
+
+  const districtChip = (
+    districtLabel && (
+            <div
+              data-testid="travel-district-chip"
+              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border pl-3 pr-1.5 text-sm font-medium text-[var(--hud-text)]"
+              style={{
+                backgroundColor: 'var(--hud-bg)',
+                borderColor: 'var(--lens-travel)',
+              }}
+            >
+              <MapPin size={13} className="text-[var(--lens-travel)]" aria-hidden="true" />
+              <span>{districtLabel}</span>
+              <button
+                type="button"
+                data-testid="travel-district-clear"
+                onClick={() => setTravelDistrictPcode(null)}
+                aria-label={t('travel.clearDistrict', language)}
+                className="relative inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--hud-text-muted)] hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer before:absolute before:-inset-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
+            </div>
+          )
+  );
+
+  const statusSlot = (
+    statusKind && (
         <div
           data-testid="travel-status-slot"
           data-status-kind={statusKind}
@@ -436,7 +373,127 @@ export default function TravelFilterStripV2({
             {statusKind === 'empty' && <span>{t('travel.empty', language)}</span>}
           </HudSurface>
         </div>
-      )}
+      )
+  );
+
+  if (embedded) {
+    return (
+      <div data-testid="travel-filter-bar" className="flex min-w-0 flex-col gap-2">
+        <LensFiltersHeader
+          icon={Compass}
+          title={t('lens.travel', language)}
+          count={formatNumber(travelPinsStatus.totalCount, language)}
+          countTestId="travel-filter-count"
+          color="var(--lens-travel)"
+          onClear={() => {
+            clearTravelCategories();
+            clearTravelSeasons();
+            setTravelHasVideoOnly(false);
+            setTravelShowNewsAlerts(true);
+            setTravelDistrictPcode(null);
+            setTravelSort('default');
+          }}
+          clearTestId="travel-filters-clear"
+          onTurnOff={() => setLens('map')}
+          turnOffLabel={t('hud.turnOffLens', language, { lens: t('lens.travel', language) })}
+          turnOffTestId="travel-lens-off"
+        />
+        <div className="flex flex-wrap items-center gap-2 [&>button]:min-h-11">
+          {toggleChips}
+          {districtChip}
+        </div>
+        <div className="empty:hidden [&_button]:min-h-11">{statusSlot}</div>
+        {moreContent}
+      </div>
+    );
+  }
+
+  return (
+    <div data-testid="travel-filter-bar" className="relative flex w-full min-w-0 flex-col gap-2">
+      <HudSurface
+        className="relative z-10 flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-0 max-md:w-full"
+        style={{ borderRadius: 'var(--radius-hud-control)' }}
+      >
+        {/* Shared ScrollRail: 24px fade only on sides with hidden chips */}
+        <ScrollRail className="-my-px min-w-0 gap-1.5 py-1 max-md:flex-1">
+          {/* Travel · {count} */}
+          <div
+            className="flex shrink-0 items-center gap-1.5 border-r pr-2.5 text-sm font-semibold"
+            style={{
+              borderColor: 'var(--hud-border)',
+              color: 'var(--lens-travel)',
+            }}
+          >
+            <Compass size={15} aria-hidden="true" />
+            <span>{t('lens.travel', language)}</span>
+            <span aria-hidden="true" className="text-[var(--hud-text-muted)]">
+              ·
+            </span>
+            {travelPinsStatus.loading ? (
+              <Loader2 size={13} className="animate-spin motion-reduce:animate-none text-[var(--hud-text-muted)]" />
+            ) : (
+              <span
+                data-testid="travel-filter-count"
+                className="tabular-nums text-[var(--hud-text)]"
+              >
+                {formatNumber(travelPinsStatus.totalCount, language)}
+              </span>
+            )}
+          </div>
+
+          {toggleChips}
+          {/* Active district filter chip ("Cox's Bazar ✕") */}
+          {districtChip}
+        </ScrollRail>
+
+        {/* Filters ▾ Popover (categories, seasons, sort & list) */}
+        <div className="shrink-0">
+          <Popover
+            open={moreOpen}
+            onOpenChange={onMoreOpenChange}
+            side="bottom"
+            align="end"
+            disableEscapeKey
+            aria-label={t('travel.categoriesHeading', language)}
+            className="w-[316px] max-w-[calc(100vw-24px)] p-3"
+            trigger={(triggerProps) => (
+              <Chip
+                {...triggerProps}
+                data-testid="travel-more-toggle"
+                pressed={moreOpen || moreCount > 0}
+                className={
+                  moreCount > 0
+                    ? 'bg-[var(--lens-travel)] border-[var(--lens-travel)] text-white dark:text-slate-950'
+                    : undefined
+                }
+              >
+                <span>{t('travel.group.more', language)}</span>
+                {moreCount > 0 && (
+                  <span
+                    data-testid="travel-more-count"
+                    className="rounded-full bg-white/20 px-1.5 text-xs font-bold tabular-nums"
+                  >
+                    {formatNumber(moreCount, language)}
+                  </span>
+                )}
+                <ChevronDown
+                  size={14}
+                  aria-hidden="true"
+                  className={cn(
+                    'transition-transform duration-[var(--motion-fast)]',
+                    moreOpen && 'rotate-180'
+                  )}
+                />
+              </Chip>
+            )}
+          >
+            {moreContent}
+          </Popover>
+        </div>
+      </HudSurface>
+
+      {/* Single status slot: strict priority error -> stale -> truncated -> empty */}
+      {statusSlot}
     </div>
   );
 }

@@ -29,12 +29,8 @@ import {
 } from '@/components/onboarding';
 import { useProgressionTracker } from '@/hooks/useProgressionTracker';
 import { useProgressionStore } from '@/store/useProgressionStore';
-import {
-  computeV2MapPadding,
-  computeV2PanelInsets,
-  followMapPadding,
-  resolveV2PanelCamera,
-} from '@/lib/mapPadding';
+import { computeV2MapPadding, computeV2PanelInsets } from '@/components/map/sheetPadding';
+import { followMapPadding, resolveV2PanelCamera } from '@/lib/mapPadding';
 import { t } from '@/i18n/map';
 import type { PriorityIssue } from '@/types';
 import { cn } from '@/lib/utils';
@@ -982,7 +978,7 @@ export default function MapHudV2({
         </div>
 
         {/* Filters zone (<1024px: stacked directly below search; food or travel lens) */}
-        {!isDesktopWide && hasFilters && (
+        {isTablet && hasFilters && (
           <div
             data-testid={
               lens === 'travel' ? 'mobile-travel-filters-row' : 'mobile-food-filters-row'
@@ -1006,7 +1002,7 @@ export default function MapHudV2({
         )}
 
         {/* Weather filter strip on <1024px */}
-        {showWeatherFilters && !isDesktopWide && !hasFilters && (
+        {showWeatherFilters && isTablet && !hasFilters && (
           <div
             data-testid="weather-filters-row"
             data-hud-zone="filters"
@@ -1018,7 +1014,7 @@ export default function MapHudV2({
         )}
 
         {/* Alerts filter strip when Alerts overlay is active alongside Food/Weather or on <1024px */}
-        {showAlertsFilters && (!isDesktopWide || hasFilters || showWeatherFilters) && (
+        {showAlertsFilters && !isMobile && (!isDesktopWide || hasFilters || showWeatherFilters) && (
           <div
             data-testid="alerts-filters-row"
             data-hud-zone={hasFilters || showWeatherFilters ? 'alerts-filters' : 'filters'}
@@ -1087,6 +1083,7 @@ export default function MapHudV2({
                   onOpenChange={handleLayersChange}
                   activeAlertCount={alertIssues.length}
                   alertsStatus={alertsStatus}
+                  isMobile={isMobile}
                 />
               )
             }

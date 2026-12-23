@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CloudRain, Layers, MapPin, Stamp } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { AlertTriangle, CloudRain, Layers, Stamp } from 'lucide-react';
 import { getDataStatus, type DataSourceStatus } from '@/config/dataStatus';
 import {
   MAP_REGISTRY,
@@ -17,12 +18,17 @@ import {
   Popover,
   SegmentedControl,
   Switch,
-  type SegmentedOption,
 } from '@/components/hud/primitives';
 import { formatNumber, t } from '@/i18n/map';
 import { cn } from '@/lib/utils';
 import DevelopingEventsSection, { useActiveDevelopingEvents } from './DevelopingEventsSection';
 import MapKeyV2 from './MapKeyV2';
+import { countActiveFilters } from './lensFilters';
+import type { WeatherUiMetric } from '@/lib/weatherUi';
+
+const FoodFilterStripV2 = dynamic(() => import('./FoodFilterStripV2'), { ssr: false });
+const TravelFilterStripV2 = dynamic(() => import('./TravelFilterStripV2'), { ssr: false });
+const AlertsFilterStripV2 = dynamic(() => import('./AlertsFilterStripV2'), { ssr: false });
 
 export interface LayersMenuProps {
   open: boolean;
@@ -30,6 +36,8 @@ export interface LayersMenuProps {
   activeAlertCount?: number | null;
   alertsStatus?: DataSourceStatus;
   entries?: readonly MapRegistryEntry[];
+  /** Phones have no filter row under the search: the active lens's filters live in here. */
+  isMobile?: boolean;
 }
 
 /**
@@ -43,7 +51,17 @@ export default function LayersMenu({
   activeAlertCount: providedAlertCount,
   alertsStatus: providedAlertsStatus,
   entries = MAP_REGISTRY,
+  isMobile = false,
 }: LayersMenuProps) {
+  const lens = useMapStore((s) => s.lens);
+  const weatherMetric = useMapStore((s) => s.weatherMetric);
+  const setWeatherMetric = useMapStore((s) => s.setWeatherMetric);
+  const filterCount = useMapStore(countActiveFilters);
+  const lensFailed = useMapStore(
+    (s) =>
+      (s.lens === 'food' && s.foodPinsStatus.error !== null) ||
+      (s.lens === 'travel' && s.travelPinsStatus.error !== null)
+  );
   const overlays = useMapStore((s) => s.overlays);
   const setOverlay = useMapStore((s) => s.setOverlay);
   const language = useMapStore((s) => s.language);
@@ -67,7 +85,6 @@ export default function LayersMenu({
   );
   const showAlertsOverlay = visibleOverlays.some((e) => e.id === 'alerts');
   const showWeatherOverlay = visibleOverlays.some((e) => e.id === 'weather');
-  const showLabelsOverlay = visibleOverlays.some((e) => e.id === 'labels');
   const [fetchedAlertCount, setFetchedAlertCount] = useState<number | null>(null);
   const liveAlertCount = alertsStoreStatus.unsupported
     ? 0
@@ -95,25 +112,25 @@ export default function LayersMenu({
     };
   }, [hasLiveNewsApi, providedAlertCount, alertsStatus]);
 
-  const labelOptions = useMemo<readonly SegmentedOption<'auto' | 'off'>[]>(
-    () => [
-      {
-        value: 'auto',
-        label: t('hud.auto', language),
-        testId: 'layers-labels-auto',
-      },
-      {
-        value: 'off',
-        label: t('hud.off', language),
-        testId: 'layers-labels-off',
-      },
-    ],
-    [language]
-  );
-
   const hasDevelopingEvents = useActiveDevelopingEvents().length > 0;
   const overlayOn = overlays.alerts || Boolean(overlays.weather);
   const layersLabel = t('hud.layers', language);
+  const badgeCount = isMobile ? filterCount : 0;
+  const showError = isMobile && lensFailed;
+  const showAlertsFilters = isMobile && overlays.alerts && alertsStatus !== 'hidden';
+  const hasLensFilters =
+    isMobile && (lens === 'food' || lens === 'travel' || showAlertsFilters);
+  const buttonName = [
+    layersLabel,
+    hasDevelopingEvents
+      ? language === 'bn'
+        ? 'চলমান ঘটনা আছে'
+        : 'developing events active'
+      : null,
+    badgeCount > 0 ? t('hud.filtersActive', language, { n: badgeCount }) : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
 
   return (
     <Popover
@@ -129,30 +146,36 @@ export default function LayersMenu({
         <IconButton
           {...triggerProps}
           data-testid="layers-menu-toggle"
-          aria-label={
-            hasDevelopingEvents
-              ? `${layersLabel}, ${language === 'bn' ? 'চলমান ঘটনা আছে' : 'developing events active'}`
-              : layersLabel
-          }
+          aria-label={buttonName}
           tooltip={layersLabel}
           tooltipSide="right"
           active={open || overlayOn}
           className="relative"
         >
           <Layers size={18} aria-hidden="true" />
-          {/* One dot: a developing event first, else the overlay that tints the button */}
-          {(hasDevelopingEvents || overlayOn) && (
+          {/* One dot: a developing event first, else a failed lens or the overlay that tints the button */}
+          {(hasDevelopingEvents || showError || (overlayOn && badgeCount === 0)) && (
             <span
               aria-hidden="true"
               data-testid={hasDevelopingEvents ? 'layers-developing-dot' : undefined}
               className="absolute top-2 right-2 h-2 w-2 rounded-full ring-2 ring-[var(--hud-solid)]"
               style={{
                 backgroundColor:
-                  hasDevelopingEvents || overlays.alerts
+                  hasDevelopingEvents || showError || overlays.alerts
                     ? 'var(--alert-critical)'
                     : 'var(--map-brand)',
               }}
             />
+          )}
+          {/* Phone filter count, in its own corner so the dot never hides it */}
+          {badgeCount > 0 && (
+            <span
+              aria-hidden="true"
+              data-testid="layers-filter-badge"
+              className="absolute bottom-0.5 right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--hud-text)] px-1 text-[10px] font-bold leading-none tabular-nums text-[var(--bg-primary)]"
+            >
+              {formatNumber(badgeCount, language)}
+            </span>
           )}
         </IconButton>
       )}
@@ -163,6 +186,23 @@ export default function LayersMenu({
             {t('hud.layers', language)}
           </h2>
         </div>
+
+        {hasLensFilters && (
+          <div
+            data-testid="layers-lens-filters"
+            className="flex min-w-0 flex-col gap-3 border-b border-[var(--hud-border)] pb-3"
+          >
+            {lens === 'food' && (
+              <FoodFilterStripV2 embedded moreOpen onMoreOpenChange={onOpenChange} />
+            )}
+            {lens === 'travel' && (
+              <TravelFilterStripV2 embedded moreOpen onMoreOpenChange={onOpenChange} />
+            )}
+            {showAlertsFilters && (
+              <AlertsFilterStripV2 embedded moreOpen onMoreOpenChange={onOpenChange} />
+            )}
+          </div>
+        )}
 
         {/* Alerts overlay toggle with live active count (omitted if alerts source is hidden) */}
         {showAlertsOverlay && (
@@ -229,6 +269,28 @@ export default function LayersMenu({
               }
             />
 
+            {isMobile && overlays.weather && (
+              <SegmentedControl<WeatherUiMetric>
+                data-testid="layers-weather-metric"
+                aria-label={t('weather.metricGroupLabel', language)}
+                options={[
+                  {
+                    value: 'rain',
+                    label: t('weather.metric.rain', language),
+                    testId: 'weather-metric-rain',
+                  },
+                  {
+                    value: 'temp',
+                    label: t('weather.metric.temp', language),
+                    testId: 'weather-metric-temp',
+                  },
+                ]}
+                value={weatherMetric}
+                onChange={setWeatherMetric}
+                fullWidth
+                className="shadow-none"
+              />
+            )}
           </>
         )}
 
@@ -259,30 +321,6 @@ export default function LayersMenu({
             </>
           }
         />
-
-        {/* Place names overlay (Auto / Off) */}
-        {showLabelsOverlay && (
-          <div className="flex flex-col gap-1.5 px-1 pb-1">
-            <div className="flex items-center gap-2 text-sm font-medium text-[var(--hud-text)]">
-              <MapPin
-                size={16}
-                className="shrink-0 text-[var(--hud-text-muted)]"
-                aria-hidden="true"
-              />
-              <span>{t('overlay.labels', language)}</span>
-            </div>
-
-            <SegmentedControl<'auto' | 'off'>
-              data-testid="layers-labels-control"
-              aria-label={t('overlay.labels', language)}
-              options={labelOptions}
-              value={overlays.labels}
-              onChange={(next) => setOverlay('labels', next)}
-              fullWidth
-              className="shadow-none"
-            />
-          </div>
-        )}
 
         {hasDevelopingEvents && (
           <>

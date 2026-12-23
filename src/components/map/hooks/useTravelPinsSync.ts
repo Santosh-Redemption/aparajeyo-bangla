@@ -13,7 +13,7 @@ import {
 } from '@/services/travelClient';
 import { isValidAdm2Pcode } from '@/lib/foodGeo';
 import { computeValidTravelBbox } from '@/lib/travelMeta';
-import { computeV2MapPadding } from '@/lib/mapPadding';
+import { computeV2MapPadding } from '@/components/map/sheetPadding';
 import { t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 

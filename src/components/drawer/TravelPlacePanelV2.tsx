@@ -460,6 +460,7 @@ export function TravelPlacePanelV2({
     <div data-testid="travel-place-panel-body" className="flex min-h-0 flex-1 flex-col">
       {/* Header */}
       <div
+        data-sheet-drag
         className="flex items-start justify-between gap-3 border-b p-5 shrink-0"
         style={{ borderColor: 'var(--hud-border)' }}
       >

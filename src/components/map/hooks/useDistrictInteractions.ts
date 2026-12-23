@@ -30,7 +30,8 @@ import {
 import { formatCompactNumber, formatDecimal, t } from '@/i18n/map';
 import { getDataStatus } from '@/config/dataStatus';
 import { USER_MOVE } from '@/hooks/useMapUrlSync';
-import { computeV2MapPadding, resolveV2PanelCamera } from '@/lib/mapPadding';
+import { computeV2MapPadding } from '@/components/map/sheetPadding';
+import { resolveV2PanelCamera } from '@/lib/mapPadding';
 import { parseV2UrlState } from '@/lib/mapUrlState';
 import { TRAVEL_CATEGORY_COLOR, getTravelCategoryLabel } from '@/lib/travelMeta';
 import { useMapStore } from '@/store/useMapStore';

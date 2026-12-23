@@ -28,10 +28,13 @@ import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { Chip, HudSurface, Popover, ScrollRail } from '@/components/hud/primitives';
 import { cn } from '@/lib/utils';
+import LensFiltersHeader from './LensFiltersHeader';
 
 export interface FoodFilterStripV2Props {
   moreOpen: boolean;
   onMoreOpenChange: (open: boolean) => void;
+  /** Stacked layout for the phone Layers popover, with the "more" filters inline. */
+  embedded?: boolean;
 }
 
 /**
@@ -43,6 +46,7 @@ export interface FoodFilterStripV2Props {
 export default function FoodFilterStripV2({
   moreOpen,
   onMoreOpenChange,
+  embedded = false,
 }: FoodFilterStripV2Props) {
   const lens = useMapStore((s) => s.lens);
   const language = useMapStore((s) => s.language);
@@ -60,6 +64,7 @@ export default function FoodFilterStripV2({
   const setFoodDistrictPcode = useMapStore((s) => s.setFoodDistrictPcode);
   const setFoodSort = useMapStore((s) => s.setFoodSort);
   const setIsFoodListOpen = useMapStore((s) => s.setIsFoodListOpen);
+  const setLens = useMapStore((s) => s.setLens);
   const triggerFoodReload = useMapStore((s) => s.triggerFoodReload);
 
   if (lens !== 'food') return null;
@@ -80,123 +85,14 @@ export default function FoodFilterStripV2({
     }
   };
 
-  return (
-    <div data-testid="food-filter-bar" className="relative flex w-full min-w-0 flex-col gap-2">
-      <HudSurface
-        className="relative z-10 flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-0 max-md:w-full"
-        style={{ borderRadius: 'var(--radius-hud-control)' }}
-      >
-        {/* Shared ScrollRail: 24px fade only on sides with hidden chips */}
-        <ScrollRail className="-my-px min-w-0 gap-1.5 py-1 max-md:flex-1">
-          {/* Food · {count} */}
-          <div
-            className="flex shrink-0 items-center gap-1.5 border-r pr-2.5 text-sm font-semibold"
-            style={{
-              borderColor: 'var(--hud-border)',
-              color: 'var(--lens-food)',
-            }}
-          >
-            <Utensils size={15} aria-hidden="true" />
-            <span>{t('lens.food', language)}</span>
-            <span aria-hidden="true" className="text-[var(--hud-text-muted)]">
-              ·
-            </span>
-            {foodPinsStatus.loading ? (
-              <Loader2 size={13} className="animate-spin motion-reduce:animate-none text-[var(--hud-text-muted)]" />
-            ) : (
-              <span
-                data-testid="food-filter-count"
-                className="tabular-nums text-[var(--hud-text)]"
-              >
-                {formatNumber(foodPinsStatus.totalCount, language)}
-              </span>
-            )}
-          </div>
-
-          {/* Video reviews toggle */}
-          <Chip
-            data-testid="food-video-filter"
-            pressed={foodHasVideoOnly}
-            onClick={() => setFoodHasVideoOnly(!foodHasVideoOnly)}
-            className={
-              foodHasVideoOnly
-                ? 'bg-[var(--hud-text)] border-[var(--hud-text)] text-[var(--bg-primary)]'
-                : undefined
-            }
-          >
-            <Video size={14} aria-hidden="true" />
-            <span>{t('food.videoFilter', language)}</span>
-          </Chip>
-
-          {/* Active district filter chip ("Dhaka ✕" / "ঢাকা ✕") */}
-          {districtLabel && (
-            <div
-              data-testid="food-district-chip"
-              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border pl-3 pr-1.5 text-sm font-medium text-[var(--hud-text)]"
-              style={{
-                backgroundColor: 'var(--hud-bg)',
-                borderColor: 'var(--map-brand)',
-              }}
-            >
-              <MapPin size={13} className="text-[var(--map-brand)]" aria-hidden="true" />
-              <span>{districtLabel}</span>
-              <button
-                type="button"
-                data-testid="food-district-clear"
-                onClick={() => setFoodDistrictPcode(null)}
-                aria-label={t('food.clearDistrict', language)}
-                className="relative inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--hud-text-muted)] hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer before:absolute before:-inset-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
-              >
-                <X size={13} aria-hidden="true" />
-              </button>
-            </div>
-          )}
-        </ScrollRail>
-
-        {/* More ▾ Popover (anchored outside overflow-x-auto so it is never clipped) */}
-        <div className="shrink-0">
-          <Popover
-            open={moreOpen}
-            onOpenChange={onMoreOpenChange}
-            side="bottom"
-            align="end"
-            disableEscapeKey
-            aria-label={t('food.moreCategoriesHeading', language)}
-            className="w-[300px] max-w-[calc(100vw-24px)] p-3"
-            trigger={(triggerProps) => (
-              <Chip
-                {...triggerProps}
-                data-testid="food-more-toggle"
-                pressed={moreOpen || moreCount > 0}
-                className={
-                  moreCount > 0
-                    ? 'bg-[var(--lens-food)] border-[var(--lens-food)] text-white dark:text-slate-950'
-                    : undefined
-                }
-              >
-                <span>{t('food.group.more', language)}</span>
-                {moreCount > 0 && (
-                  <span
-                    data-testid="food-more-count"
-                    className="rounded-full bg-white/20 px-1.5 text-xs font-bold tabular-nums"
-                  >
-                    {formatNumber(moreCount, language)}
-                  </span>
-                )}
-                <ChevronDown
-                  size={14}
-                  aria-hidden="true"
-                  className={cn(
-                    'transition-transform duration-[var(--motion-fast)]',
-                    moreOpen && 'rotate-180'
-                  )}
-                />
-              </Chip>
-            )}
-          >
-            <div
+  const moreContent = (
+    <div
               data-testid="food-more-popover"
-              className="flex max-h-[calc(100dvh-19rem)] flex-col gap-3 overflow-y-auto overscroll-contain md:max-h-none md:overflow-visible"
+              className={cn(
+                'flex flex-col gap-3',
+                !embedded &&
+                  'max-h-[calc(100dvh-19rem)] overflow-y-auto overscroll-contain md:max-h-none md:overflow-visible'
+              )}
             >
               {/* All 9 backend categories grouped cleanly, synced live with chips */}
               <div className="flex flex-col gap-2">
@@ -327,12 +223,51 @@ export default function FoodFilterStripV2({
                 </div>
               </div>
             </div>
-          </Popover>
-        </div>
-      </HudSurface>
+  );
 
-      {/* Single status slot: strict priority error → stale → truncated → empty */}
-      {statusKind && (
+  const toggleChips = (
+    <Chip
+            data-testid="food-video-filter"
+            pressed={foodHasVideoOnly}
+            onClick={() => setFoodHasVideoOnly(!foodHasVideoOnly)}
+            className={
+              foodHasVideoOnly
+                ? 'bg-[var(--hud-text)] border-[var(--hud-text)] text-[var(--bg-primary)]'
+                : undefined
+            }
+          >
+            <Video size={14} aria-hidden="true" />
+            <span>{t('food.videoFilter', language)}</span>
+          </Chip>
+  );
+
+  const districtChip = (
+    districtLabel && (
+            <div
+              data-testid="food-district-chip"
+              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border pl-3 pr-1.5 text-sm font-medium text-[var(--hud-text)]"
+              style={{
+                backgroundColor: 'var(--hud-bg)',
+                borderColor: 'var(--map-brand)',
+              }}
+            >
+              <MapPin size={13} className="text-[var(--map-brand)]" aria-hidden="true" />
+              <span>{districtLabel}</span>
+              <button
+                type="button"
+                data-testid="food-district-clear"
+                onClick={() => setFoodDistrictPcode(null)}
+                aria-label={t('food.clearDistrict', language)}
+                className="relative inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--hud-text-muted)] hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer before:absolute before:-inset-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
+            </div>
+          )
+  );
+
+  const statusSlot = (
+    statusKind && (
         <div
           data-testid="food-status-slot"
           data-status-kind={statusKind}
@@ -387,7 +322,125 @@ export default function FoodFilterStripV2({
             {statusKind === 'empty' && <span>{t('food.empty', language)}</span>}
           </HudSurface>
         </div>
-      )}
+      )
+  );
+
+  if (embedded) {
+    return (
+      <div data-testid="food-filter-bar" className="flex min-w-0 flex-col gap-2">
+        <LensFiltersHeader
+          icon={Utensils}
+          title={t('lens.food', language)}
+          count={formatNumber(foodPinsStatus.totalCount, language)}
+          countTestId="food-filter-count"
+          color="var(--lens-food)"
+          onClear={() => {
+            clearFoodCategories();
+            setFoodHasVideoOnly(false);
+            setFoodDistrictPcode(null);
+            setFoodSort('default');
+          }}
+          clearTestId="food-filters-clear"
+          onTurnOff={() => setLens('map')}
+          turnOffLabel={t('hud.turnOffLens', language, { lens: t('lens.food', language) })}
+          turnOffTestId="food-lens-off"
+        />
+        <div className="flex flex-wrap items-center gap-2 [&>button]:min-h-11">
+          {toggleChips}
+          {districtChip}
+        </div>
+        <div className="empty:hidden [&_button]:min-h-11">{statusSlot}</div>
+        {moreContent}
+      </div>
+    );
+  }
+
+  return (
+    <div data-testid="food-filter-bar" className="relative flex w-full min-w-0 flex-col gap-2">
+      <HudSurface
+        className="relative z-10 flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-0 max-md:w-full"
+        style={{ borderRadius: 'var(--radius-hud-control)' }}
+      >
+        {/* Shared ScrollRail: 24px fade only on sides with hidden chips */}
+        <ScrollRail className="-my-px min-w-0 gap-1.5 py-1 max-md:flex-1">
+          {/* Food · {count} */}
+          <div
+            className="flex shrink-0 items-center gap-1.5 border-r pr-2.5 text-sm font-semibold"
+            style={{
+              borderColor: 'var(--hud-border)',
+              color: 'var(--lens-food)',
+            }}
+          >
+            <Utensils size={15} aria-hidden="true" />
+            <span>{t('lens.food', language)}</span>
+            <span aria-hidden="true" className="text-[var(--hud-text-muted)]">
+              ·
+            </span>
+            {foodPinsStatus.loading ? (
+              <Loader2 size={13} className="animate-spin motion-reduce:animate-none text-[var(--hud-text-muted)]" />
+            ) : (
+              <span
+                data-testid="food-filter-count"
+                className="tabular-nums text-[var(--hud-text)]"
+              >
+                {formatNumber(foodPinsStatus.totalCount, language)}
+              </span>
+            )}
+          </div>
+
+          {toggleChips}
+          {/* Active district filter chip ("Dhaka ✕" / "ঢাকা ✕") */}
+          {districtChip}
+        </ScrollRail>
+
+        {/* More ▾ Popover (anchored outside overflow-x-auto so it is never clipped) */}
+        <div className="shrink-0">
+          <Popover
+            open={moreOpen}
+            onOpenChange={onMoreOpenChange}
+            side="bottom"
+            align="end"
+            disableEscapeKey
+            aria-label={t('food.moreCategoriesHeading', language)}
+            className="w-[300px] max-w-[calc(100vw-24px)] p-3"
+            trigger={(triggerProps) => (
+              <Chip
+                {...triggerProps}
+                data-testid="food-more-toggle"
+                pressed={moreOpen || moreCount > 0}
+                className={
+                  moreCount > 0
+                    ? 'bg-[var(--lens-food)] border-[var(--lens-food)] text-white dark:text-slate-950'
+                    : undefined
+                }
+              >
+                <span>{t('food.group.more', language)}</span>
+                {moreCount > 0 && (
+                  <span
+                    data-testid="food-more-count"
+                    className="rounded-full bg-white/20 px-1.5 text-xs font-bold tabular-nums"
+                  >
+                    {formatNumber(moreCount, language)}
+                  </span>
+                )}
+                <ChevronDown
+                  size={14}
+                  aria-hidden="true"
+                  className={cn(
+                    'transition-transform duration-[var(--motion-fast)]',
+                    moreOpen && 'rotate-180'
+                  )}
+                />
+              </Chip>
+            )}
+          >
+            {moreContent}
+          </Popover>
+        </div>
+      </HudSurface>
+
+      {/* Single status slot: strict priority error → stale → truncated → empty */}
+      {statusSlot}
     </div>
   );
 }

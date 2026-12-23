@@ -17,7 +17,8 @@ import {
   mergeAlertsOverlayWithNational,
 } from '@/lib/alerts';
 import { districtPcodeToSlug } from '@/lib/districtPcodes';
-import { computeV2MapPadding, resolveV2PanelCamera } from '@/lib/mapPadding';
+import { computeV2MapPadding } from '@/components/map/sheetPadding';
+import { resolveV2PanelCamera } from '@/lib/mapPadding';
 import { formatNumber } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import type { SeverityLevel } from '@/types';

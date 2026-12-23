@@ -5,7 +5,7 @@ import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import type { FoodClientErrorCode, FoodPinsFeatureCollection } from '@/features/food';
 import { getFoodService, isFoodApiError, subscribeFoodStale } from '@/services/foodClient';
 import { computeValidFoodBbox, isValidAdm2Pcode } from '@/lib/foodGeo';
-import { computeV2MapPadding } from '@/lib/mapPadding';
+import { computeV2MapPadding } from '@/components/map/sheetPadding';
 import { t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 

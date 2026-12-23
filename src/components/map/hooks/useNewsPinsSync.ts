@@ -8,7 +8,8 @@ import {
   type NewsDaySliceFeatureCollection,
 } from '@/features/news';
 import { getNewsService, isNewsApiError } from '@/services/newsClient';
-import { computeV2MapPadding, resolveV2PanelCamera } from '@/lib/mapPadding';
+import { computeV2MapPadding } from '@/components/map/sheetPadding';
+import { resolveV2PanelCamera } from '@/lib/mapPadding';
 import { useMapStore } from '@/store/useMapStore';
 import { EMPTY_GEOJSON, applyNewsCountsToCentroids } from '../layers';
 

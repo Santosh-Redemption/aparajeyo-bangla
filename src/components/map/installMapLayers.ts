@@ -144,7 +144,6 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
   const showTravelNewsAlerts =
     ctx.lens === 'travel' && Boolean(ctx.travelShowNewsAlerts);
   const showNewsPins = showNews || showTravelNewsAlerts;
-  const showLabels = ctx.overlays.labels === 'auto';
   const showFood = ctx.lens === 'food';
   const showTravel = ctx.lens === 'travel';
   const exploredSlugs = ctx.exploredDistrictSlugs ?? [];
@@ -393,7 +392,6 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
   }
 
   if (map.getLayer('civic-labels')) {
-    map.setLayoutProperty('civic-labels', 'visibility', showLabels ? 'visible' : 'none');
     map.setLayoutProperty('civic-labels', 'text-field', [
       'get',
       ctx.language === 'bn' ? 'district_name_bn' : 'district_name',
