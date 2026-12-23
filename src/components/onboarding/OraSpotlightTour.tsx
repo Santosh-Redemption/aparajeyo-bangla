@@ -335,14 +335,7 @@ export function OraSpotlightTour({
           )}
         >
           <div className="flex items-center gap-3">
-            <div
-              className={cn(
-                'flex h-15 w-15 shrink-0 items-center justify-center rounded-2xl border',
-                isDark
-                  ? 'border-amber-400/35 bg-amber-500/15'
-                  : 'border-amber-300 bg-amber-100/80'
-              )}
-            >
+            <div className="shrink-0">
               <TigerCompanion state="celebrate" theme={theme} size={52} />
             </div>
             <div className="min-w-0 flex-1">
@@ -484,20 +477,17 @@ export function OraSpotlightTour({
         <div className="flex items-center justify-between gap-2">
           <span
             className={cn(
-              'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums',
+              'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums',
               DISPLAY_FONT,
               isDark
                 ? 'bg-amber-500/18 text-amber-300'
                 : 'bg-amber-400/25 text-amber-900'
             )}
           >
-            <Sparkles size={12} className="text-amber-500" aria-hidden="true" />
-            <span>
-              {t('onboarding.starterHeading', language, {
-                done: stepIndex,
-                total: STARTER_STEPS.length,
-              })}
-            </span>
+            {t('onboarding.starterHeading', language, {
+              done: stepIndex,
+              total: STARTER_STEPS.length,
+            })}
           </span>
 
           <div className="flex items-center gap-1" aria-hidden="true">
@@ -555,18 +545,11 @@ export function OraSpotlightTour({
 
         {/* Flying Ora + Live Step Instruction */}
         <div className="mt-2.5 flex items-start gap-3">
-          <div
-            className={cn(
-              'flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border',
-              isDark
-                ? 'border-amber-400/25 bg-amber-500/12'
-                : 'border-amber-300/80 bg-amber-100/75'
-            )}
-          >
+          <div className="shrink-0 pt-0.5">
             <TigerCompanion
               state={celebratingStep ? 'celebrate' : 'guide'}
               theme={theme}
-              size={48}
+              size={50}
             />
           </div>
           <div className="min-w-0 flex-1">

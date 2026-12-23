@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
-  Building,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -480,11 +479,6 @@ export function DistrictPanelV2({
     : (liveDistrictNewsCount ??
       (loadedNewsCount?.key === newsCountKey ? loadedNewsCount.count : null));
   const portalAlertsHref = safeHttpUrl(getPortalAlertsUrl());
-  const overviewText = detail
-    ? language === 'bn'
-      ? detail.civic.overviewBn
-      : detail.civic.overviewEn
-    : '';
 
   const adminFacts = useMemo(
     () => (detail ? filterPresentAdminFacts(detail.civic.adminInfo, language) : []),
@@ -761,23 +755,6 @@ export function DistrictPanelV2({
           {/* Overview Tab */}
           {!loading && detail && activeSection === 'overview' && (
             <div data-testid="district-section-overview" className="space-y-3 pb-4">
-              {isPresentValue(overviewText) && (
-                <section className={cn(CARD_SURFACE_CLASS, 'p-4 space-y-3')}>
-                  <CardSectionHeader
-                    icon={Building}
-                    title={t('overview.districtOverview', language)}
-                  />
-                  <p
-                    className={cn(
-                      'text-sm leading-relaxed text-[var(--hud-text)]',
-                      isBangla && 'leading-[1.7]'
-                    )}
-                  >
-                    {overviewText}
-                  </p>
-                </section>
-              )}
-
               {detail.civic.emergencyNumbers.length > 0 && (
                 <section className={cn(CARD_SURFACE_CLASS, 'p-4 space-y-2')}>
                   <CardSectionHeader
