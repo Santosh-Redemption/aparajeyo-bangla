@@ -786,3 +786,96 @@
     animation-duration: 0ms !important;
   }
 }
+
+/* ─── Shared Pin Bloom Overlay (Food, Travel & Alerts) ─────── */
+.pin-bloom-video-pip {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  width: 13px;
+  height: 13px;
+  border-radius: 9999px;
+  background: #172026;
+  color: #f4f1ea;
+  border: 1.5px solid #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+  z-index: 4;
+}
+.dark .pin-bloom-video-pip {
+  background: #f4f1ea;
+  color: #172026;
+  border-color: #161e27;
+}
+
+.pin-bloom-sev-pip {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 2px;
+  border-radius: 9999px;
+  border: 1.5px solid #ffffff;
+  color: #ffffff;
+  font-size: 8px;
+  line-height: 10px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
+  pointer-events: none;
+  z-index: 5;
+}
+.dark .pin-bloom-sev-pip {
+  border-color: #f1f5f9;
+}
+
+.pin-bloom-hub-label {
+  position: absolute;
+  left: 0;
+  transform: translateX(-50%);
+  padding: 3px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  background: rgba(255, 255, 255, 0.94);
+  color: #0f172a;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16);
+  z-index: 42;
+  transition: transform 150ms ease, background 150ms ease;
+}
+.pin-bloom-hub-label:hover,
+.pin-bloom-hub-label:focus-visible {
+  transform: translateX(-50%) scale(1.04);
+  background: #ffffff;
+  outline: none;
+}
+.dark .pin-bloom-hub-label {
+  border-color: rgba(226, 232, 240, 0.24);
+  background: rgba(15, 23, 42, 0.94);
+  color: #f8fafc;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.52);
+}
+.dark .pin-bloom-hub-label:hover,
+.dark .pin-bloom-hub-label:focus-visible {
+  background: #1e293b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pin-bloom-video-pip,
+  .pin-bloom-sev-pip,
+  .pin-bloom-hub-label {
+    transition-duration: 0ms !important;
+    transition-delay: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}

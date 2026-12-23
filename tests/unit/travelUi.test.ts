@@ -170,7 +170,7 @@ describe('Travel Frontend UI helpers, layers, tooltips, and co-rendering rules (
     );
   });
 
-  it('builds 7 Travel MapLibre layers and filters co-rendered News pins to is_travel_alert === true', () => {
+  it('builds 10 Travel MapLibre layers and filters co-rendered News pins to is_travel_alert === true', () => {
     const travelLayers = buildTravelLayers({
       theme: 'light',
       language: 'bn',
@@ -179,7 +179,7 @@ describe('Travel Frontend UI helpers, layers, tooltips, and co-rendering rules (
       hoveredDistrictCode: null,
       selectedDistrictCode: null,
     });
-    assert.equal(travelLayers.length, 7);
+    assert.equal(travelLayers.length, 10);
     assert.ok(travelLayers.every((l) => l.layout?.visibility === 'visible'));
 
     const coRenderFilters = getNewsLayerFilters(['politics'], null, true);

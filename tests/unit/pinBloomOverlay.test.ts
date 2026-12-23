@@ -1,0 +1,363 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  alertGroupToBloomModel,
+  foodGroupToBloomModel,
+  shouldShowBloomHalo,
+  travelGroupToBloomModel,
+} from '@/components/map/PinBloomOverlay';
+import { FOOD_CATEGORY_PIN_FILL } from '@/components/map/foodIcons';
+import { TRAVEL_CATEGORY_PIN_FILL } from '@/components/map/travelIcons';
+import { ALERT_SEVERITY_PIN_FILL } from '@/components/map/alertIcons';
+import type { FoodBloomGroup } from '@/components/map/layers/food';
+import type { TravelBloomGroup } from '@/components/map/layers/travel';
+import type { AlertBloomGroup } from '@/components/map/layers/alerts';
+
+function srgbToLinear(channel: number): number {
+  const c = channel / 255;
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+function contrastAgainstWhite(hex: string): number {
+  const clean = hex.replace('#', '');
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const lum =
+    0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b);
+  return 1.05 / (lum + 0.05);
+}
+
+describe('shouldShowBloomHalo', () => {
+  it('hides halo only for street_fan with itemCount <= 2', () => {
+    assert.equal(shouldShowBloomHalo('street_fan', 0), false);
+    assert.equal(shouldShowBloomHalo('street_fan', 1), false);
+    assert.equal(shouldShowBloomHalo('street_fan', 2), false);
+    assert.equal(shouldShowBloomHalo('street_fan', 3), true);
+    assert.equal(shouldShowBloomHalo('street_fan', 6), true);
+    assert.equal(shouldShowBloomHalo('mini_orbital', 1), true);
+    assert.equal(shouldShowBloomHalo('mini_orbital', 2), true);
+    assert.equal(shouldShowBloomHalo('mini_orbital', 8), true);
+  });
+});
+
+describe('foodGroupToBloomModel', () => {
+  it('preserves IDs, counts, WCAG hex fills, hasVideo, and non-empty silhouettes', () => {
+    const group: FoodBloomGroup = {
+      id: 'food-stack-1',
+      kind: 'street_fan',
+      coordinates: [90.4125, 23.8103],
+      districtId: 'BD3026',
+      labelEn: 'Dhanmondi Food Street',
+      labelBn: 'ধানমন্ডি ফুড স্ট্রিট',
+      totalCount: 2,
+      hasVideo: true,
+      memberIds: ['f1', 'f2'],
+      items: [
+        {
+          id: 'f1',
+          category: 'restaurant',
+          nameEn: 'Star Kabab',
+          nameBn: 'স্টার কাবাব',
+          hasVideo: true,
+          viewCount: 1200,
+          rating: 4.5,
+          coordinates: [90.4125, 23.8103],
+        },
+        {
+          id: 'f2',
+          category: 'tea_stall',
+          nameEn: null,
+          nameBn: 'মামার চা',
+          hasVideo: false,
+          viewCount: 300,
+          rating: 4.1,
+          coordinates: [90.4126, 23.8103],
+        },
+      ],
+      categories: [
+        {
+          category: 'restaurant',
+          count: 1,
+          hasVideo: true,
+          memberIds: ['f1'],
+          items: [],
+        },
+        {
+          category: 'tea_stall',
+          count: 1,
+          hasVideo: false,
+          memberIds: ['f2'],
+          items: [],
+        },
+      ],
+    };
+
+    const model = foodGroupToBloomModel(group);
+    assert.equal(model.id, 'food-stack-1');
+    assert.equal(model.overlay, 'food');
+    assert.equal(model.kind, 'street_fan');
+    assert.deepEqual(model.coordinates, [90.4125, 23.8103]);
+    assert.equal(model.totalCount, 2);
+    assert.deepEqual(model.memberIds, ['f1', 'f2']);
+
+    assert.equal(model.items.length, 2);
+    assert.equal(model.items[0].id, 'f1');
+    assert.equal(model.items[0].hasVideo, true);
+    assert.equal(model.items[0].fillLight, FOOD_CATEGORY_PIN_FILL.light.restaurant);
+    assert.equal(model.items[0].fillDark, FOOD_CATEGORY_PIN_FILL.dark.restaurant);
+    assert.ok(contrastAgainstWhite(model.items[0].fillLight) >= 4.5);
+    assert.ok(contrastAgainstWhite(model.items[0].fillDark) >= 4.5);
+    assert.ok(model.items[0].silhouette.paths.length > 0);
+
+    assert.equal(model.items[1].id, 'f2');
+    assert.equal(model.items[1].hasVideo, false);
+    assert.equal(model.items[1].labelEn, 'মামার চা');
+    assert.equal(model.items[1].fillLight, FOOD_CATEGORY_PIN_FILL.light.tea_stall);
+    assert.equal(model.items[1].fillDark, FOOD_CATEGORY_PIN_FILL.dark.tea_stall);
+    assert.ok(model.items[1].silhouette.paths.length > 0);
+
+    assert.equal(model.categories.length, 2);
+    assert.equal(model.categories[0].key, 'restaurant');
+    assert.equal(model.categories[0].count, 1);
+    assert.deepEqual(model.categories[0].memberIds, ['f1']);
+    assert.ok(model.categories[0].silhouette.paths.length > 0);
+  });
+});
+
+describe('travelGroupToBloomModel', () => {
+  it('preserves IDs, counts, WCAG hex fills, hasVideo, and non-empty silhouettes', () => {
+    const group: TravelBloomGroup = {
+      id: 'travel-hub-1',
+      kind: 'mini_orbital',
+      coordinates: [91.9776, 21.4272],
+      districtId: 'BD2022',
+      labelEn: "Cox's Bazar Coast",
+      labelBn: 'কক্সবাজার সৈকত',
+      totalCount: 7,
+      hasVideo: true,
+      memberIds: ['t1', 't2', 't3', 't4', 't5', 't6', 't7'],
+      items: [
+        {
+          id: 't1',
+          category: 'beach_coast',
+          nameEn: 'Inani Beach',
+          nameBn: 'ইনানী সৈকত',
+          hasVideo: true,
+          viewCount: 5400,
+          rating: 4.8,
+          coordinates: [91.9776, 21.4272],
+        },
+        {
+          id: 't2',
+          category: 'island',
+          nameEn: "Saint Martin's",
+          nameBn: 'সেন্ট মার্টিন',
+          hasVideo: false,
+          viewCount: 4100,
+          rating: 4.7,
+          coordinates: [91.9777, 21.4272],
+        },
+      ],
+      categories: [
+        {
+          category: 'beach_coast',
+          count: 4,
+          hasVideo: true,
+          memberIds: ['t1', 't3', 't4', 't5'],
+          items: [],
+        },
+        {
+          category: 'island',
+          count: 3,
+          hasVideo: false,
+          memberIds: ['t2', 't6', 't7'],
+          items: [],
+        },
+      ],
+    };
+
+    const model = travelGroupToBloomModel(group);
+    assert.equal(model.id, 'travel-hub-1');
+    assert.equal(model.overlay, 'travel');
+    assert.equal(model.kind, 'mini_orbital');
+    assert.equal(model.totalCount, 7);
+    assert.equal(model.memberIds.length, 7);
+
+    assert.equal(model.items[0].hasVideo, true);
+    assert.equal(model.items[0].fillLight, TRAVEL_CATEGORY_PIN_FILL.light.beach_coast);
+    assert.equal(model.items[0].fillDark, TRAVEL_CATEGORY_PIN_FILL.dark.beach_coast);
+    assert.ok(contrastAgainstWhite(model.items[0].fillLight) >= 4.5);
+    assert.ok(contrastAgainstWhite(model.items[0].fillDark) >= 4.5);
+    assert.ok(model.items[0].silhouette.paths.length > 0);
+
+    assert.equal(model.categories[0].key, 'beach_coast');
+    assert.equal(model.categories[0].count, 4);
+    assert.equal(model.categories[1].key, 'island');
+    assert.equal(model.categories[1].count, 3);
+    assert.ok(model.categories[1].silhouette.paths.length > 0);
+  });
+});
+
+describe('alertGroupToBloomModel', () => {
+  it('preserves IDs, counts, severityGlyph, WCAG hex fills, and non-empty silhouettes', () => {
+    const group: AlertBloomGroup = {
+      id: 'alert-stack-1',
+      kind: 'street_fan',
+      coordinates: [91.8325, 22.3569],
+      districtId: 'BD2015',
+      labelEn: 'Chattogram Alerts',
+      labelBn: 'চট্টগ্রাম সতর্কতা',
+      totalCount: 3,
+      highestSeverity: 'extreme',
+      memberIds: ['a1', 'a2', 'a3'],
+      items: [
+        {
+          id: 'a1',
+          category: 'weather_cyclone',
+          severity: 'extreme',
+          precision: 'Exact',
+          agencyEn: 'BMD',
+          agencyBn: 'বিএমডি',
+          headlineEn: 'Great Danger Signal 10',
+          headlineBn: 'মহাবিপদ সংকেত ১০',
+          coordinates: [91.8325, 22.3569],
+        },
+        {
+          id: 'a2',
+          category: 'flood',
+          severity: 'moderate',
+          precision: 'District-wide',
+          agencyEn: 'FFWC',
+          agencyBn: 'এফএফডব্লিউসি',
+          headlineEn: 'River level rising',
+          headlineBn: 'নদীর পানি বাড়ছে',
+          coordinates: [91.8326, 22.3569],
+        },
+        {
+          id: 'a3',
+          category: 'cyber',
+          severity: 'minor',
+          precision: 'National',
+          agencyEn: 'BGD e-GOV CIRT',
+          agencyBn: 'সিআইআরটি',
+          headlineEn: 'Phishing advisory',
+          headlineBn: 'ফিশিং সতর্কতা',
+          coordinates: [91.8327, 22.3569],
+        },
+      ],
+      categories: [
+        {
+          category: 'weather_cyclone',
+          highestSeverity: 'extreme',
+          count: 1,
+          memberIds: ['a1'],
+          items: [],
+        },
+        {
+          category: 'flood',
+          highestSeverity: 'moderate',
+          count: 1,
+          memberIds: ['a2'],
+          items: [],
+        },
+        {
+          category: 'cyber',
+          highestSeverity: 'minor',
+          count: 1,
+          memberIds: ['a3'],
+          items: [],
+        },
+      ],
+    };
+
+    const model = alertGroupToBloomModel(group);
+    assert.equal(model.id, 'alert-stack-1');
+    assert.equal(model.overlay, 'alerts');
+    assert.equal(model.kind, 'street_fan');
+    assert.equal(model.totalCount, 3);
+    assert.deepEqual(model.memberIds, ['a1', 'a2', 'a3']);
+
+    assert.equal(model.items[0].severityGlyph, '!');
+    assert.equal(model.items[0].fillLight, ALERT_SEVERITY_PIN_FILL.light.extreme);
+    assert.equal(model.items[0].fillDark, ALERT_SEVERITY_PIN_FILL.dark.extreme);
+    assert.equal(model.items[0].severityColorLight, ALERT_SEVERITY_PIN_FILL.light.extreme);
+    assert.equal(model.items[0].severityColorDark, ALERT_SEVERITY_PIN_FILL.dark.extreme);
+    assert.ok(contrastAgainstWhite(model.items[0].fillLight) >= 4.5);
+    assert.ok(contrastAgainstWhite(model.items[0].fillDark) >= 4.5);
+    assert.ok(model.items[0].silhouette.paths.length > 0);
+
+    assert.equal(model.items[1].severityGlyph, '▲');
+    assert.equal(model.items[1].fillLight, ALERT_SEVERITY_PIN_FILL.light.moderate);
+    assert.equal(model.items[1].fillDark, ALERT_SEVERITY_PIN_FILL.dark.moderate);
+    assert.ok(contrastAgainstWhite(model.items[1].fillDark) >= 4.5);
+    assert.ok(model.items[1].silhouette.paths.length > 0);
+
+    assert.equal(model.items[2].severityGlyph, 'i');
+    assert.equal(model.items[2].fillLight, ALERT_SEVERITY_PIN_FILL.light.minor);
+    assert.equal(model.items[2].fillDark, ALERT_SEVERITY_PIN_FILL.dark.minor);
+    assert.ok(model.items[2].silhouette.paths.length > 0);
+
+    assert.equal(model.categories[0].key, 'weather_cyclone');
+    assert.equal(model.categories[0].fillLight, ALERT_SEVERITY_PIN_FILL.light.extreme);
+    assert.ok(model.categories[0].silhouette.paths.length > 0);
+  });
+
+  it('normalizes unknown categories and severities safely', () => {
+    const group = {
+      id: 'alert-unknown',
+      kind: 'mini_orbital' as const,
+      coordinates: [90.4, 23.8] as [number, number],
+      districtId: null,
+      labelEn: 'Unknown',
+      labelBn: 'অজানা',
+      totalCount: 1,
+      highestSeverity: 'unknown_sev' as never,
+      memberIds: ['u1'],
+      items: [
+        {
+          id: 'u1',
+          category: 'unknown_cat' as never,
+          severity: 'unknown_sev' as never,
+          precision: 'District-wide' as const,
+          agencyEn: 'Agency',
+          agencyBn: 'সংস্থা',
+          headlineEn: '',
+          headlineBn: '',
+          coordinates: [90.4, 23.8] as [number, number],
+        },
+      ],
+      categories: [
+        {
+          category: 'unknown_cat' as never,
+          highestSeverity: 'unknown_sev' as never,
+          count: 1,
+          memberIds: ['u1'],
+          items: [],
+        },
+      ],
+    };
+
+    const model = alertGroupToBloomModel(group);
+    assert.equal(model.items[0].severityGlyph, '▲');
+    assert.equal(model.items[0].fillLight, ALERT_SEVERITY_PIN_FILL.light.moderate);
+    assert.equal(model.items[0].labelEn, 'Multi-Hazard');
+    assert.ok(model.items[0].silhouette.paths.length > 0);
+    assert.equal(model.categories[0].key, 'multi_hazard');
+    assert.ok(model.categories[0].silhouette.paths.length > 0);
+  });
+});
+
+describe('PinBloomOverlay source safety', () => {
+  it('contains zero innerHTML or dangerouslySetInnerHTML usage', () => {
+    const src = readFileSync(
+      resolve(process.cwd(), 'src/components/map/PinBloomOverlay.tsx'),
+      'utf8'
+    );
+    assert.equal(/innerHTML/.test(src), false);
+    assert.equal(/dangerouslySetInnerHTML/.test(src), false);
+    assert.equal(/outerHTML/.test(src), false);
+  });
+});
