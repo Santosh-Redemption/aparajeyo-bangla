@@ -10,6 +10,7 @@ import {
   type StyleSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import './pinBloom.css';
 import type { FoodCategory, FoodPinsFeatureCollection } from '@/features/food';
 import type { TravelCategory, TravelPinsFeatureCollection } from '@/features/travel';
 import {
