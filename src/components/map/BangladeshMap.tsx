@@ -32,6 +32,7 @@ import {
   MIN_ZOOM,
   STYLE_URLS,
   applyNewsCountsToCentroids,
+  applyNewsCountsToDistricts,
   buildCentroidsCollection,
   buildCountryBorderCollection,
   colorizeDistrictFeatures,
@@ -256,9 +257,11 @@ export default function BangladeshMap() {
   useNewsPinsSync({
     map: mapInstance,
     containerRef,
+    enrichedGeoJsonRef,
     districtCentroidsGeoJsonRef,
     newsGeoJsonRef,
     selectedNewsIdRef,
+    districtsReady,
   });
 
   useAlertsSync({
@@ -377,11 +380,19 @@ export default function BangladeshMap() {
         });
 
         colorizeDistrictFeatures(geojson, summariesRef.current);
-        enrichedGeoJsonRef.current = geojson;
-        const countryBorder = buildCountryBorderCollection(geojson);
+        let enrichedDistricts: GeoJSON.FeatureCollection = geojson;
+        if (getNewsService() !== null) {
+          enrichedDistricts = applyNewsCountsToDistricts(
+            enrichedDistricts,
+            newsGeoJsonRef.current,
+            newsTimeWindowRef.current
+          );
+        }
+        enrichedGeoJsonRef.current = enrichedDistricts;
+        const countryBorder = buildCountryBorderCollection(enrichedDistricts);
         countryBorderGeoJsonRef.current = countryBorder;
         let centroids: GeoJSON.FeatureCollection = buildCentroidsCollection(
-          geojson,
+          enrichedDistricts,
           summariesRef.current
         );
         if (getNewsService() !== null) {
@@ -395,7 +406,7 @@ export default function BangladeshMap() {
 
         const distSrc = map.getSource('bangladesh-districts') as GeoJSONSource | undefined;
         if (distSrc) {
-          distSrc.setData(geojson);
+          distSrc.setData(enrichedDistricts);
         }
 
         const borderSrc = map.getSource('bangladesh-country-border') as GeoJSONSource | undefined;
@@ -447,8 +458,11 @@ export default function BangladeshMap() {
     lastAppliedThemeRef.current = theme;
 
     const nextTheme = theme;
+    let cancelled = false;
     setIsThemeFading(true);
-    const fallbackTimer = window.setTimeout(() => setIsThemeFading(false), 450);
+    const fallbackTimer = window.setTimeout(() => {
+      if (!cancelled) setIsThemeFading(false);
+    }, 450);
 
     map.setStyle(STYLE_URLS[nextTheme], {
       diff: false,
@@ -456,11 +470,20 @@ export default function BangladeshMap() {
         buildTransformedStyle(nextStyle, getLayerContext(nextTheme), getDataSnapshot()),
     });
 
-    map.once('style.load', () => {
+    const handleStyleLoad = () => {
       window.clearTimeout(fallbackTimer);
+      if (cancelled) return;
       installMapLayers(map, getLayerContext(nextTheme), getDataSnapshot());
       setIsThemeFading(false);
-    });
+    };
+
+    map.once('style.load', handleStyleLoad);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(fallbackTimer);
+      map.off('style.load', handleStyleLoad);
+    };
   }, [theme, getLayerContext, getDataSnapshot]);
 
   return (

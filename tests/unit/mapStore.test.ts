@@ -47,6 +47,7 @@ function resetStore() {
     newsScrubberMinute: null,
     newsCategories: [],
     newsDaySlice: null,
+    travelNewsAlertsSlice: null,
     newsNationalClusters: [],
     alertsOverlay: null,
     alertsList: [],
@@ -269,6 +270,144 @@ describe('useMapStore v2.2 News & Official Alerts mutations and drawer mutual ex
     });
     assert.equal(store.getState().newsDaySlice?.features.length, 0);
     assert.equal(store.getState().selectedNewsPinId, 'news-2');
+  });
+
+  it('syncs travelNewsAlertsSlice on upsertNewsFeature edits, appends, and travel-flag demotions', () => {
+    const store = useMapStore;
+    const epochInSlice = bstDateMinuteToEpoch('2026-12-08', 600);
+    const travelFeat1: NewsPinFeature = {
+      type: 'Feature',
+      id: 'travel-news-1',
+      geometry: { type: 'Point', coordinates: [90.41, 23.81] },
+      properties: {
+        id: 'travel-news-1',
+        pin_type: 'news',
+        district_id: 'BD3026',
+        upazila_id: null,
+        location_precision: 'District-wide',
+        corroboration_index: 82,
+        category: 'transport',
+        is_travel_alert: true,
+        event_time: '2026-12-08T10:00:00+06:00',
+        event_time_epoch: epochInSlice,
+        headline_en: 'Highway closed',
+        headline_bn: 'মহাসড়ক বন্ধ',
+      },
+    };
+    const travelFeat2: NewsPinFeature = {
+      ...travelFeat1,
+      id: 'travel-news-2',
+      properties: {
+        ...travelFeat1.properties,
+        id: 'travel-news-2',
+        headline_en: 'Ferry delayed',
+        headline_bn: 'ফেরি বিলম্বিত',
+      },
+    };
+
+    // Unloaded travelNewsAlertsSlice stays null on upsert
+    store.getState().upsertNewsFeature(travelFeat1);
+    assert.equal(store.getState().travelNewsAlertsSlice, null);
+
+    // Load travelNewsAlertsSlice with travelFeat1
+    store.getState().setTravelNewsAlertsSlice({
+      type: 'FeatureCollection',
+      metadata: {
+        overlay: 'news',
+        date: '2026-12-08',
+        timezone: 'Asia/Dhaka',
+        window_default_minutes: 60,
+        decay_tail_minutes: 60,
+        lookback_start_epoch: epochInSlice - 7200,
+      },
+      features: [travelFeat1],
+    });
+
+    // Update existing travel alert
+    store.getState().upsertNewsFeature({
+      ...travelFeat1,
+      properties: { ...travelFeat1.properties, headline_en: 'Highway partially reopened' },
+    });
+    assert.equal(store.getState().travelNewsAlertsSlice?.features.length, 1);
+    assert.equal(
+      store.getState().travelNewsAlertsSlice?.features[0].properties.headline_en,
+      'Highway partially reopened'
+    );
+
+    // Append new travel alert when travelNewsAlertsSlice is loaded
+    store.getState().upsertNewsFeature(travelFeat2);
+    assert.equal(store.getState().travelNewsAlertsSlice?.features.length, 2);
+
+    // SSE edit flipping is_travel_alert from true -> false removes demoted story from travelNewsAlertsSlice
+    store.getState().upsertNewsFeature({
+      ...travelFeat1,
+      properties: {
+        ...travelFeat1.properties,
+        is_travel_alert: false,
+        headline_en: 'Highway fully cleared',
+      },
+    });
+    assert.deepEqual(
+      store.getState().travelNewsAlertsSlice?.features.map((f) => f.id),
+      ['travel-news-2']
+    );
+    assert.equal(
+      store.getState().newsDaySlice?.features.find((f) => f.id === 'travel-news-1')?.properties
+        .is_travel_alert,
+      false
+    );
+  });
+
+  it('removes matching feature id from both newsDaySlice and travelNewsAlertsSlice', () => {
+    const store = useMapStore;
+    const epochInSlice = bstDateMinuteToEpoch('2026-12-08', 600);
+    const feat: NewsPinFeature = {
+      type: 'Feature',
+      id: 'shared-news-1',
+      geometry: { type: 'Point', coordinates: [90.41, 23.81] },
+      properties: {
+        id: 'shared-news-1',
+        pin_type: 'news',
+        district_id: 'BD3026',
+        upazila_id: null,
+        location_precision: 'District-wide',
+        corroboration_index: 90,
+        category: 'transport',
+        is_travel_alert: true,
+        event_time: '2026-12-08T10:00:00+06:00',
+        event_time_epoch: epochInSlice,
+        headline_en: 'Bridge alert',
+        headline_bn: 'সেতু সতর্কতা',
+      },
+    };
+    const slice = {
+      type: 'FeatureCollection' as const,
+      metadata: {
+        overlay: 'news' as const,
+        date: '2026-12-08',
+        timezone: 'Asia/Dhaka' as const,
+        window_default_minutes: 60,
+        decay_tail_minutes: 60,
+        lookback_start_epoch: epochInSlice - 7200,
+      },
+      features: [feat],
+    };
+
+    // Case 1: Only travelNewsAlertsSlice loaded
+    store.getState().setTravelNewsAlertsSlice(slice);
+    store
+      .getState()
+      .removeNewsFeature({ id: 'shared-news-1', merged_into_id: null, date: '2026-12-08' });
+    assert.equal(store.getState().travelNewsAlertsSlice?.features.length, 0);
+
+    // Case 2: Both newsDaySlice and travelNewsAlertsSlice loaded
+    store.getState().setNewsDaySlice(slice);
+    store.getState().setTravelNewsAlertsSlice(slice);
+    store
+      .getState()
+      .removeNewsFeature({ id: 'shared-news-1', merged_into_id: null, date: '2026-12-08' });
+    assert.equal(store.getState().newsDaySlice?.features.length, 0);
+    assert.equal(store.getState().travelNewsAlertsSlice?.features.length, 0);
   });
 
   it('upserts, transitions National, and expires Official Alerts across list and overlay', () => {

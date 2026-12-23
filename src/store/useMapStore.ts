@@ -1221,11 +1221,41 @@ export const useMapStore = create<MapState>((set, get) => ({
           ? baseSlice.features.map((f, idx) => (idx === existingIdx ? feature : f))
           : [...baseSlice.features, feature];
 
+      let nextTravelAlertsSlice = state.travelNewsAlertsSlice;
+      if (state.travelNewsAlertsSlice) {
+        if (feature.properties.is_travel_alert) {
+          const travelIdx = state.travelNewsAlertsSlice.features.findIndex(
+            (f) => f.id === feature.id
+          );
+          const nextTravelFeatures =
+            travelIdx >= 0
+              ? state.travelNewsAlertsSlice.features.map((f, idx) =>
+                  idx === travelIdx ? feature : f
+                )
+              : [...state.travelNewsAlertsSlice.features, feature];
+          nextTravelAlertsSlice = {
+            ...state.travelNewsAlertsSlice,
+            features: nextTravelFeatures,
+          };
+        } else {
+          const nextTravelFeatures = state.travelNewsAlertsSlice.features.filter(
+            (f) => f.id !== feature.id
+          );
+          if (nextTravelFeatures.length !== state.travelNewsAlertsSlice.features.length) {
+            nextTravelAlertsSlice = {
+              ...state.travelNewsAlertsSlice,
+              features: nextTravelFeatures,
+            };
+          }
+        }
+      }
+
       return {
         newsDaySlice: {
           ...baseSlice,
           features: nextFeatures,
         },
+        travelNewsAlertsSlice: nextTravelAlertsSlice,
       };
     }),
   removeNewsFeature: (payload) =>
@@ -1235,7 +1265,7 @@ export const useMapStore = create<MapState>((set, get) => ({
           ? payload.merged_into_id
           : state.selectedNewsPinId;
 
-      if (!state.newsDaySlice) {
+      if (!state.newsDaySlice && !state.travelNewsAlertsSlice) {
         return nextSelectedId !== state.selectedNewsPinId
           ? { selectedNewsPinId: nextSelectedId }
           : state;
@@ -1243,9 +1273,18 @@ export const useMapStore = create<MapState>((set, get) => ({
 
       const matchesDate =
         payload.date === state.newsDate ||
-        payload.date === state.newsDaySlice.metadata.date ||
-        state.newsDaySlice.features.some(
-          (f) => f.id === payload.id && isoToBstDate(f.properties.event_time) === payload.date
+        (state.newsDaySlice !== null && payload.date === state.newsDaySlice.metadata.date) ||
+        (state.travelNewsAlertsSlice !== null &&
+          payload.date === state.travelNewsAlertsSlice.metadata.date) ||
+        Boolean(
+          state.newsDaySlice?.features.some(
+            (f) => f.id === payload.id && isoToBstDate(f.properties.event_time) === payload.date
+          )
+        ) ||
+        Boolean(
+          state.travelNewsAlertsSlice?.features.some(
+            (f) => f.id === payload.id && isoToBstDate(f.properties.event_time) === payload.date
+          )
         );
 
       if (!matchesDate) {
@@ -1254,13 +1293,31 @@ export const useMapStore = create<MapState>((set, get) => ({
           : state;
       }
 
-      const nextFeatures = state.newsDaySlice.features.filter((f) => f.id !== payload.id);
+      let nextNewsDaySlice = state.newsDaySlice;
+      if (state.newsDaySlice) {
+        const nextFeatures = state.newsDaySlice.features.filter((f) => f.id !== payload.id);
+        if (nextFeatures.length !== state.newsDaySlice.features.length) {
+          nextNewsDaySlice = { ...state.newsDaySlice, features: nextFeatures };
+        }
+      }
+
+      let nextTravelAlertsSlice = state.travelNewsAlertsSlice;
+      if (state.travelNewsAlertsSlice) {
+        const nextTravelFeatures = state.travelNewsAlertsSlice.features.filter(
+          (f) => f.id !== payload.id
+        );
+        if (nextTravelFeatures.length !== state.travelNewsAlertsSlice.features.length) {
+          nextTravelAlertsSlice = {
+            ...state.travelNewsAlertsSlice,
+            features: nextTravelFeatures,
+          };
+        }
+      }
+
       return {
         selectedNewsPinId: nextSelectedId,
-        newsDaySlice:
-          nextFeatures.length !== state.newsDaySlice.features.length
-            ? { ...state.newsDaySlice, features: nextFeatures }
-            : state.newsDaySlice,
+        newsDaySlice: nextNewsDaySlice,
+        travelNewsAlertsSlice: nextTravelAlertsSlice,
       };
     }),
   setNationalClusters: (newsNationalClusters) => set({ newsNationalClusters }),
