@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { districts } from '@/data/mockData';
 import { getTodayBstDate } from '@/features/news';
 import { track } from '@/lib/analytics';
-import { hasDismissedFirstRunHint, markFirstRunHintDismissed } from '@/lib/panelHelpers';
+import { markFirstRunHintDismissed } from '@/lib/panelHelpers';
 import { playMilestoneFanfare, playStampChime, playStepTick, triggerHaptic } from '@/lib/soundFx';
 import type { SelectionSource } from '@/store/useMapStore';
 
@@ -499,11 +499,11 @@ export const useProgressionStore = create<ProgressionState>((set, get) => {
         return;
       }
 
-      // First visit under v1 progression: respect returning users who already dismissed the legacy hint
-      const legacyDismissed = hasDismissedFirstRunHint();
+      // First visit under v1 progression: always welcome with Ora's new interactive guide
+      // (only ab.progress.v1 records completion/skip for this experience, not the legacy hint).
       set({
         ...createInitialPersisted(todayBst),
-        onboardingStatus: legacyDismissed ? 'skipped' : 'new',
+        onboardingStatus: 'new',
         hydrated: true,
         arrivedViaDeepLink: hasDeepLink,
       });
@@ -511,8 +511,12 @@ export const useProgressionStore = create<ProgressionState>((set, get) => {
 
     setPassportOpen: (open, tab) => {
       if (open) {
-        const count = Object.keys(get().visitedDistricts).length;
+        const state = get();
+        const count = Object.keys(state.visitedDistricts).length;
         track('passport_opened', { stampedCount: count });
+        if (state.onboardingStatus === 'in_progress') {
+          state.completeStarterStep('ora');
+        }
       }
       set((s) => ({
         passportOpen: open,

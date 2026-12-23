@@ -5,16 +5,16 @@ import { subscribeAnalytics } from '@/lib/analytics';
 import { useMapStore } from '@/store/useMapStore';
 import { useProgressionStore } from '@/store/useProgressionStore';
 
+// Only suppress the initial welcome card for explicit content deep links (a shared place,
+// news story, or official alert). Plain camera/district params (?d= / ?ll=) are written by
+// geolocation + useMapUrlSync and must not hide Ora's guided tour from new visitors.
 const DEEP_LINK_PARAMS = [
-  'district',
   'pin',
-  'd',
   'place',
   'tplace',
   'story',
   'alert',
   'overlay',
-  'll',
 ] as const;
 
 function hasSharedDeepLink(): boolean {

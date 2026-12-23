@@ -24,12 +24,10 @@ import LayersMenu from '@/components/hud/LayersMenu';
 import MapPanel from '@/components/hud/MapPanel';
 import SearchComboboxV2 from '@/components/hud/SearchComboboxV2';
 import {
-  OnboardingIntentCard,
+  OraSpotlightTour,
   PassportPillButton,
-  StarterMissionBar,
 } from '@/components/onboarding';
 import { useProgressionTracker } from '@/hooks/useProgressionTracker';
-import { getEscalatedOfficialAlert } from '@/lib/alerts';
 import { useProgressionStore } from '@/store/useProgressionStore';
 import {
   computeV2MapPadding,
@@ -234,8 +232,6 @@ export default function MapHudV2({
   const selectedTravelPinId = useMapStore((s) => s.selectedTravelPinId);
   const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
   const selectedAlertId = useMapStore((s) => s.selectedAlertId);
-  const alertsList = useMapStore((s) => s.alertsList);
-  const alertsUnsupported = useMapStore((s) => s.alertsStatus.unsupported);
   const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
   const closeNewsPin = useMapStore((s) => s.closeNewsPin);
   const closeAlertDetail = useMapStore((s) => s.closeAlertDetail);
@@ -262,6 +258,9 @@ export default function MapHudV2({
   const [isSheetFullModal, setIsSheetFullModal] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const passportOpen = useProgressionStore((s) => s.passportOpen);
+  const onboardingStatus = useProgressionStore((s) => s.onboardingStatus);
+  const onboardingHydrated = useProgressionStore((s) => s.hydrated);
+  const arrivedViaDeepLink = useProgressionStore((s) => s.arrivedViaDeepLink);
   const [hasMountedPassport, setHasMountedPassport] = useState(false);
   useEffect(() => {
     if (passportOpen && !hasMountedPassport) {
@@ -479,7 +478,6 @@ export default function MapHudV2({
   const hasFilters = lens === 'food' || lens === 'travel';
   const showAlertsFilters = overlays.alerts && alertsStatus !== 'hidden';
   const showWeatherFilters = Boolean(overlays.weather) && weatherStatus !== 'hidden';
-  const isPlainMap = lens === 'map' && !overlays.alerts && !showWeatherFilters;
   const gutterPx = isMobile ? 12 : 16;
   // 768–1023px (PRD decision 5): the right panel and drawers start under the first top-bar row, and
   // the filter rows and banners below that row keep to the width beside them.
@@ -1085,50 +1083,19 @@ export default function MapHudV2({
         </div>
       )}
 
-      {/* Guided Onboarding (Step 0 Intent Card or 4-step Starter Mission Bar; suppressed during urgent alerts or open drawers) */}
-      {!isAnyDrawerOpen && !chatOpen && !overlays.alerts && (
-        <div
-          className={cn(
-            'pointer-events-none fixed z-20 flex transition-[right] duration-[var(--motion-base)] ease-out',
-            isMobile ? 'justify-start' : 'left-0 justify-center'
-          )}
-          style={
-            isMobile
-              ? {
-                  left: 'max(12px, env(safe-area-inset-left, 0px))',
-                  // Keeps clear of the companion launcher's column
-                  right: 'calc(max(12px, env(safe-area-inset-right, 0px)) + 58px)',
-                  bottom: `calc(var(--hud-bottom-stack-top) + ${BOTTOM_STACK_GAP}px)`,
-                }
-              : {
-                  right: 'var(--panel-inset-right, 0px)',
-                  bottom: `calc(var(--hud-bottom-stack-top) + ${BOTTOM_STACK_GAP}px)`,
-                  paddingLeft: 'max(16px, env(safe-area-inset-left, 0px))',
-                  paddingRight: 'max(16px, env(safe-area-inset-right, 0px))',
-                }
-          }
-        >
-          <div data-hud-zone="hint" className="pointer-events-auto max-w-full">
-            {isPlainMap && (
-              <OnboardingIntentCard
-                suppressed={
-                  !alertsUnsupported &&
-                  alertsStatus === 'live' &&
-                  getEscalatedOfficialAlert(alertsList, alertsStatus) !== null
-                }
-              />
-            )}
-            <StarterMissionBar
-              onOpenChat={() => setChatOpen(true)}
-              suppressed={
-                !alertsUnsupported &&
-                alertsStatus === 'live' &&
-                getEscalatedOfficialAlert(alertsList, alertsStatus) !== null
-              }
-            />
-          </div>
-        </div>
-      )}
+      {/* Flying 60fps Ora Interactive Spotlight Tour (remains active across district panel & lens switches;
+          pauses cleanly during Alerts overlay, Chat, Passport modal, or full-screen mobile sheets) */}
+      <OraSpotlightTour
+        onOpenChat={() => setChatOpen(true)}
+        paused={
+          overlays.alerts ||
+          chatOpen ||
+          passportOpen ||
+          isSheetFullModal ||
+          isAlertOpen ||
+          isDevelopingEventOpen
+        }
+      />
 
       {/* Dock zone (bottom-centre of visible canvas; hidden on <768px while a panel or drawer is open) */}
       {showDock && (
@@ -1210,9 +1177,17 @@ export default function MapHudV2({
         isMobile={isMobile}
         aboveSheet={isMobile && effectiveDrawerOpen}
         hidden={
-          isMobile &&
-          (isRankedListOpen ||
-            (effectiveDrawerOpen && !(isPanelOpen && effectiveDetent === 'peek')))
+          (onboardingHydrated &&
+            !arrivedViaDeepLink &&
+            !overlays.alerts &&
+            !passportOpen &&
+            !isSheetFullModal &&
+            !isAlertOpen &&
+            !isDevelopingEventOpen &&
+            (onboardingStatus === 'new' || onboardingStatus === 'in_progress')) ||
+          (isMobile &&
+            (isRankedListOpen ||
+              (effectiveDrawerOpen && !(isPanelOpen && effectiveDetent === 'peek'))))
         }
       />
       </div>

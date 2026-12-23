@@ -353,8 +353,10 @@ export function TigerCompanion({
 
         if (!reduced) {
           gsap.to(stage, {
-            y: -2,
-            duration: 1.9,
+            y: -3.5,
+            scaleX: 1.03,
+            scaleY: 0.98,
+            duration: 1.7,
             repeat: -1,
             yoyo: true,
             ease: 'sine.inOut',
@@ -523,20 +525,38 @@ export function TigerCompanion({
           ease: 'back.out(1.6)',
         });
         gsap.to([leftEye, rightEye], {
-          scaleX: 1.08,
-          scaleY: 1.08,
+          scaleX: 1.12,
+          scaleY: 1.12,
           duration: 0.24,
           ease: 'power2.out',
         });
         if (!reduced) {
-          gsap.to(stage, {
-            y: -3.2,
-            rotation: -4,
-            duration: 1.1,
-            repeat: -1,
-            yoyo: true,
-            ease: 'sine.inOut',
-          });
+          gsap
+            .timeline({ repeat: -1 })
+            .to(stage, {
+              y: -6,
+              rotation: -8,
+              scaleX: 0.96,
+              scaleY: 1.05,
+              duration: 0.55,
+              ease: 'sine.inOut',
+            })
+            .to(stage, {
+              y: 0,
+              rotation: 7,
+              scaleX: 1.04,
+              scaleY: 0.96,
+              duration: 0.55,
+              ease: 'sine.inOut',
+            })
+            .to(stage, {
+              y: -3,
+              rotation: 0,
+              scaleX: 1,
+              scaleY: 1,
+              duration: 0.45,
+              ease: 'sine.inOut',
+            });
         }
         return;
       }

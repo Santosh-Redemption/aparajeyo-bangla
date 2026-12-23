@@ -532,6 +532,40 @@ export const MAP_COPY = {
   },
   'onboarding.openPassport': { en: 'Open Passport', bn: 'পাসপোর্ট দেখুন' },
   'onboarding.replayTour': { en: 'Replay 4-step guide', bn: '৪ ধাপের গাইড আবার দেখুন' },
+  'onboarding.startTourCta': {
+    en: 'Start 30s guided tour with Ora',
+    bn: 'অরার সাথে ৩০ সেকেন্ডের ট্যুর শুরু করুন',
+  },
+  'onboarding.cta.district': { en: 'Try Dhaka', bn: 'ঢাকা দেখুন' },
+  'onboarding.cta.lens': { en: 'Try Food lens', bn: 'খাবার লেন্স দেখুন' },
+  'onboarding.cta.weather_or_time': { en: 'Turn on Weather', bn: 'আবহাওয়া চালু করুন' },
+  'onboarding.cta.ora': { en: 'Open Passport', bn: 'পাসপোর্ট খুলুন' },
+  'onboarding.cta.askOra': { en: 'Ask Ora', bn: 'অরাকে জিজ্ঞাসা করুন' },
+  'onboarding.tourTip.district': {
+    en: 'Tap any district on the map to explore live info and stamp it in your passport.',
+    bn: 'যেকোনো জেলায় ট্যাপ করে বিস্তারিত দেখুন এবং আপনার পাসপোর্টে স্ট্যাম্প নিন।',
+  },
+  'onboarding.tourTip.lens': {
+    en: 'Switch lenses down here to explore 840+ food spots, live news, or travel destinations.',
+    bn: 'নিচের এই বার থেকে ৮৪০+ খাবারের জায়গা, আজকের খবর বা ভ্রমণস্থানে যান।',
+  },
+  'onboarding.tourTip.weather_or_time': {
+    en: 'Turn on Weather to see live rain & feels-like forecasts across all 64 districts.',
+    bn: 'আবহাওয়া চালু করে ৬৪ জেলার ২৪ ঘণ্টার বৃষ্টি ও তাপমাত্রার পূর্বাভাস দেখুন।',
+  },
+  'onboarding.tourTip.ora': {
+    en: 'Every district you visit stamps here in your 64-District Passport — open it or ask me anything!',
+    bn: 'আপনার ঘোরা প্রতিটি জেলা এখানে ৬৪ জেলার পাসপোর্টে জমা থাকবে — খুলে দেখুন অথবা আমাকে প্রশ্ন করুন!',
+  },
+  'onboarding.completeTitle': {
+    en: 'First Explorer Unlocked!',
+    bn: 'প্রথম অভিযাত্রী ব্যাজ অর্জিত!',
+  },
+  'onboarding.completeBody': {
+    en: 'You now know every lens on Aparajeyo Bangla. Keep exploring to stamp all 64 districts!',
+    bn: 'অপরাজেয় বাংলার সব ফিচার এখন আপনার জানা। ৬৪ জেলা ঘুরে পাসপোর্ট পূর্ণ করুন!',
+  },
+  'onboarding.doneBtn': { en: 'Start exploring', bn: 'ঘোরা শুরু করুন' },
 
   // Passport Pill & Modal
   'passport.pillLabel': {
