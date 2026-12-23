@@ -32,6 +32,8 @@ import {
   WEATHER_RAIN_SCALE,
   WEATHER_TEMP_SCALE,
 } from '@/components/map/layers/weather';
+import { NEWS_PIN_PALETTE } from '@/components/map/newsIcons';
+import { NewsCategoryIcon } from '@/components/news/NewsCategoryIcon';
 import { SEVERITY_GLYPH } from '@/lib/alerts';
 import { useMapStore } from '@/store/useMapStore';
 import { formatNumber, severityLabel, t, type MapCopyKey } from '@/i18n/map';
@@ -103,6 +105,25 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
 
   const weatherScale =
     weatherMetric === 'temp' ? WEATHER_TEMP_SCALE[theme] : WEATHER_RAIN_SCALE[theme];
+  const newsPalette = NEWS_PIN_PALETTE[theme];
+  const travelAlertMiniPin = (
+    <span className="relative inline-flex h-4 w-4 items-center justify-center">
+      <span
+        className="inline-block h-3.5 w-3.5 rounded-[4px]"
+        style={{
+          backgroundColor: newsPalette.ink,
+          border: `1.5px solid ${newsPalette.rim}`,
+        }}
+      />
+      <span
+        className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full"
+        style={{
+          backgroundColor: newsPalette.alertPip,
+          border: `1.5px solid ${newsPalette.rim}`,
+        }}
+      />
+    </span>
+  );
 
   return (
     <section data-testid="map-legend" aria-labelledby="map-key-title" className="flex flex-col">
@@ -246,7 +267,7 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
             </div>
           )}
 
-          {/* News key (only in the News lens): one colour per category */}
+          {/* News key (only in the News lens): Broadsheet Ink pin anatomy + 9 category icons */}
           {isNewsOn && (
             <div
               data-testid="map-key-news"
@@ -255,16 +276,79 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
               <span className="font-semibold" style={{ color: 'var(--lens-news)' }}>
                 {t('lens.news', language)}
               </span>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+
+              <div className="flex flex-col gap-1.5">
+                <KeyRow
+                  icon={
+                    <span
+                      className="inline-block h-3.5 w-3.5 rounded-[4px] shadow-xs"
+                      style={{
+                        backgroundColor: newsPalette.ink,
+                        border: `1.5px solid ${newsPalette.rim}`,
+                      }}
+                    />
+                  }
+                >
+                  {t('news.key.exact', language)}
+                </KeyRow>
+                <KeyRow
+                  icon={
+                    <span
+                      className="inline-block h-3.5 w-3.5 rounded-[4px]"
+                      style={{
+                        backgroundColor: newsPalette.paper,
+                        border: `1.5px solid ${newsPalette.ink}`,
+                      }}
+                    />
+                  }
+                >
+                  {t('news.key.upazila', language)}
+                </KeyRow>
+                <KeyRow
+                  icon={
+                    <span
+                      className="inline-block h-3 w-3 rotate-45 rounded-[2px]"
+                      style={{
+                        backgroundColor: newsPalette.paper,
+                        border: `1.5px solid ${newsPalette.ink}`,
+                      }}
+                    />
+                  }
+                >
+                  {t('news.key.district', language)}
+                </KeyRow>
+                <KeyRow icon={travelAlertMiniPin}>
+                  {t('news.key.travelAlert', language)}
+                </KeyRow>
+                <KeyRow
+                  icon={
+                    <span
+                      className="inline-flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold tabular-nums"
+                      style={{
+                        backgroundColor: newsPalette.ink,
+                        color: newsPalette.glyphOnInk,
+                        border: `1.5px solid ${newsPalette.rim}`,
+                      }}
+                    >
+                      {formatNumber(12, language)}
+                    </span>
+                  }
+                >
+                  {t('news.key.cluster', language)}
+                </KeyRow>
+              </div>
+
+              <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-[var(--hud-border)] pt-2">
                 {NEWS_CATEGORIES.map((category) => {
                   const meta = NEWS_CATEGORY_STYLE[category];
                   return (
                     <KeyRow
                       key={category}
                       icon={
-                        <span
-                          className="h-2.5 w-2.5 rounded-full"
-                          style={{ backgroundColor: meta.color }}
+                        <NewsCategoryIcon
+                          category={category}
+                          size={13}
+                          className="text-[var(--hud-text)]"
                         />
                       }
                     >
@@ -388,11 +472,7 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
                   {t('travel.key.videoBadge', language)}
                 </KeyRow>
                 {travelShowNewsAlerts && (
-                  <KeyRow
-                    icon={
-                      <span className="inline-block h-4 w-4 rounded-full border-2 border-amber-400 bg-sky-600 shadow-sm" />
-                    }
-                  >
+                  <KeyRow icon={travelAlertMiniPin}>
                     {t('travel.key.newsAlert', language)}
                   </KeyRow>
                 )}

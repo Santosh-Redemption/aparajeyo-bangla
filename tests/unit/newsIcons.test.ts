@@ -19,6 +19,7 @@ import {
   NewsCategoryIcon,
   legacyCategoryToNewsCategory,
 } from '@/components/news/NewsCategoryIcon';
+import { t, type MapCopyKey } from '@/i18n/map';
 
 const FORBIDDEN_NEON_COLORS = [
   '#ec4899',
@@ -126,5 +127,21 @@ describe('Broadsheet Ink News icons and category metadata', () => {
     assert.equal(legacyCategoryToNewsCategory('Crime'), 'crime');
     assert.equal(legacyCategoryToNewsCategory('Local'), 'other');
     assert.equal(legacyCategoryToNewsCategory('All'), 'other');
+  });
+
+  it('defines bilingual EN and BN news.key.* strings for MapKeyV2', () => {
+    const keys: MapCopyKey[] = [
+      'news.key.exact' as MapCopyKey,
+      'news.key.upazila' as MapCopyKey,
+      'news.key.district' as MapCopyKey,
+      'news.key.cluster' as MapCopyKey,
+      'news.key.travelAlert' as MapCopyKey,
+    ];
+    for (const key of keys) {
+      const en = t(key, 'en');
+      const bn = t(key, 'bn');
+      assert.ok(en && en !== key, `${key} missing EN copy`);
+      assert.ok(bn && bn !== key, `${key} missing BN copy`);
+    }
   });
 });

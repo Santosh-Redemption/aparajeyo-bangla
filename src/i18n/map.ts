@@ -254,6 +254,11 @@ export const MAP_COPY = {
   'news.coveredByMany': { en: 'Covered by {n} outlets', bn: '{n}টি গণমাধ্যমে প্রকাশিত' },
   'news.readOutlets': { en: 'Read source', bn: 'মূল প্রতিবেদন পড়ুন' },
   'news.outletTitle': { en: 'Read {outlet}', bn: '{outlet} প্রতিবেদন দেখুন' },
+  'news.key.exact': { en: 'Exact location', bn: 'সুনির্দিষ্ট স্থান' },
+  'news.key.upazila': { en: 'Upazila area', bn: 'উপজেলা এলাকা' },
+  'news.key.district': { en: 'District-wide', bn: 'জেলা-ব্যাপী' },
+  'news.key.cluster': { en: 'Cluster of stories', bn: 'একাধিক সংবাদ' },
+  'news.key.travelAlert': { en: 'Live travel disruption', bn: 'চলমান ভ্রমণ সতর্কতা' },
 
   // Overview / Civic Info Tab
   'overview.districtOverview': { en: 'District overview', bn: 'জেলা পরিচিতি' },

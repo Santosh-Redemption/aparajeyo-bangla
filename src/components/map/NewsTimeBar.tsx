@@ -13,6 +13,7 @@ import {
   isValidBstDate,
 } from '@/features/news';
 import { toBanglaDigits } from '@/features/weather';
+import { NewsCategoryIcon } from '@/components/news/NewsCategoryIcon';
 import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
@@ -105,10 +106,7 @@ export function NewsTimeBar() {
                   aria-pressed={active}
                   className={cn(TIME_BAR_CONTROL_CLASS, active && CHIP_ACTIVE_CLASS)}
                 >
-                  <span
-                    className="h-2 w-2 rounded-full shrink-0"
-                    style={{ backgroundColor: meta.color }}
-                  />
+                  <NewsCategoryIcon category={cat} size={13} className="shrink-0" />
                   <span>{isBn ? meta.label_bn : meta.label_en}</span>
                 </button>
               );
