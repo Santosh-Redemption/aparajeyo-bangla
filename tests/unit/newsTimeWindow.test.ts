@@ -5,7 +5,13 @@ import {
   getNewsTimeWindow,
   isEpochInNewsWindow,
   type NewsDaySliceFeatureCollection,
+  type NewsPinFeature,
 } from '../../src/features/news';
+import {
+  filterDistrictLiveNews,
+  filterNewsByNormalizedCategory,
+  normalizeNewsCategoryCounts,
+} from '../../src/components/drawer/NewsAggregatorTab';
 import {
   NEWS_PIN_LAYER_IDS,
   applyNewsCountsToCentroids,
@@ -1095,5 +1101,124 @@ describe('prepareAdaptiveDensityNewsFeatures (Option 1: Adaptive Neighbor Sizing
 
     const countedDistricts = applyNewsCountsToDistricts(districts, collapsed, null);
     assert.equal(countedDistricts.features[0]?.properties?.newsCount, 3);
+  });
+});
+
+describe('NewsAggregatorTab helpers (null-safety, colocated scope, category normalization)', () => {
+  function makePin(overrides: {
+    id: string;
+    district_id: string | null;
+    location_precision?: string;
+    category?: string;
+    is_travel_alert?: boolean;
+    event_time_epoch?: number;
+  }): NewsPinFeature {
+    return {
+      type: 'Feature',
+      id: overrides.id,
+      geometry: { type: 'Point', coordinates: [90.41, 23.81] },
+      properties: {
+        id: overrides.id,
+        pin_type: 'news',
+        district_id: overrides.district_id as unknown as string,
+        upazila_id: null,
+        location_precision: (overrides.location_precision ??
+          'Exact') as NewsPinFeature['properties']['location_precision'],
+        corroboration_index: 75,
+        category: (overrides.category ?? 'civic') as NewsPinFeature['properties']['category'],
+        is_travel_alert: overrides.is_travel_alert ?? false,
+        event_time: '2026-12-08T09:00:00+06:00',
+        event_time_epoch: overrides.event_time_epoch ?? epochBst(DATE, 9, 0),
+        headline_en: `Headline ${overrides.id}`,
+        headline_bn: `শিরোনাম ${overrides.id}`,
+      },
+    };
+  }
+
+  it('skips National features with null district_id without throwing', () => {
+    const features = [
+      makePin({ id: 'nat-null', district_id: null, location_precision: 'National' }),
+      makePin({ id: 'dhaka-1', district_id: 'BD3026', location_precision: 'Exact' }),
+      makePin({ id: 'ctg-1', district_id: 'BD2015', location_precision: 'Upazila' }),
+    ];
+
+    const out = filterDistrictLiveNews({
+      features,
+      targetPcode: 'bd3026',
+      timeWindow: null,
+      colocatedIds: null,
+      travelOnly: false,
+    });
+    assert.deepEqual(
+      out.map((f) => f.id),
+      ['dhaka-1']
+    );
+  });
+
+  it('scopes colocatedIds and filters travelOnly while ignoring timeWindow', () => {
+    const oldEpoch = epochBst(PREV_DATE, 8, 0);
+    const earlyWin = getNewsTimeWindow(DATE, 60);
+    const features = [
+      makePin({
+        id: 'a',
+        district_id: 'BD3026',
+        is_travel_alert: true,
+        event_time_epoch: oldEpoch,
+      }),
+      makePin({
+        id: 'b',
+        district_id: 'BD3026',
+        is_travel_alert: false,
+        event_time_epoch: epochBst(DATE, 0, 30),
+      }),
+      makePin({
+        id: 'c',
+        district_id: 'BD3026',
+        is_travel_alert: true,
+        event_time_epoch: oldEpoch,
+      }),
+    ];
+
+    const travelScoped = filterDistrictLiveNews({
+      features,
+      targetPcode: 'BD3026',
+      timeWindow: earlyWin,
+      colocatedIds: ['a', 'b'],
+      travelOnly: true,
+    });
+    assert.deepEqual(
+      travelScoped.map((f) => f.id),
+      ['a']
+    );
+
+    const normalScoped = filterDistrictLiveNews({
+      features,
+      targetPcode: 'BD3026',
+      timeWindow: earlyWin,
+      colocatedIds: ['a', 'b'],
+      travelOnly: false,
+    });
+    assert.deepEqual(
+      normalScoped.map((f) => f.id),
+      ['b']
+    );
+  });
+
+  it('rolls unknown category slugs into other for both counts and filtering', () => {
+    const features = [
+      makePin({ id: 'u1', district_id: 'BD3026', category: 'sports' }),
+      makePin({ id: 'o1', district_id: 'BD3026', category: 'other' }),
+      makePin({ id: 'c1', district_id: 'BD3026', category: 'crime' }),
+    ];
+
+    const counts = normalizeNewsCategoryCounts(features);
+    assert.equal(counts.other, 2);
+    assert.equal(counts.crime, 1);
+
+    const otherFiltered = filterNewsByNormalizedCategory(features, 'other');
+    assert.deepEqual(
+      otherFiltered.map((f) => f.id),
+      ['u1', 'o1']
+    );
   });
 });

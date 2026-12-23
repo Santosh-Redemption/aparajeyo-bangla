@@ -22,7 +22,9 @@ import {
   isEpochInNewsWindow,
   type NewsCategory as ContractNewsCategory,
   type NewsPinFeature,
+  type NewsTimeWindow,
 } from '@/features/news';
+import { resolveNewsCategory } from '@/components/map/newsIcons';
 import { useMapStore } from '@/store/useMapStore';
 import {
   formatNumber,
@@ -217,25 +219,117 @@ function NewsCategoryFilter<Id extends string>({
   );
 }
 
+export interface FilterDistrictLiveNewsParams {
+  features: NewsPinFeature[];
+  targetPcode: string | null;
+  timeWindow: NewsTimeWindow | null;
+  colocatedIds: string[] | null;
+  travelOnly: boolean;
+}
+
+export function filterDistrictLiveNews({
+  features,
+  targetPcode,
+  timeWindow,
+  colocatedIds,
+  travelOnly,
+}: FilterDistrictLiveNewsParams): NewsPinFeature[] {
+  const target = targetPcode ? targetPcode.toUpperCase() : null;
+  const colocatedSet = colocatedIds ? new Set(colocatedIds) : null;
+
+  return features.filter((f) => {
+    const props = f.properties;
+    if ((props.location_precision as string) === 'National') return false;
+
+    const districtId =
+      typeof props.district_id === 'string' ? props.district_id.toUpperCase() : null;
+    if (!districtId) return false;
+
+    if (colocatedSet !== null) {
+      const featureId = f.id !== undefined && f.id !== null ? String(f.id) : '';
+      const propId = props.id !== undefined && props.id !== null ? String(props.id) : '';
+      if (
+        (!featureId || !colocatedSet.has(featureId)) &&
+        (!propId || !colocatedSet.has(propId))
+      ) {
+        return false;
+      }
+      if (target && districtId !== target) return false;
+    } else if (!target || districtId !== target) {
+      return false;
+    }
+
+    if (travelOnly) {
+      return Boolean(props.is_travel_alert);
+    }
+
+    if (timeWindow && !isEpochInNewsWindow(props.event_time_epoch, timeWindow)) {
+      return false;
+    }
+
+    return true;
+  });
+}
+
+export function normalizeNewsCategoryCounts(
+  features: readonly NewsPinFeature[]
+): Record<ContractNewsCategory, number> {
+  const counts = Object.fromEntries(
+    NEWS_CATEGORIES.map((cat) => [cat, 0])
+  ) as Record<ContractNewsCategory, number>;
+  for (const f of features) {
+    const resolved = resolveNewsCategory(f.properties.category);
+    counts[resolved] = (counts[resolved] ?? 0) + 1;
+  }
+  return counts;
+}
+
+export function filterNewsByNormalizedCategory(
+  features: readonly NewsPinFeature[],
+  selectedCategory: ContractNewsCategory | 'all'
+): NewsPinFeature[] {
+  if (selectedCategory === 'all') return [...features];
+  return features.filter(
+    (f) => resolveNewsCategory(f.properties.category) === selectedCategory
+  );
+}
+
+function mergeUniqueNewsFeatures(
+  primary: NewsPinFeature[],
+  overrides: NewsPinFeature[]
+): NewsPinFeature[] {
+  const byId = new Map<string, NewsPinFeature>();
+  for (const f of primary) {
+    const key = String(f.id ?? f.properties.id ?? '');
+    if (key) byId.set(key, f);
+  }
+  for (const f of overrides) {
+    const key = String(f.id ?? f.properties.id ?? '');
+    if (key) byId.set(key, f);
+  }
+  return Array.from(byId.values());
+}
+
 function LiveNewsDistrictView({
   features,
   language,
   isDark,
   onSelectPin,
+  colocatedCount,
+  onClearColocated,
 }: {
   features: NewsPinFeature[];
   language: Language;
   isDark: boolean;
   onSelectPin: (feature: NewsPinFeature) => void;
+  colocatedCount: number | null;
+  onClearColocated?: () => void;
 }) {
   const [selectedCategory, setSelectedCategory] = useState<ContractNewsCategory | 'all'>('all');
   const isBn = language === 'bn';
 
   const options = useMemo<CategoryOption<ContractNewsCategory | 'all'>[]>(() => {
-    const counts: Record<string, number> = {};
-    for (const f of features) {
-      counts[f.properties.category] = (counts[f.properties.category] ?? 0) + 1;
-    }
+    const counts = normalizeNewsCategoryCounts(features);
     return [
       { id: 'all', label: isBn ? 'সব' : 'All', count: features.length },
       ...NEWS_CATEGORIES.map((cat) => ({
@@ -248,10 +342,7 @@ function LiveNewsDistrictView({
   }, [features, isBn]);
 
   const filtered = useMemo(() => {
-    const list =
-      selectedCategory === 'all'
-        ? features
-        : features.filter((f) => f.properties.category === selectedCategory);
+    const list = filterNewsByNormalizedCategory(features, selectedCategory);
     return [...list].sort(
       (a, b) => b.properties.event_time_epoch - a.properties.event_time_epoch
     );
@@ -259,6 +350,27 @@ function LiveNewsDistrictView({
 
   return (
     <div className="space-y-3 pb-4">
+      {colocatedCount !== null && onClearColocated && (
+        <div
+          data-testid="news-colocated-banner"
+          className="flex items-center justify-between gap-2 rounded-lg border border-[var(--hud-border)] bg-slate-900/[0.04] px-3 py-2 text-xs text-[var(--hud-text)] dark:bg-white/[0.05]"
+        >
+          <span className="min-w-0 truncate font-medium tabular-nums">
+            {isBn
+              ? `এই স্থানের ${formatNumber(colocatedCount, language)}টি সংবাদ`
+              : `Showing ${formatNumber(colocatedCount, language)} ${colocatedCount === 1 ? 'story' : 'stories'} at this location`}
+          </span>
+          <button
+            type="button"
+            data-testid="news-colocated-show-all"
+            onClick={onClearColocated}
+            className="shrink-0 cursor-pointer rounded px-2 py-1 text-xs font-semibold text-[var(--hud-text)] underline underline-offset-2 transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)] dark:hover:bg-white/10"
+          >
+            {isBn ? 'সব দেখান' : 'Show all'}
+          </button>
+        </div>
+      )}
+
       <div className="flex items-center justify-between gap-2">
         <NewsCategoryFilter
           options={options}
@@ -295,8 +407,11 @@ function LiveNewsDistrictView({
         >
           {filtered.map((feature) => {
             const props = feature.properties;
-            const catMeta = NEWS_CATEGORY_STYLE[props.category] ?? NEWS_CATEGORY_STYLE.other;
-            const precMeta = NEWS_LOCATION_PRECISION_META[props.location_precision];
+            const resolvedCategory = resolveNewsCategory(props.category);
+            const catMeta = NEWS_CATEGORY_STYLE[resolvedCategory] ?? NEWS_CATEGORY_STYLE.other;
+            const precMeta =
+              NEWS_LOCATION_PRECISION_META[props.location_precision] ??
+              NEWS_LOCATION_PRECISION_META.Exact;
             const corrMeta = getCorroborationMeta(props.corroboration_index);
             return (
               <button
@@ -383,8 +498,12 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
   const activeCategory = useMapStore((s) => s.activeNewsCategory);
   const setActiveCategory = useMapStore((s) => s.setActiveNewsCategory);
   const newsDaySlice = useMapStore((s) => s.newsDaySlice);
+  const travelNewsAlertsSlice = useMapStore((s) => s.travelNewsAlertsSlice);
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
+  const newsColocatedFilterIds = useMapStore((s) => s.newsColocatedFilterIds);
+  const newsColocatedTravelOnly = useMapStore((s) => s.newsColocatedTravelOnly);
+  const clearNewsColocatedFilter = useMapStore((s) => s.clearNewsColocatedFilter);
   const storeDistrictPcode = useMapStore((s) => s.selectedDistrictPcode);
   const openNewsPin = useMapStore((s) => s.openNewsPin);
   const theme = useMapStore((s) => s.theme);
@@ -395,15 +514,42 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
   const effectivePcode = districtPcode ?? storeDistrictPcode;
 
   const liveDistrictFeatures = useMemo(() => {
-    if (!newsDaySlice || !effectivePcode) return null;
-    const target = effectivePcode.toUpperCase();
+    const hasColocatedScope = newsColocatedFilterIds !== null;
+    if (!effectivePcode && !hasColocatedScope) return null;
+
+    if (newsColocatedTravelOnly) {
+      if (!travelNewsAlertsSlice && !newsDaySlice) return null;
+      const pool = mergeUniqueNewsFeatures(
+        travelNewsAlertsSlice?.features ?? [],
+        newsDaySlice?.features ?? []
+      );
+      return filterDistrictLiveNews({
+        features: pool,
+        targetPcode: effectivePcode ?? null,
+        timeWindow: null,
+        colocatedIds: newsColocatedFilterIds,
+        travelOnly: true,
+      });
+    }
+
+    if (!newsDaySlice) return null;
     const timeWindow = getNewsTimeWindow(newsDate, newsScrubberMinute);
-    return newsDaySlice.features.filter(
-      (f) =>
-        f.properties.district_id.toUpperCase() === target &&
-        isEpochInNewsWindow(f.properties.event_time_epoch, timeWindow)
-    );
-  }, [newsDaySlice, effectivePcode, newsDate, newsScrubberMinute]);
+    return filterDistrictLiveNews({
+      features: newsDaySlice.features,
+      targetPcode: effectivePcode ?? null,
+      timeWindow,
+      colocatedIds: newsColocatedFilterIds,
+      travelOnly: false,
+    });
+  }, [
+    newsDaySlice,
+    travelNewsAlertsSlice,
+    effectivePcode,
+    newsDate,
+    newsScrubberMinute,
+    newsColocatedFilterIds,
+    newsColocatedTravelOnly,
+  ]);
 
   // Legacy fallback computations (used when NEXT_PUBLIC_NEWS_API_BASE_URL is unset)
   const categoryCounts = useMemo(() => {
@@ -447,6 +593,8 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
         features={liveDistrictFeatures}
         language={language}
         isDark={isDark}
+        colocatedCount={newsColocatedFilterIds !== null ? liveDistrictFeatures.length : null}
+        onClearColocated={clearNewsColocatedFilter}
         onSelectPin={(feature) => openNewsPin(feature.id, feature.geometry.coordinates)}
       />
     );

@@ -87,7 +87,7 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
 
   const isFoodOn = activeKeys.some((k) => k.kind === 'food');
   const isTravelOn = activeKeys.some((k) => k.kind === 'travel');
-  // The registry has no key entry for news: its dots carry the category colours listed here
+  // The registry has no key entry for news: its Broadsheet Ink pins carry the category fills and silhouettes listed here
   const isNewsOn = lens === 'news' && getDataStatus('news') !== 'hidden';
   const isAlertsOn = activeKeys.some((k) => k.kind === 'alerts');
   const isWeatherOn = activeKeys.some((k) => k.kind === 'weather');
@@ -381,7 +381,7 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
           {isFoodOn && (
             <div
               data-testid="map-key-food"
-              className={cn('flex flex-col gap-2', isAlertsOn && KEY_BLOCK_DIVIDER)}
+              className={cn('flex flex-col gap-2', (isAlertsOn || isWeatherOn) && KEY_BLOCK_DIVIDER)}
             >
               <span className="font-semibold" style={{ color: 'var(--lens-food)' }}>
                 {t('lens.food', language)}
@@ -450,7 +450,7 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
           {isTravelOn && (
             <div
               data-testid="map-key-travel"
-              className={cn('flex flex-col gap-2', (isAlertsOn || isFoodOn) && KEY_BLOCK_DIVIDER)}
+              className={cn('flex flex-col gap-2', (isAlertsOn || isWeatherOn || isFoodOn) && KEY_BLOCK_DIVIDER)}
             >
               <span className="font-semibold" style={{ color: 'var(--lens-travel)' }}>
                 {t('lens.travel', language)}
