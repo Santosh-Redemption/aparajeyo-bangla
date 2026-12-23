@@ -5,42 +5,30 @@ import type { Theme } from '@/types';
 export type NewsPinPrecision = 'Exact' | 'Upazila' | 'District-wide';
 
 export interface NewsPinPalette {
-  readonly ink: string;
-  readonly paper: string;
   readonly rim: string;
   readonly glyph: string;
   readonly alertPip: string;
   readonly clusterFill: string;
   readonly clusterRing: string;
   readonly clusterText: string;
-  readonly glyphOnInk: string;
-  readonly glyphOnPaper: string;
 }
 
 export const NEWS_PIN_PALETTE: Record<Theme, NewsPinPalette> = {
   light: {
-    ink: '#172026',
-    paper: '#faf8f4',
     rim: '#ffffff',
     glyph: '#ffffff',
     alertPip: '#dc2626',
     clusterFill: '#f8fafc',
     clusterRing: '#1e293b',
     clusterText: '#0f172a',
-    glyphOnInk: '#ffffff',
-    glyphOnPaper: '#172026',
   },
   dark: {
-    ink: '#f4f1ea',
-    paper: '#14191f',
     rim: '#f1f5f9',
     glyph: '#ffffff',
     alertPip: '#f87171',
     clusterFill: '#161e27',
     clusterRing: '#cbd5e1',
     clusterText: '#f8fafc',
-    glyphOnInk: '#172026',
-    glyphOnPaper: '#f4f1ea',
   },
 };
 
@@ -236,10 +224,6 @@ export function getNewsPinImageId(
         ? 'district'
         : 'upazila';
   return `news-pin-${prefix}-${category}-${theme}`;
-}
-
-export function getNewsDistrictPinImageId(theme: Theme): string {
-  return getNewsPinImageId('District-wide', 'other', theme);
 }
 
 export function getNewsAlertPipImageId(theme: Theme): string {
@@ -540,12 +524,13 @@ function drawAlertPip(theme: Theme): ImageData | null {
 
   ctx.clearRect(0, 0, PIP_CANVAS_SIZE, PIP_CANVAS_SIZE);
   ctx.beginPath();
-  ctx.arc(center, center, 8.5, 0, Math.PI * 2);
+  ctx.arc(center, center, 10.5, 0, Math.PI * 2);
+  ctx.fillStyle = palette.rim;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(center, center, 7, 0, Math.PI * 2);
   ctx.fillStyle = palette.alertPip;
   ctx.fill();
-  ctx.lineWidth = 3.6;
-  ctx.strokeStyle = palette.rim;
-  ctx.stroke();
 
   return ctx.getImageData(0, 0, PIP_CANVAS_SIZE, PIP_CANVAS_SIZE);
 }

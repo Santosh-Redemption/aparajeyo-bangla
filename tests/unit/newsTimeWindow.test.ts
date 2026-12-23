@@ -22,10 +22,15 @@ import { NEWS_CLUSTER_SOURCE_OPTIONS } from '../../src/components/map/layers/typ
 import { NEWS_PIN_PALETTE } from '../../src/components/map/newsIcons';
 import {
   buildTransformedStyle,
+  CUSTOM_MAP_LAYER_IDS,
   syncMapLayerState,
 } from '../../src/components/map/installMapLayers';
+import { buildAllMapLayers } from '../../src/components/map/layers';
 import { MAP_TOKENS } from '../../src/styles/mapTokens';
-import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
+import {
+  createExpression,
+  validateStyleMin,
+} from '@maplibre/maplibre-gl-style-spec';
 
 const DATE = '2026-12-08';
 const PREV_DATE = '2026-12-07';
@@ -264,6 +269,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     assert.equal(byId.get('news-pins-exact')?.type, 'symbol');
     assert.equal(byId.get('news-pins-colocated')?.type, 'circle');
     assert.equal(byId.get('news-pins-colocated-count')?.type, 'symbol');
+    assert.equal(byId.get('news-pins-colocated-alert-pip')?.type, 'symbol');
     assert.equal(byId.get('news-pins-alert-pip')?.type, 'symbol');
     assert.equal(byId.get('news-pins-label')?.type, 'symbol');
 
@@ -396,6 +402,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       'news-pins-upazila',
       'news-pins-district',
       'news-pins-alert-pip',
+      'news-pins-colocated-alert-pip',
     ];
     for (const id of symbolIds) {
       const opacityCall = paintCalls.find((c) => c[0] === id && c[1] === 'icon-opacity');
@@ -430,7 +437,12 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     const colocatedRingCall = paintCalls.find(
       (c) => c[0] === 'news-pins-colocated' && c[1] === 'circle-stroke-color'
     );
-    assert.equal(colocatedRingCall?.[2], NEWS_PIN_PALETTE.dark.clusterRing);
+    assert.deepEqual(colocatedRingCall?.[2], [
+      'case',
+      ['==', ['get', 'has_travel_alert'], true],
+      NEWS_PIN_PALETTE.dark.alertPip,
+      NEWS_PIN_PALETTE.dark.clusterRing,
+    ]);
 
     const colocatedOpacityCall = paintCalls.find(
       (c) => c[0] === 'news-pins-colocated' && c[1] === 'circle-opacity'
@@ -451,6 +463,11 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       (c) => c[0] === 'news-pins-alert-pip' && c[1] === 'icon-image'
     );
     assert.equal(pipIconCall?.[2], 'news-alert-pip-dark');
+
+    const colocatedPipIconCall = layoutCalls.find(
+      (c) => c[0] === 'news-pins-colocated-alert-pip' && c[1] === 'icon-image'
+    );
+    assert.equal(colocatedPipIconCall?.[2], 'news-alert-pip-dark');
 
     const distIconCall = layoutCalls.find(
       (c) => c[0] === 'news-pins-district' && c[1] === 'icon-image'
@@ -504,12 +521,271 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
         layout?: Record<string, unknown>;
       };
       const pipOffset = pipLayer.layout?.['icon-offset'];
-      assert.ok(
-        Array.isArray(pipOffset) &&
-          pipOffset[0] === 'match' &&
-          pipOffset.includes('Exact') &&
-          pipOffset.includes('District-wide'),
-        'news-pins-alert-pip icon-offset must match Exact and District-wide pin shapes explicitly'
+      assert.deepEqual(pipOffset, [
+        'match',
+        ['get', 'location_precision'],
+        'Exact',
+        ['literal', [10.5, -29.5]],
+        'District-wide',
+        ['literal', [10, -10]],
+        ['literal', [12.5, -12.5]],
+      ]);
+    }
+  });
+
+  it('aligns teardrop anchor, label offset, alert pip scale, colocated alert pip, cluster sizing, halo scale, and z-order', () => {
+    const pipIdx = NEWS_PIN_LAYER_IDS.indexOf('news-pins-alert-pip');
+    const colocatedIdx = NEWS_PIN_LAYER_IDS.indexOf('news-pins-colocated');
+    const colocatedCountIdx = NEWS_PIN_LAYER_IDS.indexOf('news-pins-colocated-count');
+    const colocatedPipIdx = NEWS_PIN_LAYER_IDS.indexOf(
+      'news-pins-colocated-alert-pip' as (typeof NEWS_PIN_LAYER_IDS)[number]
+    );
+    assert.ok(pipIdx >= 0 && colocatedIdx > pipIdx, 'news-pins-alert-pip must precede news-pins-colocated');
+    assert.equal(
+      colocatedPipIdx,
+      colocatedCountIdx + 1,
+      'news-pins-colocated-alert-pip must immediately follow news-pins-colocated-count'
+    );
+
+    const layers = buildNewsLayers({
+      theme: 'light',
+      language: 'en',
+      lens: 'news',
+      overlays: { alerts: false, labels: 'auto' },
+      hoveredDistrictCode: null,
+      selectedDistrictCode: null,
+    });
+    const byId = new Map(layers.map((l) => [l.id, l]));
+    assert.deepEqual(
+      layers.map((l) => l.id),
+      [...NEWS_PIN_LAYER_IDS]
+    );
+
+    const exact = byId.get('news-pins-exact') as { layout?: Record<string, unknown> };
+    assert.equal(exact.layout?.['icon-anchor'], 'bottom');
+    assert.deepEqual(exact.layout?.['icon-offset'], [0, 9.5]);
+
+    const label = byId.get('news-pins-label') as { layout?: Record<string, unknown> };
+    assert.deepEqual(label.layout?.['text-offset'], [
+      'match',
+      ['get', 'location_precision'],
+      'Exact',
+      ['literal', [0, 0.55]],
+      ['literal', [0, 1.85]],
+    ]);
+
+    const pip = byId.get('news-pins-alert-pip') as { layout?: Record<string, unknown> };
+    assert.deepEqual(pip.layout?.['icon-size'], [
+      'interpolate',
+      ['linear'],
+      ['zoom'],
+      6,
+      ['*', 0.96, ['coalesce', ['get', 'density_scale'], 1]],
+      10,
+      ['*', 1.06, ['coalesce', ['get', 'density_scale'], 1]],
+      14,
+      ['*', 1.24, ['coalesce', ['get', 'density_scale'], 1]],
+    ]);
+    assert.deepEqual(pip.layout?.['icon-offset'], [
+      'match',
+      ['get', 'location_precision'],
+      'Exact',
+      ['literal', [10.5, -29.5]],
+      'District-wide',
+      ['literal', [10, -10]],
+      ['literal', [12.5, -12.5]],
+    ]);
+
+    const colocated = byId.get('news-pins-colocated') as { paint?: Record<string, unknown> };
+    assert.deepEqual(colocated.paint?.['circle-stroke-color'], [
+      'case',
+      ['==', ['get', 'has_travel_alert'], true],
+      NEWS_PIN_PALETTE.light.alertPip,
+      NEWS_PIN_PALETTE.light.clusterRing,
+    ]);
+
+    const colocatedPip = byId.get('news-pins-colocated-alert-pip') as {
+      type?: string;
+      filter?: unknown[];
+      layout?: Record<string, unknown>;
+    };
+    assert.equal(colocatedPip?.type, 'symbol');
+    assert.ok(
+      JSON.stringify(colocatedPip?.filter).includes('["==",["get","has_travel_alert"],true]'),
+      'news-pins-colocated-alert-pip must filter has_travel_alert === true'
+    );
+    assert.equal(colocatedPip?.layout?.['icon-allow-overlap'], true);
+    assert.equal(colocatedPip?.layout?.['icon-ignore-placement'], true);
+
+    for (const pinId of ['news-pins-district', 'news-pins-upazila', 'news-pins-exact']) {
+      const pinLayer = byId.get(pinId) as { layout?: Record<string, unknown> };
+      const sortKey = pinLayer.layout?.['symbol-sort-key'];
+      assert.ok(Array.isArray(sortKey), `${pinId} must set symbol-sort-key expression`);
+      const compiled = createExpression(sortKey, `layers[0].layout.symbol-sort-key`);
+      assert.equal(compiled.result, 'success', `${pinId} symbol-sort-key must compile`);
+      if (compiled.result === 'success') {
+        const evalSort = (props: Record<string, unknown>) =>
+          compiled.value.evaluate(
+            { zoom: 10 },
+            { type: 1, geometry: [], properties: props }
+          );
+        assert.equal(evalSort({ category: 'crime' }), 3);
+        assert.equal(evalSort({ category: 'education', is_travel_alert: true }), 3);
+        assert.equal(evalSort({ category: 'education', corroboration_index: 80 }), 3);
+        assert.equal(evalSort({ category: 'politics' }), 2);
+        assert.equal(evalSort({ category: 'education' }), 1);
+      }
+    }
+
+    const clusters = byId.get('news-clusters') as { paint?: Record<string, unknown> };
+    assert.deepEqual(clusters.paint?.['circle-radius'], [
+      'step',
+      ['coalesce', ['get', 'sumCount'], ['get', 'point_count']],
+      13,
+      10,
+      17,
+      30,
+      21,
+    ]);
+
+    const clusterCount = byId.get('news-cluster-count') as { layout?: Record<string, unknown> };
+    assert.equal(clusterCount.layout?.['text-allow-overlap'], true);
+    assert.equal(clusterCount.layout?.['text-ignore-placement'], true);
+
+    const halo = byId.get('news-pins-selected-halo') as { paint?: Record<string, unknown> };
+    assert.deepEqual(halo.paint?.['circle-radius'], [
+      'interpolate',
+      ['linear'],
+      ['zoom'],
+      6,
+      ['*', 20, ['coalesce', ['get', 'density_scale'], 1]],
+      10,
+      ['*', 23, ['coalesce', ['get', 'density_scale'], 1]],
+      14,
+      ['*', 26, ['coalesce', ['get', 'density_scale'], 1]],
+    ]);
+  });
+
+  it('routes unknown localized location_precision to upazila and ignores timeWindow in travel alerts mode', () => {
+    const filters = getNewsLayerFilters([], null, false);
+    const upazilaExpr = createExpression(filters.upazila, 'layers[0].filter');
+    assert.equal(upazilaExpr.result, 'success');
+    if (upazilaExpr.result === 'success') {
+      const feature = {
+        type: 1 as const,
+        geometry: [],
+        properties: {
+          location_precision: 'Division-wide',
+          is_travel_alert: true,
+          colocated_count: 1,
+        },
+      };
+      assert.equal(upazilaExpr.value.evaluate({ zoom: 10 }, feature), true);
+      assert.equal(
+        upazilaExpr.value.evaluate(
+          { zoom: 10 },
+          { ...feature, properties: { ...feature.properties, location_precision: 'Exact' } }
+        ),
+        false
+      );
+      assert.equal(
+        upazilaExpr.value.evaluate(
+          { zoom: 10 },
+          { ...feature, properties: { ...feature.properties, location_precision: 'National' } }
+        ),
+        false
+      );
+    }
+
+    const travelWin = getNewsTimeWindow(DATE, 60);
+    const travelLayers = buildNewsLayers({
+      theme: 'light',
+      language: 'en',
+      lens: 'travel',
+      travelShowNewsAlerts: true,
+      newsTimeWindow: travelWin,
+      overlays: { alerts: false, labels: 'auto' },
+      hoveredDistrictCode: null,
+      selectedDistrictCode: null,
+    });
+    const travelColocated = travelLayers.find((l) => l.id === 'news-pins-colocated') as {
+      filter?: unknown[];
+    };
+    const travelColocatedJson = JSON.stringify(travelColocated.filter);
+    assert.equal(
+      travelColocatedJson.includes('event_time_epoch'),
+      false,
+      'travel alerts mode must ignore newsTimeWindow'
+    );
+    const colExpr = createExpression(travelColocated.filter, 'layers[0].filter');
+    assert.equal(colExpr.result, 'success');
+    if (colExpr.result === 'success') {
+      assert.equal(
+        colExpr.value.evaluate(
+          { zoom: 10 },
+          {
+            type: 1,
+            geometry: [],
+            properties: {
+              location_precision: 'Upazila',
+              colocated_count: 2,
+              is_travel_alert: false,
+              has_travel_alert: true,
+            },
+          }
+        ),
+        true,
+        'colocated travel alert pill must pass when has_travel_alert is true even if rep is_travel_alert is false'
+      );
+    }
+  });
+
+  it('stacks news pins above civic-labels and travel POIs and validates full styles for light & dark', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      const ctx = {
+        theme,
+        language: 'en' as const,
+        lens: 'travel' as const,
+        travelShowNewsAlerts: true,
+        overlays: { alerts: false, labels: 'auto' as const },
+        hoveredDistrictCode: null,
+        selectedDistrictCode: null,
+      };
+      const allLayers = buildAllMapLayers(ctx);
+      const ids = allLayers.map((l) => l.id);
+      const exactIdx = ids.indexOf('news-pins-exact');
+      const labelIdx = ids.indexOf('civic-labels');
+      const travelPoiIdx = ids.indexOf('travel-pois-circle');
+      assert.ok(exactIdx > labelIdx, `news-pins-exact (${exactIdx}) must be above civic-labels (${labelIdx})`);
+      assert.ok(exactIdx > travelPoiIdx, `news-pins-exact (${exactIdx}) must be above travel-pois-circle (${travelPoiIdx})`);
+
+      const customIds = [...CUSTOM_MAP_LAYER_IDS];
+      assert.ok(customIds.indexOf('news-pins-exact') > customIds.indexOf('civic-labels'));
+      assert.ok(customIds.indexOf('news-pins-exact') > customIds.indexOf('travel-pois-circle'));
+
+      const fullStyle = buildTransformedStyle(
+        {
+          version: 8,
+          glyphs: 'https://example.com/{fontstack}/{range}.pbf',
+          sources: {},
+          layers: [],
+        } as never,
+        ctx,
+        {
+          districts: null,
+          countryBorder: null,
+          centroids: null,
+          foodPins: null,
+          travelPins: null,
+          newsPins: null,
+          alertPins: null,
+        }
+      );
+      const errors = validateStyleMin(fullStyle as never);
+      assert.deepEqual(
+        errors,
+        [],
+        `full validateStyleMin (${theme}) errors: ${errors.map((e) => e.message).join('; ')}`
       );
     }
   });

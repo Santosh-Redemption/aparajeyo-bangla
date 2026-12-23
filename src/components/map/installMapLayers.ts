@@ -64,11 +64,11 @@ export const CUSTOM_MAP_LAYER_IDS = [
   'districts-alert-outline',
   'districts-alert-badge',
   ...ALERT_PIN_LAYER_IDS,
-  ...NEWS_PIN_LAYER_IDS,
-  ...DEVELOPING_EVENT_LAYER_IDS,
   'civic-labels',
   ...FOOD_LAYER_IDS,
   ...TRAVEL_LAYER_IDS,
+  ...NEWS_PIN_LAYER_IDS,
+  ...DEVELOPING_EVENT_LAYER_IDS,
 ] as const;
 
 function getPreparedNewsPinsData(
@@ -273,7 +273,7 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     );
   }
 
-  const newsTimeWindow = ctx.newsTimeWindow ?? null;
+  const newsTimeWindow = showTravelNewsAlerts ? null : (ctx.newsTimeWindow ?? null);
   const newsCategories = ctx.newsCategories ?? [];
   const newsPinVisibility = showNewsPins ? 'visible' : 'none';
   const tokens = MAP_TOKENS[ctx.theme];
@@ -324,6 +324,14 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
   if (map.getLayer('news-pins-colocated-count')) {
     map.setFilter('news-pins-colocated-count', newsFilters.colocated as never);
   }
+  if (map.getLayer('news-pins-colocated-alert-pip')) {
+    map.setFilter('news-pins-colocated-alert-pip', newsFilters.colocatedAlertPip as never);
+    map.setLayoutProperty(
+      'news-pins-colocated-alert-pip',
+      'icon-image',
+      getNewsAlertPipImageId(ctx.theme)
+    );
+  }
   if (map.getLayer('news-pins-alert-pip')) {
     map.setFilter('news-pins-alert-pip', newsFilters.alertPip as never);
     map.setLayoutProperty(
@@ -371,7 +379,16 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
   }
   if (map.getLayer('news-pins-colocated')) {
     map.setPaintProperty('news-pins-colocated', 'circle-color', newsPalette.clusterFill);
-    map.setPaintProperty('news-pins-colocated', 'circle-stroke-color', newsPalette.clusterRing);
+    map.setPaintProperty(
+      'news-pins-colocated',
+      'circle-stroke-color',
+      [
+        'case',
+        ['==', ['get', 'has_travel_alert'], true],
+        newsPalette.alertPip,
+        newsPalette.clusterRing,
+      ] as never
+    );
     map.setPaintProperty('news-pins-colocated', 'circle-opacity', (0.92 * eventDimFactor) as never);
     map.setPaintProperty(
       'news-pins-colocated',
@@ -388,6 +405,7 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     'news-pins-upazila',
     'news-pins-district',
     'news-pins-alert-pip',
+    'news-pins-colocated-alert-pip',
   ] as const) {
     if (map.getLayer(id)) {
       map.setPaintProperty(id, 'icon-opacity', newsPinOpacity as never);

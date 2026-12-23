@@ -5,6 +5,7 @@ import {
   buildDevelopingEventDistrictLayers,
   buildDevelopingEventLayers,
 } from './developingEvent';
+import { NEWS_PIN_LAYER_IDS } from './news';
 import { WEATHER_LAYER_IDS } from './weather';
 import type { MapLayerContext } from './types';
 
@@ -21,22 +22,26 @@ export * from './travel';
 
 /**
  * Returns every custom map layer in canonical stacking order driven by `MAP_REGISTRY`:
- * districts-hit -> outlines -> selection -> event-affected-districts -> news -> alerts (district + pins) -> event story trajectory/markers -> place labels -> food.
+ * districts-hit -> weather -> outlines -> selection -> event-affected-districts -> alerts (district + pins) -> place labels -> food -> travel -> news -> event story trajectory/markers.
  */
 export function buildAllMapLayers(ctx: MapLayerContext): LayerSpecification[] {
   const rawRegistryLayers = buildLayersFromRegistry(ctx);
   const weatherLayerIdSet = new Set<string>(WEATHER_LAYER_IDS);
+  const newsLayerIdSet = new Set<string>(NEWS_PIN_LAYER_IDS);
   const weatherLayers = rawRegistryLayers.filter((l) => weatherLayerIdSet.has(l.id));
-  const nonWeatherLayers = rawRegistryLayers.filter((l) => !weatherLayerIdSet.has(l.id));
-  const hitIdx = nonWeatherLayers.findIndex((l) => l.id === 'districts-hit');
+  const newsLayers = rawRegistryLayers.filter((l) => newsLayerIdSet.has(l.id));
+  const baseRegistryLayers = rawRegistryLayers.filter(
+    (l) => !weatherLayerIdSet.has(l.id) && !newsLayerIdSet.has(l.id)
+  );
+  const hitIdx = baseRegistryLayers.findIndex((l) => l.id === 'districts-hit');
   const registryLayers =
     hitIdx >= 0 && weatherLayers.length > 0
       ? [
-          ...nonWeatherLayers.slice(0, hitIdx + 1),
+          ...baseRegistryLayers.slice(0, hitIdx + 1),
           ...weatherLayers,
-          ...nonWeatherLayers.slice(hitIdx + 1),
+          ...baseRegistryLayers.slice(hitIdx + 1),
         ]
-      : rawRegistryLayers;
+      : baseRegistryLayers;
 
   const alertPinLayers = buildAlertPinLayers(ctx);
   const eventDistrictLayers = buildDevelopingEventDistrictLayers(ctx);
@@ -60,8 +65,9 @@ export function buildAllMapLayers(ctx: MapLayerContext): LayerSpecification[] {
     return [
       ...withEventDistricts.slice(0, badgeIdx + 1),
       ...alertPinLayers,
-      ...eventStoryLayers,
       ...withEventDistricts.slice(badgeIdx + 1),
+      ...newsLayers,
+      ...eventStoryLayers,
     ];
   }
   const labelIdx = withEventDistricts.findIndex((l) => l.id === 'civic-labels');
@@ -69,9 +75,10 @@ export function buildAllMapLayers(ctx: MapLayerContext): LayerSpecification[] {
     return [
       ...withEventDistricts.slice(0, labelIdx),
       ...alertPinLayers,
-      ...eventStoryLayers,
       ...withEventDistricts.slice(labelIdx),
+      ...newsLayers,
+      ...eventStoryLayers,
     ];
   }
-  return [...withEventDistricts, ...alertPinLayers, ...eventStoryLayers];
+  return [...withEventDistricts, ...alertPinLayers, ...newsLayers, ...eventStoryLayers];
 }

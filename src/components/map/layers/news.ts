@@ -24,9 +24,10 @@ export const NEWS_PIN_LAYER_IDS = [
   'news-pins-district',
   'news-pins-upazila',
   'news-pins-exact',
+  'news-pins-alert-pip',
   'news-pins-colocated',
   'news-pins-colocated-count',
-  'news-pins-alert-pip',
+  'news-pins-colocated-alert-pip',
   'news-pins-label',
 ] as const;
 
@@ -37,7 +38,11 @@ export function getNewsLayerFilters(
 ) {
   const extra: unknown[] = [];
   if (travelAlertsOnly) {
-    extra.push(['==', ['get', 'is_travel_alert'], true]);
+    extra.push([
+      '==',
+      ['coalesce', ['get', 'has_travel_alert'], ['get', 'is_travel_alert'], false],
+      true,
+    ]);
   } else if (newsCategories.length > 0) {
     extra.push(['in', ['get', 'category'], ['literal', newsCategories]]);
   }
@@ -68,7 +73,10 @@ export function getNewsLayerFilters(
     upazila: [
       'all',
       ['!', ['has', 'point_count']],
-      ['==', ['get', 'location_precision'], 'Upazila'],
+      [
+        '!',
+        ['in', ['get', 'location_precision'], ['literal', ['Exact', 'District-wide', 'National']]],
+      ],
       ['==', ['coalesce', ['get', 'colocated_count'], 1], 1],
       ...extra,
     ],
@@ -84,9 +92,13 @@ export function getNewsLayerFilters(
       ...unclusteredPredicates,
       ['>=', ['coalesce', ['get', 'colocated_count'], 1], 2],
     ],
-    alertPip: travelAlertsOnly
-      ? ['all', ...singlePinPredicates]
-      : ['all', ...singlePinPredicates, ['==', ['get', 'is_travel_alert'], true]],
+    colocatedAlertPip: [
+      'all',
+      ...unclusteredPredicates,
+      ['>=', ['coalesce', ['get', 'colocated_count'], 1], 2],
+      ['==', ['get', 'has_travel_alert'], true],
+    ],
+    alertPip: ['all', ...singlePinPredicates, ['==', ['get', 'is_travel_alert'], true]],
     label: ['all', ...singlePinPredicates],
     allUnclustered,
   };
@@ -115,17 +127,32 @@ export function buildNewsPinIconImageExpression(
   return expr;
 }
 
+function buildHighPriorityPredicate(): unknown[] {
+  return [
+    'any',
+    ['in', ['get', 'category'], ['literal', ['crime', 'weather_disaster']]],
+    ['==', ['get', 'is_travel_alert'], true],
+    ['>=', ['coalesce', ['get', 'corroboration_index'], 0], 75],
+  ];
+}
+
+function buildPrioritySortKeyExpression(): unknown[] {
+  return [
+    'case',
+    buildHighPriorityPredicate(),
+    3,
+    ['in', ['get', 'category'], ['literal', ['politics', 'civic', 'transport']]],
+    2,
+    1,
+  ];
+}
+
 function buildPriorityTierScale(high: number, std: number, quiet: number): unknown[] {
   return [
     '*',
     [
       'case',
-      [
-        'any',
-        ['in', ['get', 'category'], ['literal', ['crime', 'weather_disaster']]],
-        ['==', ['get', 'is_travel_alert'], true],
-        ['>=', ['coalesce', ['get', 'corroboration_index'], 0], 75],
-      ],
+      buildHighPriorityPredicate(),
       high,
       ['in', ['get', 'category'], ['literal', ['politics', 'civic', 'transport']]],
       std,
@@ -427,7 +454,7 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
   const showTravelNewsAlerts =
     ctx.lens === 'travel' && Boolean(ctx.travelShowNewsAlerts);
   const showNewsPins = showNews || showTravelNewsAlerts;
-  const newsTimeWindow = ctx.newsTimeWindow ?? null;
+  const newsTimeWindow = showTravelNewsAlerts ? null : (ctx.newsTimeWindow ?? null);
   const newsCategories = ctx.newsCategories ?? [];
   const visibility = showNewsPins ? 'visible' : 'none';
 
@@ -437,6 +464,7 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
     showTravelNewsAlerts
   );
   const pinOpacity = getNewsPinOpacity(newsTimeWindow, 0.95);
+  const prioritySortKey = buildPrioritySortKeyExpression();
 
   const labelField =
     ctx.language === 'bn'
@@ -456,7 +484,15 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
       layout: { visibility },
       paint: {
         'circle-color': palette.clusterFill,
-        'circle-radius': ['step', ['get', 'point_count'], 13, 10, 17, 30, 21],
+        'circle-radius': [
+          'step',
+          ['coalesce', ['get', 'sumCount'], ['get', 'point_count']],
+          13,
+          10,
+          17,
+          30,
+          21,
+        ],
         'circle-stroke-width': 2.4,
         'circle-stroke-color': palette.clusterRing,
         'circle-opacity': 0.92,
@@ -472,6 +508,8 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
         'text-field': ['to-string', ['coalesce', ['get', 'sumCount'], ['get', 'point_count']]] as never,
         'text-font': ['Open Sans Bold'],
         'text-size': 11.5,
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
       },
       paint: {
         'text-color': palette.clusterText,
@@ -489,11 +527,11 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
           ['linear'],
           ['zoom'],
           6,
-          20,
+          ['*', 20, ['coalesce', ['get', 'density_scale'], 1]],
           10,
-          23,
+          ['*', 23, ['coalesce', ['get', 'density_scale'], 1]],
           14,
-          26,
+          ['*', 26, ['coalesce', ['get', 'density_scale'], 1]],
         ] as never,
         'circle-color': tokens.selectionHalo,
         'circle-opacity': [
@@ -532,6 +570,7 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
         visibility,
         'icon-image': buildNewsPinIconImageExpression('District-wide', ctx.theme) as never,
         'icon-size': pinIconSize as never,
+        'symbol-sort-key': prioritySortKey as never,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },
@@ -548,6 +587,7 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
         visibility,
         'icon-image': buildNewsPinIconImageExpression('Upazila', ctx.theme) as never,
         'icon-size': pinIconSize as never,
+        'symbol-sort-key': prioritySortKey as never,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },
@@ -564,6 +604,44 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
         visibility,
         'icon-image': buildNewsPinIconImageExpression('Exact', ctx.theme) as never,
         'icon-size': pinIconSize as never,
+        'icon-anchor': 'bottom',
+        'icon-offset': [0, 9.5],
+        'symbol-sort-key': prioritySortKey as never,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+      paint: {
+        'icon-opacity': pinOpacity as never,
+      },
+    } as LayerSpecification,
+    {
+      id: 'news-pins-alert-pip',
+      type: 'symbol',
+      source: 'news-pins',
+      filter: filters.alertPip as never,
+      layout: {
+        visibility,
+        'icon-image': getNewsAlertPipImageId(ctx.theme),
+        'icon-size': [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          6,
+          ['*', 0.96, ['coalesce', ['get', 'density_scale'], 1]],
+          10,
+          ['*', 1.06, ['coalesce', ['get', 'density_scale'], 1]],
+          14,
+          ['*', 1.24, ['coalesce', ['get', 'density_scale'], 1]],
+        ] as never,
+        'icon-offset': [
+          'match',
+          ['get', 'location_precision'],
+          'Exact',
+          ['literal', [10.5, -29.5]],
+          'District-wide',
+          ['literal', [10, -10]],
+          ['literal', [12.5, -12.5]],
+        ] as never,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },
@@ -581,7 +659,12 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
         'circle-color': palette.clusterFill,
         'circle-radius': ['step', ['coalesce', ['get', 'colocated_count'], 2], 13, 10, 16, 30, 20],
         'circle-stroke-width': 2.4,
-        'circle-stroke-color': palette.clusterRing,
+        'circle-stroke-color': [
+          'case',
+          ['==', ['get', 'has_travel_alert'], true],
+          palette.alertPip,
+          palette.clusterRing,
+        ] as never,
         'circle-opacity': 0.92,
       },
     } as LayerSpecification,
@@ -603,32 +686,22 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
       },
     } as LayerSpecification,
     {
-      id: 'news-pins-alert-pip',
+      id: 'news-pins-colocated-alert-pip',
       type: 'symbol',
       source: 'news-pins',
-      filter: filters.alertPip as never,
+      filter: filters.colocatedAlertPip as never,
       layout: {
         visibility,
         'icon-image': getNewsAlertPipImageId(ctx.theme),
-        'icon-size': [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          6,
-          ['*', 0.86, ['coalesce', ['get', 'density_scale'], 1]],
-          10,
-          ['*', 0.94, ['coalesce', ['get', 'density_scale'], 1]],
-          14,
-          ['*', 1.05, ['coalesce', ['get', 'density_scale'], 1]],
-        ] as never,
+        'icon-size': 1,
         'icon-offset': [
-          'match',
-          ['get', 'location_precision'],
-          'Exact',
-          ['literal', [10, -13.5]],
-          'District-wide',
-          ['literal', [9, -9]],
-          ['literal', [11.5, -11.5]],
+          'step',
+          ['coalesce', ['get', 'colocated_count'], 2],
+          ['literal', [10, -10]],
+          10,
+          ['literal', [12, -12]],
+          30,
+          ['literal', [15, -15]],
         ] as never,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
@@ -648,7 +721,13 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
         'text-field': labelField as never,
         'text-font': ['Open Sans Regular'],
         'text-size': 11,
-        'text-offset': [0, 1.85],
+        'text-offset': [
+          'match',
+          ['get', 'location_precision'],
+          'Exact',
+          ['literal', [0, 0.55]],
+          ['literal', [0, 1.85]],
+        ] as never,
         'text-anchor': 'top',
         'text-optional': true,
       },

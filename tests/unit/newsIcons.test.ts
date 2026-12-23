@@ -14,7 +14,6 @@ import {
   NEWS_HIGH_SIGNAL_CATEGORIES,
   NEWS_PIN_PALETTE,
   getNewsAlertPipImageId,
-  getNewsDistrictPinImageId,
   getNewsPinImageId,
   registerNewsMapIcons,
 } from '@/components/map/newsIcons';
@@ -79,6 +78,16 @@ describe('Broadsheet Ink News icons and category metadata', () => {
     assert.equal(NEWS_PIN_PALETTE.dark.clusterFill, '#161e27');
     assert.equal(NEWS_PIN_PALETTE.light.clusterRing, '#1e293b');
     assert.equal(NEWS_PIN_PALETTE.dark.clusterRing, '#cbd5e1');
+    for (const theme of ['light', 'dark'] as const) {
+      const keys = Object.keys(NEWS_PIN_PALETTE[theme]);
+      for (const removed of ['ink', 'paper', 'glyphOnInk', 'glyphOnPaper']) {
+        assert.equal(
+          keys.includes(removed),
+          false,
+          `NEWS_PIN_PALETTE.${theme} must not contain unused Direction 1/2 key '${removed}'`
+        );
+      }
+    }
     assert.ok(NEWS_HIGH_SIGNAL_CATEGORIES.includes('crime'));
     assert.ok(NEWS_HIGH_SIGNAL_CATEGORIES.includes('weather_disaster'));
     for (const theme of ['light', 'dark'] as const) {
@@ -102,7 +111,6 @@ describe('Broadsheet Ink News icons and category metadata', () => {
       getNewsPinImageId('District-wide', 'transport', 'light'),
       'news-pin-district-transport-light'
     );
-    assert.equal(getNewsDistrictPinImageId('light'), 'news-pin-district-other-light');
     assert.equal(getNewsAlertPipImageId('dark'), 'news-alert-pip-dark');
   });
 
