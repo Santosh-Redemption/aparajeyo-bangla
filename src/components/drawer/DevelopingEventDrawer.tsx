@@ -25,6 +25,7 @@ import {
 } from '@/features/news';
 import { getPortalClusterUrl, getPortalEventUrl } from '@/services/newsClient';
 import { renderSummaryWithCitations, safeHttpUrl } from '@/lib/newsCitations';
+import { NewsCategoryIcon } from '@/components/news/NewsCategoryIcon';
 import { formatNumber } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
@@ -133,10 +134,10 @@ function StepInlineEvidence({
                             target="_blank"
                             rel="noopener noreferrer"
                             className={cn(
-                              'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold hover:underline',
+                              'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold underline decoration-slate-400/70 underline-offset-2 hover:decoration-current',
                               isDark
-                                ? 'bg-slate-800 text-sky-300'
-                                : 'bg-white text-sky-700 border border-slate-200'
+                                ? 'bg-slate-800 text-slate-200'
+                                : 'bg-white text-[var(--hud-text)] border border-slate-200'
                             )}
                           >
                             <span>{label}</span>
@@ -206,7 +207,7 @@ function StepInlineEvidence({
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label={`${outlet} article`}
-                      className="shrink-0 rounded p-1 text-sky-600 hover:bg-sky-500/10 dark:text-sky-400"
+                      className="shrink-0 rounded p-1 text-[var(--hud-text-muted)] hover:bg-slate-900/6 hover:text-[var(--hud-text)] dark:hover:bg-white/10"
                     >
                       <ExternalLink size={13} aria-hidden="true" />
                     </a>
@@ -223,10 +224,7 @@ function StepInlineEvidence({
           href={portalUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className={cn(
-            'inline-flex items-center gap-1 font-semibold underline-offset-2 hover:underline',
-            isDark ? 'text-sky-300' : 'text-sky-700'
-          )}
+          className="inline-flex items-center gap-1 font-semibold text-[var(--hud-text)] underline decoration-slate-400/70 underline-offset-2 hover:decoration-current"
         >
           <span>{isBn ? 'পোর্টালে এই আপডেট পড়ুন' : 'Read this cluster on Portal'}</span>
           <ExternalLink size={11} aria-hidden="true" />
@@ -402,10 +400,7 @@ export function DevelopingEventDrawer({ onRequestClose }: DevelopingEventDrawerP
               href={dossierUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className={cn(
-                'inline-flex items-center gap-1 text-xs font-semibold underline-offset-2 hover:underline',
-                isDark ? 'text-sky-300' : 'text-sky-700'
-              )}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--hud-text)] underline decoration-slate-400/70 underline-offset-2 hover:decoration-current"
             >
               <span>
                 {isBn ? 'পোর্টালে পূর্ণ বিবরণ দেখুন' : 'Open Full Dossier on Portal'}
@@ -562,9 +557,7 @@ export function DevelopingEventDrawer({ onRequestClose }: DevelopingEventDrawerP
                             className={cn(
                               'inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium',
                               isNational
-                                ? isDark
-                                  ? 'bg-indigo-500/20 text-indigo-300'
-                                  : 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                                ? 'border border-[var(--hud-border)] bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200'
                                 : isDark
                                   ? 'bg-slate-800 text-slate-300'
                                   : 'bg-slate-100 text-slate-700'
@@ -577,10 +570,10 @@ export function DevelopingEventDrawer({ onRequestClose }: DevelopingEventDrawerP
                           <span
                             className="inline-flex items-center gap-1 text-[var(--hud-text-muted)]"
                           >
-                            <span
-                              className="h-1.5 w-1.5 rounded-full"
-                              style={{ backgroundColor: catMeta.color }}
-                              aria-hidden="true"
+                            <NewsCategoryIcon
+                              category={cluster.category}
+                              size={12}
+                              className="shrink-0 text-[var(--hud-text-muted)]"
                             />
                             {isBn ? catMeta.label_bn : catMeta.label_en}
                           </span>

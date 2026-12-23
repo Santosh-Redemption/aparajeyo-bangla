@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
-  AlertTriangle,
   Check,
   Clock,
   ExternalLink,
@@ -27,6 +26,8 @@ import {
 } from '@/features/news';
 import { getNewsService, getPortalClusterUrl, isNewsApiError } from '@/services/newsClient';
 import { renderSummaryWithCitations, safeHttpUrl } from '@/lib/newsCitations';
+import { NewsCategoryIcon } from '@/components/news/NewsCategoryIcon';
+import { latinCaps } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 import {
@@ -320,30 +321,38 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
 
             {detail && (
               <>
-                <div className="flex items-center gap-1.5 flex-wrap mb-2">
+                <div className="flex items-center gap-2 flex-wrap mb-2 text-[11px]">
                   {catStyle && (
-                    <span
-                      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold border border-black/10 dark:border-white/15"
-                      style={{ backgroundColor: `${catStyle.color}18`, color: catStyle.color }}
-                    >
-                      <span
-                        className="h-1.5 w-1.5 rounded-full shrink-0"
-                        style={{ backgroundColor: catStyle.color }}
+                    <span className="inline-flex items-center gap-1.5 font-bold text-[var(--hud-text)]">
+                      <NewsCategoryIcon
+                        category={detail.category}
+                        size={14}
+                        className="shrink-0 text-[var(--hud-text)]"
                       />
-                      <span>{isBangla ? catStyle.label_bn : catStyle.label_en}</span>
+                      <span className={latinCaps(language, 'tracking-wider')}>
+                        {isBangla ? catStyle.label_bn : catStyle.label_en}
+                      </span>
                     </span>
                   )}
 
                   {detail.subcategory && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                      {detail.subcategory}
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--hud-text-muted)]">
+                      <span aria-hidden="true">·</span>
+                      <span className={latinCaps(language, 'tracking-wider')}>
+                        {detail.subcategory}
+                      </span>
                     </span>
                   )}
 
                   {detail.is_travel_alert && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30">
-                      <AlertTriangle size={10} />
-                      {isBangla ? 'ভ্রমণ সতর্কতা' : 'Travel Alert'}
+                    <span className="inline-flex items-center gap-1 font-bold text-[#b43222] dark:text-[#f87171]">
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 rounded-full bg-[#b43222] dark:bg-[#f87171]"
+                      />
+                      <span className={latinCaps(language, 'tracking-wider')}>
+                        {isBangla ? 'ভ্রমণ সতর্কতা' : 'Travel Alert'}
+                      </span>
                     </span>
                   )}
                 </div>
@@ -360,7 +369,7 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
 
                 <div className="mt-2.5 flex items-center gap-2 flex-wrap text-xs text-slate-600 dark:text-slate-400">
                   <span className="inline-flex items-center gap-1 font-medium">
-                    <MapPin size={12} className="shrink-0 text-sky-500" />
+                    <MapPin size={12} className="shrink-0 text-[var(--hud-text-muted)]" />
                     <span>{locationLabel || (isBangla ? 'বাংলাদেশ' : 'Bangladesh')}</span>
                   </span>
                   {precMeta && (
@@ -379,7 +388,7 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
                 </div>
 
                 {detail.resolved_landmark && (
-                  <p className="mt-1 text-[11px] font-medium text-sky-600 dark:text-sky-400">
+                  <p className="mt-1 text-[11px] font-medium text-[var(--hud-text-muted)]">
                     {detail.resolved_landmark}
                   </p>
                 )}
@@ -422,7 +431,7 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
         <div className="flex-1 overflow-y-auto custom-scrollbar px-5 py-4 space-y-5">
           {loading && (
             <div className="flex flex-col items-center justify-center py-24 gap-3">
-              <div className="h-8 w-8 animate-spin motion-reduce:animate-none rounded-full border-2 border-slate-300 border-t-sky-500 dark:border-slate-700 dark:border-t-sky-400" />
+              <div className="h-8 w-8 animate-spin motion-reduce:animate-none rounded-full border-2 border-slate-300 border-t-[var(--lens-news)] dark:border-slate-700 dark:border-t-[var(--lens-news)]" />
               <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
                 {isBangla ? 'সংবাদের তথ্য লোড হচ্ছে…' : 'Loading news intelligence…'}
               </p>
@@ -454,7 +463,7 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
                 <button
                   type="button"
                   onClick={() => setRetrySeq((n) => n + 1)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition-colors duration-[var(--motion-fast)] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[var(--lens-news)] hover:opacity-90 text-white dark:text-slate-950 transition-opacity duration-[var(--motion-fast)] cursor-pointer"
                 >
                   <RefreshCw size={13} />
                   <span>{isBangla ? 'আবার চেষ্টা করুন' : 'Retry'}</span>
@@ -606,10 +615,10 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className={cn(
-                                    'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors duration-[var(--motion-fast)]',
+                                    'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors duration-[var(--motion-fast)] underline decoration-slate-400/70 underline-offset-2 hover:decoration-current',
                                     isDark
-                                      ? 'bg-slate-950 border-slate-700 text-sky-300 hover:border-sky-500'
-                                      : 'bg-white border-slate-300 text-sky-700 hover:border-sky-500'
+                                      ? 'bg-slate-950 border-slate-700 text-slate-200 hover:border-slate-500'
+                                      : 'bg-white border-slate-300 text-[var(--hud-text)] hover:border-slate-500'
                                   )}
                                 >
                                   <span>{label}</span>
@@ -636,7 +645,7 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
               {detail.sources.length > 0 && (
                 <div className="space-y-2.5">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    <Newspaper size={13} className="text-sky-500" />
+                    <Newspaper size={13} className="text-[var(--hud-text-muted)]" />
                     <span>
                       {isBangla
                         ? `সংবাদ সূত্রসমূহ (${detail.sources.length})`
@@ -691,7 +700,7 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
                               href={href}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="group flex items-start justify-between gap-2 text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline"
+                              className="group flex items-start justify-between gap-2 text-xs font-medium text-[var(--hud-text)] underline decoration-slate-400/70 underline-offset-2 hover:decoration-current"
                             >
                               <span className="leading-snug">{src.title}</span>
                               <ExternalLink size={12} className="shrink-0 mt-0.5 opacity-70 group-hover:opacity-100" />
@@ -715,7 +724,7 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
                     href={portalHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-500 px-4 py-2.5 text-xs font-bold text-white shadow-lg transition-colors duration-[var(--motion-fast)]"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--lens-news)] hover:opacity-90 px-4 py-2.5 text-xs font-bold text-white dark:text-slate-950 shadow-sm transition-opacity duration-[var(--motion-fast)]"
                   >
                     <Newspaper size={14} />
                     <span>{isBangla ? 'পূর্ণাঙ্গ প্রতিবেদন দেখুন' : 'Full Coverage'}</span>
