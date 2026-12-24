@@ -13,7 +13,11 @@ import {
   filterNewsByNormalizedCategory,
   formatColocatedBannerText,
   normalizeNewsCategoryCounts,
+  resolveEffectiveNewsCategory,
 } from '../../src/components/drawer/NewsAggregatorTab';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { isSelectableNewsDate } from '../../src/components/map/NewsTimeBar';
 import { shouldRenderLiveNewsTab } from '../../src/components/drawer/DistrictPanelV2';
 import {
   NEWS_BLOOM_DIM_OPACITY,
@@ -263,7 +267,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     assert.equal(count2200.features[0]?.properties?.newsCount, 2);
   });
 
-  it('omits legacy density/ring/static-orbit layers and exposes all 14 click-to-bloom layers in canonical z-order', () => {
+  it('omits legacy density/ring/static-orbit layers and exposes all 15 click-to-bloom layers in canonical z-order', () => {
     const newsLayers = buildNewsLayers({
       theme: 'light',
       language: 'en',
@@ -287,6 +291,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       'news-clusters',
       'news-cluster-count',
       'news-pins-selected-halo',
+      'news-pins-group-selected-halo',
       'news-pins-district',
       'news-pins-upazila',
       'news-pins-exact',
@@ -305,6 +310,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     assert.equal(byId.get('news-clusters')?.type, 'circle');
     assert.equal(byId.get('news-cluster-count')?.type, 'symbol');
     assert.equal(byId.get('news-pins-selected-halo')?.type, 'circle');
+    assert.equal(byId.get('news-pins-group-selected-halo')?.type, 'circle');
     assert.equal(byId.get('news-pins-district')?.type, 'symbol');
     assert.equal(byId.get('news-pins-upazila')?.type, 'symbol');
     assert.equal(byId.get('news-pins-exact')?.type, 'symbol');
@@ -466,6 +472,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
 
     const filteredLayerIds = [
       'news-pins-selected-halo',
+      'news-pins-group-selected-halo',
       'news-pins-exact',
       'news-pins-upazila',
       'news-pins-district',
@@ -1768,6 +1775,51 @@ describe('NewsAggregatorTab helpers (null-safety, colocated scope, category norm
         travelNewsAlertsSlice: null,
       }),
       true
+    );
+  });
+
+  it('guards future and invalid dates with isSelectableNewsDate', () => {
+    assert.equal(isSelectableNewsDate('2026-12-23', '2026-12-24'), true);
+    assert.equal(isSelectableNewsDate('2026-12-24', '2026-12-24'), true);
+    assert.equal(isSelectableNewsDate('2026-12-25', '2026-12-24'), false);
+    assert.equal(isSelectableNewsDate('invalid', '2026-12-24'), false);
+  });
+
+  it('formats colocated beat banner text with localized digits and scope label', () => {
+    assert.equal(
+      formatColocatedBannerText(2, 'en', 'DC Office · Dhaka · Crime'),
+      'DC Office · Dhaka · Crime · 2 stories'
+    );
+    assert.equal(
+      formatColocatedBannerText(1, 'en', 'DC Office · Dhaka · Crime'),
+      'DC Office · Dhaka · Crime · 1 story'
+    );
+    assert.equal(
+      formatColocatedBannerText(2, 'bn', 'জেলা প্রশাসকের কার্যালয় · ঢাকা · অপরাধ'),
+      'জেলা প্রশাসকের কার্যালয় · ঢাকা · অপরাধ · ২টি সংবাদ'
+    );
+  });
+
+  it('uses controlled colocated category without including newsColocatedCategory in mount key', () => {
+    assert.equal(resolveEffectiveNewsCategory(true, 'economy', 'crime'), 'economy');
+    assert.equal(resolveEffectiveNewsCategory(false, 'economy', 'crime'), 'crime');
+    assert.equal(resolveEffectiveNewsCategory(true, 'all', 'transport'), 'all');
+
+    const source = readFileSync(
+      resolve(process.cwd(), 'src/components/drawer/NewsAggregatorTab.tsx'),
+      'utf8'
+    );
+    const keyBlock = source.match(/const colocatedScopeKey = buildNewsColocatedScopeKey\([\s\S]*?\);/);
+    assert.ok(keyBlock, 'expected colocatedScopeKey calculation in NewsAggregatorTab.tsx');
+    assert.equal(
+      keyBlock[0].includes('newsColocatedCategory'),
+      false,
+      'colocatedScopeKey must omit newsColocatedCategory so dropdown changes do not remount LiveNewsDistrictView'
+    );
+    assert.equal(
+      source.includes('resolveEffectiveNewsCategory('),
+      true,
+      'LiveNewsDistrictView must use resolveEffectiveNewsCategory for controlled colocated category'
     );
   });
 });

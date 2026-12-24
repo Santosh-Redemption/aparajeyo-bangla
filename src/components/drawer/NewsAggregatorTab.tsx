@@ -24,6 +24,8 @@ import {
   type NewsTimeWindow,
 } from '@/features/news';
 import { resolveNewsCategory } from '@/components/map/newsIcons';
+import { DISTRICT_OFFICE_NAMES_BN } from '@/lib/districtOfficeCoords';
+import { districtPcodeToSlug } from '@/lib/districtPcodes';
 import { useMapStore } from '@/store/useMapStore';
 import {
   formatNumber,
@@ -335,27 +337,90 @@ export function buildNewsColocatedScopeKey(
   return `${effectivePcode ?? ''}:${category}:${filterIds ? filterIds.join(',') : ''}`;
 }
 
+export function resolveEffectiveNewsCategory(
+  isColocated: boolean,
+  colocatedCategory: ContractNewsCategory | 'all',
+  localCategory: ContractNewsCategory | 'all'
+): ContractNewsCategory | 'all' {
+  return isColocated ? colocatedCategory : localCategory;
+}
+
+function deriveColocatedBannerLabel({
+  effectivePcode,
+  scopeKind,
+  selectedCategory,
+  language,
+  fallbackLabel,
+}: {
+  effectivePcode: string | null;
+  scopeKind: 'dc_office' | 'mini_orbit' | 'street_stack' | null;
+  selectedCategory: ContractNewsCategory | 'all';
+  language: Language;
+  fallbackLabel: string | null;
+}): string | null {
+  const isBn = language === 'bn';
+  const slug = effectivePcode ? districtPcodeToSlug(effectivePcode) : null;
+  const districtName =
+    slug && Object.prototype.hasOwnProperty.call(DISTRICT_OFFICE_NAMES_BN, slug)
+      ? isBn
+        ? DISTRICT_OFFICE_NAMES_BN[slug].bn
+        : DISTRICT_OFFICE_NAMES_BN[slug].en
+      : '';
+  const catLabel =
+    selectedCategory !== 'all'
+      ? (() => {
+          const meta = NEWS_CATEGORY_STYLE[selectedCategory] ?? NEWS_CATEGORY_STYLE.other;
+          return isBn ? meta.label_bn : meta.label_en;
+        })()
+      : null;
+
+  if (scopeKind === 'dc_office') {
+    const prefix = isBn ? 'জেলা প্রশাসকের কার্যালয়' : 'DC Office';
+    return [prefix, districtName, catLabel].filter(Boolean).join(' · ');
+  }
+
+  if (scopeKind === 'mini_orbit' || scopeKind === 'street_stack') {
+    const joined = [districtName, catLabel].filter(Boolean).join(' · ');
+    return joined || null;
+  }
+
+  if (catLabel) {
+    return [districtName, catLabel].filter(Boolean).join(' · ');
+  }
+
+  return fallbackLabel;
+}
+
 function LiveNewsDistrictView({
   features,
   language,
   isDark,
   onSelectPin,
-  colocatedCount,
+  isColocated,
+  effectivePcode,
+  colocatedScopeKind,
   colocatedLabel,
-  initialCategory = 'all',
+  colocatedCategory = 'all',
+  onCategoryChange,
   onClearColocated,
 }: {
   features: NewsPinFeature[];
   language: Language;
   isDark: boolean;
   onSelectPin: (feature: NewsPinFeature) => void;
-  colocatedCount: number | null;
+  isColocated: boolean;
+  effectivePcode: string | null;
+  colocatedScopeKind: 'dc_office' | 'mini_orbit' | 'street_stack' | null;
   colocatedLabel?: string | null;
-  initialCategory?: ContractNewsCategory | 'all';
+  colocatedCategory?: ContractNewsCategory | 'all';
+  onCategoryChange?: (next: ContractNewsCategory | 'all') => void;
   onClearColocated?: () => void;
 }) {
-  const [selectedCategory, setSelectedCategory] = useState<ContractNewsCategory | 'all'>(
-    initialCategory
+  const [localCategory, setLocalCategory] = useState<ContractNewsCategory | 'all'>('all');
+  const selectedCategory = resolveEffectiveNewsCategory(
+    isColocated,
+    colocatedCategory,
+    localCategory
   );
   const isBn = language === 'bn';
 
@@ -379,15 +444,35 @@ function LiveNewsDistrictView({
     );
   }, [features, selectedCategory]);
 
+  const activeBannerLabel = useMemo(
+    () =>
+      deriveColocatedBannerLabel({
+        effectivePcode,
+        scopeKind: colocatedScopeKind,
+        selectedCategory,
+        language,
+        fallbackLabel: colocatedLabel ?? null,
+      }),
+    [effectivePcode, colocatedScopeKind, selectedCategory, language, colocatedLabel]
+  );
+
+  const handleCategoryChange = (next: ContractNewsCategory | 'all') => {
+    if (isColocated) {
+      onCategoryChange?.(next);
+      return;
+    }
+    setLocalCategory(next);
+  };
+
   return (
     <div className="space-y-3 pb-4">
-      {colocatedCount !== null && onClearColocated && (
+      {isColocated && onClearColocated && (
         <div
           data-testid="news-colocated-banner"
           className="flex items-center justify-between gap-2 rounded-lg border border-[var(--hud-border)] bg-slate-900/[0.04] px-3 py-2 text-xs text-[var(--hud-text)] dark:bg-white/[0.05]"
         >
           <span className="min-w-0 truncate font-medium tabular-nums">
-            {formatColocatedBannerText(colocatedCount, language, colocatedLabel)}
+            {formatColocatedBannerText(filtered.length, language, activeBannerLabel)}
           </span>
           <button
             type="button"
@@ -406,7 +491,7 @@ function LiveNewsDistrictView({
           value={selectedCategory}
           resetId="all"
           language={language}
-          onChange={setSelectedCategory}
+          onChange={handleCategoryChange}
         />
         <NewsDatePicker language={language} />
       </div>
@@ -534,6 +619,8 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
   const newsColocatedTravelOnly = useMapStore((s) => s.newsColocatedTravelOnly);
   const newsColocatedCategory = useMapStore((s) => s.newsColocatedCategory);
   const newsColocatedLabel = useMapStore((s) => s.newsColocatedLabel);
+  const newsColocatedScopeKind = useMapStore((s) => s.newsColocatedScopeKind);
+  const setNewsColocatedCategory = useMapStore((s) => s.setNewsColocatedCategory);
   const clearNewsColocatedFilter = useMapStore((s) => s.clearNewsColocatedFilter);
   const storeDistrictPcode = useMapStore((s) => s.selectedDistrictPcode);
   const openNewsPin = useMapStore((s) => s.openNewsPin);
@@ -624,7 +711,7 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
   if (liveDistrictFeatures !== null) {
     const colocatedScopeKey = buildNewsColocatedScopeKey(
       effectivePcode ?? null,
-      newsColocatedCategory,
+      'all',
       newsColocatedFilterIds
     );
     return (
@@ -633,9 +720,12 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
         features={liveDistrictFeatures}
         language={language}
         isDark={isDark}
-        initialCategory={newsColocatedCategory}
-        colocatedCount={newsColocatedFilterIds !== null ? liveDistrictFeatures.length : null}
+        colocatedCategory={newsColocatedCategory}
+        isColocated={newsColocatedFilterIds !== null}
+        effectivePcode={effectivePcode ?? null}
+        colocatedScopeKind={newsColocatedScopeKind}
         colocatedLabel={newsColocatedLabel}
+        onCategoryChange={setNewsColocatedCategory}
         onClearColocated={clearNewsColocatedFilter}
         onSelectPin={(feature) =>
           newsColocatedTravelOnly

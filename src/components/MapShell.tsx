@@ -6,6 +6,7 @@ import { useMapStore } from '@/store/useMapStore';
 import { findContainingFeature } from '@/lib/pointInPolygon';
 import { hydrateV2FromLocation } from '@/lib/mapHistory';
 import { parseV2UrlState } from '@/lib/mapUrlState';
+import { getDataStatus } from '@/config/dataStatus';
 import { applyV2NewsAndAlertsUrlState } from '@/hooks/useMapUrlSync';
 import { MapProvider } from '@/components/map/MapContext';
 import { cn } from '@/lib/utils';
@@ -36,7 +37,11 @@ export default function MapShell() {
     hydratePreferences();
     hydrateV2FromLocation();
     if (typeof window !== 'undefined') {
-      applyV2NewsAndAlertsUrlState(parseV2UrlState(window.location.search));
+      applyV2NewsAndAlertsUrlState(
+        parseV2UrlState(window.location.search, {
+          alertsStatus: getDataStatus('alerts', undefined, window.location.search),
+        })
+      );
     }
   }, [hydratePreferences]);
 

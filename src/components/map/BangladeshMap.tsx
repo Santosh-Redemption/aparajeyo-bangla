@@ -11,8 +11,8 @@ import {
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './pinBloom.css';
-import type { FoodCategory, FoodPinsFeatureCollection } from '@/features/food';
-import type { TravelCategory, TravelPinsFeatureCollection } from '@/features/travel';
+import type { FoodPinsFeatureCollection } from '@/features/food';
+import type { TravelPinsFeatureCollection } from '@/features/travel';
 import {
   getNewsTimeWindow,
   NEWS_CATEGORY_STYLE,
@@ -54,7 +54,7 @@ import {
   type TravelBloomGroup,
 } from './layers';
 import { buildTransformedStyle, installMapLayers, syncMapLayerState } from './installMapLayers';
-import { shouldDismissBloomOnZoom } from './bloomEventGuards';
+import { advanceZoomWaterMark, shouldDismissBloomOnZoom } from './bloomEventGuards';
 import NewsBloomOverlay from './NewsBloomOverlay';
 import PinBloomOverlay, {
   alertGroupToBloomModel,
@@ -175,16 +175,14 @@ export default function BangladeshMap() {
   const foodDistrictPcode = useMapStore((s) => s.foodDistrictPcode);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
   const openFoodPin = useMapStore((s) => s.openFoodPin);
-  const setFoodCategories = useMapStore((s) => s.setFoodCategories);
-  const setIsFoodListOpen = useMapStore((s) => s.setIsFoodListOpen);
+  const openColocatedFood = useMapStore((s) => s.openColocatedFood);
   const travelCategories = useMapStore((s) => s.travelCategories);
   const travelSeasons = useMapStore((s) => s.travelSeasons);
   const travelHasVideoOnly = useMapStore((s) => s.travelHasVideoOnly);
   const travelDistrictPcode = useMapStore((s) => s.travelDistrictPcode);
   const selectedTravelPinId = useMapStore((s) => s.selectedTravelPinId);
   const openTravelPin = useMapStore((s) => s.openTravelPin);
-  const setTravelCategories = useMapStore((s) => s.setTravelCategories);
-  const setIsTravelListOpen = useMapStore((s) => s.setIsTravelListOpen);
+  const openColocatedTravel = useMapStore((s) => s.openColocatedTravel);
   const alertCategories = useMapStore((s) => s.alertCategories);
   const alertSeverities = useMapStore((s) => s.alertSeverities);
   const alertHighPriorityOnly = useMapStore((s) => s.alertHighPriorityOnly);
@@ -192,7 +190,6 @@ export default function BangladeshMap() {
   const selectedAlertId = useMapStore((s) => s.selectedAlertId);
   const openAlertDetail = useMapStore((s) => s.openAlertDetail);
   const selectDistrict = useMapStore((s) => s.selectDistrict);
-  const setOverlay = useMapStore((s) => s.setOverlay);
   const setAlertCategories = useMapStore((s) => s.setAlertCategories);
   const travelShowNewsAlerts = useMapStore((s) => s.travelShowNewsAlerts);
   const newsCategories = useMapStore((s) => s.newsCategories);
@@ -236,7 +233,7 @@ export default function BangladeshMap() {
   const bloomScopeKey = useMemo(
     () =>
       [
-        effectiveLens,
+        lens,
         newsDate,
         newsScrubberMinute ?? 'live',
         newsCategories.join(','),
@@ -244,7 +241,7 @@ export default function BangladeshMap() {
         activeDevelopingEventId ?? '',
       ].join('|'),
     [
-      effectiveLens,
+      lens,
       newsDate,
       newsScrubberMinute,
       newsCategories,
@@ -267,7 +264,7 @@ export default function BangladeshMap() {
   const overlayBloomScopeKey = useMemo(
     () =>
       [
-        effectiveLens,
+        lens,
         foodCategories.join(','),
         foodHasVideoOnly ? '1' : '0',
         foodDistrictPcode ?? '',
@@ -282,7 +279,7 @@ export default function BangladeshMap() {
         alertShowNational ? '1' : '0',
       ].join('|'),
     [
-      effectiveLens,
+      lens,
       foodCategories,
       foodHasVideoOnly,
       foodDistrictPcode,
@@ -689,10 +686,13 @@ export default function BangladeshMap() {
     const anyChanged = changedTo('food') || changedTo('travel') || changedTo('news') || changedTo('alerts');
     if (!anyChanged) return;
 
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+
     const newsBloomId = activeBloomIdRef.current;
     if (newsBloomId) {
       const members = newsBloomGroupsRef.current.get(newsBloomId)?.memberIds ?? [];
       const keepOpen =
+        !isMobile &&
         changedTo('news') &&
         !changedTo('food') &&
         !changedTo('travel') &&
@@ -719,7 +719,11 @@ export default function BangladeshMap() {
         (key) => key !== overlayBloom.overlay && changedTo(key)
       );
       const keepOpen =
-        !othersChanged && changedTo(overlayBloom.overlay) && own !== null && members.includes(own);
+        !isMobile &&
+        !othersChanged &&
+        changedTo(overlayBloom.overlay) &&
+        own !== null &&
+        members.includes(own);
       if (!keepOpen) {
         setActiveOverlayBloomState(null);
         setHoveredOverlayBloomState(null);
@@ -730,30 +734,38 @@ export default function BangladeshMap() {
   // Auto-dismiss blooms when zooming out into Supercluster range
   useEffect(() => {
     if (!mapInstance) return;
-    let prevZoom = mapInstance.getZoom();
+    const initialZoom = mapInstance.getZoom();
+    let newsWaterMark = initialZoom;
+    let foodTravelWaterMark = initialZoom;
+    let alertsWaterMark = initialZoom;
     const handleZoom = () => {
       const zoom = mapInstance.getZoom();
-      if (shouldDismissBloomOnZoom(prevZoom, zoom, 10.05)) {
+      newsWaterMark = advanceZoomWaterMark(newsWaterMark, zoom);
+      if (shouldDismissBloomOnZoom(newsWaterMark, zoom, 10.05)) {
         setActiveBloomState(null);
         setHoveredBloomState(null);
+        newsWaterMark = zoom;
       }
-      if (shouldDismissBloomOnZoom(prevZoom, zoom, 11.05)) {
+      foodTravelWaterMark = advanceZoomWaterMark(foodTravelWaterMark, zoom);
+      if (shouldDismissBloomOnZoom(foodTravelWaterMark, zoom, 11.05)) {
         setActiveOverlayBloomState((prev) =>
           prev && (prev.overlay === 'food' || prev.overlay === 'travel') ? null : prev
         );
         setHoveredOverlayBloomState((prev) =>
           prev && (prev.overlay === 'food' || prev.overlay === 'travel') ? null : prev
         );
+        foodTravelWaterMark = zoom;
       }
-      if (shouldDismissBloomOnZoom(prevZoom, zoom, 9.05)) {
+      alertsWaterMark = advanceZoomWaterMark(alertsWaterMark, zoom);
+      if (shouldDismissBloomOnZoom(alertsWaterMark, zoom, 9.05)) {
         setActiveOverlayBloomState((prev) =>
           prev && prev.overlay === 'alerts' ? null : prev
         );
         setHoveredOverlayBloomState((prev) =>
           prev && prev.overlay === 'alerts' ? null : prev
         );
+        alertsWaterMark = zoom;
       }
-      prevZoom = zoom;
     };
     mapInstance.on('zoom', handleZoom);
     return () => {
@@ -841,22 +853,22 @@ export default function BangladeshMap() {
 
   const handleSelectOverlayBloomCategory = useCallback(
     (cat: PinBloomCategorySlice, model: PinBloomModel) => {
+      const isBn = currentLanguageRef.current === 'bn';
+      const baseLabel = isBn ? model.labelBn : model.labelEn;
+      const catLabel = isBn ? cat.labelBn : cat.labelEn;
+      const scopeLabel = baseLabel ? `${baseLabel} · ${catLabel}` : catLabel;
       if (model.overlay === 'food') {
-        setFoodCategories([cat.key as FoodCategory]);
-        setIsFoodListOpen(true);
+        openColocatedFood(cat.memberIds, scopeLabel);
       } else if (model.overlay === 'travel') {
-        setTravelCategories([cat.key as TravelCategory]);
-        setIsTravelListOpen(true);
+        openColocatedTravel(cat.memberIds, scopeLabel);
       } else {
         setAlertCategories([cat.key as AlertCategory]);
       }
       handleCloseOverlayBloom();
     },
     [
-      setFoodCategories,
-      setIsFoodListOpen,
-      setTravelCategories,
-      setIsTravelListOpen,
+      openColocatedFood,
+      openColocatedTravel,
       setAlertCategories,
       handleCloseOverlayBloom,
     ]
@@ -864,22 +876,34 @@ export default function BangladeshMap() {
 
   const handleSelectAllOverlayBloom = useCallback(
     (model: PinBloomModel) => {
+      const isBn = currentLanguageRef.current === 'bn';
+      const label = isBn ? model.labelBn : model.labelEn;
       if (model.overlay === 'food') {
-        setIsFoodListOpen(true);
+        openColocatedFood(model.memberIds, label);
       } else if (model.overlay === 'travel') {
-        setIsTravelListOpen(true);
+        openColocatedTravel(model.memberIds, label);
       } else {
-        const districtId = alertBloomGroupsRef.current.get(model.id)?.districtId;
+        const group = alertBloomGroupsRef.current.get(model.id);
+        const districtId = group?.districtId ?? null;
         const slug = districtId ? districtPcodeToSlug(districtId) : null;
         if (slug) {
           selectDistrict(slug, 'alert');
         } else {
-          setOverlay('alerts', true);
+          const firstId = group?.memberIds[0] ?? model.items[0]?.id;
+          if (firstId) {
+            openAlertDetail(firstId, null);
+          }
         }
       }
       handleCloseOverlayBloom();
     },
-    [setIsFoodListOpen, setIsTravelListOpen, selectDistrict, setOverlay, handleCloseOverlayBloom]
+    [
+      openColocatedFood,
+      openColocatedTravel,
+      selectDistrict,
+      openAlertDetail,
+      handleCloseOverlayBloom,
+    ]
   );
 
   const handleSelectBloomStory = useCallback(
@@ -919,6 +943,12 @@ export default function BangladeshMap() {
       openColocatedNews(slug, group.memberIds, isTravel, {
         initialCategory: beat.category,
         scopeLabel,
+        scopeKind:
+          group.kind === 'dc_orbital'
+            ? 'dc_office'
+            : group.kind === 'mini_orbital'
+              ? 'mini_orbit'
+              : 'street_stack',
       });
     },
     [openColocatedNews]

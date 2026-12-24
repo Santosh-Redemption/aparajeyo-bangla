@@ -12,6 +12,10 @@ import { getDistrictName } from '@/lib/geo/districtCodes';
 import { formatCompactNumber, formatDecimal, formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
+import {
+  buildRankedListResetKey,
+  filterRankedListPins,
+} from './FoodRankedList';
 
 const PAGE_STEP = 50;
 
@@ -25,22 +29,43 @@ export function TravelRankedList() {
   const setIsTravelListOpen = useMapStore((s) => s.setIsTravelListOpen);
   const travelPins = useMapStore((s) => s.travelPins);
   const travelSort = useMapStore((s) => s.travelSort);
+  const travelCategories = useMapStore((s) => s.travelCategories);
+  const travelSeasons = useMapStore((s) => s.travelSeasons);
+  const travelHasVideoOnly = useMapStore((s) => s.travelHasVideoOnly);
   const travelPinsStatus = useMapStore((s) => s.travelPinsStatus);
   const selectedTravelPinId = useMapStore((s) => s.selectedTravelPinId);
   const travelDistrictPcode = useMapStore((s) => s.travelDistrictPcode);
+  const travelColocatedFilterIds = useMapStore((s) => s.travelColocatedFilterIds);
+  const travelColocatedLabel = useMapStore((s) => s.travelColocatedLabel);
+  const clearTravelColocatedFilter = useMapStore((s) => s.clearTravelColocatedFilter);
   const openTravelPin = useMapStore((s) => s.openTravelPin);
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
 
+  const resetKey = buildRankedListResetKey({
+    sort: travelSort,
+    districtPcode: travelDistrictPcode,
+    categories: travelCategories,
+    hasVideoOnly: travelHasVideoOnly,
+    seasons: travelSeasons,
+    scopedIds: travelColocatedFilterIds,
+  });
+
   const [visibleLimit, setVisibleLimit] = useState(PAGE_STEP);
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    setVisibleLimit(PAGE_STEP);
+  }
 
   if (lens !== 'travel' || !isTravelListOpen) return null;
 
   const isDark = theme === 'dark';
   const isBn = language === 'bn';
   const sortMeta = TRAVEL_SORT_META[travelSort];
-  const visiblePins = travelPins.slice(0, visibleLimit);
-  const hasMoreInMemory = travelPins.length > visibleLimit;
+  const scopedPins = filterRankedListPins(travelPins, travelColocatedFilterIds);
+  const visiblePins = scopedPins.slice(0, visibleLimit);
+  const hasMoreInMemory = scopedPins.length > visibleLimit;
 
   return (
     <section
@@ -48,7 +73,7 @@ export function TravelRankedList() {
       aria-label={t('travel.listAriaLabel', language)}
       className={cn(
         // Under the measured top column (ADR 0001); 112px stands in before the HUD measures it
-        'fixed top-[calc(var(--hud-top-column-bottom,112px)+8px)] left-4 sm:left-20 z-30 flex flex-col w-[320px] max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-var(--hud-top-column-bottom,112px)-80px)] rounded-xl border shadow-lg overflow-hidden',
+        'fixed top-[calc(var(--hud-top-column-bottom,112px)+8px)] left-4 sm:left-20 z-20 pointer-events-auto flex flex-col w-[320px] max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-var(--hud-top-column-bottom,112px)-80px)] rounded-xl border shadow-lg overflow-hidden',
         isDark
           ? 'bg-slate-950/95 border-slate-800 text-slate-100'
           : 'bg-white/98 border-slate-200 text-slate-900'
@@ -62,7 +87,7 @@ export function TravelRankedList() {
         )}
       >
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <h3 className="text-xs font-semibold truncate">
               {isBn ? sortMeta.label_bn : sortMeta.label_en}
             </h3>
@@ -76,11 +101,33 @@ export function TravelRankedList() {
                 {getDistrictName(travelDistrictPcode, language) ?? travelDistrictPcode}
               </span>
             )}
+            {travelColocatedFilterIds !== null && (
+              <span
+                data-testid="travel-colocated-chip"
+                className={cn(
+                  'inline-flex items-center gap-1 max-w-full px-1.5 py-0.5 rounded text-[10px] font-semibold',
+                  isDark ? 'bg-violet-500/15 text-violet-300' : 'bg-violet-50 text-violet-700'
+                )}
+              >
+                <span className="truncate">
+                  {travelColocatedLabel || (isBn ? 'নির্বাচিত স্থান' : 'This location')}
+                </span>
+                <button
+                  type="button"
+                  data-testid="travel-colocated-clear"
+                  onClick={clearTravelColocatedFilter}
+                  aria-label={isBn ? 'অবস্থান ফিল্টার সরান' : 'Clear location filter'}
+                  className="inline-flex items-center justify-center rounded-full p-0.5 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer shrink-0"
+                >
+                  <X size={11} aria-hidden="true" />
+                </button>
+              </span>
+            )}
           </div>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
             {travelPinsStatus.loading
               ? t('panel.loading', language)
-              : t('travel.placesCount', language, { n: travelPins.length })}
+              : t('travel.placesCount', language, { n: scopedPins.length })}
           </p>
         </div>
 
@@ -106,7 +153,7 @@ export function TravelRankedList() {
             <Loader2 size={14} className="animate-spin motion-reduce:animate-none" />
             <span>{t('travel.loadingPlaces', language)}</span>
           </div>
-        ) : travelPins.length === 0 ? (
+        ) : scopedPins.length === 0 ? (
           <div className="px-4 py-8 text-center text-xs text-slate-500 dark:text-slate-400">
             {t('travel.empty', language)}
           </div>
@@ -202,7 +249,7 @@ export function TravelRankedList() {
               )}
             >
               {t('travel.showMoreRemaining', language, {
-                n: travelPins.length - visibleLimit,
+                n: scopedPins.length - visibleLimit,
               })}
             </button>
           </div>

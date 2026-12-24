@@ -7,6 +7,7 @@ import {
 } from '../../src/store/useMapStore';
 import {
   bstDateMinuteToEpoch,
+  getTodayBstDate,
   type AlertDetail,
   type AlertOverlayFeatureCollection,
   type AlertUpsertedPayload,
@@ -39,8 +40,21 @@ function resetStore() {
     foodSort: 'default',
     foodPins: [],
     isFoodListOpen: false,
+    foodColocatedFilterIds: null,
+    foodColocatedLabel: null,
     foodDistrictPcode: null,
+    isTravelListOpen: false,
+    travelColocatedFilterIds: null,
+    travelColocatedLabel: null,
     travelDistrictPcode: null,
+    travelCategories: [],
+    travelSeasons: [],
+    travelHasVideoOnly: false,
+    travelShowNewsAlerts: true,
+    travelSort: 'default',
+    selectedTravelPinId: null,
+    hoveredTravelPinId: null,
+    travelFlyToCoordinates: null,
     closedDistrictPcode: null,
     selectedNewsPinId: null,
     hoveredNewsPinId: null,
@@ -52,6 +66,8 @@ function resetStore() {
     newsColocatedTravelOnly: false,
     newsColocatedCategory: 'all',
     newsColocatedLabel: null,
+    newsColocatedScopeKind: null,
+    newsStatus: { loading: false, sseConnected: false, error: null },
     newsDaySlice: null,
     travelNewsAlertsSlice: null,
     newsNationalClusters: [],
@@ -651,6 +667,16 @@ describe('useMapStore v2.2 News & Official Alerts mutations and drawer mutual ex
     assert.equal(store.getState().travelShowNewsAlerts, false);
     assert.equal(store.getState().selectedNewsPinId, null);
 
+    // Turning off travelShowNewsAlerts while colocated travel news panel is open clears district selection
+    store.getState().setTravelShowNewsAlerts(true);
+    store.getState().openColocatedNews('dhaka', ['n1', 'n2'], true);
+    assert.equal(store.getState().selectedDistrictCode, 'dhaka');
+    assert.equal(store.getState().selectedDistrictPcode, 'BD3026');
+    store.getState().setTravelShowNewsAlerts(false);
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().selectedDistrictCode, null);
+    assert.equal(store.getState().selectedDistrictPcode, null);
+
     // Category and season toggles
     store.getState().toggleTravelCategory('beach_coast');
     store.getState().toggleTravelSeason('winter');
@@ -1076,5 +1102,649 @@ describe('useMapStore Task 1 state integrity fixes', () => {
     );
     assert.deepEqual(store.getState().selection, { kind: 'story', id: 'nat-2' });
     assert.equal(store.getState().selectedNewsPinId, 'nat-2');
+  });
+});
+
+describe('useMapStore Task 2 state integrity & scoped colocated state', () => {
+  beforeEach(() => {
+    resetStore();
+  });
+
+  it('clears selectedDistrictCode and selectedDistrictPcode when selectPlace or selectTravelPlace opens a pin', () => {
+    const store = useMapStore;
+
+    store.getState().selectDistrict('dhaka', 'map');
+    assert.equal(store.getState().selectedDistrictCode, 'dhaka');
+    assert.equal(store.getState().selectedDistrictPcode, 'BD3026');
+
+    store.getState().selectPlace('food-1', 'map', [90.41, 23.81]);
+    assert.equal(store.getState().selectedDistrictCode, null);
+    assert.equal(store.getState().selectedDistrictPcode, null);
+
+    store.getState().selectDistrict('sylhet', 'map');
+    assert.equal(store.getState().selectedDistrictCode, 'sylhet');
+    assert.equal(store.getState().selectedDistrictPcode, 'BD6091');
+
+    store.getState().selectTravelPlace('travel-1', 'map', [91.87, 24.89]);
+    assert.equal(store.getState().selectedDistrictCode, null);
+    assert.equal(store.getState().selectedDistrictPcode, null);
+  });
+
+  it('openColocatedNews keeps panel.open false when slug is null or unknown while still clearing district and storing filterIds', () => {
+    const store = useMapStore;
+
+    store.getState().selectDistrict('dhaka', 'map');
+    store.getState().openColocatedNews(null, ['n1', 'n2'], false);
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().selectedDistrictCode, null);
+    assert.equal(store.getState().selectedDistrictPcode, null);
+    assert.deepEqual(store.getState().newsColocatedFilterIds, ['n1', 'n2']);
+
+    store.getState().selectDistrict('dhaka', 'map');
+    store.getState().openColocatedNews('unknown-slug', ['n3'], true);
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().selectedDistrictCode, null);
+    assert.equal(store.getState().selectedDistrictPcode, null);
+    assert.deepEqual(store.getState().newsColocatedFilterIds, ['n3']);
+  });
+
+  it('clears selectedNewsPinId when setNewsDate, setNewsScrubberMinute, or toggleNewsCategory hides the active story', () => {
+    const store = useMapStore;
+    const crimeEpoch = bstDateMinuteToEpoch('2026-12-08', 600);
+    const crimeFeature: NewsPinFeature = {
+      type: 'Feature',
+      id: 'news-crime-1',
+      geometry: { type: 'Point', coordinates: [90.41, 23.81] },
+      properties: {
+        id: 'news-crime-1',
+        pin_type: 'news',
+        district_id: 'BD3026',
+        upazila_id: null,
+        location_precision: 'Exact',
+        corroboration_index: 80,
+        category: 'crime',
+        is_travel_alert: false,
+        event_time: '2026-12-08T10:00:00+06:00',
+        event_time_epoch: crimeEpoch,
+        headline_en: 'Crime story',
+        headline_bn: 'অপরাধের খবর',
+      },
+    };
+    const seedSlice = () =>
+      store.getState().setNewsDaySlice({
+        type: 'FeatureCollection',
+        metadata: {
+          overlay: 'news',
+          date: '2026-12-08',
+          timezone: 'Asia/Dhaka',
+          window_default_minutes: 60,
+          decay_tail_minutes: 60,
+          lookback_start_epoch: bstDateMinuteToEpoch('2026-12-08', 0) - 7200,
+        },
+        features: [crimeFeature],
+      });
+
+    // setNewsDate clears selectedNewsPinId, flyTo, and story selection when date changes
+    seedSlice();
+    store.getState().openNewsPin('news-crime-1', [90.41, 23.81]);
+    store.getState().setNewsDate('2026-12-08');
+    assert.equal(store.getState().selectedNewsPinId, 'news-crime-1');
+
+    store.getState().setNewsDate('2026-12-09');
+    assert.equal(store.getState().selectedNewsPinId, null);
+    assert.equal(store.getState().newsFlyToCoordinates, null);
+    assert.equal(store.getState().selection, null);
+
+    // setNewsScrubberMinute clears when story falls outside the window, keeps when inside
+    store.getState().setNewsDate('2026-12-08');
+    seedSlice();
+    store.getState().openNewsPin('news-crime-1', [90.41, 23.81]);
+    store.getState().setNewsScrubberMinute(660);
+    assert.equal(store.getState().selectedNewsPinId, 'news-crime-1');
+
+    store.getState().setNewsScrubberMinute(540);
+    assert.equal(store.getState().selectedNewsPinId, null);
+    assert.equal(store.getState().newsFlyToCoordinates, null);
+    assert.equal(store.getState().selection, null);
+
+    // toggleNewsCategory clears when active story category is excluded
+    store.getState().setNewsScrubberMinute(null);
+    store.getState().openNewsPin('news-crime-1', [90.41, 23.81]);
+    store.getState().toggleNewsCategory('transport');
+    assert.equal(store.getState().selectedNewsPinId, null);
+    assert.equal(store.getState().newsFlyToCoordinates, null);
+    assert.equal(store.getState().selection, null);
+
+    // toggleNewsCategory keeps when active story category is included
+    store.getState().clearNewsCategories();
+    store.getState().openNewsPin('news-crime-1', [90.41, 23.81]);
+    store.getState().toggleNewsCategory('crime');
+    assert.equal(store.getState().selectedNewsPinId, 'news-crime-1');
+
+    // clearNewsCategories keeps when time window includes it, clears if time excludes it
+    store.getState().clearNewsCategories();
+    assert.equal(store.getState().selectedNewsPinId, 'news-crime-1');
+  });
+
+  it('keeps newsStatus.sseConnected true when switching from news to travel with travelShowNewsAlerts enabled', () => {
+    const store = useMapStore;
+
+    store.getState().setLens('news');
+    store.getState().setNewsStatus({ sseConnected: true });
+    store.getState().setTravelShowNewsAlerts(true);
+    store.getState().setLens('travel');
+    assert.equal(store.getState().newsStatus.sseConnected, true);
+
+    store.getState().setLens('news');
+    store.getState().setNewsStatus({ sseConnected: true });
+    store.getState().setTravelShowNewsAlerts(false);
+    store.getState().setLens('travel');
+    assert.equal(store.getState().newsStatus.sseConnected, false);
+
+    store.getState().setLens('news');
+    store.getState().setNewsStatus({ sseConnected: true });
+    store.getState().setTravelShowNewsAlerts(true);
+    store.getState().setLens('food');
+    assert.equal(store.getState().newsStatus.sseConnected, false);
+  });
+
+  it('enterDevelopingEvent clears newsColocatedCategory and newsColocatedLabel', () => {
+    const store = useMapStore;
+
+    store.getState().openColocatedNews('dhaka', ['n1', 'n2'], false, {
+      initialCategory: 'crime',
+      scopeLabel: 'DC Office · Dhaka',
+    });
+    store.getState().enterDevelopingEvent('ev-123');
+    assert.equal(store.getState().newsColocatedFilterIds, null);
+    assert.equal(store.getState().newsColocatedTravelOnly, false);
+    assert.equal(store.getState().newsColocatedCategory, 'all');
+    assert.equal(store.getState().newsColocatedLabel, null);
+  });
+
+  it('setTravelShowNewsAlerts(false) clears colocated news filters and travelNewsAlertsSlice', () => {
+    const store = useMapStore;
+
+    store.getState().setLens('travel');
+    store.getState().setTravelNewsAlertsSlice({
+      type: 'FeatureCollection',
+      metadata: {
+        overlay: 'news',
+        date: '2026-12-08',
+        timezone: 'Asia/Dhaka',
+        window_default_minutes: 60,
+        decay_tail_minutes: 60,
+        lookback_start_epoch: 0,
+      },
+      features: [],
+    });
+    store.getState().openColocatedNews('dhaka', ['t1'], true, {
+      initialCategory: 'transport',
+      scopeLabel: 'Route Alerts',
+    });
+    assert.equal(store.getState().panel.open, true);
+    assert.deepEqual(store.getState().selection, { kind: 'district', slug: 'dhaka' });
+
+    store.getState().setTravelShowNewsAlerts(false);
+    assert.equal(store.getState().travelShowNewsAlerts, false);
+    assert.equal(store.getState().travelNewsAlertsSlice, null);
+    assert.equal(store.getState().newsColocatedFilterIds, null);
+    assert.equal(store.getState().newsColocatedTravelOnly, false);
+    assert.equal(store.getState().newsColocatedCategory, 'all');
+    assert.equal(store.getState().newsColocatedLabel, null);
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().selection, null);
+  });
+
+  it("setLens('travel') resets stale newsDate and newsScrubberMinute from news lens", () => {
+    const store = useMapStore;
+
+    store.getState().setLens('news');
+    store.getState().setNewsDate('2026-01-15');
+    store.getState().setNewsScrubberMinute(420);
+    store.getState().setTravelNewsAlertsSlice({
+      type: 'FeatureCollection',
+      metadata: {
+        overlay: 'news',
+        date: '2026-01-15',
+        timezone: 'Asia/Dhaka',
+        window_default_minutes: 60,
+        decay_tail_minutes: 60,
+        lookback_start_epoch: 0,
+      },
+      features: [],
+    });
+
+    store.getState().setLens('travel');
+    assert.equal(store.getState().newsDate, getTodayBstDate());
+    assert.equal(store.getState().newsScrubberMinute, null);
+    assert.equal(store.getState().travelNewsAlertsSlice, null);
+  });
+
+  it('alert filter changes clear selectedAlertId when excluded, and openAlertDetail selectively relaxes only conflicting filters', () => {
+    const store = useMapStore;
+    const baseAlert: AlertDetail = {
+      id: 'alert-local',
+      pin_type: 'alert',
+      source_id: 'bmd-cap',
+      external_id: 'ext-1',
+      source_name_en: 'BMD',
+      source_name_bn: 'বিএমডি',
+      agency_en: 'BMD',
+      agency_bn: 'বিএমডি',
+      domain: 'bmd.gov.bd',
+      priority_tier: 1,
+      alert_category: 'weather_cyclone',
+      severity: 'severe',
+      urgency: 'immediate',
+      certainty: 'observed',
+      is_high_priority: false,
+      headline_en: 'Local storm',
+      headline_bn: 'স্থানীয় ঝড়',
+      summary_en: 'Summary',
+      summary_bn: 'সারাংশ',
+      instruction_en: null,
+      instruction_bn: null,
+      source_url: 'https://bmd.gov.bd/1',
+      primary_district_id: 'BD3026',
+      affected_district_ids: ['BD3026'],
+      location_precision: 'District-wide',
+      coordinates: [90.41, 23.81],
+      issued_at: '2026-12-08T10:00:00+06:00',
+      issued_at_epoch: 1796702400,
+      expires_at: null,
+      is_active: true,
+      updated_at: '2026-12-08T10:00:00+06:00',
+    };
+    const nationalAlert: AlertDetail = {
+      ...baseAlert,
+      id: 'alert-nat',
+      alert_category: 'unrest',
+      severity: 'moderate',
+      is_high_priority: true,
+      location_precision: 'National',
+      primary_district_id: null,
+      affected_district_ids: [],
+      coordinates: null,
+    };
+    store.getState().setAlertsList([baseAlert, nationalAlert]);
+    store.getState().setOverlay('alerts', true);
+
+    // toggleAlertCategory clears when excluded
+    store.getState().openAlertDetail('alert-local', [90.41, 23.81]);
+    store.getState().toggleAlertCategory('unrest');
+    assert.equal(store.getState().selectedAlertId, null);
+    assert.equal(store.getState().alertFlyToCoordinates, null);
+
+    // setAlertCategories clears when excluded
+    store.getState().resetAlertFilters();
+    store.getState().openAlertDetail('alert-local', [90.41, 23.81]);
+    store.getState().setAlertCategories(['law_enforcement']);
+    assert.equal(store.getState().selectedAlertId, null);
+
+    // toggleAlertSeverity clears when excluded
+    store.getState().resetAlertFilters();
+    store.getState().openAlertDetail('alert-local', [90.41, 23.81]);
+    store.getState().toggleAlertSeverity('minor');
+    assert.equal(store.getState().selectedAlertId, null);
+
+    // setAlertHighPriorityOnly clears when !is_high_priority
+    store.getState().resetAlertFilters();
+    store.getState().openAlertDetail('alert-local', [90.41, 23.81]);
+    store.getState().setAlertHighPriorityOnly(true);
+    assert.equal(store.getState().selectedAlertId, null);
+
+    // setAlertShowNational(false) clears national alert
+    store.getState().resetAlertFilters();
+    store.getState().openAlertDetail('alert-nat');
+    store.getState().setAlertShowNational(false);
+    assert.equal(store.getState().selectedAlertId, null);
+
+    // openAlertDetail selectively relaxes ONLY conflicting filters
+    store.getState().setAlertCategories(['unrest']);
+    store.getState().setAlertHighPriorityOnly(true);
+    store.getState().toggleAlertSeverity('severe');
+    store.getState().setAlertShowNational(false);
+    store.getState().openAlertDetail('alert-local', [90.41, 23.81]);
+    assert.equal(store.getState().selectedAlertId, 'alert-local');
+    assert.deepEqual(store.getState().alertCategories, []);
+    assert.equal(store.getState().alertHighPriorityOnly, false);
+    assert.deepEqual(store.getState().alertSeverities, ['severe']);
+    assert.equal(store.getState().alertShowNational, false);
+
+    // Opening national alert relaxes showNational while keeping matching highPriorityOnly
+    store.getState().setAlertHighPriorityOnly(true);
+    store.getState().setAlertShowNational(false);
+    store.getState().openAlertDetail('alert-nat');
+    assert.equal(store.getState().selectedAlertId, 'alert-nat');
+    assert.equal(store.getState().alertShowNational, true);
+    assert.equal(store.getState().alertHighPriorityOnly, true);
+    assert.deepEqual(store.getState().alertSeverities, []);
+  });
+
+  it('openColocatedFood / openColocatedTravel store scoped IDs + label and reset on list close, filter change, and lens switch', () => {
+    const store = useMapStore;
+
+    // Food open + explicit clear
+    store.getState().openColocatedFood(['f1', 'f2'], 'Old Dhaka Cluster');
+    assert.equal(store.getState().lens, 'food');
+    assert.equal(store.getState().isFoodListOpen, true);
+    assert.deepEqual(store.getState().foodColocatedFilterIds, ['f1', 'f2']);
+    assert.equal(store.getState().foodColocatedLabel, 'Old Dhaka Cluster');
+    assert.equal(store.getState().selectedFoodPinId, null);
+    assert.equal(store.getState().foodFlyToCoordinates, null);
+
+    store.getState().clearFoodColocatedFilter();
+    assert.equal(store.getState().foodColocatedFilterIds, null);
+    assert.equal(store.getState().foodColocatedLabel, null);
+
+    // Food resets on list close, lens switch, and filter/sort changes
+    for (const resetAction of [
+      () => store.getState().setIsFoodListOpen(false),
+      () => store.getState().setLens('map'),
+      () => store.getState().closePanel(),
+      () => store.getState().setOverlay('alerts', true),
+      () => store.getState().setOverlay('weather', true),
+      () => store.getState().enterDevelopingEvent('ev-food'),
+      () => store.getState().toggleFoodCategory('street_food'),
+      () => store.getState().setFoodCategories(['street_food']),
+      () => store.getState().clearFoodCategories(),
+      () => store.getState().setFoodDistrictPcode('BD3026'),
+      () => store.getState().setFoodHasVideoOnly(true),
+      () => store.getState().setFoodSort('most_popular'),
+    ]) {
+      store.getState().openColocatedFood(['f1', 'f2'], 'Old Dhaka');
+      resetAction();
+      assert.equal(store.getState().foodColocatedFilterIds, null);
+      assert.equal(store.getState().foodColocatedLabel, null);
+    }
+
+    // Travel open + explicit clear
+    store.getState().openColocatedTravel(['t1', 't2'], 'Cox Beach Cluster');
+    assert.equal(store.getState().lens, 'travel');
+    assert.equal(store.getState().isTravelListOpen, true);
+    assert.deepEqual(store.getState().travelColocatedFilterIds, ['t1', 't2']);
+    assert.equal(store.getState().travelColocatedLabel, 'Cox Beach Cluster');
+    assert.equal(store.getState().selectedTravelPinId, null);
+    assert.equal(store.getState().travelFlyToCoordinates, null);
+
+    store.getState().clearTravelColocatedFilter();
+    assert.equal(store.getState().travelColocatedFilterIds, null);
+    assert.equal(store.getState().travelColocatedLabel, null);
+
+    // Travel resets on list close, lens switch, and filter/sort changes
+    for (const resetAction of [
+      () => store.getState().setIsTravelListOpen(false),
+      () => store.getState().setLens('map'),
+      () => store.getState().closePanel(),
+      () => store.getState().setOverlay('alerts', true),
+      () => store.getState().setOverlay('weather', true),
+      () => store.getState().enterDevelopingEvent('ev-travel'),
+      () => store.getState().toggleTravelCategory('beach_coast'),
+      () => store.getState().setTravelCategories(['beach_coast']),
+      () => store.getState().clearTravelCategories(),
+      () => store.getState().toggleTravelSeason('winter'),
+      () => store.getState().setTravelSeasons(['winter']),
+      () => store.getState().clearTravelSeasons(),
+      () => store.getState().setTravelDistrictPcode('BD2022'),
+      () => store.getState().setTravelHasVideoOnly(true),
+      () => store.getState().setTravelSort('most_popular'),
+    ]) {
+      store.getState().openColocatedTravel(['t1', 't2'], 'Cox Beach');
+      resetAction();
+      assert.equal(store.getState().travelColocatedFilterIds, null);
+      assert.equal(store.getState().travelColocatedLabel, null);
+    }
+  });
+
+  it('openColocatedNews stores scopeKind and setNewsColocatedCategory updates newsColocatedCategory', () => {
+    const store = useMapStore;
+
+    assert.equal(store.getState().newsColocatedScopeKind, null);
+
+    store.getState().openColocatedNews('dhaka', ['n1', 'n2'], false, {
+      initialCategory: 'crime',
+      scopeLabel: 'DC Office · Dhaka',
+      scopeKind: 'dc_office',
+    });
+    assert.equal(store.getState().newsColocatedScopeKind, 'dc_office');
+    assert.equal(store.getState().newsColocatedCategory, 'crime');
+
+    store.getState().setNewsColocatedCategory('transport');
+    assert.equal(store.getState().newsColocatedCategory, 'transport');
+
+    store.getState().clearNewsColocatedFilter();
+    assert.equal(store.getState().newsColocatedScopeKind, null);
+    assert.equal(store.getState().newsColocatedCategory, 'all');
+
+    store.getState().openColocatedNews('dhaka', ['n3'], false, {
+      scopeKind: 'street_stack',
+    });
+    assert.equal(store.getState().newsColocatedScopeKind, 'street_stack');
+
+    store.getState().setLens('food');
+    assert.equal(store.getState().newsColocatedScopeKind, null);
+  });
+
+  it('clears opposite-lens and both colocated filters in selectPlace, selectTravelPlace, and openAlertDetail', () => {
+    const store = useMapStore;
+
+    store.getState().openColocatedTravel(['t1', 't2'], 'Cox Cluster');
+    store.getState().selectPlace('f1', 'map', [90.41, 23.81]);
+    assert.equal(store.getState().isTravelListOpen, false);
+    assert.equal(store.getState().travelColocatedFilterIds, null);
+    assert.equal(store.getState().travelColocatedLabel, null);
+
+    store.getState().openColocatedFood(['f1', 'f2'], 'Old Dhaka Cluster');
+    store.getState().selectTravelPlace('t1', 'map', [91.97, 21.43]);
+    assert.equal(store.getState().isFoodListOpen, false);
+    assert.equal(store.getState().foodColocatedFilterIds, null);
+    assert.equal(store.getState().foodColocatedLabel, null);
+
+    useMapStore.setState({
+      isFoodListOpen: true,
+      foodColocatedFilterIds: ['f1'],
+      foodColocatedLabel: 'Food Stack',
+      isTravelListOpen: true,
+      travelColocatedFilterIds: ['t1'],
+      travelColocatedLabel: 'Travel Stack',
+    });
+    store.getState().openAlertDetail('alert-1', [90.41, 23.81]);
+    assert.equal(store.getState().isFoodListOpen, false);
+    assert.equal(store.getState().foodColocatedFilterIds, null);
+    assert.equal(store.getState().foodColocatedLabel, null);
+    assert.equal(store.getState().isTravelListOpen, false);
+    assert.equal(store.getState().travelColocatedFilterIds, null);
+    assert.equal(store.getState().travelColocatedLabel, null);
+
+    // selectStory clears both food and travel colocated state
+    useMapStore.setState({
+      isFoodListOpen: true,
+      foodColocatedFilterIds: ['f1'],
+      foodColocatedLabel: 'Food Stack',
+      isTravelListOpen: true,
+      travelColocatedFilterIds: ['t1'],
+      travelColocatedLabel: 'Travel Stack',
+    });
+    store.getState().selectStory('story-1', 'map');
+    assert.equal(store.getState().isFoodListOpen, false);
+    assert.equal(store.getState().foodColocatedFilterIds, null);
+    assert.equal(store.getState().foodColocatedLabel, null);
+    assert.equal(store.getState().isTravelListOpen, false);
+    assert.equal(store.getState().travelColocatedFilterIds, null);
+    assert.equal(store.getState().travelColocatedLabel, null);
+
+    // openNewsPin clears both food and travel colocated state
+    useMapStore.setState({
+      isFoodListOpen: true,
+      foodColocatedFilterIds: ['f2'],
+      foodColocatedLabel: 'Food Stack 2',
+      isTravelListOpen: true,
+      travelColocatedFilterIds: ['t2'],
+      travelColocatedLabel: 'Travel Stack 2',
+    });
+    store.getState().openNewsPin('news-pin-1', [90.41, 23.81]);
+    assert.equal(store.getState().isFoodListOpen, false);
+    assert.equal(store.getState().foodColocatedFilterIds, null);
+    assert.equal(store.getState().foodColocatedLabel, null);
+    assert.equal(store.getState().isTravelListOpen, false);
+    assert.equal(store.getState().travelColocatedFilterIds, null);
+    assert.equal(store.getState().travelColocatedLabel, null);
+  });
+
+  it('openColocatedFood and openColocatedTravel perform full cross-lens cleanup', () => {
+    const store = useMapStore;
+
+    // Cross-lens into Food from News + Travel + Alert + Developing Event state
+    useMapStore.setState({
+      lens: 'news',
+      previewLens: 'travel',
+      overlays: { alerts: true, weather: false, labels: 'auto' },
+      selection: { kind: 'district', slug: 'dhaka' },
+      panel: { open: true, section: 'news', detent: 'half', minimized: true },
+      selectedDistrictCode: 'dhaka',
+      selectedDistrictPcode: 'BD3026',
+      selectedTravelPinId: 't-old',
+      travelFlyToCoordinates: [91.9, 21.4],
+      hoveredTravelPinId: 't-hover',
+      isTravelListOpen: true,
+      travelColocatedFilterIds: ['t1'],
+      travelColocatedLabel: 'Travel Scope',
+      selectedNewsPinId: 'n-old',
+      hoveredNewsPinId: 'n-hover',
+      newsFlyToCoordinates: [90.4, 23.8],
+      newsColocatedFilterIds: ['n1'],
+      newsColocatedTravelOnly: true,
+      newsColocatedCategory: 'crime',
+      newsColocatedLabel: 'DC Office · Dhaka',
+      newsColocatedScopeKind: 'dc_office',
+      newsStatus: { loading: false, sseConnected: true, error: null },
+      selectedAlertId: 'a-old',
+      alertFlyToCoordinates: [90.3, 23.7],
+      activeDevelopingEventId: 'ev-1',
+      selectedEventBstDate: '2026-12-08',
+      selectedEventStepId: 'step-1',
+    });
+
+    store.getState().openColocatedFood(['f1', 'f2'], 'Food Scope');
+    assert.equal(store.getState().lens, 'food');
+    assert.equal(store.getState().previewLens, null);
+    assert.equal(store.getState().overlays.alerts, false);
+    assert.equal(store.getState().overlays.weather, false);
+    assert.equal(store.getState().isFoodListOpen, true);
+    assert.deepEqual(store.getState().foodColocatedFilterIds, ['f1', 'f2']);
+    assert.equal(store.getState().foodColocatedLabel, 'Food Scope');
+    assert.equal(store.getState().selection, null);
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().panel.section, 'food');
+    assert.equal(store.getState().panel.detent, 'peek');
+    assert.equal(store.getState().panel.minimized, false);
+    assert.equal(store.getState().selectedDistrictCode, null);
+    assert.equal(store.getState().selectedDistrictPcode, null);
+    assert.equal(store.getState().selectedTravelPinId, null);
+    assert.equal(store.getState().travelFlyToCoordinates, null);
+    assert.equal(store.getState().hoveredTravelPinId, null);
+    assert.equal(store.getState().isTravelListOpen, false);
+    assert.equal(store.getState().travelColocatedFilterIds, null);
+    assert.equal(store.getState().travelColocatedLabel, null);
+    assert.equal(store.getState().selectedNewsPinId, null);
+    assert.equal(store.getState().hoveredNewsPinId, null);
+    assert.equal(store.getState().newsFlyToCoordinates, null);
+    assert.equal(store.getState().newsColocatedFilterIds, null);
+    assert.equal(store.getState().newsColocatedTravelOnly, false);
+    assert.equal(store.getState().newsColocatedCategory, 'all');
+    assert.equal(store.getState().newsColocatedLabel, null);
+    assert.equal(store.getState().newsColocatedScopeKind, null);
+    assert.equal(store.getState().newsStatus.sseConnected, false);
+    assert.equal(store.getState().selectedAlertId, null);
+    assert.equal(store.getState().alertFlyToCoordinates, null);
+    assert.equal(store.getState().activeDevelopingEventId, null);
+    assert.equal(store.getState().selectedEventBstDate, null);
+    assert.equal(store.getState().selectedEventStepId, null);
+
+    // Cross-lens into Travel from News with travelShowNewsAlerts enabled keeps SSE connected
+    useMapStore.setState({
+      lens: 'news',
+      overlays: { alerts: false, weather: true, labels: 'auto' },
+      selection: { kind: 'place', id: 'f-old' },
+      panel: { open: true, section: 'food', detent: 'full', minimized: true },
+      selectedDistrictCode: 'dhaka',
+      selectedDistrictPcode: 'BD3026',
+      selectedFoodPinId: 'f-old',
+      foodFlyToCoordinates: [90.4, 23.8],
+      hoveredFoodPinId: 'f-hover',
+      isFoodListOpen: true,
+      foodColocatedFilterIds: ['f1'],
+      foodColocatedLabel: 'Food Scope',
+      selectedNewsPinId: 'n-old',
+      hoveredNewsPinId: 'n-hover',
+      newsFlyToCoordinates: [90.4, 23.8],
+      newsDate: '2026-01-15',
+      newsScrubberMinute: 300,
+      travelNewsAlertsSlice: {
+        type: 'FeatureCollection',
+        metadata: {
+          overlay: 'news',
+          date: '2026-01-15',
+          timezone: 'Asia/Dhaka',
+          window_default_minutes: 60,
+          decay_tail_minutes: 60,
+          lookback_start_epoch: 0,
+        },
+        features: [],
+      },
+      newsColocatedFilterIds: ['n1'],
+      newsColocatedTravelOnly: true,
+      newsColocatedCategory: 'transport',
+      newsColocatedLabel: 'Street Stack',
+      newsColocatedScopeKind: 'street_stack',
+      newsStatus: { loading: false, sseConnected: true, error: null },
+      travelShowNewsAlerts: true,
+      selectedAlertId: 'a-old',
+      alertFlyToCoordinates: [90.3, 23.7],
+      activeDevelopingEventId: 'ev-2',
+    });
+
+    store.getState().openColocatedTravel(['t1', 't2'], 'Travel Scope');
+    assert.equal(store.getState().lens, 'travel');
+    assert.equal(store.getState().overlays.weather, false);
+    assert.equal(store.getState().isTravelListOpen, true);
+    assert.deepEqual(store.getState().travelColocatedFilterIds, ['t1', 't2']);
+    assert.equal(store.getState().travelColocatedLabel, 'Travel Scope');
+    assert.equal(store.getState().selection, null);
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().panel.section, 'travel');
+    assert.equal(store.getState().selectedDistrictCode, null);
+    assert.equal(store.getState().selectedDistrictPcode, null);
+    assert.equal(store.getState().selectedFoodPinId, null);
+    assert.equal(store.getState().foodFlyToCoordinates, null);
+    assert.equal(store.getState().hoveredFoodPinId, null);
+    assert.equal(store.getState().isFoodListOpen, false);
+    assert.equal(store.getState().foodColocatedFilterIds, null);
+    assert.equal(store.getState().foodColocatedLabel, null);
+    assert.equal(store.getState().selectedNewsPinId, null);
+    assert.equal(store.getState().hoveredNewsPinId, null);
+    assert.equal(store.getState().newsFlyToCoordinates, null);
+    assert.equal(store.getState().newsDate, getTodayBstDate());
+    assert.equal(store.getState().newsScrubberMinute, null);
+    assert.equal(store.getState().travelNewsAlertsSlice, null);
+    assert.equal(store.getState().newsColocatedFilterIds, null);
+    assert.equal(store.getState().newsColocatedTravelOnly, false);
+    assert.equal(store.getState().newsColocatedCategory, 'all');
+    assert.equal(store.getState().newsColocatedLabel, null);
+    assert.equal(store.getState().newsColocatedScopeKind, null);
+    assert.equal(store.getState().newsStatus.sseConnected, true);
+    assert.equal(store.getState().selectedAlertId, null);
+    assert.equal(store.getState().alertFlyToCoordinates, null);
+    assert.equal(store.getState().activeDevelopingEventId, null);
+
+    // Cross-lens into Travel from News with travelShowNewsAlerts disabled disconnects SSE
+    useMapStore.setState({
+      lens: 'news',
+      travelShowNewsAlerts: false,
+      newsStatus: { loading: false, sseConnected: true, error: null },
+    });
+    store.getState().openColocatedTravel(['t3'], 'Travel Scope 2');
+    assert.equal(store.getState().newsStatus.sseConnected, false);
   });
 });

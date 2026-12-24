@@ -24,6 +24,11 @@ import { BstTimeBar, TIME_BAR_CONTROL_CLASS } from './BstTimeBar';
 const CHIP_ACTIVE_CLASS =
   'bg-[color-mix(in_srgb,var(--bar-accent)_13%,transparent)] text-[var(--bar-accent)] hover:bg-[color-mix(in_srgb,var(--bar-accent)_20%,transparent)] dark:hover:bg-[color-mix(in_srgb,var(--bar-accent)_20%,transparent)]';
 
+/** Returns true when `value` is a valid BST date (`YYYY-MM-DD`) on or before `todayBst`. */
+export function isSelectableNewsDate(value: string, todayBst: string): boolean {
+  return isValidBstDate(value) && isValidBstDate(todayBst) && value <= todayBst;
+}
+
 /** Display form of a `YYYY-MM-DD` date: `১৭ ডিসেম্বর` / `17 Dec`, with the year only when it is not this year. */
 function formatDateLabel(date: string, today: string, isBn: boolean): string {
   return new Intl.DateTimeFormat(isBn ? 'bn-BD' : 'en-GB', {
@@ -162,7 +167,7 @@ export function NewsTimeBar() {
               value={newsDate}
               max={todayBst}
               onChange={(e) => {
-                if (isValidBstDate(e.target.value)) {
+                if (isSelectableNewsDate(e.target.value, todayBst)) {
                   setNewsDate(e.target.value);
                 }
               }}

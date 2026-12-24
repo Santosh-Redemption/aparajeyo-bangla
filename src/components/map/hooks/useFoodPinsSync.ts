@@ -27,6 +27,19 @@ export interface UseFoodPinsSyncParams {
 }
 
 /**
+ * Returns true when `next` represents a new fly-to target compared to `prev` (beyond `eps` degrees).
+ */
+export function shouldFlyToCoords(
+  prev: readonly [number, number] | null,
+  next: readonly [number, number] | null,
+  eps = 1e-6
+): boolean {
+  if (!next || !Number.isFinite(next[0]) || !Number.isFinite(next[1])) return false;
+  if (!prev) return true;
+  return Math.abs(prev[0] - next[0]) >= eps || Math.abs(prev[1] - next[1]) >= eps;
+}
+
+/**
  * Keeps the MapLibre `food-pois` source, ranked store list, selected feature-state,
  * and fly-to framing synchronized with the live Food API.
  */
@@ -43,6 +56,7 @@ export function useFoodPinsSync({
   const internalMemberRepMapRef = useRef<Map<string, string>>(new Map());
   const foodMemberRepMapRef = externalMemberRepMapRef ?? internalMemberRepMapRef;
   const lastAppliedSelectedRepIdRef = useRef<string | null>(null);
+  const lastFlyToRef = useRef<{ pinId: string; coords: [number, number] } | null>(null);
 
   const language = useMapStore((s) => s.language);
   const panelDetent = useMapStore((s) => s.panel.detent);
@@ -106,6 +120,9 @@ export function useFoodPinsSync({
   // Sync selected Food POI feature-state & camera fly-to
   useEffect(() => {
     selectedFoodIdRef.current = selectedFoodPinId;
+    if (!selectedFoodPinId) {
+      lastFlyToRef.current = null;
+    }
 
     if (!map) return;
 
@@ -115,6 +132,18 @@ export function useFoodPinsSync({
     applySelectedRepFeatureState(map, nextRepId);
 
     if (selectedFoodPinId && foodFlyToCoordinates) {
+      const prevCoords =
+        lastFlyToRef.current?.pinId === selectedFoodPinId
+          ? lastFlyToRef.current.coords
+          : null;
+      if (!shouldFlyToCoords(prevCoords, foodFlyToCoordinates)) {
+        return;
+      }
+      lastFlyToRef.current = {
+        pinId: selectedFoodPinId,
+        coords: [foodFlyToCoordinates[0], foodFlyToCoordinates[1]],
+      };
+
       const containerWidth =
         containerRef.current?.clientWidth ||
         (typeof window !== 'undefined' ? window.innerWidth : 1000);

@@ -19,11 +19,12 @@ import {
   NEWS_LOCATION_PRECISION_META,
   OUTLET_SCOPE_META,
   getCorroborationMeta,
-  getNewsDeepLink,
   type ArticleSource,
   type NewsPinDetail,
 } from '@/features/news';
 import { getNewsService, getPortalClusterUrl, isNewsApiError } from '@/services/newsClient';
+import { districtPcodeToSlug } from '@/lib/districtPcodes';
+import { serializeV2UrlSearch } from '@/lib/mapUrlState';
 import { renderSummaryWithCitations, safeHttpUrl } from '@/lib/newsCitations';
 import { NewsCategoryIcon } from '@/components/news/NewsCategoryIcon';
 import { latinCaps } from '@/i18n/map';
@@ -39,13 +40,62 @@ import {
   useDrawerLifecycle,
 } from './drawerShell';
 
+export function stripStoryQueryParams(href: string): string | null {
+  const url = new URL(href);
+  const hadStory = url.searchParams.has('story');
+  const hadPin = url.searchParams.has('pin');
+  if (!hadStory && !hadPin) return null;
+  url.searchParams.delete('story');
+  url.searchParams.delete('pin');
+  const nextSearch = url.searchParams.toString();
+  return nextSearch
+    ? `${url.pathname}?${nextSearch}${url.hash}`
+    : `${url.pathname}${url.hash}`;
+}
+
+export function shouldFlyToNewsDetailCoords(
+  detail: Pick<NewsPinDetail, 'coordinates' | 'location_precision'>
+): boolean {
+  return detail.location_precision !== 'National' && detail.coordinates !== null;
+}
+
+export function buildNewsPinShareUrl(
+  origin: string,
+  params: {
+    pinId: string;
+    lens: 'news' | 'travel';
+    date: string;
+    timeMinute: number | null;
+    districtId: string | null;
+  }
+): string {
+  const districtSlug = params.districtId
+    ? districtPcodeToSlug(params.districtId)
+    : null;
+  const search = serializeV2UrlSearch(
+    {
+      lens: params.lens,
+      selection: { kind: 'story', id: params.pinId },
+      panel: { open: false, section: 'news' },
+      selectedDistrictCode: districtSlug,
+      foodCategories: [],
+      foodHasVideoOnly: false,
+      foodDistrictPcode: null,
+      selectedNewsPinId: params.pinId,
+      newsDate: params.date,
+      newsScrubberMinute: params.timeMinute,
+    },
+    ''
+  );
+  const cleanOrigin = origin.replace(/\/+$/, '');
+  return `${cleanOrigin}/${search}`;
+}
+
 function stripPinQueryParam() {
   if (typeof window === 'undefined') return;
-  const url = new URL(window.location.href);
-  if (url.searchParams.has('pin')) {
-    url.searchParams.delete('pin');
-    const nextSearch = url.searchParams.toString();
-    window.history.replaceState(null, '', nextSearch ? `${url.pathname}?${nextSearch}` : url.pathname);
+  const next = stripStoryQueryParams(window.location.href);
+  if (next !== null) {
+    window.history.replaceState(window.history.state, '', next);
   }
 }
 
@@ -64,6 +114,7 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
   const closeNewsPin = useMapStore((s) => s.closeNewsPin);
   const setNewsFlyToCoordinates = useMapStore((s) => s.setNewsFlyToCoordinates);
   const newsNationalClusters = useMapStore((s) => s.newsNationalClusters);
+  const lens = useMapStore((s) => s.lens);
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
   const language = useMapStore((s) => s.language);
@@ -153,7 +204,7 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
       .then((data) => {
         if (cancelled) return;
         setFetchState({ pinId, retrySeq: seq, detail: data, error: null });
-        if (data.coordinates) {
+        if (shouldFlyToNewsDetailCoords(data) && data.coordinates) {
           const prev = useMapStore.getState().newsFlyToCoordinates;
           const isSame =
             prev !== null &&
@@ -212,12 +263,14 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
 
   const handleCopyDeepLink = async () => {
     if (!detail || typeof window === 'undefined') return;
-    const relative = getNewsDeepLink(detail.id, {
+    const shareLens: 'news' | 'travel' = lens === 'travel' ? 'travel' : 'news';
+    const absolute = buildNewsPinShareUrl(window.location.origin, {
+      pinId: detail.id,
+      lens: shareLens,
       date: newsDate,
       timeMinute: newsScrubberMinute,
       districtId: detail.district_id,
     });
-    const absolute = `${window.location.origin}${relative}`;
     try {
       await navigator.clipboard.writeText(absolute);
       setCopiedLink(true);
@@ -229,7 +282,12 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
         setCopiedLink(false);
       }, 1800);
     } catch {
-      window.history.replaceState(null, '', relative);
+      const parsedUrl = new URL(absolute);
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${parsedUrl.pathname}${parsedUrl.search}`
+      );
     }
   };
 

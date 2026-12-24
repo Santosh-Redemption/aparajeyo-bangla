@@ -4,6 +4,7 @@ import { createExpression, validateStyleMin } from '@maplibre/maplibre-gl-style-
 import {
   ALERT_CATEGORIES,
   ALERT_SEVERITIES,
+  ALERT_SEVERITY_STYLE,
   type AlertCategory,
   type AlertLocationPrecision,
   type AlertOverlayFeatureCollection,
@@ -43,6 +44,12 @@ import {
   ALERT_PIN_SOURCE_OPTIONS,
   type MapLayerContext,
 } from '../../src/components/map/layers/types';
+import {
+  NEWS_HIT_BBOX_PAD_PX,
+  buildHitQueryBbox,
+  resolveAlertClickCoordinates,
+  resolveAlertSeverityLabel,
+} from '../../src/components/map/hooks/useDistrictInteractions';
 import { ALERT_SEVERITY_RANK, NATIONAL_ALERT_ANCHOR } from '../../src/lib/alerts';
 
 function makeAlertFeature(
@@ -581,6 +588,8 @@ describe('Task 4 sync contracts', () => {
       expectedIds,
       layers.map((l) => l.id)
     );
+    assert.ok(CUSTOM_MAP_LAYER_IDS.includes('food-pois-group-selected-halo'));
+    assert.ok(CUSTOM_MAP_LAYER_IDS.includes('news-pins-group-selected-halo'));
     const hitIdx = CUSTOM_MAP_LAYER_IDS.indexOf('districts-hit');
     const exploredIdx = CUSTOM_MAP_LAYER_IDS.indexOf('districts-explored-fill');
     const weatherFillIdx = CUSTOM_MAP_LAYER_IDS.indexOf('weather-districts-fill');
@@ -767,5 +776,61 @@ describe('Task 4 sync contracts', () => {
       new Set(group.memberIds),
       new Set(['n-unknown', 'n-unknown-2'])
     );
+  });
+
+  it('ALERT-1/CORE-5: resolveAlertClickCoordinates returns null for National alerts and point coords for localized alerts', () => {
+    const fallback: [number, number] = [90.3563, 23.685];
+    assert.equal(
+      resolveAlertClickCoordinates('National', 'Point', [90.3563, 23.685], fallback),
+      null
+    );
+    assert.equal(
+      resolveAlertClickCoordinates('National', 'Polygon', [], fallback),
+      null
+    );
+    assert.deepEqual(
+      resolveAlertClickCoordinates('Exact', 'Point', [91.83, 22.34], fallback),
+      [91.83, 22.34]
+    );
+    assert.deepEqual(
+      resolveAlertClickCoordinates('District-wide', 'Point', [90.41, 23.81], fallback),
+      [90.41, 23.81]
+    );
+    assert.deepEqual(
+      resolveAlertClickCoordinates('District-wide', 'Polygon', [], fallback),
+      fallback
+    );
+    assert.deepEqual(
+      resolveAlertClickCoordinates('Exact', 'Point', [Number.NaN, 23.81], fallback),
+      fallback
+    );
+  });
+
+  it('NEWS-7: buildHitQueryBbox pads point by >= 8px on all sides', () => {
+    assert.ok(NEWS_HIT_BBOX_PAD_PX >= 8);
+    assert.equal(NEWS_HIT_BBOX_PAD_PX, 10);
+    assert.deepEqual(buildHitQueryBbox({ x: 100, y: 200 }, 10), [
+      [90, 190],
+      [110, 210],
+    ]);
+    assert.deepEqual(buildHitQueryBbox({ x: 50, y: 60 }, NEWS_HIT_BBOX_PAD_PX), [
+      [40, 50],
+      [60, 70],
+    ]);
+  });
+
+  it('ALERT-9: resolveAlertSeverityLabel matches ALERT_SEVERITY_STYLE in BN and EN', () => {
+    assert.equal(resolveAlertSeverityLabel('extreme', 'bn'), 'চরম');
+    assert.equal(resolveAlertSeverityLabel('severe', 'bn'), 'তীব্র');
+    assert.equal(resolveAlertSeverityLabel('moderate', 'bn'), 'মাঝারি');
+    assert.equal(resolveAlertSeverityLabel('minor', 'bn'), 'সামান্য');
+    assert.equal(resolveAlertSeverityLabel('extreme', 'en'), 'Extreme');
+    assert.equal(resolveAlertSeverityLabel('severe', 'en'), 'Severe');
+    assert.equal(resolveAlertSeverityLabel('moderate', 'en'), 'Moderate');
+    assert.equal(resolveAlertSeverityLabel('minor', 'en'), 'Minor');
+    for (const sev of ALERT_SEVERITIES) {
+      assert.equal(resolveAlertSeverityLabel(sev, 'bn'), ALERT_SEVERITY_STYLE[sev].label_bn);
+      assert.equal(resolveAlertSeverityLabel(sev, 'en'), ALERT_SEVERITY_STYLE[sev].label_en);
+    }
   });
 });

@@ -118,6 +118,22 @@ describe('applyChatDeepLink (Ticket 0019 §5)', () => {
     assert.equal(state.selectedNewsPinId, null);
   });
 
+  it('suppresses Official Alert deep links when alertsStatus=hidden without clearing weather', () => {
+    useMapStore.setState({
+      overlays: { alerts: false, weather: true, labels: 'auto' },
+    });
+
+    const ok = applyChatDeepLink(
+      '/?alert=a1e7c0de-0000-4000-8000-000000000007&alertsStatus=hidden'
+    );
+
+    assert.equal(ok, true);
+    const state = useMapStore.getState();
+    assert.equal(state.overlays.alerts, false);
+    assert.equal(state.selectedAlertId, null);
+    assert.equal(state.overlays.weather, true);
+  });
+
   it('applies a District Help card deep link with P-code and target section', () => {
     const ok = applyChatDeepLink('/?d=BD6091&s=alerts');
 

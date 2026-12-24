@@ -1,5 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   computeClampedTooltipPosition,
   escapeHtml,
@@ -611,5 +613,21 @@ describe('computeClampedTooltipPosition', () => {
     );
     assert.ok(pos.left >= 16);
     assert.ok(pos.top >= 16);
+  });
+});
+
+describe('ALERT-9 tooltip severity label parity', () => {
+  it('ALERT-9: alert tooltip severity labels match ALERT_SEVERITY_STYLE in Bengali', () => {
+    const source = readFileSync(
+      join(process.cwd(), 'src/components/map/hooks/useDistrictInteractions.ts'),
+      'utf8'
+    );
+    assert.equal(source.includes("'জরুরি'"), false, "must not hardcode 'জরুরি'");
+    assert.equal(source.includes("'গুরুতর'"), false, "must not hardcode 'গুরুতর'");
+    assert.equal(source.includes("'সাধারণ'"), false, "must not hardcode 'সাধারণ'");
+    assert.ok(
+      source.includes('resolveAlertSeverityLabel('),
+      'must delegate severity label lookup to resolveAlertSeverityLabel'
+    );
   });
 });

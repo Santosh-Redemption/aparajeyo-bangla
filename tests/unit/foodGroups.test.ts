@@ -134,7 +134,7 @@ describe('Food group mapping and filter translation (Chunk 10)', () => {
 });
 
 describe('Direction 3 food layers', () => {
-  it('emits 10 Direction 3 layers matching FOOD_LAYER_IDS without legacy circle or video ring', () => {
+  it('emits 11 Direction 3 layers matching FOOD_LAYER_IDS without legacy circle or video ring', () => {
     const layers = buildFoodLayers({
       theme: 'light',
       language: 'en',
@@ -148,7 +148,7 @@ describe('Direction 3 food layers', () => {
       layers.map((l) => l.id),
       [...FOOD_LAYER_IDS]
     );
-    assert.equal(layers.length, 10);
+    assert.equal(layers.length, 11);
     assert.equal(layers.some((l) => l.id === 'food-pois-circle'), false);
     assert.equal(layers.some((l) => l.id === 'food-pois-video-ring'), false);
     assert.equal(layers.some((l) => l.id === 'food-pois-glyph'), false);
@@ -165,6 +165,7 @@ describe('Direction 3 food layers', () => {
     assert.equal(pin?.layout?.['icon-anchor'], 'bottom');
     assert.ok(layers.some((l) => l.id === 'food-pois-video-badge'));
     assert.ok(layers.some((l) => l.id === 'food-pois-selected-halo'));
+    assert.ok(layers.some((l) => l.id === 'food-pois-group-selected-halo'));
     assert.ok(layers.some((l) => l.id === 'food-pois-street-stack'));
     assert.ok(layers.some((l) => l.id === 'food-pois-mini-orbit-center'));
   });

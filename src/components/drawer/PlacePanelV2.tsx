@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -227,6 +227,17 @@ interface PlaceFetchResult {
   staleCode: FoodClientErrorCode | null;
 }
 
+/**
+ * Classifies a Food API error code into a non-retryable `'not_found'` state vs a `'retryable'` failure.
+ */
+export function classifyFoodPlaceErrorKind(
+  code: FoodClientErrorCode
+): 'not_found' | 'retryable' {
+  return code === 'FOOD_PLACE_NOT_FOUND' || code === 'INVALID_ID' || code === 'NOT_FOUND'
+    ? 'not_found'
+    : 'retryable';
+}
+
 export interface PlacePanelV2Props {
   headingId?: string;
   onRequestClose?: () => void;
@@ -267,7 +278,7 @@ export function PlacePanelV2({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [copiedAction, setCopiedAction] = useState<'share' | 'coords' | null>(null);
   const [submittedAggregates, setSubmittedAggregates] = useState<{
-    pinId: string;
+    key: string;
     rating: number | null;
     reviewCount: number | null;
   } | null>(null);
@@ -275,6 +286,11 @@ export function PlacePanelV2({
   const requestKey = selectedFoodPinId ? `${selectedFoodPinId}:${retrySeq}` : null;
   const [fetchResult, setFetchResult] = useState<PlaceFetchResult | null>(null);
   const lastRecordedViewPinIdRef = useRef<string | null>(null);
+  const languageRef = useRef(language);
+
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  }, [language]);
 
   const handleClose = useCallback(() => {
     if (onRequestClose) {
@@ -304,7 +320,12 @@ export function PlacePanelV2({
           error: null,
           staleCode: observedStale,
         });
-        if (Array.isArray(data.coordinates) && data.coordinates.length === 2) {
+        if (
+          Array.isArray(data.coordinates) &&
+          data.coordinates.length === 2 &&
+          retrySeq === 0 &&
+          useMapStore.getState().foodFlyToCoordinates === null
+        ) {
           setFoodFlyToCoordinates(data.coordinates);
         }
       })
@@ -316,7 +337,7 @@ export function PlacePanelV2({
             key: requestKey,
             detail: null,
             error: {
-              kind: err.code === 'NOT_FOUND' ? 'not_found' : 'retryable',
+              kind: classifyFoodPlaceErrorKind(err.code),
               code: err.code,
               message: err.message,
             },
@@ -329,7 +350,7 @@ export function PlacePanelV2({
             error: {
               kind: 'retryable',
               code: 'UPSTREAM_UNAVAILABLE',
-              message: t('place.unavailableBody', language),
+              message: t('place.unavailableBody', languageRef.current),
             },
             staleCode: observedStale,
           });
@@ -340,7 +361,7 @@ export function PlacePanelV2({
       cancelled = true;
       unsubStale();
     };
-  }, [selectedFoodPinId, requestKey, setFoodFlyToCoordinates, language]);
+  }, [selectedFoodPinId, requestKey, retrySeq, setFoodFlyToCoordinates]);
 
   const currentResult =
     requestKey && fetchResult?.key === requestKey ? fetchResult : null;
@@ -396,7 +417,8 @@ export function PlacePanelV2({
         websiteHref)
   );
 
-  const useSubmitted = detail !== null && submittedAggregates?.pinId === detail.id;
+  const useSubmitted =
+    detail !== null && requestKey !== null && submittedAggregates?.key === requestKey;
   const cardRating = useSubmitted ? submittedAggregates!.rating : detail?.rating ?? null;
   const cardReviewCount = useSubmitted
     ? submittedAggregates!.reviewCount
@@ -880,12 +902,14 @@ export function PlacePanelV2({
 
               {/* Guest Ratings & Reviews (v0.3) */}
               <FoodReviewsSection
-                key={detail.id}
+                key={requestKey ?? detail.id}
                 placeId={detail.id}
                 isBangla={isBangla}
-                onAggregatesChange={(rating, reviewCount) =>
-                  setSubmittedAggregates({ pinId: detail.id, rating, reviewCount })
-                }
+                onAggregatesChange={(rating, reviewCount) => {
+                  if (requestKey) {
+                    setSubmittedAggregates({ key: requestKey, rating, reviewCount });
+                  }
+                }}
               />
 
               {/* Mandatory ODbL / Source Attribution */}

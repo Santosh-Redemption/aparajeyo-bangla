@@ -139,6 +139,7 @@ export function useAlertsSync({
   const internalMemberRepMapRef = useRef<Map<string, string>>(new Map());
   const alertMemberRepMapRef = externalMemberRepMapRef ?? internalMemberRepMapRef;
   const lastAppliedSelectedRepIdRef = useRef<string | null>(null);
+  const lastFlyToRef = useRef<{ id: string; lng: number; lat: number } | null>(null);
   const [sseReady, setSseReady] = useState(false);
 
   const theme = useMapStore((s) => s.theme);
@@ -306,35 +307,55 @@ export function useAlertsSync({
   useEffect(() => {
     selectedAlertIdRef.current = selectedAlertId;
 
-    if (!map) return;
+    if (!map) {
+      if (!selectedAlertId || !alertFlyToCoordinates) {
+        lastFlyToRef.current = null;
+      }
+      return;
+    }
 
     const nextRepId = selectedAlertId
       ? (alertMemberRepMapRef.current.get(selectedAlertId) ?? selectedAlertId)
       : null;
     applySelectedRepFeatureState(map, nextRepId);
 
-    if (selectedAlertId && alertFlyToCoordinates) {
-      const containerWidth =
-        containerRef.current?.clientWidth ||
-        (typeof window !== 'undefined' ? window.innerWidth : 1000);
-      const containerHeight =
-        containerRef.current?.clientHeight ||
-        (typeof window !== 'undefined' ? window.innerHeight : 800);
-
-      const padding = computeV2MapPadding({
-        ...resolveV2PanelCamera(useMapStore.getState()),
-        viewportWidth: containerWidth,
-        viewportHeight: containerHeight,
-      });
-
-      map.flyTo({
-        center: alertFlyToCoordinates,
-        zoom: Math.max(map.getZoom(), 9.5),
-        duration: 900,
-        essential: true,
-        padding,
-      });
+    if (!selectedAlertId || !alertFlyToCoordinates) {
+      lastFlyToRef.current = null;
+      return;
     }
+
+    const [lng, lat] = alertFlyToCoordinates;
+    const prevFly = lastFlyToRef.current;
+    if (
+      prevFly &&
+      prevFly.id === selectedAlertId &&
+      Math.abs(prevFly.lng - lng) < 1e-6 &&
+      Math.abs(prevFly.lat - lat) < 1e-6
+    ) {
+      return;
+    }
+    lastFlyToRef.current = { id: selectedAlertId, lng, lat };
+
+    const containerWidth =
+      containerRef.current?.clientWidth ||
+      (typeof window !== 'undefined' ? window.innerWidth : 1000);
+    const containerHeight =
+      containerRef.current?.clientHeight ||
+      (typeof window !== 'undefined' ? window.innerHeight : 800);
+
+    const padding = computeV2MapPadding({
+      ...resolveV2PanelCamera(useMapStore.getState()),
+      viewportWidth: containerWidth,
+      viewportHeight: containerHeight,
+    });
+
+    map.flyTo({
+      center: alertFlyToCoordinates,
+      zoom: Math.max(map.getZoom(), 9.5),
+      duration: 900,
+      essential: true,
+      padding,
+    });
   }, [
     map,
     containerRef,

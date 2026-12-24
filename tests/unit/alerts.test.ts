@@ -38,6 +38,11 @@ import {
   resolveV2AlertOutlineState,
 } from '../../src/components/map/layers';
 import type { PriorityIssue } from '../../src/types';
+import {
+  buildAlertShareRelativeUrl,
+  shouldFetchAlertDetail,
+  shouldFlyToAlertCoords,
+} from '../../src/components/drawer/AlertDetailDrawer';
 
 function makeIssue(overrides: Partial<PriorityIssue> = {}): PriorityIssue {
   return {
@@ -410,5 +415,30 @@ describe('Dynamic dataStatus resolution & Official Alerts v2.2 helpers', () => {
       }),
       false
     );
+  });
+});
+
+describe('AlertDetailDrawer URL, fly-to, and hidden-status helpers', () => {
+  it('buildAlertShareRelativeUrl returns canonical alert query URL with encoding', () => {
+    assert.equal(buildAlertShareRelativeUrl('abc-123'), '/?alert=abc-123');
+    assert.equal(
+      buildAlertShareRelativeUrl('id/with spaces&x=1'),
+      '/?alert=id%2Fwith%20spaces%26x%3D1'
+    );
+  });
+
+  it('shouldFlyToAlertCoords skips null and duplicate coords within 1e-6', () => {
+    assert.equal(shouldFlyToAlertCoords(null, null), false);
+    assert.equal(shouldFlyToAlertCoords([90.4, 23.8], null), false);
+    assert.equal(shouldFlyToAlertCoords(null, [90.4, 23.8]), true);
+    assert.equal(shouldFlyToAlertCoords([90.4, 23.8], [90.4 + 5e-7, 23.8 - 5e-7]), false);
+    assert.equal(shouldFlyToAlertCoords([90.4, 23.8], [90.4001, 23.8]), true);
+  });
+
+  it('shouldFetchAlertDetail blocks null alert IDs and hidden status', () => {
+    assert.equal(shouldFetchAlertDetail('alert-1', 'hidden'), false);
+    assert.equal(shouldFetchAlertDetail('alert-1', 'live'), true);
+    assert.equal(shouldFetchAlertDetail('alert-1', 'sample'), true);
+    assert.equal(shouldFetchAlertDetail(null, 'live'), false);
   });
 });

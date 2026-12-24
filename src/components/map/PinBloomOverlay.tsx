@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Marker, type Map as MapLibreMap } from 'maplibre-gl';
 import { SUGGESTED_CATEGORY_STYLE } from '@/features/food';
@@ -34,7 +34,13 @@ import {
   computeOrbitalBloomOffsets,
   computeOrbitalBloomRadius,
 } from './newsBloomGeometry';
-import { attachNativeBloomEventGuards } from './bloomEventGuards';
+import { resolveV2PanelCamera } from '@/lib/mapPadding';
+import { useMapStore } from '@/store/useMapStore';
+import {
+  attachNativeBloomEventGuards,
+  computeBloomPanDelta,
+  registerActiveBloomEscape,
+} from './bloomEventGuards';
 import type { FoodBloomGroup } from './layers/food';
 import type { TravelBloomGroup } from './layers/travel';
 import type { AlertBloomGroup } from './layers/alerts';
@@ -346,6 +352,51 @@ export default function PinBloomOverlay({
   const peekCoordsRef = useRef<[number, number] | null>(null);
   const activeMarkerRef = useRef<Marker | null>(null);
   const activeCoordsRef = useRef<[number, number] | null>(null);
+  const activeExtentsRef = useRef({ left: 84, right: 84, top: 84, bottom: 112 });
+  const onCloseRef = useRef(onClose);
+
+  const activeLayout = useMemo(() => {
+    if (!activeModel) return null;
+    if (activeModel.kind === 'street_fan') {
+      const count = activeModel.items.length;
+      return {
+        shiftY: MAGNETIC_FAN_SHIFT_Y,
+        haloD: computeMagneticFanHaloDiameter(count),
+        offsets: computeMagneticFanOffsets(count),
+        orbitRadius: 0,
+      };
+    }
+    const sliceCount = activeModel.categories.length;
+    return {
+      shiftY: 0,
+      haloD: computeOrbitalBloomHaloDiameter(sliceCount),
+      offsets: computeOrbitalBloomOffsets(sliceCount),
+      orbitRadius: computeOrbitalBloomRadius(sliceCount),
+    };
+  }, [activeModel]);
+
+  useLayoutEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useLayoutEffect(() => {
+    if (!activeModel || !activeLayout) return;
+    const { shiftY, haloD } = activeLayout;
+    const halfHalo = Math.ceil(haloD / 2);
+    const showHalo = shouldShowBloomHalo(activeModel.kind, activeModel.items.length);
+    const labelTop =
+      activeModel.kind === 'street_fan'
+        ? showHalo
+          ? Math.round(haloD / 2) + shiftY + 10
+          : shiftY + 20
+        : Math.round(haloD / 2) + 10;
+    activeExtentsRef.current = {
+      left: Math.max(halfHalo + 16, 84),
+      right: Math.max(halfHalo + 16, 84),
+      top: Math.max(halfHalo - shiftY + 16, 48),
+      bottom: Math.max(labelTop + 30, halfHalo + shiftY + 16),
+    };
+  }, [activeModel, activeLayout]);
 
   const peekContainer = useMemo(() => {
     if (typeof document === 'undefined' || !map || !hoveredId || activeId !== null) {
@@ -398,17 +449,51 @@ export default function PinBloomOverlay({
     }
   }, [activeLng, activeLat]);
 
-  // Attach/detach interactive Top-Layer Active Bloom MapLibre Marker + spring open on rAF
+  // Attach/detach interactive Top-Layer Active Bloom MapLibre Marker + spring open & pan into view on rAF
   useEffect(() => {
     if (!map || !activeId || !activeContainer || !activeCoordsRef.current) return;
+    const coords = activeCoordsRef.current;
     const marker = new Marker({ element: activeContainer, anchor: 'center' })
-      .setLngLat(activeCoordsRef.current)
+      .setLngLat(coords)
       .addTo(map);
     activeMarkerRef.current = marker;
     const detachGuards = attachNativeBloomEventGuards(activeContainer);
     const bloomId = activeId;
     const rafId = window.requestAnimationFrame(() => {
       setOpenForBloomId(bloomId);
+      if (activeMarkerRef.current !== marker) return;
+      const container = map.getContainer();
+      const viewportW =
+        container.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 0);
+      const viewportH =
+        container.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 0);
+      if (viewportW > 0 && viewportH > 0) {
+        const storeState = useMapStore.getState();
+        const hasRightDrawer = resolveV2PanelCamera(storeState).panelOpen;
+        const isNews = storeState.lens === 'news';
+        const isMobile = viewportW < 768;
+        const safeRect = isMobile
+          ? {
+              left: 16,
+              right: viewportW - 16,
+              top: 112,
+              bottom: viewportH - (isNews ? 140 : 88),
+            }
+          : {
+              left: 16,
+              right: viewportW - (hasRightDrawer ? 424 : 16),
+              top: 76,
+              bottom: viewportH - (isNews ? 88 : 40),
+            };
+        const point = map.project(coords);
+        const { dx, dy } = computeBloomPanDelta(point, activeExtentsRef.current, safeRect);
+        if (dx !== 0 || dy !== 0) {
+          const prefersReducedMotion =
+            typeof window !== 'undefined' &&
+            window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+          map.panBy([dx, dy], { duration: prefersReducedMotion ? 0 : 240 });
+        }
+      }
     });
     return () => {
       window.cancelAnimationFrame(rafId);
@@ -419,41 +504,15 @@ export default function PinBloomOverlay({
     };
   }, [map, activeId, activeContainer]);
 
-  // Escape key dismisses active bloom
+  // Delegate Escape dismissal to unified page-level keyboard handler
   useEffect(() => {
-    if (!activeModel) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeModel, onClose]);
+    if (!activeId) return;
+    return registerActiveBloomEscape(() => onCloseRef.current());
+  }, [activeId]);
 
   const stopEvent = (e: React.SyntheticEvent) => {
     e.stopPropagation();
   };
-
-  const activeLayout = useMemo(() => {
-    if (!activeModel) return null;
-    if (activeModel.kind === 'street_fan') {
-      const count = activeModel.items.length;
-      return {
-        shiftY: MAGNETIC_FAN_SHIFT_Y,
-        haloD: computeMagneticFanHaloDiameter(count),
-        offsets: computeMagneticFanOffsets(count),
-        orbitRadius: 0,
-      };
-    }
-    const sliceCount = activeModel.categories.length;
-    return {
-      shiftY: 0,
-      haloD: computeOrbitalBloomHaloDiameter(sliceCount),
-      offsets: computeOrbitalBloomOffsets(sliceCount),
-      orbitRadius: computeOrbitalBloomRadius(sliceCount),
-    };
-  }, [activeModel]);
 
   const peekContent = useMemo(() => {
     if (!hoveredModel || activeModel) return null;

@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { countActiveFilters, type LensFilterState } from '../../src/components/hud/lensFilters';
 
 const clean: LensFilterState = {
@@ -44,5 +45,18 @@ describe('Active filter count for the phone Layers badge', () => {
       countActiveFilters({ ...clean, overlays: { alerts: true }, alertShowNational: false }),
       1
     );
+  });
+});
+
+describe('FoodFilterStripV2 More popover layout (LIVE-2)', () => {
+  it('LIVE-2: Food More popover scrolls cleanly without capping categories to 260px behind sort controls', () => {
+    const src = readFileSync(
+      new URL('../../src/components/hud/FoodFilterStripV2.tsx', import.meta.url),
+      'utf8'
+    );
+
+    assert.equal(src.includes('md:max-h-[260px]'), false);
+    assert.equal(src.includes('md:overflow-y-auto'), true);
+    assert.match(src, /<div\s+key=\{group\.id\}\s+className="[^"]*shrink-0[^"]*"/);
   });
 });

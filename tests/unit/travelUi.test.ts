@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import type { LngLatBounds } from 'maplibre-gl';
 import {
   TRAVEL_CATEGORIES,
@@ -27,6 +28,10 @@ import {
   type TooltipDocumentLike,
   type TooltipElementLike,
 } from '../../src/lib/mapTooltip';
+import {
+  areTravelCoordsEqual,
+  shouldTriggerTravelFlyTo,
+} from '../../src/components/map/hooks/useTravelPinsSync';
 
 interface FakeNode extends TooltipElementLike<FakeNode> {
   children: FakeNode[];
@@ -217,5 +222,64 @@ describe('Travel Frontend UI helpers, layers, tooltips, and co-rendering rules (
     assert.ok(text.includes('<img src=x onerror=alert(1)>Ratargul'));
     assert.ok(text.includes('Forest & Wildlife'));
     assert.ok(text.includes('Travel vlog'));
+  });
+});
+
+describe('Travel PlacePanel & fly-to guards (TRAVEL-1, TRAVEL-6)', () => {
+  it('TRAVEL-1: areTravelCoordsEqual and shouldTriggerTravelFlyTo skip duplicate coords and null pin', () => {
+    const coords = [91.9812, 21.4272] as const;
+
+    assert.equal(areTravelCoordsEqual(coords, [91.9812, 21.4272]), true);
+    assert.equal(areTravelCoordsEqual(coords, [91.9812 + 5e-7, 21.4272 - 5e-7]), true);
+    assert.equal(areTravelCoordsEqual(coords, [91.9813, 21.4272]), false);
+    assert.equal(areTravelCoordsEqual(null, coords), false);
+    assert.equal(areTravelCoordsEqual(coords, null), false);
+    assert.equal(areTravelCoordsEqual(null, null), false);
+    assert.equal(areTravelCoordsEqual([Number.NaN, 21.4272], coords), false);
+    assert.equal(areTravelCoordsEqual(coords, [91.9812, Number.POSITIVE_INFINITY]), false);
+    assert.equal(
+      areTravelCoordsEqual([Number.NaN, Number.NaN], [Number.NaN, Number.NaN]),
+      false
+    );
+
+    assert.equal(shouldTriggerTravelFlyTo('p1', coords, null), true);
+    assert.equal(shouldTriggerTravelFlyTo('p1', coords, [91.9812, 21.4272]), false);
+    assert.equal(shouldTriggerTravelFlyTo('p1', [91.9813, 21.4272], coords), true);
+    assert.equal(shouldTriggerTravelFlyTo(null, coords, null), false);
+    assert.equal(shouldTriggerTravelFlyTo('p1', null, null), false);
+    assert.equal(shouldTriggerTravelFlyTo('p1', [Number.NaN, 21.4272], null), false);
+    assert.equal(
+      shouldTriggerTravelFlyTo('p1', [91.9812, Number.POSITIVE_INFINITY], coords),
+      false
+    );
+    // Switching from pin p1 to co-located pin p2 after panning away still triggers flyTo
+    assert.equal(shouldTriggerTravelFlyTo('p2', coords, coords, 'p1'), true);
+    assert.equal(shouldTriggerTravelFlyTo('p1', coords, coords, 'p1'), false);
+  });
+
+  it('TRAVEL-1 & TRAVEL-6: TravelPlacePanelV2 fetch deps exclude language, clears copiedTimerRef, and MapHudV2 keys TravelPlacePanelV2', () => {
+    const travelPanelSrc = readFileSync(
+      new URL('../../src/components/drawer/TravelPlacePanelV2.tsx', import.meta.url),
+      'utf8'
+    );
+    const mapHudSrc = readFileSync(
+      new URL('../../src/components/hud/MapHudV2.tsx', import.meta.url),
+      'utf8'
+    );
+
+    assert.equal(travelPanelSrc.includes('languageRef.current'), true);
+    const fetchEffectMatch = travelPanelSrc.match(
+      /getTravelPinDetail\(selectedTravelPinId\)[\s\S]*?\},\s*\[([^\]]*)\]\);/
+    );
+    assert.ok(fetchEffectMatch, 'TravelPlacePanelV2 must have getTravelPinDetail useEffect deps');
+    assert.equal(
+      /\blanguage\b/.test(fetchEffectMatch[1]),
+      false,
+      'TravelPlacePanelV2 fetch useEffect deps must exclude language'
+    );
+
+    assert.equal(travelPanelSrc.includes('copiedTimerRef'), true);
+    assert.match(travelPanelSrc, /clearTimeout\(copiedTimerRef\.current\)/);
+    assert.match(mapHudSrc, /<TravelPlacePanelV2\b[\s\S]*?key=\{selectedTravelPinId\}/);
   });
 });
