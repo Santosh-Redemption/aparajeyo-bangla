@@ -1,6 +1,13 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { prepareLegacyPage } from './support/legacy';
 
+/**
+ * NOTE: Build `.next` with `NEXT_PUBLIC_E2E=1` AND `NEXT_PUBLIC_NEWS_API_BASE_URL`
+ * (e.g. `http://127.0.0.1:8001` mock origin) for live News / Travel-alerts / Alerts
+ * client fetches to run. Alerts routes below also pass `?alertsStatus=live` so
+ * alerts UI gates open even when `NEXT_PUBLIC_NEWS_API_BASE_URL` is not baked in.
+ */
+
 interface TestMapHandle {
   loaded: () => boolean;
   isStyleLoaded: () => boolean;
@@ -618,7 +625,13 @@ async function setupDeterministicMocks(page: Page): Promise<MockStats> {
   await page.route(/\/api\/v1\/news\/events(?:\?|$)/, (route) =>
     fulfillJsonWithEtag(
       route,
-      { spotlight_event: null, active_events: [], recent_events: [] },
+      {
+        timezone: 'Asia/Dhaka',
+        generated_at: new Date().toISOString(),
+        spotlight_event: null,
+        other_active_events: [],
+        recent_events: [],
+      },
       'W/"events-empty-1"'
     )
   );
@@ -639,7 +652,7 @@ async function setupDeterministicMocks(page: Page): Promise<MockStats> {
         status: 200,
         headers: CORS_HEADERS,
         contentType: 'application/json',
-        body: JSON.stringify({ place_id: id, rating: null, review_count: null, total_count: 0, items: [] }),
+        body: JSON.stringify({ place_id: id, rating: null, review_count: null, total_count: 0, reviews: [] }),
       });
       return;
     }
@@ -868,7 +881,11 @@ async function setupDeterministicMocks(page: Page): Promise<MockStats> {
 
     if (overlay === 'food') {
       const districtId = url.searchParams.get('district_id');
-      const categories = url.searchParams.getAll('category');
+      const categories = url.searchParams
+        .getAll('category')
+        .flatMap((value) => value.split(','))
+        .map((value) => value.trim())
+        .filter(Boolean);
       let features = [...FOOD_FEATURES];
       if (districtId) {
         features = features.filter((f) => f.properties.district_id === districtId);
@@ -1010,32 +1027,28 @@ async function dismissOnboardingIfPresent(page: Page) {
   }
 }
 
-async function waitForMapReady(page: Page) {
-  await page.waitForSelector('.maplibregl-canvas', { state: 'visible' });
+async function waitForMapReady(
+  page: Page,
+  { requireDistrictsHit = true }: { requireDistrictsHit?: boolean } = {}
+) {
   await page.waitForFunction(
-    () => {
+    (checkDistrictsHit) => {
+      const canvas = document.querySelector('.maplibregl-canvas');
+      if (!canvas) return false;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return false;
       const map = (window as unknown as { __aparajeyo_map?: TestMapHandle })
         .__aparajeyo_map;
-      if (!map) return false;
-      return Boolean(
-        map.isStyleLoaded() &&
-          map.getLayer('districts-hit') &&
-          map.getSource('bangladesh-districts')
-      );
-    },
-    undefined,
-    { timeout: 25_000 }
-  );
-  await page.waitForFunction(
-    () => {
-      const map = (window as unknown as { __aparajeyo_map?: TestMapHandle })
-        .__aparajeyo_map;
-      if (!map) return false;
+      if (!map || !map.isStyleLoaded()) return false;
+      if (!map.getLayer('districts-hit') || !map.getSource('bangladesh-districts')) {
+        return false;
+      }
+      if (!checkDistrictsHit) return true;
       const pt = map.project([90.41, 23.81]);
       return map.queryRenderedFeatures([pt.x, pt.y], { layers: ['districts-hit'] }).length > 0;
     },
-    undefined,
-    { timeout: 25_000 }
+    requireDistrictsHit,
+    { timeout: 15_000 }
   );
   await dismissOnboardingIfPresent(page);
 }
@@ -1173,7 +1186,7 @@ test.describe('Map pin interactions regression suite', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await setupDeterministicMocks(page);
     await page.goto('/?lens=food');
-    await waitForMapReady(page);
+    await waitForMapReady(page, { requireDistrictsHit: false });
 
     await page.getByTestId('food-more-toggle').click();
     const popover = page.getByTestId('food-more-popover');
@@ -1211,9 +1224,7 @@ test.describe('Map pin interactions regression suite', () => {
           const popStyle = getComputedStyle(pop);
           return {
             scrollable:
-              popStyle.overflowY === 'auto' ||
-              popStyle.overflowY === 'scroll' ||
-              pop.scrollHeight >= pop.clientHeight,
+              popStyle.overflowY === 'auto' || popStyle.overflowY === 'scroll',
             hitMatches: Boolean(hit && (hit === cb || cb.contains(hit) || hit.closest('label')?.contains(cb))),
             overlapsSort,
           };
@@ -1231,7 +1242,7 @@ test.describe('Map pin interactions regression suite', () => {
   }) => {
     await setupDeterministicMocks(page);
     await page.goto(`/?lens=food&place=${MISSING_FOOD_ID}`);
-    await waitForMapReady(page);
+    await waitForMapReady(page, { requireDistrictsHit: false });
 
     await expect(page.getByRole('heading', { name: 'Place not found' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Retry|Try again/i })).toHaveCount(0);
@@ -1327,7 +1338,7 @@ test.describe('Map pin interactions regression suite', () => {
     const stats = await setupDeterministicMocks(page);
     const todayBst = getTodayBstDate();
 
-    await page.goto(`/?lens=news&date=${NEWS_ARCHIVE_DATE}`);
+    await page.goto(`/?lens=news&date=${NEWS_ARCHIVE_DATE}&alertsStatus=live`);
     await waitForMapReady(page);
     await expect
       .poll(() => stats.newsPinRequests.some((r) => r.date === NEWS_ARCHIVE_DATE))
@@ -1355,7 +1366,9 @@ test.describe('Map pin interactions regression suite', () => {
     page,
   }) => {
     await setupDeterministicMocks(page);
-    await page.goto(`/?lens=travel&story=${NEWS_IDS.travelAlert}&date=${NEWS_ARCHIVE_DATE}`);
+    await page.goto(
+      `/?lens=travel&story=${NEWS_IDS.travelAlert}&date=${NEWS_ARCHIVE_DATE}&alertsStatus=live`
+    );
     await waitForMapReady(page);
 
     await expect(page.getByTestId('lens-option-travel')).toHaveAttribute('aria-checked', 'true');
@@ -1375,13 +1388,13 @@ test.describe('Map pin interactions regression suite', () => {
   }) => {
     await setupDeterministicMocks(page);
 
-    await page.goto('/?lens=news&story=missing-id');
+    await page.goto('/?lens=news&story=missing-id&alertsStatus=live');
     await waitForMapReady(page);
     await expect
       .poll(() => new URL(page.url()).searchParams.has('story'))
       .toBe(false);
 
-    await page.goto(`/?lens=travel&story=${NEWS_IDS.travelAlert}`);
+    await page.goto(`/?lens=travel&story=${NEWS_IDS.travelAlert}&alertsStatus=live`);
     await waitForMapReady(page);
     const shareBtn = page.getByRole('button', { name: /Copy share link/i });
     await expect(shareBtn).toBeVisible();
@@ -1399,7 +1412,9 @@ test.describe('Map pin interactions regression suite', () => {
     page,
   }) => {
     await setupDeterministicMocks(page);
-    await page.goto(`/?lens=news&date=${NEWS_ARCHIVE_DATE}&story=${NEWS_IDS.travelAlert}`);
+    await page.goto(
+      `/?lens=news&date=${NEWS_ARCHIVE_DATE}&story=${NEWS_IDS.travelAlert}&alertsStatus=live`
+    );
     await waitForMapReady(page);
 
     const drawer = page.getByRole('complementary', { name: /News cluster details/i });
@@ -1422,7 +1437,7 @@ test.describe('Map pin interactions regression suite', () => {
     const todayBst = getTodayBstDate();
     const tomorrowBst = addDaysYmd(todayBst, 1);
 
-    await page.goto(`/?lens=news&date=${NEWS_ARCHIVE_DATE}`);
+    await page.goto(`/?lens=news&date=${NEWS_ARCHIVE_DATE}&alertsStatus=live`);
     await waitForMapReady(page);
 
     stats.newsPinRequests.length = 0;
@@ -1450,7 +1465,7 @@ test.describe('Map pin interactions regression suite', () => {
     page,
   }) => {
     await setupDeterministicMocks(page);
-    await page.goto('/?overlay=alerts');
+    await page.goto('/?overlay=alerts&alertsStatus=live');
     await waitForMapReady(page);
 
     const stackPt = await jumpToAndWaitForLayer(
@@ -1480,7 +1495,7 @@ test.describe('Map pin interactions regression suite', () => {
     page,
   }) => {
     await setupDeterministicMocks(page);
-    await page.goto(`/?overlay=alerts&alert=${ALERT_IDS.moderate1}`);
+    await page.goto(`/?overlay=alerts&alert=${ALERT_IDS.moderate1}&alertsStatus=live`);
     await waitForMapReady(page);
 
     const drawer = page.getByTestId('alert-detail-drawer');
@@ -1494,6 +1509,7 @@ test.describe('Map pin interactions regression suite', () => {
     const copiedUrl = new URL(copied);
     expect(copiedUrl.searchParams.get('alert')).toBe(ALERT_IDS.moderate1);
 
+    copiedUrl.searchParams.set('alertsStatus', 'live');
     await page.goto(`${copiedUrl.pathname}${copiedUrl.search}`);
     await waitForMapReady(page);
     await expect(page.getByTestId('alert-detail-drawer')).toBeVisible();
@@ -1506,7 +1522,7 @@ test.describe('Map pin interactions regression suite', () => {
     page,
   }) => {
     await setupDeterministicMocks(page);
-    await page.goto(`/?overlay=alerts&alert=${ALERT_IDS.moderate1}`);
+    await page.goto(`/?overlay=alerts&alert=${ALERT_IDS.moderate1}&alertsStatus=live`);
     await waitForMapReady(page);
 
     const drawer = page.getByTestId('alert-detail-drawer');
@@ -1522,7 +1538,7 @@ test.describe('Map pin interactions regression suite', () => {
     page,
   }) => {
     const stats = await setupDeterministicMocks(page);
-    await page.goto(`/?overlay=alerts&alert=${ALERT_IDS.moderate1}`);
+    await page.goto(`/?overlay=alerts&alert=${ALERT_IDS.moderate1}&alertsStatus=live`);
     await waitForMapReady(page);
 
     const drawer = page.getByTestId('alert-detail-drawer');
@@ -1563,7 +1579,7 @@ test.describe('Map pin interactions regression suite', () => {
     page,
   }) => {
     await setupDeterministicMocks(page);
-    await page.goto('/?overlay=alerts');
+    await page.goto('/?overlay=alerts&alertsStatus=live');
     await waitForMapReady(page);
 
     // Click inside Sylhet polygon where there are no alert pins in the fixture.
