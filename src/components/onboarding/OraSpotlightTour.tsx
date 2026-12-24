@@ -182,6 +182,20 @@ function computeCoachCoords(
   x = Math.max(pad, Math.min(vw - cardWidth - pad, x));
   y = Math.max(pad + 56, Math.min(vh - cardHeight - pad, y));
 
+  // Keep the mobile onboarding coach card above the right-edge time scrubber pill so taps never get blocked
+  if (typeof document !== 'undefined' && vw < 768) {
+    const scrubberToggle = document.querySelector<HTMLElement>(
+      '[data-testid="time-scrubber-mobile-toggle"]'
+    );
+    if (scrubberToggle) {
+      const toggleRect = scrubberToggle.getBoundingClientRect();
+      const overlapsHoriz = x + cardWidth > toggleRect.left - 8 && x < toggleRect.right + 8;
+      if (toggleRect.width > 0 && toggleRect.height > 0 && overlapsHoriz) {
+        y = Math.min(y, Math.max(pad + 56, toggleRect.top - (cardHeight + 24) - 12));
+      }
+    }
+  }
+
   return { x: Math.round(x), y: Math.round(y) };
 }
 
@@ -197,6 +211,8 @@ export function OraSpotlightTour({
 }: OraSpotlightTourProps) {
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
+  const lens = useMapStore((s) => s.lens);
+  const weatherOn = useMapStore((s) => Boolean(s.overlays.weather));
   const panelOpen = useMapStore((s) => s.panel.open);
   const panelMinimized = useMapStore((s) => Boolean(s.panel.minimized));
   const selectDistrict = useMapStore((s) => s.selectDistrict);
@@ -282,7 +298,7 @@ export function OraSpotlightTour({
       window.removeEventListener('resize', onResize);
       window.clearTimeout(settleTimer);
     };
-  }, [activeStep, paused, syncRect, completedSteps.length, panelOpen, panelMinimized]);
+  }, [activeStep, paused, syncRect, completedSteps.length, panelOpen, panelMinimized, lens, weatherOn]);
 
   if (!hydrated || paused || arrivedViaDeepLink) {
     return null;

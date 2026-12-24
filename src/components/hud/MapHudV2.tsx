@@ -256,6 +256,7 @@ export default function MapHudV2({
   const [layersOpen, setLayersOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [mapKeyOpen, setMapKeyOpen] = useState(true);
+  const [mobileScrubberOpen, setMobileScrubberOpen] = useState(false);
   const [foodMoreOpen, setFoodMoreOpen] = useState(false);
   const [travelMoreOpen, setTravelMoreOpen] = useState(false);
   const [alertsMoreOpen, setAlertsMoreOpen] = useState(false);
@@ -743,6 +744,7 @@ export default function MapHudV2({
   // Measured up from the dock: the launcher row the tablet bar clears, then the bar's own bottom.
   // On mobile, News/Weather scrubbers collapse onto the right edge and must not push Ora/controls up.
   const isRightEdgeMobileScrubber = isMobile && showBottomBar && !showBottomEventStepper;
+  const isMobileScrubberActive = isRightEdgeMobileScrubber && mobileScrubberOpen;
   const barLiftPx = isBarAboveLauncher ? launcherHeightPx + BOTTOM_STACK_GAP : 0;
   const bottomStackTopPx =
     dockTopPx +
@@ -1210,25 +1212,31 @@ export default function MapHudV2({
           ref={timeBarRef}
           className="pointer-events-none fixed z-30 transition-[right] duration-[var(--motion-base)] ease-out"
           style={{
-            left:
-              isDesktopWide && hasDesktopMapKey && effectiveMapKeyOpen
-                ? `max(${leftRailLeftPx}px, env(safe-area-inset-left, 0px))`
-                : `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
-            // Phones: full width, aligned with the dock; Ora docks above the bar, not beside it
+            left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
+            // Phones: full width, aligned with the dock; Ora docks above the bar, not beside it.
+            // Desktop (>=1024px) with no right panel keeps the compact bar centered above LensDock so
+            // expanding or folding the left Map Key drawer never shifts it horizontally.
             right: isMobile
               ? 'max(12px, env(safe-area-inset-right, 0px))'
-              : isBarAboveLauncher
+              : isBarAboveLauncher ||
+                  (isDesktopWide && !effectiveDrawerOpen && !showBottomEventStepper)
                 ? 'calc(var(--panel-inset-right, 0px) + 16px)'
                 : 'calc(var(--panel-inset-right, 0px) + 76px)',
             bottom: `calc(var(--hud-dock-top) + ${BOTTOM_STACK_GAP + barLiftPx}px)`,
           }}
         >
           {showWeatherTimeBar ? (
-            <WeatherTimeBar isMobile={isMobile} />
+            <WeatherTimeBar
+              isMobile={isMobile}
+              onMobileOpenChange={setMobileScrubberOpen}
+            />
           ) : showBottomEventStepper ? (
             <DevelopingEventStepper />
           ) : (
-            <NewsTimeBar isMobile={isMobile} />
+            <NewsTimeBar
+              isMobile={isMobile}
+              onMobileOpenChange={setMobileScrubberOpen}
+            />
           )}
         </div>
       )}
@@ -1370,7 +1378,8 @@ export default function MapHudV2({
           passportOpen ||
           isSheetFullModal ||
           isAlertOpen ||
-          isDevelopingEventOpen
+          isDevelopingEventOpen ||
+          isMobileScrubberActive
         }
       />
     </div>

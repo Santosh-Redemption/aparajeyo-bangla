@@ -38,13 +38,14 @@ function formatDateLabel(date: string, today: string, isBn: boolean): string {
 
 export interface NewsTimeBarProps {
   isMobile?: boolean;
+  onMobileOpenChange?: (open: boolean) => void;
 }
 
 /**
  * Compact floating BST Date + 24h Time-Bar Scrubber + 9-category filter strip
  * displayed when the News overlay is active, built on shared `BstTimeBar`.
  */
-export function NewsTimeBar({ isMobile = false }: NewsTimeBarProps) {
+export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBarProps) {
   const lens = useMapStore((s) => s.lens);
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
@@ -117,6 +118,7 @@ export function NewsTimeBar({ isMobile = false }: NewsTimeBarProps) {
       }
       onMobileOpenChange={(open) => {
         if (!open) setShowFilters(false);
+        onMobileOpenChange?.(open);
       }}
       topSlot={
         showFilters ? (

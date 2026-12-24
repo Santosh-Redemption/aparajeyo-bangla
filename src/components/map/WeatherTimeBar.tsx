@@ -14,6 +14,7 @@ import { BstTimeBar } from './BstTimeBar';
 
 export interface WeatherTimeBarProps {
   isMobile?: boolean;
+  onMobileOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -21,7 +22,10 @@ export interface WeatherTimeBarProps {
  * Scrubs all 64 district polygons strictly in memory via `useWeatherSync` -> `map.setFeatureState()`
  * with zero extra network calls.
  */
-export function WeatherTimeBar({ isMobile = false }: WeatherTimeBarProps) {
+export function WeatherTimeBar({
+  isMobile = false,
+  onMobileOpenChange,
+}: WeatherTimeBarProps) {
   const weatherOn = useMapStore((s) => Boolean(s.overlays.weather));
   const weatherHour = useMapStore((s) => s.weatherHour);
   const weatherOverlay = useMapStore((s) => s.weatherOverlay);
@@ -74,6 +78,7 @@ export function WeatherTimeBar({ isMobile = false }: WeatherTimeBarProps) {
       openLabel={t('time.openScrubber', language)}
       hideLabel={t('time.hideScrubber', language)}
       mobileCollapsedLabel={!isNow ? offsetLabel : null}
+      onMobileOpenChange={onMobileOpenChange}
       mobileMetaSlot={
         !isNow ? (
           <span

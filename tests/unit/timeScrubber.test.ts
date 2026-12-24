@@ -70,4 +70,32 @@ describe('Compact desktop time bars and mobile right-edge vertical scrubber', ()
       false
     );
   });
+
+  it('keeps desktop time bar stationary when Map Key expands/folds and pauses mobile tour when scrubber opens', () => {
+    const hudSrc = read('../../src/components/hud/MapHudV2.tsx');
+    const tourSrc = read('../../src/components/onboarding/OraSpotlightTour.tsx');
+
+    // Time bar wrapper left offset must not depend on effectiveMapKeyOpen / leftRailLeftPx
+    const timeBarStart = hudSrc.indexOf('ref={timeBarRef}');
+    assert.ok(timeBarStart >= 0, 'MapHudV2 must render timeBarRef wrapper');
+    const timeBarSlice = hudSrc.slice(timeBarStart, timeBarStart + 900);
+    assert.equal(timeBarSlice.includes('effectiveMapKeyOpen'), false);
+    assert.equal(timeBarSlice.includes('leftRailLeftPx'), false);
+    assert.equal(
+      timeBarSlice.includes('isDesktopWide && !effectiveDrawerOpen && !showBottomEventStepper'),
+      true
+    );
+
+    // MapHudV2 tracks mobileScrubberOpen and pauses OraSpotlightTour while expanded
+    assert.equal(hudSrc.includes('mobileScrubberOpen'), true);
+    assert.equal(hudSrc.includes('onMobileOpenChange={setMobileScrubberOpen}'), true);
+    assert.equal(hudSrc.includes('isMobileScrubberActive'), true);
+
+    // OraSpotlightTour avoids overlapping time-scrubber-mobile-toggle on phones and re-syncs on lens/weather changes
+    assert.equal(
+      tourSrc.includes('[data-testid="time-scrubber-mobile-toggle"]'),
+      true
+    );
+    assert.equal(tourSrc.includes('overlays.weather'), true);
+  });
 });
