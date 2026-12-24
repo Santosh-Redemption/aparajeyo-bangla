@@ -42,32 +42,21 @@ export default function HomePageClient() {
     document.documentElement.lang = language;
   }, [language]);
 
-  // Fix Browser Back & Hash Navigation
+  // Hash anchors only: without one, the browser restores the scroll position itself
   useEffect(() => {
-    const handleHashOrPop = () => {
-      const hash = window.location.hash;
-      if (!hash || hash === '#' || hash === '') {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      } else {
-        const target = document.querySelector(hash);
-        if (target) {
-          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-      }
+    const scrollToAnchor = () => {
+      const anchor = window.location.hash.slice(1);
+      document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
 
-    window.addEventListener('hashchange', handleHashOrPop);
-    window.addEventListener('popstate', handleHashOrPop);
+    window.addEventListener('hashchange', scrollToAnchor);
 
     // Initial check on mount if hash was present
     if (window.location.hash) {
-      setTimeout(handleHashOrPop, 100);
+      setTimeout(scrollToAnchor, 100);
     }
 
-    return () => {
-      window.removeEventListener('hashchange', handleHashOrPop);
-      window.removeEventListener('popstate', handleHashOrPop);
-    };
+    return () => window.removeEventListener('hashchange', scrollToAnchor);
   }, []);
 
   return (

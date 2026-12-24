@@ -11,7 +11,16 @@ import {
   Sun,
   type LucideIcon,
 } from 'lucide-react';
-import { formatBstTimestamp, toBanglaDigits } from '@/features/weather';
+import {
+  RAIN_LEVEL_THRESHOLDS_MM,
+  formatBstTimestamp,
+  formatRainLevel,
+  formatRainVerdict,
+  formatWeatherNumber,
+  toBanglaDigits,
+  type RainVerdictInput,
+} from '@/features/weather';
+import { t } from '@/i18n/map';
 import type { Language } from '@/types';
 
 export type WeatherUiMetric = 'rain' | 'temp';
@@ -113,6 +122,82 @@ export function getWmoLucideIcon(code: number, isDay = true): LucideIcon {
   if ((code >= 71 && code <= 77) || code === 85 || code === 86) return CloudSnow;
   if (code >= 95) return CloudLightning;
   return Cloud;
+}
+
+export type RainLikelihood = 'unlikely' | 'slight' | 'likely' | 'expected';
+
+/** Words for a rain probability: under 20 unlikely, under 50 slight, up to 80 likely. */
+export function rainLikelihood(probabilityPct: number): RainLikelihood {
+  if (probabilityPct < 20) return 'unlikely';
+  if (probabilityPct < 50) return 'slight';
+  if (probabilityPct <= 80) return 'likely';
+  return 'expected';
+}
+
+const RAIN_PHRASE: Record<RainLikelihood, Record<Language, string>> = {
+  unlikely: { en: 'rain unlikely', bn: 'বৃষ্টির সম্ভাবনা কম' },
+  slight: { en: 'slight chance of rain', bn: 'বৃষ্টির সামান্য সম্ভাবনা' },
+  likely: { en: 'rain likely', bn: 'বৃষ্টির সম্ভাবনা বেশি' },
+  expected: { en: 'rain expected', bn: 'বৃষ্টির প্রবল সম্ভাবনা' },
+};
+
+/** Keeps an amount and its unit on one line. */
+const joinRainUnit = (text: string) => text.replace(/ (mm|মিমি)/g, '\u00A0$1');
+
+/** The "Next Rain" tile. */
+export function formatNextRain(
+  nextRainInHours: number | null,
+  probabilityPct: number,
+  lang: Language
+): string {
+  if (nextRainInHours === null) return t('weather.nextRainNone', lang);
+  const level = rainLikelihood(probabilityPct);
+  if (level === 'unlikely') return t('weather.nextRainUnlikely', lang);
+  if (nextRainInHours > 0) {
+    return t('weather.nextRainHours', lang, {
+      h: formatWeatherNumber(nextRainInHours, lang, 0),
+    });
+  }
+  if (level === 'slight') return t('weather.nextRainNowSlight', lang);
+  return t(level === 'likely' ? 'weather.nextRainNow' : 'weather.nextRainNowExpected', lang);
+}
+
+/**
+ * The rain sentence on the district card. Built here rather than taken from `rain_summary`,
+ * which says "likely" whatever the probability is.
+ */
+export function formatRainOutlook(verdict: RainVerdictInput, lang: Language): string {
+  const next = verdict.next_rain_in_hours;
+  if (next === null) return joinRainUnit(formatRainVerdict(verdict)[lang]);
+
+  const level = formatRainLevel(verdict.rain_level_24h, lang);
+  const phrase = RAIN_PHRASE[rainLikelihood(verdict.max_rain_prob_24h)][lang];
+  const mm = formatWeatherNumber(verdict.rain_24h_total_mm, lang, 1);
+  const pct = formatWeatherNumber(verdict.max_rain_prob_24h, lang, 0);
+  const hours = formatWeatherNumber(next, lang, 0);
+  return joinRainUnit(
+    lang === 'bn'
+      ? `${level} — ${next === 0 ? 'এখন' : `${hours} ঘণ্টায়`} ${phrase}; ২৪ ঘণ্টায় ${mm} মিমি (সর্বোচ্চ ${pct}% সম্ভাবনা)।`
+      : `${level} — ${phrase} ${next === 0 ? 'now' : `in ${hours}h`}; ${mm} mm over 24h (up to ${pct}% chance).`
+  );
+}
+
+/** Legend under the hourly chart's rain bars. */
+export function formatRainBarsLegend(maxMm: number, lang: Language): string {
+  const name = lang === 'bn' ? 'বৃষ্টি (বার)' : 'Rain (bars)';
+  const zero = formatWeatherNumber(0, lang, 0);
+  const max = formatWeatherNumber(maxMm, lang, 1);
+  return joinRainUnit(`${name}: ${zero}–${max} ${lang === 'bn' ? 'মিমি' : 'mm'}`);
+}
+
+/** True when every loaded district expects less than light rain over the next 24 hours. */
+export function isDryRainOutlook(
+  overlay: { districts: readonly { rain_24h_total_mm: number }[] } | null
+): boolean {
+  if (!overlay || overlay.districts.length === 0) return false;
+  return overlay.districts.every(
+    (d) => d.rain_24h_total_mm < RAIN_LEVEL_THRESHOLDS_MM.light_min
+  );
 }
 
 /** A load failed and there is nothing real to show (no live or cached overlay). */

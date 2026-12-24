@@ -1,4 +1,4 @@
-import { describe, it, beforeEach } from 'node:test';
+import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EXPLORER_RANKS,
@@ -207,5 +207,38 @@ describe('useProgressionStore & 64-District Passport', () => {
         value: prevWindow,
       });
     }
+  });
+});
+
+describe('sound is off until the reader turns it on (AUD-082)', () => {
+  const realWindow = globalThis.window;
+  const stored = new Map<string, string>();
+
+  beforeEach(() => {
+    stored.clear();
+    globalThis.window = {
+      localStorage: {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => void stored.set(key, value),
+      },
+    } as unknown as Window & typeof globalThis;
+    resetProgressionStore();
+    useProgressionStore.setState({ hydrated: false });
+  });
+
+  afterEach(() => {
+    globalThis.window = realWindow;
+  });
+
+  it('starts muted for a new reader', () => {
+    assert.equal(useProgressionStore.getInitialState().soundEnabled, false);
+    useProgressionStore.getState().hydrateProgress();
+    assert.equal(useProgressionStore.getState().soundEnabled, false);
+  });
+
+  it('keeps a saved choice to have sound on', () => {
+    stored.set('ab.progress.v1', JSON.stringify({ version: 1, soundEnabled: true }));
+    useProgressionStore.getState().hydrateProgress();
+    assert.equal(useProgressionStore.getState().soundEnabled, true);
   });
 });

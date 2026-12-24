@@ -124,7 +124,7 @@ export default function CivicPipelineAccordion({
     <section
       id="pipeline"
       ref={sectionRef}
-      aria-label={isBangla ? 'যাচাইকরণ প্রক্রিয়া' : 'Civic verification pipeline'}
+      aria-label={isBangla ? 'তথ্য প্রক্রিয়া' : 'Civic data pipeline'}
       className="scroll-mt-24 relative w-full bg-[var(--surface-paper)] dark:bg-[var(--surface-dark)] transition-colors duration-200"
     >
       <EditorialSectionDivider />
@@ -136,7 +136,7 @@ export default function CivicPipelineAccordion({
             <EmeraldSweepHeading
               lines={
                 isBangla
-                  ? ['প্রতিটি তথ্য', 'আগে *যাচাই* হয়।']
+                  ? ['প্রতিটি তথ্যের', '*উৎস* জানা যায়।']
                   : ['Every layer', 'is *grounded* first.']
               }
               className={cn(
@@ -154,8 +154,8 @@ export default function CivicPipelineAccordion({
               )}
             >
               {isBangla
-                ? 'খাবারের স্থান ও ৪৮ ঘণ্টার আবহাওয়া থেকে শুরু করে বহু-গণমাধ্যমের সংবাদ ও বিএমডি/ইউএসজিএস সতর্কতা—মানচিত্রে বা অরার উত্তরে আসার আগেই প্রতিটি তথ্য যাচাই ও ভূ-সংযুক্ত হয়।'
-                : 'From OSM food spots and 48-hour weather forecasts to multi-outlet news and official BMD/USGS alerts—every layer is geospatially anchored, verified, and citable by Ora.'}
+                ? 'খাবারের স্থান ও ৪৮ ঘণ্টার আবহাওয়া থেকে শুরু করে বহু-গণমাধ্যমের সংবাদ ও বিএমডি/ইউএসজিএস সতর্কতা—প্রতিটি তথ্যের পাশে তার উৎস লেখা থাকে।'
+                : 'From OSM food spots and 48-hour weather forecasts to multi-outlet news and official BMD/USGS alerts. Every item shows where it came from.'}
             </MaskedEditorialText>
           </div>
         </div>

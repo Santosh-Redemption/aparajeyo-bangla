@@ -365,7 +365,7 @@ function createInitialPersisted(today: string): PersistedProgressV1 {
     xp: 0,
     totalReviewsSubmitted: 0,
     livePulseCorrectTotal: 0,
-    soundEnabled: true,
+    soundEnabled: false,
     showExploredLayer: false,
   };
 }

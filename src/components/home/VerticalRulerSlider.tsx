@@ -38,6 +38,8 @@ export default function VerticalRulerSlider({
   onDragEnd,
 }: VerticalRulerSliderProps) {
   const trackRef = useRef<HTMLDivElement>(null);
+  const handleRef = useRef<HTMLDivElement>(null);
+  const trackTapRef = useRef(false);
   const [isDragging, setIsDragging] = useState(false);
 
   const ratioOf = (v: number) => Math.max(0, Math.min(1, (v - min) / (max - min)));
@@ -64,6 +66,10 @@ export default function VerticalRulerSlider({
   );
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    // A finger off the handle is scrolling the page; a plain tap still arrives as a click
+    trackTapRef.current =
+      e.pointerType === 'touch' && !handleRef.current?.contains(e.target as Node);
+    if (trackTapRef.current) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     setIsDragging(true);
@@ -82,6 +88,14 @@ export default function VerticalRulerSlider({
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
+    onDragEnd();
+  };
+
+  const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!trackTapRef.current) return;
+    trackTapRef.current = false;
+    onDragStart();
+    updateFromClientY(e.clientY);
     onDragEnd();
   };
 
@@ -119,7 +133,7 @@ export default function VerticalRulerSlider({
       onPointerUp={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
       onKeyDown={handleKeyDown}
-      style={{ touchAction: 'none' }}
+      onClick={handleClick}
       className="absolute right-3 top-24 bottom-20 w-14 z-30 select-none cursor-grab active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-emerald)] rounded-lg"
     >
       {/* Tick marks */}
@@ -166,6 +180,14 @@ export default function VerticalRulerSlider({
             ? 'bg-neutral-950 dark:bg-white border border-transparent shadow-md'
             : 'bg-white dark:bg-neutral-900 border-[1.5px] border-neutral-900 dark:border-neutral-200 shadow-sm'
         )}
+      />
+
+      {/* 44px grab area over the thumb: the only part that holds back page scrolling */}
+      <motion.div
+        ref={handleRef}
+        data-testid="ruler-handle"
+        style={{ top: thumbTop, touchAction: 'none' }}
+        className="absolute -right-1.5 -translate-y-1/2 h-11 w-11"
       />
     </div>
   );

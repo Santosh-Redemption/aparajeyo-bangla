@@ -455,6 +455,14 @@ export const MAP_COPY = {
   'weather.maxChance': { en: 'Max Chance', bn: 'সর্বোচ্চ সম্ভাবনা' },
   'weather.nextRain': { en: 'Next Rain', bn: 'পরবর্তী বৃষ্টি' },
   'weather.nextRainNow': { en: 'Likely now', bn: 'এখনই সম্ভাবনা' },
+  'weather.nextRainNowSlight': { en: 'Slight chance now', bn: 'সামান্য সম্ভাবনা' },
+  'weather.nextRainNowExpected': { en: 'Expected now', bn: 'এখনই প্রবল সম্ভাবনা' },
+  'weather.nextRainUnlikely': { en: 'Unlikely', bn: 'সম্ভাবনা কম' },
+  'weather.dryNotice': {
+    en: 'No rain expected in the next 24h',
+    bn: 'আগামী ২৪ ঘণ্টায় বৃষ্টির সম্ভাবনা নেই',
+  },
+  'weather.seeTemperature': { en: 'See temperature', bn: 'তাপমাত্রা দেখুন' },
   'weather.nextRainHours': { en: 'In {h}h', bn: '{h} ঘণ্টায়' },
   'weather.nextRainNone': { en: 'None in 48h', bn: '৪৮ ঘণ্টায় নেই' },
   'weather.actualTemp': { en: 'Actual', bn: 'প্রকৃত' },
@@ -578,11 +586,11 @@ export const MAP_COPY = {
   // Onboarding, Ora Guide, 64-District Passport & Daily Quests
   'onboarding.greeting': {
     en: "Welcome! I'm Ora — let's explore Aparajeyo Bangla together!",
-    bn: 'স্বাগতম! আমি অরা — চলো একসাথে অপরাজেয় বাংলা ঘুরে দেখি!',
+    bn: 'স্বাগতম! আমি অরা — চলুন একসাথে অপরাজেয় বাংলা ঘুরে দেখি!',
   },
   'onboarding.subtitle': {
     en: 'No sign-up needed — follow me around the map.',
-    bn: 'কোনো লগইন লাগবে না — আমার সাথে মানচিত্রটি চিনে নাও।',
+    bn: 'লগইন লাগবে না। চাইলে আমি পথ দেখাব।',
   },
   'onboarding.goal.food': { en: 'Food & hangouts', bn: 'খাবার ও আড্ডা' },
   'onboarding.goal.foodSub': { en: '840+ local spots & vlogs', bn: '৮৪০+ খাবারের জায়গা ও ভিডিও' },
@@ -625,7 +633,7 @@ export const MAP_COPY = {
   'onboarding.replayTour': { en: 'Replay guided tour', bn: 'গাইড ট্যুর আবার দেখুন' },
   'onboarding.startTourCta': {
     en: "Let's explore together",
-    bn: 'চলো একসাথে ঘুরে দেখি',
+    bn: 'ঘুরে দেখা শুরু করুন',
   },
   'onboarding.cta.district': { en: 'Try Dhaka', bn: 'ঢাকা দেখুন' },
   'onboarding.cta.food': { en: 'Open Food', bn: 'খাবার দেখুন' },
@@ -636,27 +644,27 @@ export const MAP_COPY = {
   'onboarding.cta.askOra': { en: 'Ask Ora', bn: 'অরাকে জিজ্ঞাসা করুন' },
   'onboarding.tourTip.district': {
     en: 'First, tap any district on the map to see its live overview and collect your first stamp!',
-    bn: 'প্রথমে মানচিত্রের যেকোনো জেলায় ট্যাপ করে বিস্তারিত দেখো আর প্রথম স্ট্যাম্প নাও!',
+    bn: 'প্রথমে মানচিত্রে যেকোনো জেলায় ট্যাপ করুন। আপনার প্রথম স্ট্যাম্প জমা হবে।',
   },
   'onboarding.tourTip.food': {
     en: 'Hungry? Tap Food down here to explore 840+ local spots, dish reviews, and food vlogs!',
-    bn: 'খাবারের খোঁজে? নিচের খাবার লেন্সে ট্যাপ করে ৮৪০+ রেস্তোরাঁ, রিভিউ ও ভিডিও দেখো!',
+    bn: 'খাবারের খোঁজে? নিচের খাবার লেন্সে ট্যাপ করে ৮৪০+ রেস্তোরাঁ, রিভিউ ও ভিডিও দেখুন!',
   },
   'onboarding.tourTip.news': {
     en: 'Tap News to follow live district headlines across Bangladesh with the 24-hour timeline!',
-    bn: 'খবর লেন্সে ট্যাপ করে ২৪ ঘণ্টার সময়রেখায় সারাদেশের জেলাভিত্তিক খবর দেখো!',
+    bn: 'কোন জেলায় কী ঘটছে, "খবর" চাপলে দেখতে পাবেন।',
   },
   'onboarding.tourTip.travel': {
     en: 'Planning a trip? Tap Travel to discover scenic destinations, best seasons, and vlogs!',
-    bn: 'ঘুরতে যেতে চাও? ভ্রমণ লেন্সে ট্যাপ করে দর্শনীয় স্থান, সেরা মৌসুম ও ভ্লগ দেখে নাও!',
+    bn: 'ঘুরতে যাওয়ার জায়গা দেখতে "ভ্রমণ" চাপুন।',
   },
   'onboarding.tourTip.weather': {
     en: 'Tap Weather to check live 24-hour rain probability and feels-like temperature for all 64 districts!',
-    bn: 'আবহাওয়া চালু করে ৬৪ জেলার ২৪ ঘণ্টার বৃষ্টির সম্ভাবনা ও অনুভূত তাপমাত্রা দেখো!',
+    bn: 'কোথায় বৃষ্টি হতে পারে, "আবহাওয়া" চালু করে দেখুন।',
   },
   'onboarding.tourTip.passport': {
     en: 'Last stop! Every district you visit stamps here in your 64-District Passport — open it or ask me anything!',
-    bn: 'শেষ ধাপ! তোমার ঘোরা সব জেলা এখানে ৬৪ জেলার পাসপোর্টে জমা থাকবে — খুলে দেখো অথবা আমাকে প্রশ্ন করো!',
+    bn: 'আপনার দেখা জেলাগুলো এই পাসপোর্টে জমা থাকবে।',
   },
   'onboarding.completeTitle': {
     en: 'First Explorer Unlocked!',

@@ -82,7 +82,7 @@ export default function HeroSignalDeck({
 
           const statusPillClass =
             signal.tone === 'crimson'
-              ? 'bg-[var(--brand-crimson)]/10 text-[var(--brand-crimson)] border-[var(--brand-crimson)]/25'
+              ? 'bg-[var(--brand-crimson)]/10 text-[#a82417] dark:text-red-300 border-[var(--brand-crimson)]/25'
               : signal.tone === 'amber'
                 ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25'
                 : 'bg-[var(--brand-emerald)]/12 text-[var(--brand-emerald)] border-[var(--brand-emerald)]/25';
@@ -124,7 +124,7 @@ export default function HeroSignalDeck({
 
                     <span
                       className={cn(
-                        'px-2 py-0.5 rounded-full telemetry-mono text-[10.5px] uppercase tracking-[0.08em] font-medium border shrink-0',
+                        'px-2 py-0.5 rounded-full telemetry-mono text-[12px] uppercase tracking-[0.08em] font-medium border shrink-0',
                         statusPillClass
                       )}
                     >

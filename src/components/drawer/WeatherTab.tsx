@@ -30,6 +30,9 @@ import {
 } from '@/lib/alerts';
 import {
   formatBstHourLabel,
+  formatNextRain,
+  formatRainBarsLegend,
+  formatRainOutlook,
   formatShortBstHour,
   getBstHourFromIso,
   getWmoLucideIcon,
@@ -277,14 +280,11 @@ export function WeatherTab({ districtPcode }: WeatherTabProps) {
   const { verdict } = detail;
   const issuedTime = formatIssuedTime(detail.issued_at, language);
 
-  const nextRainDisplay =
-    verdict.next_rain_in_hours === null
-      ? t('weather.nextRainNone', language)
-      : verdict.next_rain_in_hours === 0
-        ? t('weather.nextRainNow', language)
-        : t('weather.nextRainHours', language, {
-            h: formatWeatherNumber(verdict.next_rain_in_hours, language, 0),
-          });
+  const nextRainDisplay = formatNextRain(
+    verdict.next_rain_in_hours,
+    verdict.max_rain_prob_24h,
+    language
+  );
 
   // 24h chart geometry over the first 24 hours of `hourly_48h`
   const points24 = detail.hourly_48h.slice(0, 24);
@@ -341,7 +341,7 @@ export function WeatherTab({ districtPcode }: WeatherTabProps) {
           <div className="min-w-0">
             <p
               data-testid="weather-wmo-label"
-              className="truncate text-sm font-bold text-[var(--hud-text)]"
+              className="text-sm font-bold leading-snug break-words text-[var(--hud-text)]"
             >
               {verdict.weather_label[language]}
             </p>
@@ -408,7 +408,9 @@ export function WeatherTab({ districtPcode }: WeatherTabProps) {
               {t('weather.rain24hTotal', language)}
             </dt>
             <dd className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[var(--hud-text)]">
-              {formatWeatherNumber(verdict.rain_24h_total_mm, language, 1)} {mmUnit}
+              {formatWeatherNumber(verdict.rain_24h_total_mm, language, 1)}
+              {'\u00A0'}
+              {mmUnit}
             </dd>
           </div>
 
@@ -450,7 +452,7 @@ export function WeatherTab({ districtPcode }: WeatherTabProps) {
             isBn && 'leading-[1.65]'
           )}
         >
-          {verdict.rain_summary[language]}
+          {formatRainOutlook(verdict, language)}
         </p>
       </section>
 
@@ -542,7 +544,9 @@ export function WeatherTab({ districtPcode }: WeatherTabProps) {
             >
               {formatBstHourLabel(activePointHour, language)} ·{' '}
               {formatWeatherNumber(activePoint.apparent_temperature, language, 1)}
-              {tempUnit} · {formatWeatherNumber(activePoint.precipitation, language, 1)} {mmUnit}
+              {tempUnit} · {formatWeatherNumber(activePoint.precipitation, language, 1)}
+              {'\u00A0'}
+              {mmUnit}
             </span>
           )}
         </div>
@@ -690,10 +694,7 @@ export function WeatherTab({ districtPcode }: WeatherTabProps) {
           </svg>
 
           <div className="mt-1 flex items-center justify-between px-1 font-mono text-[10px] tabular-nums text-[var(--hud-text-muted)]">
-            <span>
-              {isBn ? 'বৃষ্টি (বার)' : 'Rain (bars)'}: ০–
-              {formatWeatherNumber(maxPrecip, language, 1)} {mmUnit}
-            </span>
+            <span>{formatRainBarsLegend(maxPrecip, language)}</span>
             <span>
               {isBn ? 'অনুভূত (রেখা)' : 'Feels (line)'}:{' '}
               {formatWeatherNumber(minTemp, language, 0)}–

@@ -29,10 +29,10 @@ export const WEATHER_RAIN_SCALE: Record<Theme, readonly WeatherScaleStop[]> = {
   dark: [
     { value: 0, color: '#1e293b', labelEn: '0 mm', labelBn: '০ মিমি' },
     { value: 0.2, color: '#0c4a6e', labelEn: '0.2 mm', labelBn: '০.২ মিমি' },
-    { value: 2.5, color: '#0284c7', labelEn: '2.5 mm', labelBn: '২.৫ মিমি' },
-    { value: 7.5, color: '#38bdf8', labelEn: '7.5 mm', labelBn: '৭.৫ মিমি' },
-    { value: 15, color: '#3b82f6', labelEn: '15 mm', labelBn: '১৫ মিমি' },
-    { value: 30, color: '#1d4ed8', labelEn: '30+ mm', labelBn: '৩০+ মিমি' },
+    { value: 2.5, color: '#0369a1', labelEn: '2.5 mm', labelBn: '২.৫ মিমি' },
+    { value: 7.5, color: '#0ea5e9', labelEn: '7.5 mm', labelBn: '৭.৫ মিমি' },
+    { value: 15, color: '#7dd3fc', labelEn: '15 mm', labelBn: '১৫ মিমি' },
+    { value: 30, color: '#e0f2fe', labelEn: '30+ mm', labelBn: '৩০+ মিমি' },
   ],
 };
 

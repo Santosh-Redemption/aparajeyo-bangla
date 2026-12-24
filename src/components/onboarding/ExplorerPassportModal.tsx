@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Award,
@@ -21,6 +21,7 @@ import {
 import { districts as ALL_DISTRICTS } from '@/data/mockData';
 import { districtPcodeToSlug } from '@/lib/districtPcodes';
 import { track } from '@/lib/analytics';
+import { trapTabKey } from '@/lib/focusTrap';
 import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import {
@@ -237,6 +238,16 @@ function downloadShareCardPng(opts: {
   link.click();
 }
 
+/** Returns focus to what opened the Passport, or to the control that opens it now. */
+function restoreFocus(opener: HTMLElement | null) {
+  const target = [
+    opener,
+    document.querySelector<HTMLElement>('[data-testid="passport-pill"]'),
+    document.querySelector<HTMLElement>('[data-testid="app-overflow-toggle"]'),
+  ].find((el) => el?.isConnected && el.getClientRects().length > 0);
+  target?.focus({ preventScroll: true });
+}
+
 export function ExplorerPassportModal() {
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
@@ -267,6 +278,33 @@ export function ExplorerPassportModal() {
 
   const prefersReduced = useReducedMotion() ?? false;
   const isDark = theme === 'dark';
+  const cardRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  // Focus moves in, stays in, and goes back when the dialog closes
+  useEffect(() => {
+    if (!open) return;
+    let opener: HTMLElement | null = null;
+    // A frame later, so a menu that opened the Passport has handed focus to its trigger
+    const raf = window.requestAnimationFrame(() => {
+      const active = document.activeElement;
+      opener = active instanceof HTMLElement && active !== document.body ? active : null;
+      closeRef.current?.focus({ preventScroll: true });
+    });
+    const onTab = (e: KeyboardEvent) => {
+      if (cardRef.current) trapTabKey(e, cardRef.current, document.activeElement);
+    };
+    window.addEventListener('keydown', onTab, true);
+    const card = cardRef.current;
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('keydown', onTab, true);
+      const now = document.activeElement;
+      // Leave focus alone if something else has already taken it
+      if (now && now !== document.body && !card?.contains(now)) return;
+      restoreFocus(opener);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -391,6 +429,7 @@ export function ExplorerPassportModal() {
           className="pointer-events-auto fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-0 sm:items-center sm:p-4"
         >
           <motion.div
+            ref={cardRef}
             onClick={(e) => e.stopPropagation()}
             initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 18, scale: 0.98 }}
             animate={prefersReduced ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
@@ -444,16 +483,17 @@ export function ExplorerPassportModal() {
                       ? t('passport.soundOn', language)
                       : t('passport.soundOff', language)
                   }
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--hud-text-muted)] hover:bg-slate-500/12 hover:text-[var(--hud-text)] cursor-pointer"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[var(--hud-text-muted)] hover:bg-slate-500/12 hover:text-[var(--hud-text)] cursor-pointer"
                 >
                   {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
                 </button>
                 <button
+                  ref={closeRef}
                   type="button"
                   data-testid="passport-close"
                   onClick={() => setPassportOpen(false)}
                   aria-label={t('passport.close', language)}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--hud-text-muted)] hover:bg-slate-500/12 hover:text-[var(--hud-text)] cursor-pointer"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[var(--hud-text-muted)] hover:bg-slate-500/12 hover:text-[var(--hud-text)] cursor-pointer"
                 >
                   <X size={17} />
                 </button>
@@ -548,7 +588,7 @@ export function ExplorerPassportModal() {
             </div>
 
             {/* Body */}
-            <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-3.5">
+            <div className="flex-1 overflow-y-auto overscroll-contain px-4 pt-3.5 pb-[max(16px,env(safe-area-inset-bottom))]">
               {tab === 'passport' && (
                 <div className="flex flex-col gap-3.5">
                   <p className="text-xs text-[var(--hud-text-muted)]">

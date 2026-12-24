@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { RotateCcw } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { HeroFeaturedSignal, HeroSignalId, Language } from '@/types';
 import {
@@ -185,6 +186,18 @@ export default function HeroSection({ language }: HeroSectionProps) {
               ? 'স্থানীয় খাবারের স্থান, বহু-গণমাধ্যমে যাচাইকৃত সংবাদ, ৪৮ ঘণ্টার বৃষ্টি ও আবহাওয়া, সরকারি সতর্কতা এবং দ্বিভাষিক সহকারী অরা—৬৪ জেলার মানচিত্রে একীভূত।'
               : 'Local food spots, verified multi-outlet news, 48h rain & comfort forecasts, official safety alerts, and the Ora bilingual assistant—anchored across all 64 districts.'}
           </MaskedEditorialText>
+
+          <Link
+            href="/"
+            data-testid="hero-open-map"
+            className={cn(
+              'mt-6 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#005A43] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#004734] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-emerald)] dark:bg-emerald-700 dark:hover:bg-emerald-800',
+              isBangla && 'font-bangla'
+            )}
+          >
+            {isBangla ? 'মানচিত্র খুলুন' : 'Open the map'}
+            <ArrowRight size={16} aria-hidden="true" />
+          </Link>
         </motion.div>
 
         {/* Right-Side Floating Frosted Accordion Card */}
@@ -196,20 +209,6 @@ export default function HeroSection({ language }: HeroSectionProps) {
             silhouettes={geoData.silhouettes}
             language={language}
           />
-        </div>
-
-        {/* Unobtrusive Replay Trigger */}
-        <div className="pointer-events-auto lg:absolute lg:bottom-6 lg:left-8 z-20 self-start">
-          <button
-            type="button"
-            onClick={() => setReplayNonce((n) => n + 1)}
-            aria-label={isBangla ? '৩ডি অ্যানিমেশন পুনরায় চালান' : 'Replay 3D assembly'}
-            title={isBangla ? 'পুনরায় দেখুন' : 'Replay 3D assembly'}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/75 dark:bg-slate-900/75 backdrop-blur-md border border-black/8 dark:border-white/12 text-[11px] telemetry-mono uppercase tracking-[0.06em] text-neutral-600 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white hover:bg-white/95 dark:hover:bg-slate-800/95 shadow-xs transition-colors cursor-pointer"
-          >
-            <RotateCcw size={11} className="stroke-[2.2]" />
-            <span>{isBangla ? 'পুনরায়' : 'Replay'}</span>
-          </button>
         </div>
       </div>
     </section>

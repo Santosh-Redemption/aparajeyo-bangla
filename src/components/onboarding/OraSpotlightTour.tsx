@@ -300,6 +300,25 @@ export function OraSpotlightTour({
     };
   }, [activeStep, paused, syncRect, completedSteps.length, panelOpen, panelMinimized, lens, weatherOn]);
 
+  const completeCardShowing = showCompleteCard && onboardingStatus === 'completed';
+  const tourShowing =
+    hydrated &&
+    !paused &&
+    !arrivedViaDeepLink &&
+    (completeCardShowing || Boolean(isTourActive && activeStep && targetRect));
+
+  useEffect(() => {
+    if (!tourShowing) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      // Menus, search and panels take Escape first and mark it handled
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (completeCardShowing) setShowCompleteCard(false);
+      else skipOnboarding();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [tourShowing, completeCardShowing, skipOnboarding]);
+
   if (!hydrated || paused || arrivedViaDeepLink) {
     return null;
   }
@@ -409,7 +428,7 @@ export function OraSpotlightTour({
     typeof window !== 'undefined'
       ? Math.min(isFirstWelcomeStep ? 388 : 356, window.innerWidth - 24)
       : 360;
-  const cardHeight = isFirstWelcomeStep ? 210 : 178;
+  const cardHeight = isFirstWelcomeStep ? 216 : 184;
   const coachPos = computeCoachCoords(targetRect, cardWidth, cardHeight);
   const doneCount = completedSteps.length;
   const stepIndex = STARTER_STEPS.indexOf(activeStep) + 1;
@@ -538,7 +557,7 @@ export function OraSpotlightTour({
             data-testid="starter-mission-dismiss"
             onClick={skipOnboarding}
             className={cn(
-              'shrink-0 text-[11px] font-bold transition-colors cursor-pointer hover:underline',
+              '-my-2.5 -mr-1.5 inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap px-1.5 text-[14px] font-bold transition-colors cursor-pointer hover:underline',
               mutedText
             )}
           >

@@ -51,6 +51,8 @@ export default function CalibrationMasterBar({
       moved: false,
       wasOutOfSync: outOfCalibration,
     };
+    // A finger may be starting a page scroll: wait for a sideways move or a lift
+    if (e.pointerType === 'touch') return;
     onScrubStart();
 
     if (!outOfCalibration) {
@@ -60,10 +62,12 @@ export default function CalibrationMasterBar({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isDragging) return;
-    if (Math.abs(e.clientX - dragOriginRef.current.x) > 4) {
+    const isTouch = e.pointerType === 'touch';
+    if (Math.abs(e.clientX - dragOriginRef.current.x) > 4 && !dragOriginRef.current.moved) {
       dragOriginRef.current.moved = true;
+      if (isTouch) onScrubStart();
     }
-    if (dragOriginRef.current.moved || !dragOriginRef.current.wasOutOfSync) {
+    if (dragOriginRef.current.moved || (!isTouch && !dragOriginRef.current.wasOutOfSync)) {
       onScrubChange(progressFromClientX(e.clientX));
     }
   };
@@ -73,6 +77,10 @@ export default function CalibrationMasterBar({
     setIsDragging(false);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    if (e.pointerType === 'touch' && !dragOriginRef.current.moved) {
+      onScrubStart();
+      if (!dragOriginRef.current.wasOutOfSync) onScrubChange(progressFromClientX(e.clientX));
     }
     if (dragOriginRef.current.wasOutOfSync && !dragOriginRef.current.moved) {
       onRecalibrate();
@@ -123,9 +131,9 @@ export default function CalibrationMasterBar({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
-        onPointerCancel={handlePointerEnd}
+        onPointerCancel={() => setIsDragging(false)}
         onKeyDown={handleKeyDown}
-        style={{ touchAction: 'none' }}
+        style={{ touchAction: 'pan-y' }}
         className="group relative h-12 md:h-14 w-full rounded-full overflow-hidden bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-center select-none cursor-grab active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-emerald)]"
       >
         {/* Gradient fill follows knob's live horizontal position */}

@@ -72,8 +72,8 @@ export const CALIBRATION_LAYERS: CalibrationLayerSpec[] = [
   },
   {
     id: 'news',
-    titleEn: 'Verified News & Ora',
-    titleBn: 'যাচাইকৃত সংবাদ ও অরা',
+    titleEn: 'Multi-outlet news & Ora',
+    titleBn: 'বহু-গণমাধ্যম সংবাদ ও অরা',
     descEn: 'Multi-outlet clusters, 24h BST time-bar, and Ora bilingual Q&A with cited links.',
     descBn: 'বহু-গণমাধ্যম সংবাদ গুচ্ছ, ২৪ ঘণ্টার টাইম-বার এবং সূত্রসহ সহকারী অরা।',
     baseline: 1.0,
@@ -86,10 +86,10 @@ export const CALIBRATION_LAYERS: CalibrationLayerSpec[] = [
     tooHighThreshold: 2.1,
     labels: {
       untouched: { en: 'Unclustered', bn: 'বিচ্ছিন্ন' },
-      target: { en: 'Cited & Live', bn: 'সূত্রসহ যাচাইকৃত' },
+      target: { en: 'Cited & Live', bn: 'সূত্রসহ ও সক্রিয়' },
       tooHigh: { en: 'Over-merged', bn: 'অতি-সংযুক্ত' },
       tooLow: { en: 'Fragmented', bn: 'খণ্ডিত' },
-      intermediate: { en: 'Corroborating', bn: 'যাচাই হচ্ছে' },
+      intermediate: { en: 'Corroborating', bn: 'মিলিয়ে দেখা হচ্ছে' },
     },
   },
 ];

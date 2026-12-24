@@ -135,8 +135,8 @@ export default function DivisionExplorer({ language }: DivisionExplorerProps) {
                   </div>
                 </div>
 
-                {/* Division Status Pill */}
-                <div className="flex items-center gap-3">
+                {/* Division Status Pill: stacked on phones so the button never clips */}
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                   <div
                     className={cn(
                       'px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5',
@@ -165,7 +165,7 @@ export default function DivisionExplorer({ language }: DivisionExplorerProps) {
                   {/* Explore Division CTA Button */}
                   <Link
                     href={`/?district=${selectedDivision.keyDistrictCode}`}
-                    className="inline-flex min-h-11 items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-white transition-all duration-150 active:scale-95 bg-[#D93829] hover:bg-[#B6281B] shadow-sm shrink-0"
+                    className="inline-flex min-h-11 items-center justify-center gap-2 px-4 py-2 rounded-xl text-center text-xs font-bold text-white transition-all duration-150 active:scale-95 bg-[#D93829] hover:bg-[#B6281B] shadow-sm shrink-0"
                   >
                     <span>
                       {isBangla

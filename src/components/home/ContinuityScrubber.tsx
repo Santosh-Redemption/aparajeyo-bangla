@@ -21,6 +21,7 @@ export default function ContinuityScrubber({
   onScrubChange,
 }: ContinuityScrubberProps) {
   const trackRef = useRef<HTMLDivElement>(null);
+  const startRef = useRef({ x: 0, moved: false });
   const [isDragging, setIsDragging] = useState(false);
 
   const clamped = Math.max(0, Math.min(1, timelineProgress));
@@ -36,12 +37,20 @@ export default function ContinuityScrubber({
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     setIsDragging(true);
+    startRef.current = { x: e.clientX, moved: false };
+    // A finger may be starting a page scroll: wait for a sideways move or a lift
+    if (e.pointerType === 'touch') return;
     onScrubStart();
     onScrubChange(progressFromClientX(e.clientX));
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isDragging) return;
+    if (e.pointerType === 'touch' && !startRef.current.moved) {
+      if (Math.abs(e.clientX - startRef.current.x) <= 4) return;
+      startRef.current.moved = true;
+      onScrubStart();
+    }
     onScrubChange(progressFromClientX(e.clientX));
   };
 
@@ -50,6 +59,10 @@ export default function ContinuityScrubber({
     setIsDragging(false);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    if (e.pointerType === 'touch' && !startRef.current.moved) {
+      onScrubStart();
+      onScrubChange(progressFromClientX(e.clientX));
     }
   };
 
@@ -87,9 +100,9 @@ export default function ContinuityScrubber({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
-        onPointerCancel={handlePointerEnd}
+        onPointerCancel={() => setIsDragging(false)}
         onKeyDown={handleKeyDown}
-        style={{ touchAction: 'none' }}
+        style={{ touchAction: 'pan-y' }}
         className="relative h-10 w-full flex items-center justify-between cursor-grab active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-emerald)] rounded-lg"
       >
         {/* 45 evenly spaced vertical tick marks */}
