@@ -437,6 +437,8 @@ export const MAP_COPY = {
   'weather.metricGroupLabel': { en: 'Weather metric', bn: 'আবহাওয়ার সূচক' },
   'weather.turnOff': { en: 'Turn off Weather overlay', bn: 'আবহাওয়া স্তর বন্ধ করুন' },
   'time.live': { en: 'Live', bn: 'লাইভ' },
+  'time.openScrubber': { en: 'Open time scrubber', bn: 'সময় স্লাইডার খুলুন' },
+  'time.hideScrubber': { en: 'Hide time scrubber', bn: 'সময় স্লাইডার লুকান' },
   'weather.now': { en: 'Now', bn: 'এখন' },
   'weather.timeScrubberAria': {
     en: '24-hour BST weather forecast scrubber',

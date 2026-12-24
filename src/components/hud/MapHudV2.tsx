@@ -740,10 +740,15 @@ export default function MapHudV2({
     return () => ro.disconnect();
   }, [isMobile, isSheetMinimized, showDock, showBottomBar, isBarAboveLauncher]);
 
-  // Measured up from the dock: the launcher row the tablet bar clears, then the bar's own bottom
+  // Measured up from the dock: the launcher row the tablet bar clears, then the bar's own bottom.
+  // On mobile, News/Weather scrubbers collapse onto the right edge and must not push Ora/controls up.
+  const isRightEdgeMobileScrubber = isMobile && showBottomBar && !showBottomEventStepper;
   const barLiftPx = isBarAboveLauncher ? launcherHeightPx + BOTTOM_STACK_GAP : 0;
   const bottomStackTopPx =
-    dockTopPx + (timeBarHeightPx > 0 ? BOTTOM_STACK_GAP + barLiftPx + timeBarHeightPx : 0);
+    dockTopPx +
+    (!isRightEdgeMobileScrubber && timeBarHeightPx > 0
+      ? BOTTOM_STACK_GAP + barLiftPx + timeBarHeightPx
+      : 0);
 
   const chatFloor = isShortViewport ? 'var(--hud-dock-top)' : 'var(--hud-bottom-stack-top)';
   // Desktop chat stays below every top-bar row (on tablets the panel starts higher than the
@@ -1231,7 +1236,7 @@ export default function MapHudV2({
       <div
         className="contents"
         style={
-          isMobile && timeBarHeightPx > 0
+          isMobile && !isRightEdgeMobileScrubber && timeBarHeightPx > 0
             ? ({ '--hud-dock-top': `${bottomStackTopPx + ORA_BAR_GAP_EXTRA}px` } as CSSProperties)
             : undefined
         }

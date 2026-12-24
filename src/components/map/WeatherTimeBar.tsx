@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import { CloudRain, Thermometer } from 'lucide-react';
 import { formatBstTimestamp, formatWeatherNumber } from '@/features/weather';
 import { getDataStatus } from '@/config/dataStatus';
 import { t } from '@/i18n/map';
@@ -20,7 +19,6 @@ import { BstTimeBar } from './BstTimeBar';
  */
 export function WeatherTimeBar() {
   const weatherOn = useMapStore((s) => Boolean(s.overlays.weather));
-  const weatherMetric = useMapStore((s) => s.weatherMetric);
   const weatherHour = useMapStore((s) => s.weatherHour);
   const weatherOverlay = useMapStore((s) => s.weatherOverlay);
   const weatherStatus = useMapStore((s) => s.weatherStatus);
@@ -50,7 +48,7 @@ export function WeatherTimeBar() {
   const activeBstHour = slotIndexToBstHour(windowStart, slotIndex);
   const isNow = weatherHour === null || slotIndex === 0;
   const offsetStr = formatWeatherNumber(slotIndex, language, 0);
-  const MetricIcon = weatherMetric === 'temp' ? Thermometer : CloudRain;
+  const offsetLabel = isBn ? `+${offsetStr} ঘণ্টা` : `+${offsetStr}h`;
 
   const handleSlotChange = (nextSlot: number) => {
     if (nextSlot <= 0) {
@@ -63,23 +61,21 @@ export function WeatherTimeBar() {
   return (
     <BstTimeBar
       testId="weather-time-bar"
+      maxWidthClass="max-w-[320px]"
+      showReadoutWhenDefault={false}
       anyRightDrawerOpen={anyRightDrawerOpen}
+      openLabel={t('time.openScrubber', language)}
+      hideLabel={t('time.hideScrubber', language)}
+      mobileCollapsedLabel={!isNow ? offsetLabel : null}
       leftSlot={
-        <div className="flex h-11 min-w-0 items-center gap-1.5 px-2 text-[13px] font-semibold md:h-9 md:px-2.5">
-          <MetricIcon size={14} className="shrink-0 text-[var(--map-brand)]" aria-hidden="true" />
-          <span className="truncate max-md:hidden">
-            {t(
-              weatherMetric === 'temp' ? 'weather.metric.temp' : 'weather.metric.rain',
-              language
-            )}
+        !isNow ? (
+          <span
+            data-testid="weather-time-offset"
+            className="inline-flex h-9 shrink-0 items-center px-2 text-[13px] font-semibold text-[var(--map-brand)] tabular-nums"
+          >
+            {offsetLabel}
           </span>
-          <span aria-hidden="true" className="text-[var(--hud-text-muted)] max-md:hidden">
-            ·
-          </span>
-          <span data-testid="weather-time-offset" className="shrink-0 tabular-nums">
-            {isBn ? `+${offsetStr} ঘণ্টা` : `+${offsetStr}h`}
-          </span>
-        </div>
+        ) : undefined
       }
       resetLabel={t('weather.now', language)}
       resetTestId="weather-time-now"

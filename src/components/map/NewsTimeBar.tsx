@@ -7,9 +7,7 @@ import {
   NEWS_CATEGORY_STYLE,
   formatBstMinute,
   getCurrentBstMinute,
-  getNewsTimeWindow,
   getTodayBstDate,
-  isEpochInNewsWindow,
   isValidBstDate,
 } from '@/features/news';
 import { toBanglaDigits } from '@/features/weather';
@@ -17,7 +15,6 @@ import { NewsCategoryIcon } from '@/components/news/NewsCategoryIcon';
 import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
-import { resolveNewsCategory } from './newsIcons';
 import { BstTimeBar, TIME_BAR_CONTROL_CLASS } from './BstTimeBar';
 
 /** A chosen category, or the filter button while a filter is on. */
@@ -48,7 +45,6 @@ export function NewsTimeBar() {
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
   const newsCategories = useMapStore((s) => s.newsCategories);
-  const newsDaySlice = useMapStore((s) => s.newsDaySlice);
   const newsStatus = useMapStore((s) => s.newsStatus);
   const panelOpen = useMapStore((s) => s.panel.open);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
@@ -73,24 +69,49 @@ export function NewsTimeBar() {
     selectedAlertId !== null;
   const isScrubbing = newsScrubberMinute !== null;
   const sliderValue = newsScrubberMinute ?? getCurrentBstMinute();
-  const newsTimeWindow = getNewsTimeWindow(newsDate, newsScrubberMinute);
-  const categorySet = newsCategories.length > 0 ? new Set(newsCategories) : null;
-  const totalPins = (newsDaySlice?.features ?? []).filter((f) => {
-    if ((f.properties.location_precision as string) === 'National') return false;
-    if (categorySet && !categorySet.has(resolveNewsCategory(f.properties.category))) {
-      return false;
-    }
-    return isEpochInNewsWindow(f.properties.event_time_epoch, newsTimeWindow);
-  }).length;
+  const formattedMinute = isBn
+    ? toBanglaDigits(formatBstMinute(sliderValue))
+    : formatBstMinute(sliderValue);
   const todayBst = getTodayBstDate();
+
+  const renderDateInput = (className: string) => (
+    <input
+      type="date"
+      value={newsDate}
+      max={todayBst}
+      onChange={(e) => {
+        if (isSelectableNewsDate(e.target.value, todayBst)) {
+          setNewsDate(e.target.value);
+        }
+      }}
+      onClick={(e) => {
+        // Desktop browsers open the picker only from their own icon, which is invisible here.
+        try {
+          e.currentTarget.showPicker?.();
+        } catch {
+          // Already open, or not allowed: the field still takes typed input.
+        }
+      }}
+      aria-label={isBn ? 'সংবাদের তারিখ (BST)' : 'News date (BST)'}
+      className={className}
+    />
+  );
 
   return (
     <BstTimeBar
       accent="var(--lens-news)"
+      maxWidthClass="max-w-[400px]"
       anyRightDrawerOpen={anyRightDrawerOpen}
+      openLabel={t('time.openScrubber', language)}
+      hideLabel={t('time.hideScrubber', language)}
+      mobileCollapsedLabel={isScrubbing ? formattedMinute : null}
+      mobileBadgeCount={newsCategories.length}
+      onMobileOpenChange={(open) => {
+        if (!open) setShowFilters(false);
+      }}
       topSlot={
         showFilters ? (
-          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-[var(--hud-border)] px-1 max-md:py-1 md:pb-1">
+          <div className="no-scrollbar flex items-center gap-1 overflow-x-auto border-b border-[var(--hud-border)] px-1 pb-1">
             <button
               type="button"
               onClick={clearNewsCategories}
@@ -123,67 +144,18 @@ export function NewsTimeBar() {
         ) : undefined
       }
       leftSlot={
-        <div className="flex min-w-0 items-center">
-          <div
-            title={
-              newsStatus.sseConnected
-                ? isBn
-                  ? 'লাইভ SSE সংযুক্ত'
-                  : 'Live SSE connected'
-                : isBn
-                ? 'স্ট্যাটিক / পুনরায় সংযোগ হচ্ছে'
-                : 'Standby / reconnecting'
-            }
-            className="flex h-11 shrink-0 items-center justify-center gap-1 px-1.5 text-[13px] font-semibold md:h-9 md:min-w-11 md:gap-1.5 md:px-2"
-          >
-            <span className="relative flex h-2 w-2 shrink-0">
-              <span
-                className={cn(
-                  'relative inline-flex h-2 w-2 rounded-full',
-                  newsStatus.sseConnected
-                    ? 'bg-emerald-500'
-                    : newsStatus.loading
-                    ? 'bg-amber-400'
-                    : 'bg-slate-400'
-                )}
-              />
-            </span>
-            <span className="tabular-nums">{formatNumber(totalPins, language)}</span>
-          </div>
-
-          <label
-            className={cn(
-              TIME_BAR_CONTROL_CLASS,
-              'relative has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-[var(--map-brand)]'
-            )}
-          >
-            <Calendar size={14} className="shrink-0 text-[var(--hud-text-muted)]" aria-hidden="true" />
-            <span className="whitespace-nowrap max-md:sr-only" aria-hidden="true">
-              {formatDateLabel(newsDate, todayBst, isBn)}
-            </span>
-            {/* The native field covers the localized label, so a tap or Enter still edits the date. */}
-            <input
-              type="date"
-              value={newsDate}
-              max={todayBst}
-              onChange={(e) => {
-                if (isSelectableNewsDate(e.target.value, todayBst)) {
-                  setNewsDate(e.target.value);
-                }
-              }}
-              onClick={(e) => {
-                // Desktop browsers open the picker only from their own icon, which is invisible here.
-                try {
-                  e.currentTarget.showPicker?.();
-                } catch {
-                  // Already open, or not allowed: the field still takes typed input.
-                }
-              }}
-              aria-label={isBn ? 'সংবাদের তারিখ (BST)' : 'News date (BST)'}
-              className="absolute inset-0 h-full w-full cursor-pointer text-base opacity-0"
-            />
-          </label>
-        </div>
+        <label
+          className={cn(
+            TIME_BAR_CONTROL_CLASS,
+            'relative has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-[var(--map-brand)]'
+          )}
+        >
+          <Calendar size={14} className="shrink-0 text-[var(--hud-text-muted)]" aria-hidden="true" />
+          <span className="whitespace-nowrap" aria-hidden="true">
+            {formatDateLabel(newsDate, todayBst, isBn)}
+          </span>
+          {renderDateInput('absolute inset-0 h-full w-full cursor-pointer text-base opacity-0')}
+        </label>
       }
       resetLabel={isBn ? 'সারাদিন' : 'All Day'}
       isDefaultMode={!isScrubbing}
@@ -196,11 +168,7 @@ export function NewsTimeBar() {
       value={sliderValue}
       onChange={setNewsScrubberMinute}
       sliderAriaLabel={isBn ? '২৪ ঘণ্টার সময় স্লাইডার (BST)' : '24h BST time scrubber'}
-      readoutText={
-        isScrubbing
-          ? `${isBn ? toBanglaDigits(formatBstMinute(sliderValue)) : formatBstMinute(sliderValue)} BST`
-          : t('time.live', language)
-      }
+      readoutText={formattedMinute}
       readoutHighlighted={isScrubbing}
       rightSlot={
         <button
@@ -218,18 +186,88 @@ export function NewsTimeBar() {
           )}
         >
           <Filter size={14} aria-hidden="true" />
-          {/* Icon-only on phones; the number of chosen categories stays visible. */}
-          <span className={cn(newsCategories.length === 0 && 'max-md:sr-only')}>
+          <span>
             {newsCategories.length > 0
               ? formatNumber(newsCategories.length, language)
               : isBn
-              ? 'ক্যাটাগরি'
-              : 'Topics'}
+                ? 'ক্যাটাগরি'
+                : 'Topics'}
           </span>
         </button>
+      }
+      mobileVerticalActions={
+        <div className="flex flex-col items-center border-t border-[var(--hud-border)] pt-0.5">
+          <label className="relative inline-flex h-11 min-h-11 w-11 min-w-11 cursor-pointer items-center justify-center rounded-full text-[var(--hud-text-muted)] transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-[var(--map-brand)] dark:hover:bg-white/10">
+            <Calendar size={16} aria-hidden="true" />
+            {renderDateInput('absolute inset-0 h-full w-full cursor-pointer text-base opacity-0')}
+          </label>
+
+          <button
+            type="button"
+            onClick={() => setShowFilters((v) => !v)}
+            aria-expanded={showFilters}
+            aria-label={
+              newsCategories.length > 0
+                ? `${isBn ? 'ক্যাটাগরি' : 'Topics'} (${formatNumber(newsCategories.length, language)})`
+                : isBn
+                  ? 'ক্যাটাগরি'
+                  : 'Topics'
+            }
+            className={cn(
+              'relative inline-flex h-11 min-h-11 w-11 min-w-11 cursor-pointer items-center justify-center rounded-full text-[var(--hud-text-muted)] transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)] dark:hover:bg-white/10',
+              (showFilters || newsCategories.length > 0) && CHIP_ACTIVE_CLASS
+            )}
+          >
+            <Filter size={16} aria-hidden="true" />
+            {newsCategories.length > 0 && (
+              <span className="absolute top-1.5 right-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--bar-accent)] px-1 text-[9px] leading-none font-bold text-white tabular-nums">
+                {formatNumber(newsCategories.length, language)}
+              </span>
+            )}
+          </button>
+        </div>
+      }
+      mobilePopoverSlot={
+        showFilters ? (
+          <div className="flex w-[220px] max-w-[calc(100vw-88px)] flex-wrap gap-1 rounded-[var(--radius-hud-container)] border border-[var(--hud-border)] bg-[var(--hud-bg)] p-2 text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]">
+            <button
+              type="button"
+              onClick={clearNewsCategories}
+              aria-pressed={newsCategories.length === 0}
+              className={cn(
+                'inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-[var(--radius-hud-control)] px-2.5 text-xs font-semibold transition-colors duration-[var(--motion-fast)]',
+                newsCategories.length === 0
+                  ? CHIP_ACTIVE_CLASS
+                  : 'text-[var(--hud-text)] hover:bg-slate-900/6 dark:hover:bg-white/10'
+              )}
+            >
+              {isBn ? 'সব ধরন' : 'All'}
+            </button>
+            {NEWS_CATEGORIES.map((cat) => {
+              const meta = NEWS_CATEGORY_STYLE[cat];
+              const active = newsCategories.includes(cat);
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => toggleNewsCategory(cat)}
+                  aria-pressed={active}
+                  className={cn(
+                    'inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-[var(--radius-hud-control)] px-2.5 text-xs font-semibold transition-colors duration-[var(--motion-fast)]',
+                    active
+                      ? CHIP_ACTIVE_CLASS
+                      : 'text-[var(--hud-text)] hover:bg-slate-900/6 dark:hover:bg-white/10'
+                  )}
+                >
+                  <NewsCategoryIcon category={cat} size={13} className="shrink-0" />
+                  <span>{isBn ? meta.label_bn : meta.label_en}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : undefined
       }
       errorText={newsStatus.error}
     />
   );
 }
-

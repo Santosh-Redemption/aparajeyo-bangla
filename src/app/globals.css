@@ -326,6 +326,69 @@
     outline: 2px solid var(--map-brand);
     outline-offset: 3px;
   }
+
+  /* Vertical hairline range slider for the mobile right-edge scrubber. */
+  .hud-range-vertical {
+    --range-fill: 0%;
+    --range-accent: var(--map-brand);
+    --range-track: color-mix(in srgb, var(--hud-text) 18%, transparent);
+    writing-mode: vertical-lr;
+    direction: rtl;
+    width: 36px;
+    height: 176px;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+  }
+  .hud-range-vertical::-webkit-slider-runnable-track {
+    width: 3px;
+    border-radius: 9999px;
+    background: linear-gradient(
+      to top,
+      var(--range-accent) var(--range-fill),
+      var(--range-track) var(--range-fill)
+    );
+  }
+  .hud-range-vertical::-moz-range-track {
+    width: 3px;
+    border-radius: 9999px;
+    background: var(--range-track);
+  }
+  .hud-range-vertical::-moz-range-progress {
+    width: 3px;
+    border-radius: 9999px;
+    background: var(--range-accent);
+  }
+  .hud-range-vertical::-webkit-slider-thumb {
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    margin-left: -7.5px;
+    border: 3px solid var(--hud-solid);
+    border-radius: 9999px;
+    background: var(--range-accent);
+    box-shadow: 0 0 0 1px var(--range-accent), 0 1px 4px rgba(15, 23, 42, 0.3);
+  }
+  .hud-range-vertical::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 18px;
+    height: 18px;
+    border: 3px solid var(--hud-solid);
+    border-radius: 9999px;
+    background: var(--range-accent);
+    box-shadow: 0 0 0 1px var(--range-accent), 0 1px 4px rgba(15, 23, 42, 0.3);
+  }
+  .hud-range-vertical:focus-visible {
+    outline: none;
+  }
+  .hud-range-vertical:focus-visible::-webkit-slider-thumb {
+    outline: 2px solid var(--map-brand);
+    outline-offset: 3px;
+  }
+  .hud-range-vertical:focus-visible::-moz-range-thumb {
+    outline: 2px solid var(--map-brand);
+    outline-offset: 3px;
+  }
 }
 
 /* ─── MapLibre Canvas Overrides ────────────────────────────── */

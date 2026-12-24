@@ -1,0 +1,58 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+
+describe('Compact desktop time bars and mobile right-edge vertical scrubber', () => {
+  it('removes SSE live dot, pin count, and time.live from NewsTimeBar and sets max-w-[400px]', () => {
+    const newsSrc = read('../../src/components/map/NewsTimeBar.tsx');
+    assert.equal(newsSrc.includes('sseConnected'), false);
+    assert.equal(newsSrc.includes('totalPins'), false);
+    assert.equal(newsSrc.includes('time.live'), false);
+    assert.equal(newsSrc.includes('maxWidthClass="max-w-[400px]"'), true);
+    assert.equal(newsSrc.includes('export function isSelectableNewsDate'), true);
+  });
+
+  it('removes redundant metric prefix labels from WeatherTimeBar and sets max-w-[320px]', () => {
+    const weatherSrc = read('../../src/components/map/WeatherTimeBar.tsx');
+    assert.equal(weatherSrc.includes('weather.metric.rain'), false);
+    assert.equal(weatherSrc.includes('weather.metric.temp'), false);
+    assert.equal(weatherSrc.includes('maxWidthClass="max-w-[320px]"'), true);
+  });
+
+  it('adds mobile right-edge collapsible vertical rail to BstTimeBar with 44px targets and drawer hiding', () => {
+    const barSrc = read('../../src/components/map/BstTimeBar.tsx');
+    assert.equal(barSrc.includes('data-testid="time-scrubber-mobile-toggle"'), true);
+    assert.equal(barSrc.includes('data-testid="time-scrubber-mobile-rail"'), true);
+    assert.equal(barSrc.includes('min-w-11'), true);
+    assert.equal(barSrc.includes('min-h-11') || barSrc.includes('h-11'), true);
+    assert.equal(barSrc.includes('anyRightDrawerOpen'), true);
+    assert.equal(barSrc.includes('hud-range-vertical'), true);
+  });
+
+  it('defines .hud-range-vertical with separate WebKit/Firefox pseudo-elements and focus-visible outlines', () => {
+    const css = read('../../src/app/globals.css');
+    const blockStart = css.indexOf('.hud-range-vertical');
+    assert.ok(blockStart >= 0, 'globals.css must define .hud-range-vertical');
+    const slice = css.slice(blockStart, blockStart + 2600);
+
+    assert.match(slice, /writing-mode:\s*vertical-lr/);
+    assert.match(slice, /direction:\s*rtl/);
+    assert.match(slice, /::-webkit-slider-runnable-track/);
+    assert.match(slice, /::-moz-range-track/);
+    assert.match(slice, /::-webkit-slider-thumb/);
+    assert.match(slice, /::-moz-range-thumb/);
+    assert.match(slice, /:focus-visible::-webkit-slider-thumb/);
+    assert.match(slice, /:focus-visible::-moz-range-thumb/);
+    // Never comma-combine WebKit and Firefox vendor pseudo-elements
+    assert.equal(
+      /::-webkit-slider-[a-z-]+,\s*[^\{]*::-moz-range-/.test(slice),
+      false
+    );
+    assert.equal(
+      /::-moz-range-[a-z-]+,\s*[^\{]*::-webkit-slider-/.test(slice),
+      false
+    );
+  });
+});
