@@ -30,8 +30,11 @@ const readOnly = (fields: Partial<NonNullable<FoodPlaceMenuResponse["community"]
   community({ mode: "read_only", accepts_submissions: false, closed_reason: "mode", ...fields });
 const off = community({ mode: "off", accepts_submissions: false, closed_reason: "mode", sections: [] });
 
-/** What v0.8 rendered for the official mock, recorded before the community tier existed. */
-const V08_DOM = { en: "0f56edd5dc1444bfd9df06898bf822f5698b661d", bn: "cc8d1c7f8a741d7f3afb512c14e68598e061e024" };
+/**
+ * The official mock as rendered without the community tier. Recorded for v0.8; recorded again when the portion
+ * moved under the dish name (AUD-177), which changed the rows and nothing else.
+ */
+const V08_DOM = { en: "10192d820459da5fd41c529d7b4204695a9468d0", bn: "c6711c4a547dfd3273f6f7cbdc44b15a72d00f24" };
 
 describe("PlaceMenu with community prices", () => {
   for (const language of ["en", "bn"] as const) {

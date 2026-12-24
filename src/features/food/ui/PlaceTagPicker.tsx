@@ -1,6 +1,6 @@
 "use client";
 // Tags one place of the district, found by name.
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { SUGGESTED_CATEGORY_STYLE } from "../constants";
 import { SEARCH_Q_MAX } from "../contract/enums";
 import { getFoodDisplayName } from "../foodService";
@@ -8,7 +8,7 @@ import type { FoodSearchResponse } from "../types";
 import type { CommunityAccess } from "./access";
 import { STRINGS } from "./i18n";
 import type { TaggedPlace } from "./storage";
-import { CARD, FIELD, MUTED, QUIET, SECONDARY } from "./styles";
+import { CARD, FIELD, LABEL, MUTED, QUIET, SECONDARY } from "./styles";
 
 const RESULTS = 8;
 const QUERY_MIN = 2;
@@ -57,6 +57,7 @@ function PlaceSearch({ access, onPick }: { access: CommunityAccess; onPick: (pla
   /** The answer to `q`; null when the search failed. */
   const [found, setFound] = useState<{ q: string; answer: FoodSearchResponse | null } | null>(null);
   const q = text.trim();
+  const id = useId();
 
   useEffect(() => {
     if (q.length < QUERY_MIN) return;
@@ -77,8 +78,9 @@ function PlaceSearch({ access, onPick }: { access: CommunityAccess; onPick: (pla
   const answer = isAnswered ? found.answer : null;
   return (
     <div className="space-y-2">
+      <label htmlFor={id} className={LABEL}>{t.searchPlaces}</label>
       <input
-        type="search" aria-label={t.searchPlaces} placeholder={t.searchPlaces} maxLength={SEARCH_Q_MAX} className={FIELD} value={text}
+        id={id} type="search" placeholder={t.examples.search} maxLength={SEARCH_Q_MAX} className={FIELD} value={text}
         onChange={(event) => setText(event.target.value)}
         // Enter would send the form around this field.
         onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}

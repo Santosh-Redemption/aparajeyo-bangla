@@ -9,6 +9,7 @@ import { LoadFailed } from "./LoadFailed";
 import { PostItem } from "./PostItem";
 import { ReplyForm } from "./ReplyForm";
 import { ReplyItem } from "./ReplyItem";
+import { PostSkeletons } from "./Skeletons";
 import { MUTED, SECONDARY } from "./styles";
 import { useThread } from "./useThread";
 import { ViewHeader } from "./ViewHeader";
@@ -63,7 +64,7 @@ export function CommunityThread({ access, postId, onRead, onGone, onDeleted, onB
         </>
       ) : failure?.code === "COMMUNITY_ITEM_NOT_FOUND" ? <FailureText failure={failure} language={language} />
         : failure ? <LoadFailed text={t.threadFailed} onRetry={retry} language={language} />
-          : <p role="status" className={MUTED}>{t.loading}</p>}
+          : <PostSkeletons label={t.loading} />}
     </div>
   );
 }

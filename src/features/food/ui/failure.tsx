@@ -13,13 +13,15 @@ export const toFailure = (err: unknown): Failure =>
     ? { code: err.code, retryAfterSeconds: err.retryAfterSeconds }
     : { code: "INTERNAL_ERROR" };
 
-export function FailureText({ failure, language }: { failure: Failure | null; language: Language }) {
+/** `note` follows the reason: what became of the guest's text, say. */
+export function FailureText({ failure, language, note }: { failure: Failure | null; language: Language; note?: string }) {
   if (failure === null) return null;
   const t = STRINGS[language];
   const minutes = Math.max(1, Math.ceil((failure.retryAfterSeconds ?? 60) / 60));
   return (
     <p role="alert" className="text-sm font-medium text-rose-600 dark:text-rose-400">
       {failure.code === "RATE_LIMITED" ? t.rateLimited(formatCount(minutes, language)) : t.errors[failure.code]}
+      {note && ` ${note}`}
     </p>
   );
 }

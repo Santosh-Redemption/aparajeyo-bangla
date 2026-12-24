@@ -9,7 +9,7 @@ import { DishFailureText, useDishAction } from "./dishAction";
 import { DishPriceForm, newDishDraft } from "./DishPriceForm";
 import { formatCount, formatDate, type Language, STRINGS } from "./i18n";
 import { canPersist, type DishDraft, readDishDraft, writeDishDraft } from "./storage";
-import { PANEL, QUIET, SECONDARY, SMALL } from "./styles";
+import { DANGER, PANEL, QUIET, SECONDARY, SMALL } from "./styles";
 
 export type DishPrices = ReturnType<FoodService["dishPrices"]>;
 
@@ -246,7 +246,7 @@ function OwnRow({ price, language, prices, onDeleted }: OwnRowProps) {
         <div role="group" aria-label={strings.delete} className="space-y-2">
           <p className={SMALL}>{t.deleteWarning}</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={isBusy} className={SECONDARY} onClick={erase}>{strings.deleteForGood}</button>
+            <button type="button" disabled={isBusy} className={DANGER} onClick={erase}>{strings.deleteForGood}</button>
             <button type="button" className={QUIET} onClick={() => setIsAsking(false)}>{strings.cancel}</button>
           </div>
         </div>

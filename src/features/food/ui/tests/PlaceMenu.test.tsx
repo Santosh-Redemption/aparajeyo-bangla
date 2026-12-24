@@ -46,8 +46,8 @@ describe("PlaceMenu", () => {
     assert.deepEqual(texts(container, "h4"), ["Example Kacchi House · Old Dhaka", "Example Kacchi House"]);
     assert.deepEqual(texts(container, "h5"), ["কাচ্চি", "Drinks", "কাচ্চি"]);
     const rows = texts(container, "li");
-    assert.ok(rows.includes("বাসমতি কাচ্চি৳330 · 1 person"), rows.join("\n"));
-    assert.ok(rows.includes("বাসমতি কাচ্চি৳980 · 3 persons"), rows.join("\n"));
+    assert.ok(rows.includes("বাসমতি কাচ্চি1 person৳330"), rows.join("\n"));
+    assert.ok(rows.includes("বাসমতি কাচ্চি3 persons৳980"), rows.join("\n"));
     assert.ok(rows.includes("Borhani৳80"), rows.join("\n"));
     // Only the brand menu says its prices differ by branch.
     assert.equal(container.textContent?.split("Prices may vary by branch").length, 2);

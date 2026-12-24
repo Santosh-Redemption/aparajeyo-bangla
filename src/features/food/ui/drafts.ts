@@ -1,5 +1,5 @@
 // What a guest is writing, and how it is sent.
-import { checkContact } from "../contract/contact";
+import { checkContact, readContact } from "../contract/contact";
 import { CreateCommunityPostInputSchema, CreateCommunityReplyInputSchema } from "../contract/schemas";
 import type {
   CommunityErrorCode, CommunityPlaceCard, CreateCommunityPostInput, CreateCommunityReplyInput, UpdateCommunityPostInput,
@@ -63,10 +63,23 @@ export const toPostEdit = (draft: Draft, before: CommunityPlaceCard | null, isAc
 export const toReplyEdit = (draft: Draft, before: CommunityPlaceCard | null, isAcknowledged: boolean): UpdateCommunityReplyInput =>
   ({ body: draft.body.trim(), ...sharedEdit(draft, before, isAcknowledged) });
 
+export type DraftField = "title" | "body" | "name";
+
 export interface DraftCheck {
   /** Why the API would refuse this text, found before it is sent. Null: nothing to see here. */
   problem: CommunityErrorCode | null;
+  /** The same, field by field. */
+  fields: Partial<Record<DraftField, CommunityErrorCode>>;
   hasContactDetails: boolean;
+}
+
+/** The field with the link or the number. Else it is the text: a title and a name may hold neither. */
+function contactField(problem: CommunityErrorCode, title: string, name: string): DraftField {
+  const holds = (text: string) => {
+    const { link, phone } = readContact(text);
+    return problem === "COMMUNITY_LINK_NOT_ALLOWED" ? link !== "none" : phone;
+  };
+  return holds(title) ? "title" : holds(name) ? "name" : "body";
 }
 
 /** The API's own rules for lengths, links and phone numbers. */
@@ -74,9 +87,18 @@ export function checkDraft(shape: ItemShape, draft: Draft, districtId: string): 
   const isPost = shape === "post";
   const texts = { title: isPost ? draft.title : null, body: draft.body, authorName: draft.name };
   const contact = checkContact(isPost ? draft.type : "reply", texts, true);
-  if (contact.problem !== null) return { problem: contact.problem, hasContactDetails: false };
-  const { success } = isPost
+  if (contact.problem !== null) {
+    const field = contactField(contact.problem, texts.title ?? "", draft.name);
+    return { problem: contact.problem, fields: { [field]: contact.problem }, hasContactDetails: false };
+  }
+  const { error } = isPost
     ? CreateCommunityPostInputSchema.safeParse(toPostInput(draft, districtId, false))
     : CreateCommunityReplyInputSchema.safeParse(toReplyInput(draft, false));
-  return { problem: success ? null : "INVALID_COMMUNITY_INPUT", hasContactDetails: contact.hasContactDetails };
+  const names: Partial<Record<PropertyKey, DraftField>> = { title: "title", body: "body", author_name: "name" };
+  const fields: DraftCheck["fields"] = {};
+  for (const issue of error?.issues ?? []) {
+    const field = names[issue.path[0]!];
+    if (field) fields[field] = "INVALID_COMMUNITY_INPUT";
+  }
+  return { problem: error ? "INVALID_COMMUNITY_INPUT" : null, fields, hasContactDetails: contact.hasContactDetails };
 }

@@ -10,13 +10,23 @@ export const MUTED = "text-xs text-[var(--hud-text-muted)]";
 export const PRIMARY =
   `inline-flex ${TARGET} w-full items-center justify-center gap-2 rounded-[var(--radius-hud-control)] bg-[var(--map-brand)] px-4 py-2.5 `
   + "text-sm font-semibold text-white transition-opacity hover:opacity-92 dark:text-slate-950";
-export const SECONDARY =
+const OUTLINE =
   `inline-flex ${TARGET} items-center justify-center gap-2 rounded-[var(--radius-hud-control)] border border-[var(--hud-border)] px-4 py-2 `
-  + "text-sm font-semibold text-[var(--hud-text)] transition-colors hover:bg-slate-900/5 dark:hover:bg-white/8";
+  + "text-sm font-semibold transition-colors hover:bg-slate-900/5 dark:hover:bg-white/8";
+export const SECONDARY = `${OUTLINE} text-[var(--hud-text)]`;
+/** The button that erases for good. */
+export const DANGER = `${OUTLINE} text-rose-600 dark:text-rose-400`;
 /** 16 px text, so that iOS does not zoom into the field. */
 export const FIELD =
   "min-h-[44px] w-full resize-none rounded-[var(--radius-hud-control)] border border-[var(--hud-border)] bg-white px-3 py-2.5 text-base "
-  + `text-slate-900 placeholder:text-slate-400 ${FOCUS} dark:bg-slate-900 dark:text-slate-100`;
+  + `text-slate-900 placeholder:text-slate-400 ${FOCUS} dark:bg-slate-900 dark:text-slate-100 aria-[invalid=true]:border-rose-500`;
+/** The label above a field. */
+export const LABEL = "block space-y-1 text-xs font-semibold leading-relaxed text-[var(--hud-text)]";
+/** A form's actions. Stuck to the bottom of the scrolling sheet, so Send stays in reach; opaque, so fields pass under it. */
+export const ACTION_BAR =
+  "sticky bottom-0 z-10 space-y-2 border-t border-[var(--hud-border)] bg-white pt-2 pb-[max(8px,env(safe-area-inset-bottom))] dark:bg-slate-900";
+/** A grey bar that stands for content on its way. */
+export const SKELETON = "animate-pulse rounded-xl bg-slate-200/80 motion-reduce:animate-none dark:bg-slate-800/80";
 /** A small action in a row of them. */
 export const QUIET =
   `inline-flex ${TARGET} min-w-[44px] items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold text-[var(--hud-text-muted)] `

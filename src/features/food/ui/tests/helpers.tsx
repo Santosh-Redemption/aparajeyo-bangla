@@ -202,7 +202,7 @@ type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 export function field(root: Element, label: string | RegExp): Field {
   const matches = (text: string) => (typeof label === "string" ? text === label : label.test(text));
   const found = [...root.querySelectorAll<Field>("input, textarea, select")]
-    .find((el) => matches((el.getAttribute("aria-label") ?? el.closest("label")?.textContent ?? "").trim()));
+    .find((el) => matches((el.getAttribute("aria-label") ?? el.labels?.[0]?.textContent ?? "").trim()));
   return found ?? assert.fail(`no field ${label}`);
 }
 
@@ -227,3 +227,10 @@ export const has = (root: Element, text: string) =>
   assert.ok(root.textContent?.includes(text), `expected "${text}" in: ${root.textContent}`);
 export const lacks = (root: Element, text: string) =>
   assert.ok(!root.textContent?.includes(text), `expected no "${text}" in: ${root.textContent}`);
+
+/** What aria-describedby says about a field that is marked invalid; "" for a field that is not. */
+export function errorOf(el: Element): string {
+  if (el.getAttribute("aria-invalid") !== "true") return "";
+  const ids = (el.getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean);
+  return ids.map((each) => document.getElementById(each)?.textContent ?? "").join(" ").trim();
+}

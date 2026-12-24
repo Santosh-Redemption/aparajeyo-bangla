@@ -7,7 +7,7 @@ import { newDraft } from "./drafts";
 import { STRINGS } from "./i18n";
 import { ItemForm } from "./ItemForm";
 import type { Draft } from "./storage";
-import { CARD, SECONDARY } from "./styles";
+import { CARD } from "./styles";
 
 interface EditFormProps {
   access: CommunityAccess;
@@ -34,9 +34,8 @@ export function EditForm({ access, item, onSave, onClose }: EditFormProps) {
     <article className={`${CARD} p-4`}>
       <ItemForm
         access={access} shape={isPost ? "post" : "reply"} isEdit draft={draft} onChange={setDraft} onSend={save} sendLabel={t.save}
-      >
-        <button type="button" className={`${SECONDARY} w-full`} onClick={onClose}>{t.cancel}</button>
-      </ItemForm>
+        onCancel={onClose}
+      />
     </article>
   );
 }

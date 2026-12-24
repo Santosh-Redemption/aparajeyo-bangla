@@ -8,6 +8,7 @@ import { formatCount, STRINGS, type Language } from "./i18n";
 import { Dot } from "./labels";
 import { LoadFailed } from "./LoadFailed";
 import { PostCard } from "./PostCard";
+import { PostSkeletons } from "./Skeletons";
 import type { Filters } from "./storage";
 import { CARD, MUTED, pill, POPOVER, PRIMARY, QUIET, SECONDARY, TOOLBAR_CONTROL } from "./styles";
 import { type Feed, NO_FILTERS } from "./useFeed";
@@ -53,7 +54,7 @@ export function CommunityFeed(props: CommunityFeedProps) {
 
 function Posts({ access: { language }, feed, districtName, onCompose, onOpen, isUnread }: CommunityFeedProps) {
   const t = STRINGS[language];
-  if (feed.isLoading) return <p role="status" className={MUTED}>{t.loading}</p>;
+  if (feed.isLoading) return <PostSkeletons label={t.loading} />;
   if (feed.hasFailed) return <LoadFailed text={t.postsFailed} onRetry={feed.reload} language={language} />;
   if (feed.posts.length === 0) {
     const { type, isOpen, isMine } = feed.filters;

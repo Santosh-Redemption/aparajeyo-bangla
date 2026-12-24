@@ -46,7 +46,6 @@ async function fillIn(root: Element, { price = "160", name = "Tehari" } = {}) {
 }
 
 const sent = (fake: ReturnType<typeof api>) => fake.calls(CREATE).map((c) => c.body as CreateDishPriceInput);
-const sendButton = (root: Element) => button(root, "Send");
 
 describe("the add-price form", () => {
   it("is collapsed until asked for, and then always carries its notice", async () => {
@@ -57,7 +56,6 @@ describe("the add-price form", () => {
     await press(container, CTA);
 
     has(container, NOTICE);
-    assert.equal(sendButton(container).disabled, true);
     assert.equal(field(container, /^Date you saw/).value, day());
   });
 
@@ -106,25 +104,27 @@ describe("the add-price form", () => {
     ["a link in the portion", /^Portion/, "see foodie.com"],
   ] as const) {
     it(`does not send ${what}, and says why`, async () => {
-      const { container } = await open();
+      const { container, fake } = await open();
       await press(container, CTA);
       await fillIn(container);
 
       await fill(container, label, value);
 
-      assert.equal(sendButton(container).disabled, true);
       has(container, "No phone numbers or links in a dish name or portion.");
+      await press(container, "Send");
+      assert.equal(fake.calls(CREATE).length, 0);
     });
   }
 
   it("does not send a phone number split between the name and the portion, and says why", async () => {
-    const { container } = await open();
+    const { container, fake } = await open();
     await press(container, CTA);
     await fillIn(container, { name: "Kacchi 01712" });
 
     await fill(container, /^Portion/, "345678");
+    await press(container, "Send");
 
-    assert.equal(sendButton(container).disabled, true);
+    assert.equal(fake.calls(CREATE).length, 0);
     has(container, "No phone numbers or links in a dish name or portion.");
   });
 
@@ -134,28 +134,32 @@ describe("the add-price form", () => {
 
     await fillIn(container, { name: "Chicken 65" });
 
-    assert.equal(sendButton(container).disabled, false);
+    assert.equal(container.querySelectorAll('[aria-invalid="true"]').length, 0);
   });
 
   it("refuses a price or a date outside the bounds, with the reason", async () => {
-    const { container } = await open();
+    const { container, fake } = await open();
     await press(container, CTA);
+    const invalid = (label: RegExp) => field(container, label).getAttribute("aria-invalid") === "true";
 
     for (const price of ["9", "25001", "300.5", "abc"]) {
       await fillIn(container, { price });
-      assert.equal(sendButton(container).disabled, true, price);
+      await press(container, "Send");
+      assert.equal(invalid(/^Price/), true, price);
       has(container, "Enter a whole price from 10 to 25,000 taka.");
     }
     await fillIn(container, { price: "25000" });
-    assert.equal(sendButton(container).disabled, false);
+    assert.equal(invalid(/^Price/), false);
 
     for (const date of [day(31), day(-1), ""]) {
       await fill(container, /^Date you saw/, date);
-      assert.equal(sendButton(container).disabled, true, date);
+      await press(container, "Send");
+      assert.equal(invalid(/^Date you saw/), true, date);
       has(container, "The date must be within the last 30 days.");
     }
+    assert.equal(fake.calls(CREATE).length, 0);
     await fill(container, /^Date you saw/, day(30));
-    assert.equal(sendButton(container).disabled, false);
+    assert.equal(invalid(/^Date you saw/), false);
   });
 
   it("keeps the draft and its client_id through an unmount, and a retry sends the same one", async () => {

@@ -6,7 +6,7 @@ import type { CommunityPost, CommunityReply, CommunityReportReason, CommunityVot
 import type { CommunityAccess } from "./access";
 import { FailureText } from "./failure";
 import { formatCount, STRINGS } from "./i18n";
-import { FIELD, MUTED, pill, QUIET, SECONDARY } from "./styles";
+import { DANGER, FIELD, MUTED, pill, QUIET, SECONDARY } from "./styles";
 import { useAction } from "./useAction";
 import { useIsBefore } from "./useIsBefore";
 
@@ -74,7 +74,7 @@ export function ItemActions({ access, kind, item, onVoted, onEdit, onDeleted, on
           <p className="text-sm text-[var(--hud-text)]">{t.deleteWarning}</p>
           <p className={MUTED}>{t.deleteControlNotice}</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={isBusy} className={`${SECONDARY} text-rose-600 dark:text-rose-400`} onClick={erase}>{t.deleteForGood}</button>
+            <button type="button" disabled={isBusy} className={DANGER} onClick={erase}>{t.deleteForGood}</button>
             <button type="button" className={QUIET} onClick={() => setPanel("none")}>{t.cancel}</button>
           </div>
         </div>
