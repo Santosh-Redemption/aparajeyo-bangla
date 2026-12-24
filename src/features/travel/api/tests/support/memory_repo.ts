@@ -108,7 +108,7 @@ export function createInMemoryTravelRepository(
         if (!isVisibleTravelRow(row)) return false;
 
         if (query.scope.kind === "national") {
-          if (!row.is_featured && !row.has_video) return false;
+          // National scope serves all active non-hidden travel POIs, ordered by featured/video first.
         } else if (query.scope.kind === "district") {
           if (row.district_id !== query.scope.districtId) return false;
         } else {

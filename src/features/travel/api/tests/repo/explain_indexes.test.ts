@@ -199,14 +199,14 @@ describe("PostGIS partial index EXPLAIN verification (live Docker PostGIS)", () 
     await withTempTravelDb(async (sql, dbUrl) => {
       await seedSyntheticPlacesForExplain(sql);
 
-      // 1. National featured/video scope -> places_travel_featured_ix
+      // 1. National scope -> places_travel_national_ix
       const nationalPlan = await explainPlacesQuery(sql, dbUrl, (repo) =>
         repo.listPins(parseTravelPinsQuery({ overlay: "travel" }, GEO)),
       );
       assert.equal(
-        nationalPlan.indexNames.includes("places_travel_featured_ix"),
+        nationalPlan.indexNames.includes("places_travel_national_ix"),
         true,
-        `Expected places_travel_featured_ix in ${JSON.stringify(nationalPlan)}`,
+        `Expected places_travel_national_ix in ${JSON.stringify(nationalPlan)}`,
       );
       assert.equal(
         nationalPlan.nodeTypes.some((t) => t === "Index Scan" || t === "Bitmap Index Scan"),

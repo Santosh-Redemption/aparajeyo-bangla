@@ -77,11 +77,11 @@ describe("createPgTravelRepository & seedContractMocks (live PostGIS)", () => {
       const foodId = await insertFoodPlace(sql);
       const { app, signer } = buildPgApp(sql);
 
-      // 1. National featured pins round-trip
+      // 1. National pins round-trip (returns all 7 seeded active Travel POIs, featured/video first)
       const pinsRes = await app.request("/api/v1/pins?overlay=travel");
       assert.equal(pinsRes.status, 200);
       const pinsBody = TravelPinsFeatureCollectionSchema.parse(await pinsRes.json());
-      assert.equal(pinsBody.metadata.total_count, 6);
+      assert.equal(pinsBody.metadata.total_count, 7);
       assert.equal(pinsBody.metadata.truncated, false);
       assert.equal(pinsBody.metadata.dataset_version, "2026-12-01");
 
@@ -89,6 +89,20 @@ describe("createPgTravelRepository & seedContractMocks (live PostGIS)", () => {
         expectedPins.features.map((f) => [f.id, f]),
       );
       for (const actual of pinsBody.features) {
+        if (actual.id === expectedKaptai.id) {
+          assert.deepEqual(actual.geometry, {
+            type: "Point",
+            coordinates: expectedKaptai.coordinates,
+          });
+          assert.equal(actual.properties.district_id, expectedKaptai.district_id);
+          assert.equal(actual.properties.upazila_id, expectedKaptai.upazila_id);
+          assert.equal(actual.properties.name_en, expectedKaptai.name_en);
+          assert.equal(actual.properties.name_bn, expectedKaptai.name_bn);
+          assert.equal(actual.properties.category, expectedKaptai.category);
+          assert.equal(actual.properties.has_video, false);
+          assert.equal(actual.properties.source, expectedKaptai.source);
+          continue;
+        }
         const expected = expectedById.get(actual.id);
         assert.ok(expected, `Unexpected pin id ${actual.id}`);
         assert.deepEqual(actual.geometry, expected.geometry);
