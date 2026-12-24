@@ -339,7 +339,10 @@ export default function SearchComboboxV2({
             spellCheck={false}
             value={query}
             placeholder={compact ? COMPACT_PLACEHOLDER[lens][language] : t(placeholderKey, language)}
-            onFocus={() => setOpen(true)}
+            onFocus={(e) => {
+              if (e.currentTarget.dataset.suppressSearchOpen) return;
+              setOpen(true);
+            }}
             onClick={() => setOpen(true)}
             onChange={(e) => {
               setQuery(e.target.value);

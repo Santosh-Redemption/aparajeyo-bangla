@@ -3125,6 +3125,11 @@ test.describe('Map UX motion (slice 10)', () => {
       await page.mouse.move(handle.x, handle.y + 140, { steps: 8 });
       await releaseAfterPause();
       await expect(drawer).toHaveCount(0);
+      await expect(page.getByTestId('search-input')).not.toBeFocused();
+      await expect(page.getByTestId('search-results-dropdown')).toHaveCount(0);
+      if (kind === 'event') {
+        await expect(page.getByTestId('layers-menu-toggle')).toBeFocused();
+      }
 
       // Reopen in-page -> must reset to peek (~30dvh)
       await reopenInPage();
@@ -3145,6 +3150,11 @@ test.describe('Map UX motion (slice 10)', () => {
       }
       await drawer.locator('[data-drawer-close]').click();
       await expect(drawer).toHaveCount(0);
+      await expect(page.getByTestId('search-input')).not.toBeFocused();
+      await expect(page.getByTestId('search-results-dropdown')).toHaveCount(0);
+      if (kind === 'event') {
+        await expect(page.getByTestId('layers-menu-toggle')).toBeFocused();
+      }
 
       await reopenInPage();
       await expect(drawer).toBeVisible();
@@ -3153,6 +3163,11 @@ test.describe('Map UX motion (slice 10)', () => {
       expect(Math.abs((await drawer.boundingBox())!.height - 0.3 * vp.height)).toBeLessThanOrEqual(2);
       await drawer.locator('[data-drawer-close]').click();
       await expect(drawer).toHaveCount(0);
+      await expect(page.getByTestId('search-input')).not.toBeFocused();
+      await expect(page.getByTestId('search-results-dropdown')).toHaveCount(0);
+      if (kind === 'event') {
+        await expect(page.getByTestId('layers-menu-toggle')).toBeFocused();
+      }
 
       expect(errors).toEqual([]);
     });

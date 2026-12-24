@@ -81,6 +81,11 @@ export default function MapPanel({
   const isDark = theme === 'dark';
 
   const panelRef = useRef<HTMLElement>(null);
+  const isMobileRef = useRef(isMobile);
+
+  useLayoutEffect(() => {
+    isMobileRef.current = isMobile;
+  }, [isMobile]);
 
   const effectiveDetent = effectiveSheetDetent(detent, isShortViewport);
   const isDistrictCard = testId === 'district-drawer';
@@ -130,18 +135,60 @@ export default function MapPanel({
       const now = document.activeElement;
       const focusIsFree = !now || now === document.body || Boolean(panel?.contains(now));
       if (!focusIsFree) return;
+
+      let target: HTMLElement | null = null;
       if (
         opener &&
         opener.isConnected &&
         !panel?.contains(opener) &&
         opener.offsetParent !== null
       ) {
-        opener.focus({ preventScroll: true });
+        if (
+          !(
+            isMobileRef.current &&
+            (opener.tagName === 'INPUT' || opener.tagName === 'TEXTAREA')
+          )
+        ) {
+          target = opener;
+        }
+      } else if (!isMobileRef.current) {
+        target = document.querySelector<HTMLElement>('[data-testid="search-input"]');
+      }
+      if (!target) return;
+
+      const focusTarget = (el: HTMLElement) => {
+        if (el.dataset.testid === 'search-input') {
+          el.dataset.suppressSearchOpen = '1';
+          try {
+            el.focus({ preventScroll: true });
+          } finally {
+            delete el.dataset.suppressSearchOpen;
+          }
+          return;
+        }
+        el.focus({ preventScroll: true });
+      };
+
+      // When closing a full-height modal sheet, `onModalChange(false)` clears `[inert]` in a
+      // passive `useEffect` after this layout cleanup; defer focus one frame until inert clears.
+      if (target.closest('[inert]')) {
+        const deferred = target;
+        window.requestAnimationFrame(() => {
+          const cur = document.activeElement;
+          const stillFree = !cur || cur === document.body || Boolean(panel?.contains(cur));
+          if (!stillFree) return;
+          if (
+            !deferred.isConnected ||
+            deferred.offsetParent === null ||
+            deferred.closest('[inert]')
+          ) {
+            return;
+          }
+          focusTarget(deferred);
+        });
         return;
       }
-      document
-        .querySelector<HTMLElement>('[data-testid="search-input"]')
-        ?.focus({ preventScroll: true });
+      focusTarget(target);
     };
   }, [open]);
 
