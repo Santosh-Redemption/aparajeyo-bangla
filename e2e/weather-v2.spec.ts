@@ -87,16 +87,12 @@ test.describe('Phase 3 Weather Overlay, 60fps BST Time-Bar & District WeatherTab
     expect(weatherApiOverlayCalls).toBe(callsBeforeScrub);
     await expect(page).toHaveURL(/overlay=weather.*hour=\d{2}/);
 
-    // 3. Metric switcher toggles Rain <-> Feels Like & updates MapKeyV2 dynamic scale
-    await page.getByTestId('layers-menu-toggle').click();
-    await page.getByTestId('map-key-toggle').click();
+    // 3. Metric switcher toggles Rain <-> Feels Like & updates desktop Option C MapKeyV2 drawer scale
+    await expect(page.getByTestId('map-key-drawer')).toBeVisible();
     await expect(page.getByTestId('map-key-weather')).toContainText(/mm|মিমি/);
-    await page.keyboard.press('Escape');
 
     await page.getByTestId('weather-metric-temp').click();
     await expect(page).toHaveURL(/metric=temp/);
-    await page.getByTestId('layers-menu-toggle').click();
-    await page.getByTestId('map-key-toggle').click();
     await expect(page.getByTestId('map-key-weather')).toContainText(/°C|°সে/);
 
     // 4. metric=comfort deep-link alias also resolves to Feels Like

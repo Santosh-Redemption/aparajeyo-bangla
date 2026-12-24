@@ -373,14 +373,11 @@ test.describe('Map smoke suite', () => {
     await page.mouse.click(pt.x, pt.y);
     await expect(page.getByTestId('district-drawer')).toContainText(/Dhaka|ঢাকা/);
 
-    // Turning Alerts overlay ON puts its key in the Layers menu, and nothing on the canvas
+    // Turning Alerts overlay ON shows the Option C left Map Key drawer on desktop
     await page.keyboard.press('Escape');
     await setAlertsOverlay(page, true);
-    await expect(page.getByTestId('map-legend')).toHaveCount(0);
-    await page.getByTestId('layers-menu-toggle').click();
-    await page.getByTestId('map-key-toggle').click();
+    await expect(page.getByTestId('map-key-drawer')).toBeVisible();
     await expect(page.getByTestId('map-key-alerts')).toBeVisible();
-    await page.keyboard.press('Escape');
 
     // Stored dark preference loads dark after reload
     await page.evaluate(() => localStorage.setItem('ab.theme', 'dark'));

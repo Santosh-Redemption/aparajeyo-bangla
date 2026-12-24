@@ -531,12 +531,14 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await page.getByTestId('food-video-filter').click();
     await expect(page.getByTestId('food-video-filter')).toHaveAttribute('aria-pressed', 'true');
 
-    // Contextual Map key shows Food section only (Alerts is off)
-    await page.getByTestId('layers-menu-toggle').click();
-    await page.getByTestId('map-key-toggle').click();
+    // Contextual Map key drawer is expanded by default on desktop Food lens (Alerts is off) and folds/unfolds cleanly
+    await expect(page.getByTestId('map-key-drawer')).toBeVisible();
     await expect(page.getByTestId('map-key-food')).toBeVisible();
     await expect(page.getByTestId('map-key-alerts')).toHaveCount(0);
-    await page.keyboard.press('Escape');
+    await page.getByTestId('map-key-toggle').click();
+    await expect(page.getByTestId('map-key-content')).toHaveCount(0);
+    await page.getByTestId('map-key-toggle').click();
+    await expect(page.getByTestId('map-key-food')).toBeVisible();
 
     // Theme switch preserves Direction 3 food layers and pin/video sprites
     await page.getByTestId('theme-toggle').click();
