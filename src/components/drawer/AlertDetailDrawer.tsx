@@ -30,7 +30,7 @@ import {
 } from '@/services/newsClient';
 import { districtPcodeToSlug } from '@/lib/districtPcodes';
 import { formatStoryTime } from '@/components/map/banglaTime';
-import { formatNumber } from '@/i18n/map';
+import { formatNumber, t } from '@/i18n/map';
 import { visibleAlertDistricts } from '@/lib/alertDetail';
 import { alertPillStyle, severityBadgeStyle } from '@/lib/contrast';
 import type { Language } from '@/types';
@@ -302,7 +302,7 @@ export function AlertDetailBody({
             href={portalAlertsHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-500 px-4 py-2.5 text-xs font-bold text-white shadow-lg transition-colors duration-[var(--motion-fast)]"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-700 hover:bg-amber-800 px-4 py-2.5 text-xs font-bold text-white shadow-lg transition-colors duration-[var(--motion-fast)]"
           >
             <ShieldAlert size={14} />
             <span>{isBangla ? 'সকল সরকারি সতর্কতা দেখুন' : 'All Official Alerts'}</span>
@@ -438,6 +438,7 @@ export function AlertDetailDrawer({
       })
       .catch((err: unknown) => {
         if (cancelled) return;
+        console.warn('[alerts] alert failed to load', isNewsApiError(err) ? err.code : err);
         const cached = cachedItemRef.current;
         const bn = isBanglaRef.current;
         if (cached) {
@@ -718,14 +719,18 @@ export function AlertDetailDrawer({
                   ? isBangla
                     ? 'এই সতর্কতাটি আর সক্রিয় নেই বা পাওয়া যায়নি।'
                     : 'This alert is no longer active or could not be found.'
-                  : error.message}
+                  : t(
+                      error.kind === 'unsupported' || error.kind === 'unconfigured'
+                        ? 'alerts.unavailable'
+                        : 'alerts.detailFailed',
+                      language
+                    )}
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">{error.code}</p>
-              {error.kind === 'retryable' && (
+              {(error.kind === 'retryable' || error.kind === 'generic') && (
                 <button
                   type="button"
                   onClick={() => setRetrySeq((n) => n + 1)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-amber-600 hover:bg-amber-500 text-white transition-colors duration-[var(--motion-fast)] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-amber-700 hover:bg-amber-800 text-white transition-colors duration-[var(--motion-fast)] cursor-pointer"
                 >
                   <RefreshCw size={13} />
                   <span>{isBangla ? 'আবার চেষ্টা করুন' : 'Retry'}</span>

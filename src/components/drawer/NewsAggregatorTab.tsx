@@ -6,9 +6,7 @@ import {
   ChevronDown,
   ExternalLink,
   Clock,
-  Info,
   Newspaper,
-  ShieldCheck,
   ChevronRight,
   X,
 } from 'lucide-react';
@@ -16,8 +14,8 @@ import {
   NEWS_CATEGORIES,
   NEWS_CATEGORY_STYLE,
   NEWS_LOCATION_PRECISION_META,
-  getCorroborationMeta,
   getNewsTimeWindow,
+  getTodayBstDate,
   isEpochInNewsWindow,
   type NewsCategory as ContractNewsCategory,
   type NewsPinFeature,
@@ -464,6 +462,45 @@ function LiveNewsDistrictView({
     setLocalCategory(next);
   };
 
+  // An empty list says why, and offers the one control that would change it
+  const newsDate = useMapStore((s) => s.newsDate);
+  const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
+  const setNewsDate = useMapStore((s) => s.setNewsDate);
+  const setNewsScrubberMinute = useMapStore((s) => s.setNewsScrubberMinute);
+  const today = getTodayBstDate();
+  const slug = effectivePcode ? districtPcodeToSlug(effectivePcode) : null;
+  const district = slug ? DISTRICT_OFFICE_NAMES_BN[slug]?.[language] : undefined;
+  const emptyWhen =
+    newsScrubberMinute !== null
+      ? {
+          messageKey: 'news.districtEmptyTime' as const,
+          labelKey: 'news.seeAllDay' as const,
+          run: () => setNewsScrubberMinute(null),
+        }
+      : newsDate !== today
+        ? {
+            messageKey: 'news.districtEmptyDay' as const,
+            labelKey: 'news.seeToday' as const,
+            run: () => setNewsDate(today),
+          }
+        : {
+            messageKey: 'news.districtEmptyToday' as const,
+            labelKey: 'news.seeDayBefore' as const,
+            run: () =>
+              setNewsDate(new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)),
+          };
+  // Stories are there, but the chosen topic hides them
+  const emptyAction =
+    features.length > 0
+      ? { labelKey: 'news.seeAllTopics' as const, run: () => handleCategoryChange('all') }
+      : emptyWhen;
+  const emptyMessage =
+    features.length > 0
+      ? t('news.emptyBody', language)
+      : district
+        ? t(emptyWhen.messageKey, language, { district })
+        : t('news.emptyTitle', language);
+
   return (
     <div className="space-y-3 pb-4">
       {isColocated && onClearColocated && (
@@ -501,16 +538,17 @@ function LiveNewsDistrictView({
           <div className="h-12 w-12 rounded-full bg-slate-100 dark:bg-slate-900 flex items-center justify-center text-slate-400">
             <Newspaper className="h-6 w-6" />
           </div>
-          <div>
-            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              {isBn ? 'কোনো সংবাদ পাওয়া যায়নি' : 'No Live News in this District'}
-            </p>
-            <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-[240px]">
-              {isBn
-                ? 'নির্বাচিত তারিখ ও ক্যাটাগরিতে এই জেলায় কোনো সক্রিয় সংবাদ নেই।'
-                : 'No clustered news reports match the selected date and topic in this district.'}
-            </p>
-          </div>
+          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 max-w-[260px]">
+            {emptyMessage}
+          </p>
+          <button
+            type="button"
+            data-testid="news-empty-action"
+            onClick={emptyAction.run}
+            className="inline-flex min-h-11 items-center rounded-[var(--radius-hud-control)] border border-[var(--hud-border)] px-4 text-sm font-semibold text-[var(--hud-text)] cursor-pointer hover:bg-slate-900/5 dark:hover:bg-white/8 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+          >
+            {t(emptyAction.labelKey, language)}
+          </button>
         </div>
       ) : (
         <div
@@ -526,7 +564,6 @@ function LiveNewsDistrictView({
             const precMeta =
               NEWS_LOCATION_PRECISION_META[props.location_precision] ??
               NEWS_LOCATION_PRECISION_META.Exact;
-            const corrMeta = getCorroborationMeta(props.corroboration_index);
             return (
               <button
                 key={feature.id}
@@ -583,21 +620,6 @@ function LiveNewsDistrictView({
                     </div>
                   </div>
 
-                  <span
-                    title={isBn ? 'সহ-প্রতিবেদন সূচক' : 'Corroboration Index'}
-                    className={cn(
-                      'inline-flex items-center gap-1 shrink-0 pt-0.5 text-[11px] font-bold tabular-nums',
-                      corrMeta.textClass
-                    )}
-                  >
-                    {corrMeta.tone === 'slate' ? (
-                      <Info size={12} aria-hidden="true" />
-                    ) : (
-                      <ShieldCheck size={12} aria-hidden="true" />
-                    )}
-                    {formatNumber(Math.round(props.corroboration_index), language)}/
-                    {formatNumber(100, language)}
-                  </span>
                 </div>
               </button>
             );

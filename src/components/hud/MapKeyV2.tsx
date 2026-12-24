@@ -448,8 +448,8 @@ export default function MapKeyV2({
                       }
                     >
                       {isBn
-                        ? 'একাধিক সতর্কতা (জরুরি চিহ্নসহ)'
-                        : 'Alert cluster (with severe pip)'}
+                        ? 'একাধিক সতর্কতা (লাল বিন্দু: অন্তত একটি গুরুতর)'
+                        : 'Several alerts (red dot: at least one is severe)'}
                     </KeyRow>
                     <KeyRow
                       icon={

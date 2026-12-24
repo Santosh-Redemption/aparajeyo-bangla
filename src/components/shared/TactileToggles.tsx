@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { Moon, Sun } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { cn } from '@/lib/utils';
 import type { Language } from '@/types';
@@ -349,6 +350,58 @@ export function LanguagePillVisual({
         >
           {item.label}
         </motion.span>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * Theme as two options with the current one lit, the way the language pill reads. For menu rows,
+ * where the sliding Sun/Moon switch looked like a different kind of control.
+ */
+export function ThemeChoiceVisual({ isDark }: { isDark: boolean }) {
+  const prefersReduced = useReducedMotion() ?? false;
+  const spec = LANGUAGE_SIZE_TOKENS.sm;
+  const options = [
+    { id: 'light', Icon: Sun, active: !isDark },
+    { id: 'dark', Icon: Moon, active: isDark },
+  ];
+
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'relative inline-flex shrink-0 items-center justify-between rounded-full border select-none',
+        spec.track,
+        isDark
+          ? 'border-white/14 bg-[#161618] shadow-[inset_0_1px_2px_rgba(0,0,0,0.65),0_1px_2px_rgba(0,0,0,0.3)]'
+          : 'border-slate-900/12 bg-gradient-to-b from-[#f8f9fb] to-[#eceef2] shadow-[inset_0_1px_2px_rgba(15,23,42,0.08),0_1px_2px_rgba(15,23,42,0.04)]'
+      )}
+    >
+      <motion.span
+        initial={false}
+        animate={{ x: isDark ? spec.travel : 0 }}
+        transition={prefersReduced ? INSTANT_TRANSITION : SPRING_TRANSITION}
+        style={{ width: spec.knobW, height: spec.knobH, ...getKnobSurfaceStyle(isDark) }}
+        className="pointer-events-none absolute left-[3px] top-1/2 -translate-y-1/2 rounded-full"
+      />
+      {options.map(({ id, Icon, active }) => (
+        <span
+          key={id}
+          style={{ width: spec.knobW, height: spec.knobH }}
+          className={cn(
+            'relative z-10 flex items-center justify-center transition-colors duration-200',
+            active
+              ? isDark
+                ? 'text-slate-950'
+                : 'text-white'
+              : isDark
+                ? 'text-slate-300'
+                : 'text-slate-700'
+          )}
+        >
+          <Icon size={13} strokeWidth={2.5} />
+        </span>
       ))}
     </span>
   );

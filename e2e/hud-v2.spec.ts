@@ -1439,9 +1439,12 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await expect(placePanel).toContainText('Rahim Photographer');
     await expect(placePanel).toContainText('CC BY-SA 4.0');
     await expect(placePanel).toContainText('ODbL-1.0');
+    // The player loads only when asked for
+    await expect(placePanel.locator('iframe')).toHaveCount(0);
+    await placePanel.getByTestId('video-facade').click();
     await expect(placePanel.locator('iframe')).toHaveAttribute(
       'src',
-      'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=45'
+      'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=45&autoplay=1'
     );
     await expect.poll(() => viewRecorded).toBe(true);
   });

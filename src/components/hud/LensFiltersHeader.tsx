@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { RotateCcw, X } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 
@@ -31,7 +31,7 @@ export default function LensFiltersHeader({
 }) {
   const language = useMapStore((s) => s.language);
   return (
-    <div className="flex min-w-0 items-center gap-1 px-1">
+    <div className="flex min-w-0 flex-wrap items-center gap-1 px-1">
       <h3 className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-semibold" style={{ color }}>
         <Icon size={15} className="shrink-0" aria-hidden="true" />
         <span className="truncate">{title}</span>
@@ -53,15 +53,14 @@ export default function LensFiltersHeader({
           <span>{t('hud.clearFilters', language)}</span>
         </button>
       )}
+      {/* Words, not a second ×: the panel's own × sits just above and means something else */}
       <button
         type="button"
         data-testid={turnOffTestId}
         onClick={onTurnOff}
-        aria-label={turnOffLabel}
-        title={turnOffLabel}
-        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[var(--hud-text-muted)] hover:bg-slate-900/10 dark:hover:bg-white/10 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+        className="inline-flex min-h-9 shrink-0 items-center rounded-xl border border-[var(--hud-border)] px-2.5 text-xs font-semibold text-[var(--hud-text)] hover:bg-slate-900/10 dark:hover:bg-white/10 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
       >
-        <X size={16} aria-hidden="true" />
+        {turnOffLabel}
       </button>
     </div>
   );

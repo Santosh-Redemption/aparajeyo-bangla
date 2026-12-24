@@ -215,7 +215,7 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     );
     assert.ok(
       collectNodes(colocatedEn).some(
-        (n) => n.textContent === 'Click to view stories at this location'
+        (n) => n.textContent === 'See the stories at this spot'
       )
     );
 
@@ -227,14 +227,14 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     );
     assert.ok(
       collectNodes(colocatedBn).some(
-        (n) => n.textContent === 'এই স্থানের সংবাদগুলো দেখতে ক্লিক করুন'
+        (n) => n.textContent === 'এই স্থানের খবর দেখুন'
       )
     );
 
     const clusterDefault = new FakeElement('div');
     renderNewsClusterTooltip(clusterDefault, { count: 4, language: 'en' }, fakeDoc);
     assert.ok(
-      collectNodes(clusterDefault).some((n) => n.textContent === 'Click to expand cluster')
+      collectNodes(clusterDefault).some((n) => n.textContent === 'Zoom in to see each one')
     );
 
     const clusterExplicit = new FakeElement('div');
@@ -244,7 +244,7 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
       fakeDoc
     );
     assert.ok(
-      collectNodes(clusterExplicit).some((n) => n.textContent === 'Click to expand cluster')
+      collectNodes(clusterExplicit).some((n) => n.textContent === 'Zoom in to see each one')
     );
   });
 
@@ -270,7 +270,7 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     const dcEnNodes = collectNodes(dcEn);
     assert.ok(dcEnNodes.some((n) => n.textContent === 'DC Office · Dhaka'));
     assert.ok(dcEnNodes.some((n) => n.textContent === '50 news stories'));
-    assert.ok(dcEnNodes.some((n) => n.textContent === 'Click to bloom district beats'));
+    assert.ok(dcEnNodes.some((n) => n.textContent === 'See this district\'s news by topic'));
 
     const dcBn = new FakeElement('div');
     renderNewsClusterTooltip(
@@ -281,7 +281,7 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     const dcBnNodes = collectNodes(dcBn);
     assert.ok(dcBnNodes.some((n) => n.textContent === 'জেলা প্রশাসকের কার্যালয় · ঢাকা'));
     assert.ok(dcBnNodes.some((n) => n.textContent === '৫০টি সংবাদ'));
-    assert.ok(dcBnNodes.some((n) => n.textContent === 'বিভাগীয় সংবাদ খুলতে ক্লিক করুন'));
+    assert.ok(dcBnNodes.some((n) => n.textContent === 'বিষয় অনুযায়ী এই জেলার খবর দেখুন'));
     assert.equal(
       dcBnNodes.some((n) => n.className.includes('uppercase') || n.className.includes('tracking-')),
       false,
@@ -297,7 +297,7 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     const beatEnNodes = collectNodes(beatEn);
     assert.ok(beatEnNodes.some((n) => n.textContent === 'Dhaka · Crime'));
     assert.ok(beatEnNodes.some((n) => n.textContent === '4 news stories'));
-    assert.ok(beatEnNodes.some((n) => n.textContent === 'Click to view this beat'));
+    assert.ok(beatEnNodes.some((n) => n.textContent === 'See stories on this topic'));
 
     const beatBn = new FakeElement('div');
     renderNewsClusterTooltip(
@@ -308,7 +308,7 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     const beatBnNodes = collectNodes(beatBn);
     assert.ok(beatBnNodes.some((n) => n.textContent === 'ঢাকা · অপরাধ'));
     assert.ok(beatBnNodes.some((n) => n.textContent === '৪টি সংবাদ'));
-    assert.ok(beatBnNodes.some((n) => n.textContent === 'এই ক্যাটাগরির সংবাদ দেখতে ক্লিক করুন'));
+    assert.ok(beatBnNodes.some((n) => n.textContent === 'এই বিষয়ের খবর দেখুন'));
 
     const beatSingular = new FakeElement('div');
     renderNewsClusterTooltip(
@@ -325,7 +325,7 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
       fakeDoc
     );
     assert.ok(
-      collectNodes(miniOrbitEn).some((n) => n.textContent === 'Click to bloom local beats')
+      collectNodes(miniOrbitEn).some((n) => n.textContent === 'See this area\'s news by topic')
     );
 
     const miniOrbitBn = new FakeElement('div');
@@ -336,7 +336,7 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     );
     assert.ok(
       collectNodes(miniOrbitBn).some(
-        (n) => n.textContent === 'এই এলাকার বিভাগীয় সংবাদ খুলতে ক্লিক করুন'
+        (n) => n.textContent === 'বিষয় অনুযায়ী এই এলাকার খবর দেখুন'
       )
     );
   });
@@ -367,7 +367,7 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     const foodStackEnNodes = collectNodes(foodStackEn);
     assert.ok(foodStackEnNodes.some((n) => n.textContent === 'Dhanmondi 27'));
     assert.ok(foodStackEnNodes.some((n) => n.textContent === '4 food spots'));
-    assert.ok(foodStackEnNodes.some((n) => n.textContent === 'Click to fan food spots'));
+    assert.ok(foodStackEnNodes.some((n) => n.textContent === 'See the food spots here'));
 
     const foodSingularEn = new FakeElement('div');
     renderOverlayGroupTooltip(
@@ -393,7 +393,7 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     assert.ok(foodOrbitBnNodes.some((n) => n.textContent === 'ধানমন্ডি'));
     assert.ok(foodOrbitBnNodes.some((n) => n.textContent === '৯টি খাবারের জায়গা'));
     assert.ok(
-      foodOrbitBnNodes.some((n) => n.textContent === 'খাবারের ধরন খুলতে ক্লিক করুন')
+      foodOrbitBnNodes.some((n) => n.textContent === 'ধরন অনুযায়ী খাবারের জায়গা দেখুন')
     );
     assert.equal(
       foodOrbitBnNodes.some(
@@ -411,7 +411,7 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     );
     const travelStackEnNodes = collectNodes(travelStackEn);
     assert.ok(travelStackEnNodes.some((n) => n.textContent === '3 destinations'));
-    assert.ok(travelStackEnNodes.some((n) => n.textContent === 'Click to fan destinations'));
+    assert.ok(travelStackEnNodes.some((n) => n.textContent === 'See the destinations here'));
 
     const travelSingularEn = new FakeElement('div');
     renderOverlayGroupTooltip(
@@ -430,7 +430,7 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     const travelOrbitBnNodes = collectNodes(travelOrbitBn);
     assert.ok(travelOrbitBnNodes.some((n) => n.textContent === '৭টি ভ্রমণস্থান'));
     assert.ok(
-      travelOrbitBnNodes.some((n) => n.textContent === 'ভ্রমণস্থানের ধরন খুলতে ক্লিক করুন')
+      travelOrbitBnNodes.some((n) => n.textContent === 'ধরন অনুযায়ী ভ্রমণস্থান দেখুন')
     );
 
     const alertStackEn = new FakeElement('div');
@@ -450,7 +450,7 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     assert.ok(
       alertStackEnNodes.some((n) => n.textContent?.includes('Includes extreme/severe alert'))
     );
-    assert.ok(alertStackEnNodes.some((n) => n.textContent === 'Click to fan active alerts'));
+    assert.ok(alertStackEnNodes.some((n) => n.textContent === 'See the active alerts here'));
 
     const alertOrbitBn = new FakeElement('div');
     renderOverlayGroupTooltip(
@@ -469,7 +469,7 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     assert.ok(alertOrbitBnNodes.some((n) => n.textContent === 'জাতীয় সতর্কতা'));
     assert.ok(alertOrbitBnNodes.some((n) => n.textContent === '৮টি চলমান সতর্কতা'));
     assert.ok(
-      alertOrbitBnNodes.some((n) => n.textContent === 'সতর্কতার ধরন খুলতে ক্লিক করুন')
+      alertOrbitBnNodes.some((n) => n.textContent === 'ধরন অনুযায়ী সতর্কতা দেখুন')
     );
     assert.equal(
       alertOrbitBnNodes.some((n) => n.textContent?.includes('জরুরি/গুরুতর সতর্কতা')),
@@ -518,7 +518,7 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
           n.className.includes('text-red-300')
       )
     );
-    assert.ok(severeEnNodes.some((n) => n.textContent === 'Click to expand cluster'));
+    assert.ok(severeEnNodes.some((n) => n.textContent === 'Zoom in to see each one'));
 
     const singleEn = new FakeElement('div');
     renderAlertClusterTooltip(
@@ -544,7 +544,7 @@ describe('mapTooltip escaping & safe DOM rendering', () => {
     assert.ok(
       severeBnNodes.some((n) => n.textContent?.includes('জরুরি/গুরুতর সতর্কতা রয়েছে'))
     );
-    assert.ok(severeBnNodes.some((n) => n.textContent === 'বিস্তারিত দেখতে ক্লিক করুন'));
+    assert.ok(severeBnNodes.some((n) => n.textContent === 'আলাদা করে দেখতে জুম করুন'));
     assert.equal(
       severeBnNodes.some(
         (n) => n.className.includes('uppercase') || n.className.includes('tracking-')

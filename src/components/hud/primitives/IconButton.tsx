@@ -2,6 +2,7 @@
 
 import React, { forwardRef } from 'react';
 import { cn } from '@/lib/utils';
+import { PRESS_CLASS } from './press';
 
 export interface IconButtonProps
   extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label'> {
@@ -51,7 +52,8 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
         aria-label={ariaLabel}
         className={cn(
           'inline-flex items-center justify-center min-h-[44px] min-w-[44px] h-11 w-11 rounded-[var(--radius-hud-control)]',
-          'text-[var(--hud-text)] transition-colors duration-[var(--motion-fast)] cursor-pointer select-none',
+          'text-[var(--hud-text)] cursor-pointer select-none',
+          PRESS_CLASS,
           'hover:bg-slate-900/8 dark:hover:bg-white/10',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
           'disabled:opacity-40 disabled:cursor-not-allowed',

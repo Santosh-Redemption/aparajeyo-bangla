@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { LngLatBounds, type GeoJSONSource, type Map as MapLibreMap } from 'maplibre-gl';
 import { computeV2MapPadding } from '@/components/map/sheetPadding';
 import { resolveV2PanelCamera } from '@/lib/mapPadding';
+import { moveCamera } from '@/lib/moveCamera';
 import { useMapStore } from '@/store/useMapStore';
 import {
   DEVELOPING_EVENT_PINS_SOURCE_ID,
@@ -208,11 +209,10 @@ export function useDevelopingEventLayer({
     });
 
     try {
-      map.flyTo({
+      moveCamera(map, {
         center: step.cluster.coordinates,
         zoom: Math.max(map.getZoom(), 10.5),
         duration: 750,
-        essential: true,
         padding,
       });
     } catch {

@@ -10,6 +10,7 @@ import {
 import { getNewsService, isNewsApiError } from '@/services/newsClient';
 import { computeV2MapPadding } from '@/components/map/sheetPadding';
 import { resolveV2PanelCamera } from '@/lib/mapPadding';
+import { moveCamera } from '@/lib/moveCamera';
 import { useMapStore } from '@/store/useMapStore';
 import {
   EMPTY_GEOJSON,
@@ -166,11 +167,10 @@ export function useNewsPinsSync({
         viewportHeight: containerHeight,
       });
 
-      map.flyTo({
+      moveCamera(map, {
         center: newsFlyToCoordinates,
         zoom: Math.max(map.getZoom(), 11.5),
         duration: 900,
-        essential: true,
         padding,
       });
     }

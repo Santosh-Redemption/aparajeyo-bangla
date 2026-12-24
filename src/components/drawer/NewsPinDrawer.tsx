@@ -6,19 +6,16 @@ import {
   Check,
   Clock,
   ExternalLink,
-  Info,
   MapPin,
   Newspaper,
   RefreshCw,
   Share2,
-  ShieldCheck,
   X,
 } from 'lucide-react';
 import {
   NEWS_CATEGORY_STYLE,
   NEWS_LOCATION_PRECISION_META,
   OUTLET_SCOPE_META,
-  getCorroborationMeta,
   type ArticleSource,
   type NewsPinDetail,
 } from '@/features/news';
@@ -27,7 +24,7 @@ import { districtPcodeToSlug } from '@/lib/districtPcodes';
 import { serializeV2UrlSearch } from '@/lib/mapUrlState';
 import { renderSummaryWithCitations, safeHttpUrl } from '@/lib/newsCitations';
 import { NewsCategoryIcon } from '@/components/news/NewsCategoryIcon';
-import { latinCaps } from '@/i18n/map';
+import { latinCaps, reportedByLabel, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { formatStoryTime } from '@/components/map/banglaTime';
 import { cn } from '@/lib/utils';
@@ -224,6 +221,8 @@ export function NewsPinDrawer({
       })
       .catch((err: unknown) => {
         if (cancelled) return;
+        // Codes and server messages are for us; the drawer says it in the visitor's words
+        console.warn('[news] story failed to load', isNewsApiError(err) ? err.code : err);
         if (cachedNationalDetail) {
           setFetchState({ pinId, retrySeq: seq, detail: cachedNationalDetail, error: null });
           return;
@@ -358,10 +357,6 @@ export function NewsPinDrawer({
     return parts.join(', ');
   }, [detail, isBangla]);
 
-  const corroborationMeta = detail
-    ? getCorroborationMeta(detail.corroboration_index)
-    : null;
-
   if (!isOpen) return null;
 
   return (
@@ -378,7 +373,7 @@ export function NewsPinDrawer({
               tabIndex={-1}
               className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 focus:outline-none"
             >
-              {isBangla ? 'সংবাদ লোড হচ্ছে…' : 'Loading news cluster…'}
+              {t('news.loadingStory', language)}
             </h2>
           )}
 
@@ -503,7 +498,7 @@ export function NewsPinDrawer({
             data-drawer-close
             onClick={handleClose}
             className={drawerCloseButtonClass(isDark)}
-            aria-label="Close news drawer"
+            aria-label={t('drawer.close', language)}
           >
             <X size={18} aria-hidden="true" />
           </button>
@@ -516,7 +511,7 @@ export function NewsPinDrawer({
             <div className="flex flex-col items-center justify-center py-24 gap-3">
               <div className="h-8 w-8 animate-spin motion-reduce:animate-none rounded-full border-2 border-slate-300 border-t-[var(--lens-news)] dark:border-slate-700 dark:border-t-[var(--lens-news)]" />
               <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                {isBangla ? 'সংবাদের তথ্য লোড হচ্ছে…' : 'Loading news intelligence…'}
+                {t('news.loadingStory', language)}
               </p>
             </div>
           )}
@@ -531,25 +526,16 @@ export function NewsPinDrawer({
                 )}
               />
               <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                {error.kind === 'not_found'
-                  ? isBangla
-                    ? 'এই সংবাদটি আর পাওয়া যাচ্ছে না।'
-                    : 'This news cluster is no longer available.'
-                  : error.kind === 'unconfigured'
-                  ? isBangla
-                    ? 'সংবাদ API সংযুক্ত নয়।'
-                    : 'News API endpoint is not configured.'
-                  : error.message}
+                {t(error.kind === 'not_found' ? 'news.storyGone' : 'news.storyFailed', language)}
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">{error.code}</p>
-              {error.kind === 'retryable' && (
+              {(error.kind === 'retryable' || error.kind === 'generic') && (
                 <button
                   type="button"
                   onClick={() => setRetrySeq((n) => n + 1)}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[var(--lens-news)] hover:opacity-90 text-white dark:text-slate-950 transition-opacity duration-[var(--motion-fast)] cursor-pointer"
                 >
                   <RefreshCw size={13} />
-                  <span>{isBangla ? 'আবার চেষ্টা করুন' : 'Retry'}</span>
+                  <span>{t('drawer.retry', language)}</span>
                 </button>
               )}
             </div>
@@ -557,7 +543,7 @@ export function NewsPinDrawer({
 
           {detail && (
             <>
-              {/* Corroboration Index & Event Time Strip */}
+              {/* Who reported it & when */}
               <div
                 className={cn(
                   'rounded-xl border p-3.5 space-y-2.5',
@@ -567,27 +553,10 @@ export function NewsPinDrawer({
                 )}
               >
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2">
-                    {corroborationMeta?.tone === 'slate' ? (
-                      <Info size={16} className={corroborationMeta.iconClass} />
-                    ) : (
-                      <ShieldCheck
-                        size={16}
-                        className={corroborationMeta?.iconClass ?? 'text-emerald-600'}
-                      />
-                    )}
-                    <span className="text-xs font-bold tabular-nums">
-                      {isBangla ? 'সহ-প্রতিবেদন সূচক' : 'Corroboration Index'}:{' '}
-                      <span className={corroborationMeta?.textClass ?? 'text-slate-700'}>
-                        {Math.round(detail.corroboration_index)}/100
-                      </span>
-                    </span>
-                    {corroborationMeta && (
-                      <span className={cn('text-[10px] font-semibold', corroborationMeta.textClass)}>
-                        ({isBangla ? corroborationMeta.label_bn : corroborationMeta.label_en})
-                      </span>
-                    )}
-                  </div>
+                  <span className="inline-flex items-center gap-2 text-xs font-bold tabular-nums">
+                    <Newspaper size={16} className="text-[var(--hud-text-muted)]" aria-hidden="true" />
+                    {reportedByLabel(detail.sources, language)}
+                  </span>
 
                   <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                     <Clock size={12} className="shrink-0" />
@@ -665,7 +634,7 @@ export function NewsPinDrawer({
               {detail.fact_attributions.length > 0 && (
                 <div className="space-y-2.5">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    {isBangla ? 'তথ্য যাচাই ও সূত্র' : 'Verified Claims & Attribution'}
+                    {t('news.agreedFacts', language)}
                   </h3>
                   <div className="space-y-2">
                     {detail.fact_attributions.map((fact, idx) => (

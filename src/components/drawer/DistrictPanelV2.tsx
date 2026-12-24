@@ -16,6 +16,7 @@ import {
   MapPin,
   Newspaper,
   Phone,
+  RefreshCw,
   Shield,
   Stamp,
   Utensils,
@@ -32,6 +33,7 @@ import {
   type MapRegistryEntry,
 } from '@/features/map/registry';
 import { getDistrictDetails } from '@/services/dataService';
+import { getCivicInfo } from '@/data/mockData';
 import { getFoodService } from '@/services/foodClient';
 import { DistrictFoodCommunity } from '@/features/food/ui';
 import { getReviewerToken } from '@/lib/reviewerToken';
@@ -62,8 +64,10 @@ import {
   isPresentValue,
 } from '@/lib/panelHelpers';
 import {
+  formatCappedCount,
   formatNumber,
   formatRelativeTime,
+  localizeDigits,
   severityLabel,
   t,
   type MapCopyKey,
@@ -71,7 +75,7 @@ import {
 import { useFitDistrictBounds } from '@/components/map/MapContext';
 import { useMapStore, type PanelSection } from '@/store/useMapStore';
 import { useProgressionStore } from '@/store/useProgressionStore';
-import type { DistrictDetail, SeverityLevel } from '@/types';
+import type { DistrictDetail, Language, SeverityLevel } from '@/types';
 import { DistrictBannerArt } from './DistrictBannerArt';
 import { NewsAggregatorTab } from './NewsAggregatorTab';
 import { WeatherTab } from './WeatherTab';
@@ -154,9 +158,90 @@ function CardSectionHeader({
   );
 }
 
+/** How long a load may take before the card says the service is waking up. */
+const SLOW_LOAD_MS = 4000;
+
+/** True once the load named by `key` has been running for a while. `null` means nothing is loading. */
+function useSlowLoad(key: string | null): boolean {
+  const [slowKey, setSlowKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (!key) return;
+    const timer = window.setTimeout(() => setSlowKey(key), SLOW_LOAD_MS);
+    return () => window.clearTimeout(timer);
+  }, [key]);
+  return key !== null && slowKey === key;
+}
+
+/** Needs no server, so it stays on the card whatever else failed to load. */
+function EmergencyHelplines({
+  numbers,
+  language,
+}: {
+  numbers: DistrictDetail['civic']['emergencyNumbers'];
+  language: Language;
+}) {
+  return (
+    <section className={cn(CARD_SURFACE_CLASS, 'p-4 space-y-2')}>
+      <CardSectionHeader
+        icon={Phone}
+        iconClassName="text-[var(--alert-critical)]"
+        title={t('overview.emergencyHotlines', language)}
+      />
+      <div className="divide-y divide-[var(--hud-border)]">
+        {numbers
+          .filter((entry) => isPresentValue(entry.number))
+          .map((entry) => (
+            <a
+              key={entry.number}
+              href={`tel:${entry.number}`}
+              className="-mx-2 flex min-h-[44px] items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm transition-colors duration-150 hover:bg-slate-900/5 dark:hover:bg-white/8 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+            >
+              <span className="font-medium text-[var(--hud-text)] truncate">
+                {language === 'bn' ? entry.labelBn : entry.label}
+              </span>
+              <span className="font-mono text-xs font-semibold tabular-nums text-[var(--map-brand)] shrink-0">
+                {localizeDigits(entry.number, language)}
+              </span>
+            </a>
+          ))}
+      </div>
+    </section>
+  );
+}
+
+/** A failed load, said plainly, with a way to try again. */
+function LoadFailed({
+  message,
+  language,
+  onRetry,
+  testId,
+}: {
+  message: string;
+  language: Language;
+  onRetry: () => void;
+  testId: string;
+}) {
+  return (
+    <div role="alert" data-testid={testId} className={cn(CARD_SURFACE_CLASS, 'p-5 text-center space-y-3')}>
+      <p className="text-sm font-semibold text-[var(--hud-text)]">{message}</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-hud-control)] px-4 text-sm font-semibold text-white dark:text-slate-950 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]"
+        style={{ backgroundColor: 'var(--map-brand)' }}
+      >
+        <RefreshCw size={14} aria-hidden="true" />
+        <span>{t('drawer.retry', language)}</span>
+      </button>
+    </div>
+  );
+}
+
 interface DistrictFoodSummary {
   pcode: string;
   totalCount: number;
+  /** The server cut the list short, so `totalCount` is a floor. */
+  truncated: boolean;
   topGroups: Array<{ groupId: FoodGroupId; count: number }>;
   failed: boolean;
 }
@@ -164,6 +249,7 @@ interface DistrictFoodSummary {
 interface DistrictTravelSummary {
   pcode: string;
   totalCount: number;
+  truncated: boolean;
   topCategories: Array<{ category: TravelCategory; count: number }>;
   failed: boolean;
 }
@@ -268,6 +354,7 @@ export function DistrictPanelV2({
     code: string;
     data: DistrictDetail | null;
   } | null>(null);
+  const [detailSeq, setDetailSeq] = useState(0);
 
   useEffect(() => {
     if (!selectedDistrictCode) return;
@@ -286,7 +373,7 @@ export function DistrictPanelV2({
     return () => {
       cancelled = true;
     };
-  }, [selectedDistrictCode]);
+  }, [selectedDistrictCode, detailSeq]);
 
   const detail =
     selectedDistrictCode && loadedDetail?.code === selectedDistrictCode
@@ -295,6 +382,11 @@ export function DistrictPanelV2({
   const loading = Boolean(
     selectedDistrictCode && loadedDetail?.code !== selectedDistrictCode
   );
+  const detailFailed = Boolean(selectedDistrictCode && !loading && !detail);
+  const retryDetail = () => {
+    setLoadedDetail(null);
+    setDetailSeq((n) => n + 1);
+  };
 
   // Async district food summary via getFoodService()
   const districtPcode = selectedDistrictCode
@@ -306,6 +398,7 @@ export function DistrictPanelV2({
   // Fetched with the panel, whatever the section: the tab badge shows the count
   const shouldFetchFoodSummary =
     isPanelOpen && Boolean(districtPcode) && foodStatus !== 'hidden';
+  const [foodSeq, setFoodSeq] = useState(0);
 
   useEffect(() => {
     if (!shouldFetchFoodSummary || !districtPcode) return;
@@ -317,6 +410,7 @@ export function DistrictPanelV2({
           setLoadedFood({
             pcode: districtPcode,
             totalCount: fc.metadata.total_count,
+            truncated: fc.metadata.truncated,
             topGroups: getTopFoodGroups(fc.features, 3),
             failed: false,
           });
@@ -327,6 +421,7 @@ export function DistrictPanelV2({
           setLoadedFood({
             pcode: districtPcode,
             totalCount: 0,
+            truncated: false,
             topGroups: [],
             failed: true,
           });
@@ -335,7 +430,7 @@ export function DistrictPanelV2({
     return () => {
       cancelled = true;
     };
-  }, [shouldFetchFoodSummary, districtPcode]);
+  }, [shouldFetchFoodSummary, districtPcode, foodSeq]);
 
   const foodSummary =
     districtPcode && loadedFood?.pcode === districtPcode ? loadedFood : null;
@@ -350,6 +445,7 @@ export function DistrictPanelV2({
 
   const shouldFetchTravelSummary =
     isPanelOpen && Boolean(districtPcode) && travelStatus !== 'hidden';
+  const [travelSeq, setTravelSeq] = useState(0);
 
   useEffect(() => {
     if (!shouldFetchTravelSummary || !districtPcode) return;
@@ -361,6 +457,7 @@ export function DistrictPanelV2({
           setLoadedTravel({
             pcode: districtPcode,
             totalCount: fc.metadata.total_count,
+            truncated: fc.metadata.truncated,
             topCategories: getTopTravelCategories(fc.features, 3),
             failed: false,
           });
@@ -371,6 +468,7 @@ export function DistrictPanelV2({
           setLoadedTravel({
             pcode: districtPcode,
             totalCount: 0,
+            truncated: false,
             topCategories: [],
             failed: true,
           });
@@ -379,7 +477,7 @@ export function DistrictPanelV2({
     return () => {
       cancelled = true;
     };
-  }, [shouldFetchTravelSummary, districtPcode]);
+  }, [shouldFetchTravelSummary, districtPcode, travelSeq]);
 
   const travelSummary =
     districtPcode && loadedTravel?.pcode === districtPcode ? loadedTravel : null;
@@ -388,6 +486,9 @@ export function DistrictPanelV2({
       districtPcode &&
       loadedTravel?.pcode !== districtPcode
   );
+
+  const foodSlow = useSlowLoad(foodLoading ? `${districtPcode}:${foodSeq}` : null);
+  const travelSlow = useSlowLoad(travelLoading ? `${districtPcode}:${travelSeq}` : null);
 
   // The map loads the day's news only for the News lens or tab. Until then, ask for this district's
   // own count, so the News badge is right whichever section opens first.
@@ -534,7 +635,9 @@ export function DistrictPanelV2({
   );
 
   /** Counts for the tab badges, with the copy that names them. A count still loading has no badge. */
-  const tabCounts: Partial<Record<PanelSection, { n: number; summaryKey: MapCopyKey }>> = {};
+  const tabCounts: Partial<
+    Record<PanelSection, { n: number; summaryKey: MapCopyKey; truncated?: boolean }>
+  > = {};
   if (detail) {
     if (alertsTabCount !== null) {
       tabCounts.alerts = { n: alertsTabCount, summaryKey: 'panel.summary.alerts' };
@@ -544,10 +647,18 @@ export function DistrictPanelV2({
     }
   }
   if (foodSummary && !foodSummary.failed) {
-    tabCounts.food = { n: foodSummary.totalCount, summaryKey: 'panel.summary.food' };
+    tabCounts.food = {
+      n: foodSummary.totalCount,
+      truncated: foodSummary.truncated,
+      summaryKey: 'panel.summary.food',
+    };
   }
   if (travelSummary && !travelSummary.failed) {
-    tabCounts.travel = { n: travelSummary.totalCount, summaryKey: 'panel.summary.travel' };
+    tabCounts.travel = {
+      n: travelSummary.totalCount,
+      truncated: travelSummary.truncated,
+      summaryKey: 'panel.summary.travel',
+    };
   }
 
   // Choosing Food, Travel, News or Alerts also puts that district's pins on the map. Only a tab
@@ -884,7 +995,9 @@ export function DistrictPanelV2({
                       {!isOverview && <span>{label}</span>}
                       {count && (
                         <span className="sr-only">
-                          {`, ${t(count.summaryKey, language, { n: count.n })}`}
+                          {`, ${t(count.summaryKey, language, {
+                            n: formatCappedCount(count.n, Boolean(count.truncated), language),
+                          })}`}
                         </span>
                       )}
                       {count && (
@@ -942,35 +1055,27 @@ export function DistrictPanelV2({
             </div>
           )}
 
+          {/* The district itself did not load: say so, and keep the helplines, which need no server */}
+          {detailFailed && selectedDistrictCode && (
+            <div data-testid="district-load-failed" className="space-y-3 pb-4">
+              <LoadFailed
+                testId="district-load-error"
+                message={t('panel.loadFailed', language, { district: loadingDistrictName })}
+                language={language}
+                onRetry={retryDetail}
+              />
+              <EmergencyHelplines
+                numbers={getCivicInfo(selectedDistrictCode).emergencyNumbers}
+                language={language}
+              />
+            </div>
+          )}
+
           {/* Overview Tab */}
           {!loading && detail && activeSection === 'overview' && (
             <div data-testid="district-section-overview" className="space-y-3 pb-4">
               {detail.civic.emergencyNumbers.length > 0 && (
-                <section className={cn(CARD_SURFACE_CLASS, 'p-4 space-y-2')}>
-                  <CardSectionHeader
-                    icon={Phone}
-                    iconClassName="text-[var(--alert-critical)]"
-                    title={t('overview.emergencyHotlines', language)}
-                  />
-                  <div className="divide-y divide-[var(--hud-border)]">
-                    {detail.civic.emergencyNumbers
-                      .filter((entry) => isPresentValue(entry.number))
-                      .map((entry) => (
-                        <a
-                          key={entry.number}
-                          href={`tel:${entry.number}`}
-                          className="-mx-2 flex min-h-[44px] items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm transition-colors duration-150 hover:bg-slate-900/5 dark:hover:bg-white/8 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
-                        >
-                          <span className="font-medium text-[var(--hud-text)] truncate">
-                            {language === 'bn' ? entry.labelBn : entry.label}
-                          </span>
-                          <span className="font-mono text-xs font-semibold tabular-nums text-[var(--map-brand)] shrink-0">
-                            {entry.number}
-                          </span>
-                        </a>
-                      ))}
-                  </div>
-                </section>
+                <EmergencyHelplines numbers={detail.civic.emergencyNumbers} language={language} />
               )}
 
               {detail.civic.notices.length > 0 && (
@@ -1041,12 +1146,11 @@ export function DistrictPanelV2({
 
               {hasLiveNewsApi ? (
                 <>
-                  {alertsStoreStatus.unsupported ? (
+                  {alertsStoreStatus.unsupported ||
+                  (alertsStoreStatus.error !== null && liveDistrictAlerts.length === 0) ? (
                     <div className={cn(CARD_SURFACE_CLASS, 'p-5 text-center space-y-2')}>
                       <p className="text-sm font-semibold text-[var(--hud-text)]">
-                        {isBangla
-                          ? 'এই সার্ভারে সরকারি সতর্কতা এখনো সক্রিয় নয়'
-                          : 'Official alerts are not enabled on this server yet'}
+                        {t('alerts.unavailable', language)}
                       </p>
                       {portalAlertsHref && (
                         <a
@@ -1262,7 +1366,7 @@ export function DistrictPanelV2({
           )}
 
           {/* Food Tab */}
-          {!loading && detail && activeSection === 'food' && (
+          {!loading && activeSection === 'food' && (
             <div data-testid="district-section-food" className="space-y-4 pb-4">
               {districtPcode && (
                 <DistrictFoodCommunity
@@ -1277,9 +1381,26 @@ export function DistrictPanelV2({
                   {foodLoading && (
                     <div role="status" className="space-y-2.5">
                       <span className="sr-only">{t('food.loadingPlaces', language)}</span>
+                      {foodSlow && (
+                        <p className="text-xs font-medium text-[var(--hud-text-muted)]">
+                          {t('food.waking', language)}
+                        </p>
+                      )}
                       <div className="h-12 rounded-xl bg-slate-200/80 dark:bg-slate-800/80 animate-pulse motion-reduce:animate-none" />
                       <div className="h-24 rounded-xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse motion-reduce:animate-none" />
                     </div>
+                  )}
+
+                  {!foodLoading && foodSummary?.failed && (
+                    <LoadFailed
+                      testId="district-food-error"
+                      message={t('food.summaryFailed', language)}
+                      language={language}
+                      onRetry={() => {
+                        setLoadedFood(null);
+                        setFoodSeq((n) => n + 1);
+                      }}
+                    />
                   )}
 
                   {!foodLoading && foodSummary && !foodSummary.failed && (
@@ -1289,7 +1410,9 @@ export function DistrictPanelV2({
                           {t('lens.food', language)}
                         </span>
                         <span className="text-lg font-bold tabular-nums text-[var(--hud-text)]">
-                          {t('food.placesCount', language, { n: foodSummary.totalCount })}
+                          {t('food.placesCount', language, {
+                            n: formatCappedCount(foodSummary.totalCount, foodSummary.truncated, language),
+                          })}
                         </span>
                       </div>
 
@@ -1348,14 +1471,31 @@ export function DistrictPanelV2({
           )}
 
           {/* Travel Tab */}
-          {!loading && detail && activeSection === 'travel' && (
+          {!loading && activeSection === 'travel' && (
             <div data-testid="district-section-travel" className="space-y-4 pb-4">
               {travelLoading && (
                 <div role="status" className="space-y-2.5">
                   <span className="sr-only">{t('travel.loadingPlaces', language)}</span>
+                  {travelSlow && (
+                    <p className="text-xs font-medium text-[var(--hud-text-muted)]">
+                      {t('travel.waking', language)}
+                    </p>
+                  )}
                   <div className="h-12 rounded-xl bg-slate-200/80 dark:bg-slate-800/80 animate-pulse motion-reduce:animate-none" />
                   <div className="h-24 rounded-xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse motion-reduce:animate-none" />
                 </div>
+              )}
+
+              {!travelLoading && travelSummary?.failed && (
+                <LoadFailed
+                  testId="district-travel-error"
+                  message={t('travel.summaryFailed', language)}
+                  language={language}
+                  onRetry={() => {
+                    setLoadedTravel(null);
+                    setTravelSeq((n) => n + 1);
+                  }}
+                />
               )}
 
               {!travelLoading && travelSummary && !travelSummary.failed && (
@@ -1365,7 +1505,9 @@ export function DistrictPanelV2({
                       {t('lens.travel', language)}
                     </span>
                     <span className="text-lg font-bold tabular-nums text-[var(--hud-text)]">
-                      {t('travel.placesCount', language, { n: travelSummary.totalCount })}
+                      {t('travel.placesCount', language, {
+                        n: formatCappedCount(travelSummary.totalCount, travelSummary.truncated, language),
+                      })}
                     </span>
                   </div>
 

@@ -7,17 +7,14 @@ import {
   ChevronUp,
   Clock,
   ExternalLink,
-  Info,
   MapPin,
   Radio,
-  ShieldCheck,
   X,
 } from 'lucide-react';
 import {
   NEWS_CATEGORY_STYLE,
   NEWS_LOCATION_PRECISION_META,
   OUTLET_SCOPE_META,
-  getCorroborationMeta,
   type ArticleSource,
   type DevelopingEventDevelopmentItem,
   type DevelopingEventSummary,
@@ -25,7 +22,7 @@ import {
 import { getPortalClusterUrl, getPortalEventUrl } from '@/services/newsClient';
 import { renderSummaryWithCitations, safeHttpUrl } from '@/lib/newsCitations';
 import { NewsCategoryIcon } from '@/components/news/NewsCategoryIcon';
-import { formatNumber } from '@/i18n/map';
+import { formatNumber, reportedByLabel, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { formatStoryTime } from '@/components/map/banglaTime';
 import { cn } from '@/lib/utils';
@@ -223,7 +220,7 @@ function StepInlineEvidence({
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1 font-semibold text-[var(--hud-text)] underline decoration-slate-400/70 underline-offset-2 hover:decoration-current"
         >
-          <span>{isBn ? 'পোর্টালে এই আপডেট পড়ুন' : 'Read this cluster on Portal'}</span>
+          <span>{isBn ? 'পোর্টালে এই আপডেট পড়ুন' : 'Read this update on Portal'}</span>
           <ExternalLink size={11} aria-hidden="true" />
         </a>
       )}
@@ -416,7 +413,7 @@ export function DevelopingEventDrawer({
               className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--hud-text)] underline decoration-slate-400/70 underline-offset-2 hover:decoration-current"
             >
               <span>
-                {isBn ? 'পোর্টালে পূর্ণ বিবরণ দেখুন' : 'Open Full Dossier on Portal'}
+                {t('news.readFullStory', isBn ? 'bn' : 'en')}
               </span>
               <ExternalLink size={12} aria-hidden="true" />
             </a>
@@ -611,27 +608,9 @@ export function DevelopingEventDrawer({
                             {isBn ? catMeta.label_bn : catMeta.label_en}
                           </span>
 
-                          {(() => {
-                            const corrMeta = getCorroborationMeta(cluster.corroboration_index);
-                            const ScoreIcon = corrMeta.tone === 'slate' ? Info : ShieldCheck;
-                            return (
-                              <span
-                                className={cn(
-                                  'inline-flex items-center gap-0.5 font-medium tabular-nums',
-                                  corrMeta.textClass
-                                )}
-                              >
-                                <ScoreIcon
-                                  size={11}
-                                  className={corrMeta.iconClass}
-                                  aria-hidden="true"
-                                />
-                                {isBn
-                                  ? formatNumber(Math.round(cluster.corroboration_index), 'bn')
-                                  : Math.round(cluster.corroboration_index)}
-                              </span>
-                            );
-                          })()}
+                          <span className="font-medium tabular-nums">
+                            {reportedByLabel(cluster.sources, isBn ? 'bn' : 'en')}
+                          </span>
                         </div>
                       </div>
 
@@ -664,7 +643,7 @@ export function DevelopingEventDrawer({
           >
             <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--hud-text-muted)]">
               <CheckCircle2 size={13} aria-hidden="true" />
-              <span>{isBn ? 'যাচাইকৃত মূল তথ্য' : 'Verified Event Claims'}</span>
+              <span>{t('news.agreedFacts', isBn ? 'bn' : 'en')}</span>
             </div>
             <ul className="space-y-1.5 text-xs">
               {detail.fact_attributions.map((fact, idx) => (

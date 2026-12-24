@@ -2,6 +2,7 @@
 
 import React, { forwardRef } from 'react';
 import { cn } from '@/lib/utils';
+import { PRESS_CLASS } from './press';
 
 export interface SwitchProps
   extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onChange' | 'role'> {
@@ -39,7 +40,8 @@ export const Switch = forwardRef<HTMLButtonElement, SwitchProps>(function Switch
       }}
       className={cn(
         'inline-flex items-center justify-between gap-3 min-h-[44px] px-2 rounded-[var(--radius-hud-control)]',
-        'text-sm font-medium text-[var(--hud-text)] cursor-pointer select-none transition-colors duration-[var(--motion-fast)]',
+        'text-sm font-medium text-[var(--hud-text)] cursor-pointer select-none',
+        PRESS_CLASS,
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
         'disabled:opacity-40 disabled:cursor-not-allowed',
         className

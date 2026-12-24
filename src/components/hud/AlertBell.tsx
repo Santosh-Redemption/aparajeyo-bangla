@@ -215,12 +215,10 @@ export default function AlertBell({
         {/* Alert Rows */}
         {hasLiveNewsApi ? (
           <>
-            {alertsStoreStatus.unsupported ? (
+            {alertsStoreStatus.unsupported || (alertsStoreStatus.error !== null && count === 0) ? (
               <div className="px-4 py-5 text-center text-xs text-[var(--hud-text-muted)] space-y-1">
                 <p className="font-medium text-[var(--hud-text)]">
-                  {isBn
-                    ? 'এই সার্ভারে এখনো সরকারি সতর্কতা চালু হয়নি'
-                    : 'Official alerts are not enabled on this server yet'}
+                  {t('alerts.unavailable', language)}
                 </p>
               </div>
             ) : count === 0 ? (

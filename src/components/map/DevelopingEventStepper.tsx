@@ -2,7 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { CalendarDays, X } from 'lucide-react';
-import { formatNumber } from '@/i18n/map';
+import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { ScrollRail } from '@/components/hud/primitives';
 import { cn } from '@/lib/utils';
@@ -139,7 +139,7 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
           type="button"
           data-testid="exit-event-mode"
           onClick={exitDevelopingEvent}
-          aria-label={inColumn ? (isBn ? 'ইভেন্ট ছাড়ুন' : 'Exit Event Mode') : undefined}
+          aria-label={inColumn ? t('news.backToAll', isBn ? 'bn' : 'en') : undefined}
           className={cn(
             'inline-flex shrink-0 items-center justify-center gap-1 rounded-[8px] border text-xs font-semibold transition-colors duration-[var(--motion-fast)] cursor-pointer',
             inColumn ? 'h-11 w-11' : 'px-2.5 py-1',
@@ -150,7 +150,7 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
           )}
         >
           <X size={13} aria-hidden="true" />
-          {!inColumn && <span>{isBn ? 'ইভেন্ট ছাড়ুন' : 'Exit Event Mode'}</span>}
+          {!inColumn && <span>{t('news.backToAll', isBn ? 'bn' : 'en')}</span>}
         </button>
       </div>
     </div>

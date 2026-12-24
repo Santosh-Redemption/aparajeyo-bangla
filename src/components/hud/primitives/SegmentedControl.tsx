@@ -2,6 +2,7 @@
 
 import React, { useRef } from 'react';
 import { cn } from '@/lib/utils';
+import { PRESS_CLASS } from './press';
 
 export interface SegmentedOption<T extends string> {
   value: T;
@@ -117,7 +118,8 @@ export function SegmentedControl<T extends string>({
             className={cn(
               'inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-[var(--radius-hud-control)]',
               fullWidth ? 'flex-1 min-w-0 px-2.5' : 'px-2.5 sm:px-3.5',
-              'text-sm font-semibold whitespace-nowrap transition-colors duration-[var(--motion-fast)] cursor-pointer select-none',
+              'text-sm font-semibold whitespace-nowrap cursor-pointer select-none',
+              PRESS_CLASS,
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
               selected
                 ? opt.activeClassName ?? 'bg-[var(--hud-text)] text-[var(--bg-primary)]'

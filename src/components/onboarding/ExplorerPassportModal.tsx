@@ -356,12 +356,6 @@ export function ExplorerPassportModal() {
     setPulseSelectedId(optionId);
     const isCorrect = optionId === livePulse.correctId;
     recordLivePulseAnswer(isCorrect);
-    if (isCorrect) {
-      window.setTimeout(() => {
-        setPassportOpen(false);
-        selectDistrict(livePulse.targetSlug, 'map');
-      }, 900);
-    }
   };
 
   const handleCopyCode = async () => {
@@ -785,6 +779,16 @@ export function ExplorerPassportModal() {
                                 answer: livePulse.correctLabel,
                               })}
                       </p>
+                    )}
+                    {pulseSelectedId !== null && dailyQuests.livePulseCorrect && (
+                      <button
+                        type="button"
+                        data-testid="pulse-see-on-map"
+                        onClick={() => handleDistrictClick(livePulse.targetSlug)}
+                        className="mt-2 inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-lg border border-[var(--hud-border)] px-3 text-xs font-semibold text-[var(--hud-text)] hover:border-[var(--map-brand)] focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+                      >
+                        {t('pulse.seeOnMap', language)}
+                      </button>
                     )}
                   </section>
                 </div>

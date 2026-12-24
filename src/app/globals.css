@@ -408,9 +408,19 @@
 }
 
 .maplibregl-ctrl-attrib {
-  font-size: 9px !important;
+  font-size: 11px !important;
   line-height: 1.25;
-  opacity: 0.78;
+}
+/* A legal credit: quiet, but readable in both themes. MapLibre's own sheet paints it white. */
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background-color: var(--hud-bg);
+  color: var(--hud-text-muted);
+}
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+.dark .maplibregl-ctrl-attrib-button {
+  filter: invert(1);
 }
 .maplibregl-ctrl-attrib:not(.maplibregl-compact) {
   padding: 0 4px;

@@ -277,9 +277,9 @@ export function renderFoodPinTooltip<TNode extends TooltipElementLike<TNode> = H
     'div',
     'text-[11px] text-slate-400 mt-1 flex items-center gap-2 tabular-nums'
   );
-  statsRow.appendChild(makeEl(doc, 'span', '', data.viewCountLabel));
+  if (data.viewCountLabel) statsRow.appendChild(makeEl(doc, 'span', '', data.viewCountLabel));
   if (data.ratingLabel) {
-    statsRow.appendChild(makeEl(doc, 'span', 'text-slate-600', '·'));
+    if (data.viewCountLabel) statsRow.appendChild(makeEl(doc, 'span', 'text-slate-600', '·'));
     statsRow.appendChild(
       makeEl(doc, 'span', 'text-amber-400 font-semibold tabular-nums', `★ ${data.ratingLabel}`)
     );
@@ -354,9 +354,9 @@ export function renderTravelPinTooltip<TNode extends TooltipElementLike<TNode> =
     'div',
     'text-[11px] text-slate-400 mt-1 flex items-center gap-2 tabular-nums'
   );
-  statsRow.appendChild(makeEl(doc, 'span', '', data.viewCountLabel));
+  if (data.viewCountLabel) statsRow.appendChild(makeEl(doc, 'span', '', data.viewCountLabel));
   if (data.ratingLabel) {
-    statsRow.appendChild(makeEl(doc, 'span', 'text-slate-600', '·'));
+    if (data.viewCountLabel) statsRow.appendChild(makeEl(doc, 'span', 'text-slate-600', '·'));
     statsRow.appendChild(
       makeEl(doc, 'span', 'text-amber-400 font-semibold tabular-nums', `★ ${data.ratingLabel}`)
     );

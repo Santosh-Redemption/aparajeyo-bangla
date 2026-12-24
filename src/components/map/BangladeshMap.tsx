@@ -91,6 +91,11 @@ export default function BangladeshMap() {
   const mapRef = useRef<MapLibreMap | null>(null);
   const [mapInstance, setMapInstanceState] = useState<MapLibreMap | null>(null);
   const [districtsReady, setDistrictsReady] = useState(false);
+  const publishDistrictsReady = useMapStore((s) => s.setDistrictsReady);
+  useEffect(() => {
+    publishDistrictsReady(districtsReady);
+    return () => publishDistrictsReady(false);
+  }, [districtsReady, publishDistrictsReady]);
   const [isThemeFading, setIsThemeFading] = useState(false);
   const setContextMap = useSetMapInstance();
 

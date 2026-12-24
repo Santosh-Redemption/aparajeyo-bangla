@@ -86,6 +86,8 @@ export interface FoodPinsStatus {
   loading: boolean;
   totalCount: number;
   truncated: boolean;
+  /** True when the pins are the curated national set, not every place in a district or view. */
+  featured?: boolean;
   datasetVersion: string | null;
   attributionText: string | null;
   staleCode: FoodClientErrorCode | null;
@@ -333,6 +335,9 @@ export interface MapState {
   setFoodPinsStatus: (patch: Partial<FoodPinsStatus>) => void;
   triggerFoodReload: () => void;
   setFoodToastMessage: (msg: string | null) => void;
+  /** The district borders are drawn: what points at the map can start. */
+  districtsReady: boolean;
+  setDistrictsReady: (ready: boolean) => void;
 
   // Travel overlay actions (v0.1)
   openTravelPin: (pinId: string, coords?: LngLat | null) => void;
@@ -1287,6 +1292,8 @@ export const useMapStore = create<MapState>((set, get) => ({
     })),
   triggerFoodReload: () =>
     set((state) => ({ foodReloadNonce: state.foodReloadNonce + 1 })),
+  districtsReady: false,
+  setDistrictsReady: (districtsReady) => set({ districtsReady }),
   setFoodToastMessage: (foodToastMessage) => set({ foodToastMessage }),
 
   // ── Travel Overlay Actions (v0.1) ───────────────────────────────────────

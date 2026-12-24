@@ -8,7 +8,7 @@ import {
 } from '@/features/food';
 import { FOOD_SORT_META } from '@/lib/foodFormat';
 import { getDistrictName } from '@/lib/geo/districtCodes';
-import { formatCompactNumber, formatDecimal, formatNumber, t } from '@/i18n/map';
+import { formatCappedCount, formatCompactNumber, formatDecimal, formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 
@@ -153,7 +153,19 @@ export function FoodRankedList() {
           <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
             {foodPinsStatus.loading
               ? t('panel.loading', language)
-              : t('food.placesCount', language, { n: scopedPins.length })}
+              : t(
+                  foodPinsStatus.featured && !foodPinsStatus.truncated && foodColocatedFilterIds === null
+                    ? 'food.featuredCount'
+                    : 'food.placesCount',
+                  language,
+                  {
+                    n: formatCappedCount(
+                      scopedPins.length,
+                      foodPinsStatus.truncated && foodColocatedFilterIds === null,
+                      language
+                    ),
+                  }
+                )}
           </p>
         </div>
 
@@ -229,14 +241,17 @@ export function FoodRankedList() {
                       <div className="mt-1 flex items-center flex-wrap gap-x-2.5 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
                         <span>{isBn ? style.label_bn : style.label_en}</span>
 
-                        {/* View count badge (properties.view_count is always a number) */}
-                        <span
-                          className="inline-flex items-center gap-1 tabular-nums text-slate-600 dark:text-slate-300"
-                          title={`${formatNumber(properties.view_count, language)} ${t('food.viewsUnit', language)}`}
-                        >
-                          <Eye size={11} className="shrink-0 text-slate-400" />
-                          <span>{formatCompactNumber(properties.view_count, language)}</span>
-                        </span>
+                        {/* YouTube views of the place's videos, so only where there is a video */}
+                        {properties.has_video && (
+                          <span
+                            className="inline-flex items-center gap-1 tabular-nums text-slate-600 dark:text-slate-300"
+                            title={`${formatNumber(properties.view_count, language)} ${t('food.viewsUnit', language)}`}
+                          >
+                            <Eye size={11} className="shrink-0 text-slate-400" />
+                            <span>{formatCompactNumber(properties.view_count, language)}</span>
+                            <span className="sr-only">{t('food.viewsUnit', language)}</span>
+                          </span>
+                        )}
 
                         {/* Rating badge (shown only when rating !== null) */}
                         {properties.rating !== null && (

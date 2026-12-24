@@ -3,7 +3,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
-import { Globe, Moon, MoreHorizontal, Sun } from 'lucide-react';
+import { Globe, MoreHorizontal, SunMoon } from 'lucide-react';
 import { ChatPanel, type Navigate } from '@/features/chatbot';
 import { CompanionDock } from '@/components/companion';
 import { useMapStore } from '@/store/useMapStore';
@@ -43,7 +43,7 @@ import {
   LanguagePillToggle,
   LanguagePillVisual,
   ThemePillToggle,
-  ThemePillVisual,
+  ThemeChoiceVisual,
 } from '@/components/shared/TactileToggles';
 
 const MapControls = dynamic(() => import('@/components/map/MapControls'), {
@@ -1052,14 +1052,10 @@ export default function MapHudV2({
                       )}
                     >
                       <span className="flex items-center gap-2">
-                        {isDark ? (
-                          <Sun size={16} className="text-amber-400" />
-                        ) : (
-                          <Moon size={16} className="text-[var(--hud-text-muted)]" />
-                        )}
+                        <SunMoon size={16} className="text-[var(--hud-text-muted)]" />
                         <span>{t('hud.themeLabel', language)}</span>
                       </span>
-                      <ThemePillVisual isDark={isDark} size="sm" />
+                      <ThemeChoiceVisual isDark={isDark} />
                     </button>
                   </div>
                 </Popover>

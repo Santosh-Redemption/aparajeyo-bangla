@@ -26,7 +26,7 @@ import {
   resolveTravelStatusSlot,
 } from '@/lib/travelMeta';
 import { getDistrictName } from '@/lib/geo/districtCodes';
-import { formatNumber, t } from '@/i18n/map';
+import { formatCappedCount, formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { Chip, HudSurface, Popover, ScrollRail } from '@/components/hud/primitives';
 import { cn } from '@/lib/utils';
@@ -405,7 +405,7 @@ export default function TravelFilterStripV2({
         <LensFiltersHeader
           icon={Compass}
           title={t('lens.travel', language)}
-          count={formatNumber(travelPinsStatus.totalCount, language)}
+          count={formatCappedCount(travelPinsStatus.totalCount, travelPinsStatus.truncated, language)}
           countTestId="travel-filter-count"
           color="var(--lens-travel)"
           onClear={() => {
@@ -459,7 +459,7 @@ export default function TravelFilterStripV2({
                 data-testid="travel-filter-count"
                 className="tabular-nums text-[var(--hud-text)]"
               >
-                {formatNumber(travelPinsStatus.totalCount, language)}
+                {formatCappedCount(travelPinsStatus.totalCount, travelPinsStatus.truncated, language)}
               </span>
             )}
           </div>

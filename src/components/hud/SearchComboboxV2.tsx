@@ -336,6 +336,7 @@ export default function SearchComboboxV2({
             aria-controls={listboxId}
             aria-activedescendant={hasListbox && activeResult ? searchOptionId(activeResult) : undefined}
             autoComplete="off"
+            enterKeyHint="search"
             spellCheck={false}
             value={query}
             placeholder={compact ? COMPACT_PLACEHOLDER[lens][language] : t(placeholderKey, language)}
@@ -382,7 +383,7 @@ export default function SearchComboboxV2({
           <div
             data-testid="search-results-dropdown"
             className={cn(
-              'custom-scrollbar absolute left-0 right-0 top-full z-50 mt-2 max-h-[min(60dvh,26rem)] overflow-y-auto rounded-[var(--radius-hud-control)] border shadow-[var(--hud-shadow)] md:w-[340px]',
+              'custom-scrollbar absolute left-0 right-0 top-full z-50 mt-2 max-h-[min(calc(100dvh-81px),26rem)] overflow-y-auto overscroll-contain rounded-[var(--radius-hud-control)] border shadow-[var(--hud-shadow)] md:w-[340px]',
               isDark
                 ? 'border-slate-800 bg-slate-950 text-slate-100'
                 : 'border-slate-200 bg-white text-slate-900'

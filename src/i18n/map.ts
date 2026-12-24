@@ -161,7 +161,7 @@ export const MAP_COPY = {
     en: 'Show more ({n} remaining)',
     bn: 'আরও দেখুন ({n}টি বাকি)',
   },
-  'food.viewsUnit': { en: 'views', bn: 'ভিউ' },
+  'food.viewsUnit': { en: 'YouTube video views', bn: 'ইউটিউব ভিউ' },
   'food.videoBadge': { en: 'Video', bn: 'ভিডিও' },
   'food.hasVideoBadge': { en: 'Video review', bn: 'ভিডিও রিভিউ' },
   'food.toast.invalidDistrict': {
@@ -181,6 +181,12 @@ export const MAP_COPY = {
     bn: '© OpenStreetMap contributors, Overture Maps Foundation',
   },
 
+  'food.featuredCount': { en: '{n} featured places', bn: 'বাছাই করা {n}টি জায়গা' },
+  'food.place.restaurant': { en: 'Restaurant', bn: 'রেস্তোরাঁ' },
+  'food.summaryFailed': { en: "Couldn't load food places.", bn: 'খাবারের তথ্য লোড হয়নি।' },
+  'food.waking': { en: 'Waking up the food service, this can take up to a minute', bn: 'খাবারের তথ্য আসছে, এক মিনিট পর্যন্ত লাগতে পারে' },
+  'travel.summaryFailed': { en: "Couldn't load destinations.", bn: 'ভ্রমণের তথ্য লোড হয়নি।' },
+  'travel.waking': { en: 'Waking up the travel service, this can take up to a minute', bn: 'ভ্রমণের তথ্য আসছে, এক মিনিট পর্যন্ত লাগতে পারে' },
   // Map Tooltips
   'tooltip.foodSpotSingular': { en: '{n} food spot', bn: '{n}টি খাবারের জায়গা' },
   'tooltip.foodSpots': { en: '{n} food spots', bn: '{n}টি খাবারের জায়গা' },
@@ -192,54 +198,18 @@ export const MAP_COPY = {
     en: 'Includes extreme/severe alert',
     bn: 'জরুরি/গুরুতর সতর্কতা রয়েছে',
   },
-  'tooltip.expandCluster': {
-    en: 'Click to expand cluster',
-    bn: 'বিস্তারিত দেখতে ক্লিক করুন',
-  },
-  'tooltip.colocatedStories': {
-    en: 'Click to view stories at this location',
-    bn: 'এই স্থানের সংবাদগুলো দেখতে ক্লিক করুন',
-  },
-  'tooltip.streetStackHint': {
-    en: 'Click to fan stories',
-    bn: 'সংবাদ দেখতে ক্লিক করুন',
-  },
-  'tooltip.dcOfficeHint': {
-    en: 'Click to bloom district beats',
-    bn: 'বিভাগীয় সংবাদ খুলতে ক্লিক করুন',
-  },
-  'tooltip.miniOrbitHint': {
-    en: 'Click to bloom local beats',
-    bn: 'এই এলাকার বিভাগীয় সংবাদ খুলতে ক্লিক করুন',
-  },
-  'tooltip.orbitBeatHint': {
-    en: 'Click to view this beat',
-    bn: 'এই ক্যাটাগরির সংবাদ দেখতে ক্লিক করুন',
-  },
-  'tooltip.overlayStreetStackHint.food': {
-    en: 'Click to fan food spots',
-    bn: 'খাবারের জায়গা দেখতে ক্লিক করুন',
-  },
-  'tooltip.overlayMiniOrbitHint.food': {
-    en: 'Click to bloom food categories',
-    bn: 'খাবারের ধরন খুলতে ক্লিক করুন',
-  },
-  'tooltip.overlayStreetStackHint.travel': {
-    en: 'Click to fan destinations',
-    bn: 'ভ্রমণস্থান দেখতে ক্লিক করুন',
-  },
-  'tooltip.overlayMiniOrbitHint.travel': {
-    en: 'Click to bloom destination categories',
-    bn: 'ভ্রমণস্থানের ধরন খুলতে ক্লিক করুন',
-  },
-  'tooltip.overlayStreetStackHint.alerts': {
-    en: 'Click to fan active alerts',
-    bn: 'চলমান সতর্কতা দেখতে ক্লিক করুন',
-  },
-  'tooltip.overlayMiniOrbitHint.alerts': {
-    en: 'Click to bloom alert categories',
-    bn: 'সতর্কতার ধরন খুলতে ক্লিক করুন',
-  },
+  'tooltip.expandCluster': { en: 'Zoom in to see each one', bn: 'আলাদা করে দেখতে জুম করুন' },
+  'tooltip.colocatedStories': { en: 'See the stories at this spot', bn: 'এই স্থানের খবর দেখুন' },
+  'tooltip.streetStackHint': { en: 'See the stories here', bn: 'এখানকার খবর দেখুন' },
+  'tooltip.dcOfficeHint': { en: "See this district's news by topic", bn: 'বিষয় অনুযায়ী এই জেলার খবর দেখুন' },
+  'tooltip.miniOrbitHint': { en: "See this area's news by topic", bn: 'বিষয় অনুযায়ী এই এলাকার খবর দেখুন' },
+  'tooltip.orbitBeatHint': { en: 'See stories on this topic', bn: 'এই বিষয়ের খবর দেখুন' },
+  'tooltip.overlayStreetStackHint.food': { en: 'See the food spots here', bn: 'এখানকার খাবারের জায়গা দেখুন' },
+  'tooltip.overlayMiniOrbitHint.food': { en: 'See food here by type', bn: 'ধরন অনুযায়ী খাবারের জায়গা দেখুন' },
+  'tooltip.overlayStreetStackHint.travel': { en: 'See the destinations here', bn: 'এখানকার ভ্রমণস্থান দেখুন' },
+  'tooltip.overlayMiniOrbitHint.travel': { en: 'See destinations here by type', bn: 'ধরন অনুযায়ী ভ্রমণস্থান দেখুন' },
+  'tooltip.overlayStreetStackHint.alerts': { en: 'See the active alerts here', bn: 'এখানকার চলমান সতর্কতা দেখুন' },
+  'tooltip.overlayMiniOrbitHint.alerts': { en: 'See alerts here by type', bn: 'ধরন অনুযায়ী সতর্কতা দেখুন' },
   'tooltip.alertSingular': { en: '{n} alert', bn: '{n}টি সতর্কতা' },
   'tooltip.alertPlural': { en: '{n} alerts', bn: '{n}টি সতর্কতা' },
   'tooltip.newsCount': { en: '{n} news', bn: '{n}টি খবর' },
@@ -283,6 +253,13 @@ export const MAP_COPY = {
   'place.coordsCopied': { en: 'Coordinates copied', bn: 'স্থানাঙ্ক কপি হয়েছে' },
   'place.linkCopied': { en: 'Link copied', bn: 'লিংক কপি হয়েছে' },
 
+  'panel.loadFailed': { en: "Couldn't load {district}.", bn: '{district} জেলার তথ্য লোড হয়নি।' },
+  'alerts.unavailable': { en: "We can't show official alerts right now. In an emergency call 999.", bn: 'এখন সরকারি সতর্কতা দেখানো যাচ্ছে না। জরুরি প্রয়োজনে ৯৯৯ নম্বরে কল করুন।' },
+  'alerts.detailFailed': { en: "Couldn't load this alert. Check your connection and try again.", bn: 'সতর্কতাটি লোড হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।' },
+  'alerts.pillSevere': { en: 'Severe', bn: 'গুরুতর' },
+  'alerts.pillExtreme': { en: 'Extreme', bn: 'চরম' },
+  'drawer.close': { en: 'Close', bn: 'বন্ধ করুন' },
+  'drawer.retry': { en: 'Retry', bn: 'আবার চেষ্টা করুন' },
   // Alerts Tab
   'alertsTab.emptyTitle': { en: 'No active alerts', bn: 'কোনো চলমান সতর্কতা নেই' },
   'alertsTab.emptyBody': {
@@ -321,19 +298,32 @@ export const MAP_COPY = {
     en: 'DC Office (district-wide)',
     bn: 'জেলা প্রশাসকের কার্যালয় (জেলা-ব্যাপী)',
   },
-  'news.key.orbitBeat': {
-    en: 'Beat count in orbit',
-    bn: 'অরবিটে ক্যাটাগরিভিত্তিক সংখ্যা',
-  },
+  'news.key.orbitBeat': { en: 'Stories per topic', bn: 'প্রতি বিষয়ে কতটি খবর' },
   'news.key.cluster': { en: 'Cluster of stories', bn: 'একাধিক সংবাদ' },
   'news.key.travelAlert': { en: 'Live travel disruption', bn: 'চলমান ভ্রমণ সতর্কতা' },
 
+  'news.storyFailed': { en: "Couldn't load this story. Check your connection and try again.", bn: 'খবরটি লোড হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।' },
+  'news.storyGone': { en: 'This story is no longer available.', bn: 'খবরটি আর পাওয়া যাচ্ছে না।' },
+  'news.loadingStory': { en: 'Loading story…', bn: 'খবর আসছে…' },
+  'news.reportedByOne': { en: 'Reported by {n} outlet', bn: '{n}টি গণমাধ্যমে প্রকাশিত' },
+  'news.reportedByMany': { en: 'Reported by {n} outlets', bn: '{n}টি গণমাধ্যমে প্রকাশিত' },
+  'news.readFullStory': { en: 'Read the full story', bn: 'পুরো খবর পড়ুন' },
+  'news.agreedFacts': { en: 'What outlets agree on', bn: 'যে তথ্যে সব গণমাধ্যম একমত' },
+  'news.backToAll': { en: 'Back to all news', bn: 'সব খবরে ফিরুন' },
+  'news.districtEmptyToday': { en: 'No news from {district} today.', bn: '{district} থেকে আজ কোনো খবর নেই।' },
+  'news.districtEmptyDay': { en: 'No news from {district} on this day.', bn: '{district} থেকে এই দিনে কোনো খবর নেই।' },
+  'news.districtEmptyTime': { en: 'No news from {district} around this time.', bn: '{district} থেকে এই সময়ে কোনো খবর নেই।' },
+  'news.seeDayBefore': { en: 'See the day before', bn: 'আগের দিনের খবর' },
+  'news.seeToday': { en: "See today's news", bn: 'আজকের খবর দেখুন' },
+  'news.seeAllDay': { en: 'See the whole day', bn: 'সারাদিনের খবর দেখুন' },
+  'news.seeAllTopics': { en: 'See all topics', bn: 'সব বিষয় দেখুন' },
   // Overview / Civic Info Tab
   'overview.districtOverview': { en: 'District overview', bn: 'জেলা পরিচিতি' },
   'overview.emergencyHotlines': { en: 'Emergency helplines', bn: 'জরুরি যোগাযোগ নম্বর' },
   'overview.civicNotices': { en: 'Public notices', bn: 'প্রশাসনিক নোটিশ' },
   'overview.adminDetails': { en: 'Administrative details', bn: 'প্রশাসনিক তথ্য' },
 
+  'place.playVideo': { en: 'Play video', bn: 'ভিডিও চালান' },
   // Relative Time
   'time.justNow': { en: 'Just now', bn: 'এইমাত্র' },
   'time.minutesAgo': { en: '{n}m ago', bn: '{n} মি. আগে' },
@@ -528,7 +518,7 @@ export const MAP_COPY = {
     en: 'Show more ({n} remaining)',
     bn: 'আরও দেখুন ({n}টি বাকি)',
   },
-  'travel.viewsUnit': { en: 'views', bn: 'ভিউ' },
+  'travel.viewsUnit': { en: 'YouTube video views', bn: 'ইউটিউব ভিউ' },
   'travel.videoBadge': { en: 'Vlog', bn: 'ভিডিও' },
   'travel.hasVideoBadge': { en: 'Travel vlog', bn: 'ভ্রমণ ভিডিও' },
   'travel.toast.invalidDistrict': {
@@ -584,22 +574,20 @@ export const MAP_COPY = {
   'travel.place.videosHeading': { en: 'Travel vlogs ({n})', bn: 'ভ্রমণ ভিডিও ({n})' },
 
   // Onboarding, Ora Guide, 64-District Passport & Daily Quests
-  'onboarding.greeting': {
-    en: "Welcome! I'm Ora — let's explore Aparajeyo Bangla together!",
-    bn: 'স্বাগতম! আমি অরা — চলুন একসাথে অপরাজেয় বাংলা ঘুরে দেখি!',
-  },
+  'onboarding.greeting': { en: "Welcome. I'm Ora, and I'll show you around Aparajeyo Bangla.", bn: 'স্বাগতম। আমি অরা। আপনাকে অপরাজেয় বাংলা ঘুরিয়ে দেখাব।' },
   'onboarding.subtitle': {
     en: 'No sign-up needed — follow me around the map.',
     bn: 'লগইন লাগবে না। চাইলে আমি পথ দেখাব।',
   },
   'onboarding.goal.food': { en: 'Food & hangouts', bn: 'খাবার ও আড্ডা' },
-  'onboarding.goal.foodSub': { en: '840+ local spots & vlogs', bn: '৮৪০+ খাবারের জায়গা ও ভিডিও' },
+  'onboarding.goal.foodSub': { en: 'Local spots and vlogs', bn: 'খাবারের জায়গা ও ভিডিও' },
   'onboarding.goal.weather': { en: 'Live weather', bn: 'আবহাওয়া পূর্বাভাস' },
   'onboarding.goal.weatherSub': { en: '24h rain & feels-like map', bn: '২৪ ঘণ্টার বৃষ্টি ও তাপমাত্রা' },
   'onboarding.goal.news': { en: 'Live news', bn: 'আজকের খবর' },
   'onboarding.goal.newsSub': { en: 'District headlines & timeline', bn: 'জেলাভিত্তিক খবর ও সময়রেখা' },
   'onboarding.goal.explore': { en: 'Explore 64 districts', bn: '৬৪ জেলা ঘুরে দেখুন' },
   'onboarding.goal.exploreSub': { en: '6-step interactive tour', bn: '৬ ধাপের সহজ গাইড' },
+  'onboarding.regionLabel': { en: 'Guided tour', bn: 'অ্যাপ পরিচিতি' },
   'onboarding.skip': { en: 'Skip for now', bn: 'এখন না' },
   'onboarding.starterHeading': {
     en: 'Tour · {done}/{total}',
@@ -609,10 +597,7 @@ export const MAP_COPY = {
     en: 'Tap any district on the map to stamp it',
     bn: 'যেকোনো জেলায় ট্যাপ করে স্ট্যাম্প নিন',
   },
-  'onboarding.step.food': {
-    en: 'Try the Food lens for 840+ spots & reviews',
-    bn: '৮৪০+ খাবারের জায়গা ও রিভিউ দেখতে খাবার লেন্সে ট্যাপ করুন',
-  },
+  'onboarding.step.food': { en: 'Try the Food lens for places and reviews', bn: 'খাবারের জায়গা ও রিভিউ দেখতে "খাবার" চাপুন' },
   'onboarding.step.news': {
     en: 'Try the News lens for live district headlines',
     bn: 'জেলাভিত্তিক আজকের খবর দেখতে খবর লেন্সে ট্যাপ করুন',
@@ -642,38 +627,14 @@ export const MAP_COPY = {
   'onboarding.cta.weather': { en: 'Turn on Weather', bn: 'আবহাওয়া চালু করুন' },
   'onboarding.cta.passport': { en: 'Open Passport', bn: 'পাসপোর্ট খুলুন' },
   'onboarding.cta.askOra': { en: 'Ask Ora', bn: 'অরাকে জিজ্ঞাসা করুন' },
-  'onboarding.tourTip.district': {
-    en: 'First, tap any district on the map to see its live overview and collect your first stamp!',
-    bn: 'প্রথমে মানচিত্রে যেকোনো জেলায় ট্যাপ করুন। আপনার প্রথম স্ট্যাম্প জমা হবে।',
-  },
-  'onboarding.tourTip.food': {
-    en: 'Hungry? Tap Food down here to explore 840+ local spots, dish reviews, and food vlogs!',
-    bn: 'খাবারের খোঁজে? নিচের খাবার লেন্সে ট্যাপ করে ৮৪০+ রেস্তোরাঁ, রিভিউ ও ভিডিও দেখুন!',
-  },
-  'onboarding.tourTip.news': {
-    en: 'Tap News to follow live district headlines across Bangladesh with the 24-hour timeline!',
-    bn: 'কোন জেলায় কী ঘটছে, "খবর" চাপলে দেখতে পাবেন।',
-  },
-  'onboarding.tourTip.travel': {
-    en: 'Planning a trip? Tap Travel to discover scenic destinations, best seasons, and vlogs!',
-    bn: 'ঘুরতে যাওয়ার জায়গা দেখতে "ভ্রমণ" চাপুন।',
-  },
-  'onboarding.tourTip.weather': {
-    en: 'Tap Weather to check live 24-hour rain probability and feels-like temperature for all 64 districts!',
-    bn: 'কোথায় বৃষ্টি হতে পারে, "আবহাওয়া" চালু করে দেখুন।',
-  },
-  'onboarding.tourTip.passport': {
-    en: 'Last stop! Every district you visit stamps here in your 64-District Passport — open it or ask me anything!',
-    bn: 'আপনার দেখা জেলাগুলো এই পাসপোর্টে জমা থাকবে।',
-  },
-  'onboarding.completeTitle': {
-    en: 'First Explorer Unlocked!',
-    bn: 'প্রথম অভিযাত্রী ব্যাজ অর্জিত!',
-  },
-  'onboarding.completeBody': {
-    en: 'You now know every lens on Aparajeyo Bangla. Keep exploring to stamp all 64 districts!',
-    bn: 'অপরাজেয় বাংলার সব ফিচার এখন আপনার জানা। ৬৪ জেলা ঘুরে পাসপোর্ট পূর্ণ করুন!',
-  },
+  'onboarding.tourTip.district': { en: 'Tap any district on the map. You will see its overview and collect your first stamp.', bn: 'মানচিত্রে যেকোনো জেলায় ট্যাপ করুন। আপনার প্রথম স্ট্যাম্প জমা হবে।' },
+  'onboarding.tourTip.food': { en: 'Tap Food to find places to eat near you.', bn: 'খাওয়ার জায়গা খুঁজতে "খাবার" চাপুন।' },
+  'onboarding.tourTip.news': { en: 'Tap News to see what is happening in each district.', bn: 'কোন জেলায় কী ঘটছে দেখতে "খবর" চাপুন।' },
+  'onboarding.tourTip.travel': { en: 'Tap Travel to find places worth visiting.', bn: 'বেড়ানোর জায়গা দেখতে "ভ্রমণ" চাপুন।' },
+  'onboarding.tourTip.weather': { en: 'Tap Weather to see where rain is likely.', bn: 'কোথায় বৃষ্টি হতে পারে দেখতে "আবহাওয়া" চাপুন।' },
+  'onboarding.tourTip.passport': { en: 'Districts you visit are kept in your Passport. You can also ask Ora.', bn: 'আপনার দেখা জেলাগুলো পাসপোর্টে জমা থাকে। অরাকেও প্রশ্ন করতে পারেন।' },
+  'onboarding.completeTitle': { en: "That's the tour", bn: 'ট্যুর শেষ হলো' },
+  'onboarding.completeBody': { en: 'Tap any district to begin.', bn: 'শুরু করতে যেকোনো জেলায় ট্যাপ করুন।' },
   'onboarding.doneBtn': { en: 'Start exploring', bn: 'ঘোরা শুরু করুন' },
 
   // Passport Pill & Modal
@@ -745,10 +706,7 @@ export const MAP_COPY = {
     en: 'Which division is {district} located in?',
     bn: '{district} জেলাটি কোন বিভাগে অবস্থিত?',
   },
-  'pulse.correct': {
-    en: 'Spot on! Flying there on the map…',
-    bn: 'একদম সঠিক! মানচিত্রে জেলাটি দেখানো হচ্ছে…',
-  },
+  'pulse.correct': { en: 'Correct, well done.', bn: 'ঠিক উত্তর।' },
   'pulse.wrong': {
     en: 'Close! The answer is {answer}.',
     bn: 'কাছাকাছি ছিলেন! সঠিক উত্তর: {answer}।',
@@ -758,6 +716,11 @@ export const MAP_COPY = {
     bn: 'আজকের কুইজ সম্পন্ন — আগামীকাল নতুন প্রশ্ন আসবে!',
   },
 
+  'pulse.seeOnMap': { en: 'See it on the map', bn: 'মানচিত্রে দেখুন' },
+  'locate.denied': { en: 'Location is off for this site. Allow it in your browser settings.', bn: 'লোকেশন বন্ধ আছে। ব্রাউজারের সেটিংস থেকে চালু করুন।' },
+  'locate.timeout': { en: 'Finding your location took too long. Try again.', bn: 'লোকেশন পেতে দেরি হচ্ছে। আবার চেষ্টা করুন।' },
+  'locate.unavailable': { en: "Couldn't find your location. Try again.", bn: 'আপনার অবস্থান পাওয়া যায়নি। আবার চেষ্টা করুন।' },
+  'locate.outside': { en: 'You are outside Bangladesh, so the map did not move.', bn: 'আপনি বাংলাদেশের বাইরে আছেন, তাই মানচিত্র সরানো হয়নি।' },
   // Share Card & Zero-Login Transfer Code
   'share.heading': { en: 'Share Your Bangladesh Map', bn: 'আপনার বাংলাদেশের মানচিত্র শেয়ার করুন' },
   'share.downloadPng': { en: 'Download PNG Card', bn: 'কার্ড ডাউনলোড করুন' },
@@ -831,6 +794,38 @@ export function formatCompactNumber(count: number, lang: Language): string {
   }
 
   return formatNumber(safe, lang);
+}
+
+/** A count the server cut short reads as "5,000+", never as an exact total. */
+export function formatCappedCount(n: number, capped: boolean, lang: Language): string {
+  return capped ? `${formatNumber(n, lang)}+` : formatNumber(n, lang);
+}
+
+const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
+
+/** Swaps ASCII digits for Bangla ones in text that is not a quantity: helplines, clock readouts. */
+export function localizeDigits(value: string, lang: Language): string {
+  return lang === 'bn' ? value.replace(/\d/g, (d) => BN_DIGITS[Number(d)]) : value;
+}
+
+/** A video length or offset as `m:ss`. */
+export function formatDuration(seconds: number, lang: Language): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return localizeDigits(`${mins}:${secs.toString().padStart(2, '0')}`, lang);
+}
+
+/** "Reported by 6 outlets": each outlet once, however many articles it ran. */
+export function reportedByLabel(sources: readonly { outlet_id: string }[], lang: Language): string {
+  const n = new Set(sources.map((s) => s.outlet_id)).size;
+  return t(n === 1 ? 'news.reportedByOne' : 'news.reportedByMany', lang, { n });
+}
+
+/** Why the device gave no position. The codes are those of `GeolocationPositionError`. */
+export function locateErrorKey(code: number): MapCopyKey {
+  if (code === 1) return 'locate.denied';
+  if (code === 3) return 'locate.timeout';
+  return 'locate.unavailable';
 }
 
 /** Translates a typed copy key and interpolates `{placeholder}` tokens. */

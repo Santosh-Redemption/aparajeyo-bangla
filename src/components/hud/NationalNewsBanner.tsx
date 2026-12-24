@@ -143,7 +143,7 @@ export function NationalNewsBanner({ layout = 'card', touch = false }: NationalN
               )}
             >
               <Globe2 size={13} aria-hidden="true" />
-              {isBn ? 'জাতীয় সংবাদ (অবস্থান-নিরপেক্ষ)' : 'National news'}
+              {isBn ? 'জাতীয় খবর' : 'National news'}
             </span>
             <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">
               {formatShortBstDate(newsDate, language)}

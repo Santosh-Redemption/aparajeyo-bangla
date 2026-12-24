@@ -203,13 +203,16 @@ export function TravelRankedList() {
                       <div className="mt-1 flex items-center flex-wrap gap-x-2.5 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
                         <span>{categoryLabel}</span>
 
-                        <span
-                          className="inline-flex items-center gap-1 tabular-nums text-slate-600 dark:text-slate-300"
-                          title={`${formatNumber(properties.view_count, language)} ${t('travel.viewsUnit', language)}`}
-                        >
-                          <Eye size={11} className="shrink-0 text-slate-400" />
-                          <span>{formatCompactNumber(properties.view_count, language)}</span>
-                        </span>
+                        {properties.has_video && (
+                          <span
+                            className="inline-flex items-center gap-1 tabular-nums text-slate-600 dark:text-slate-300"
+                            title={`${formatNumber(properties.view_count, language)} ${t('travel.viewsUnit', language)}`}
+                          >
+                            <Eye size={11} className="shrink-0 text-slate-400" />
+                            <span>{formatCompactNumber(properties.view_count, language)}</span>
+                            <span className="sr-only">{t('travel.viewsUnit', language)}</span>
+                          </span>
+                        )}
 
                         {properties.rating !== null && (
                           <span className="inline-flex items-center gap-0.5 tabular-nums font-semibold text-amber-600 dark:text-amber-400">

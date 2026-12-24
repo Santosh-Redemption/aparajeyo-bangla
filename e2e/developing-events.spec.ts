@@ -144,7 +144,7 @@ test.describe('Contract v2.5 Developing Events & Event Story Mode', () => {
     await page.getByTestId('event-day-all').click();
     await expect(page.getByTestId('event-step-toggle-1')).toBeVisible();
 
-    // 7. Exit Event Mode restores NewsTimeBar
+    // 7. "Back to all news" restores NewsTimeBar
     await page.getByTestId('exit-event-mode').click();
     await expect(drawer).toHaveCount(0);
     await expect(stepper).toHaveCount(0);

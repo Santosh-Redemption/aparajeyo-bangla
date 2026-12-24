@@ -37,6 +37,7 @@ import { computeV2MapPadding } from '@/components/map/sheetPadding';
 import { resolveV2PanelCamera } from '@/lib/mapPadding';
 import { parseV2UrlState } from '@/lib/mapUrlState';
 import { TRAVEL_CATEGORY_COLOR, getTravelCategoryLabel } from '@/lib/travelMeta';
+import { moveCamera } from '@/lib/moveCamera';
 import { useMapStore } from '@/store/useMapStore';
 import { useProgressionStore } from '@/store/useProgressionStore';
 import type { Language } from '@/types';
@@ -295,11 +296,10 @@ export function useDistrictInteractions({
         districtOpen,
       });
 
-      map.flyTo({
+      moveCamera(map, {
         center,
         zoom: 8.8,
         duration: 1100,
-        essential: true,
         padding,
       });
     },
@@ -826,10 +826,9 @@ export function useDistrictInteractions({
                 typeof rawRating === 'number' && Number.isFinite(rawRating)
                   ? rawRating
                   : null;
-              const viewCountLabel = `${formatCompactNumber(viewCount, currentLang)} ${t(
-                'food.viewsUnit',
-                currentLang
-              )}`;
+              const viewCountLabel = hasVideo
+                ? `${formatCompactNumber(viewCount, currentLang)} ${t('food.viewsUnit', currentLang)}`
+                : '';
               const ratingLabel =
                 rating !== null ? formatDecimal(rating, currentLang, 1) : null;
 
@@ -958,10 +957,9 @@ export function useDistrictInteractions({
                 typeof rawRating === 'number' && Number.isFinite(rawRating)
                   ? rawRating
                   : null;
-              const viewCountLabel = `${formatCompactNumber(viewCount, currentLang)} ${t(
-                'travel.viewsUnit',
-                currentLang
-              )}`;
+              const viewCountLabel = hasVideo
+                ? `${formatCompactNumber(viewCount, currentLang)} ${t('travel.viewsUnit', currentLang)}`
+                : '';
               const ratingLabel =
                 rating !== null ? formatDecimal(rating, currentLang, 1) : null;
 

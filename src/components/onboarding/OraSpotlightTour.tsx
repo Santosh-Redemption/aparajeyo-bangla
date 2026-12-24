@@ -231,6 +231,15 @@ export function OraSpotlightTour({
   const prefersReduced = useReducedMotion() ?? false;
   const isDark = theme === 'dark';
 
+  // The ring points at the map, so wait for the districts to be drawn and settled
+  const districtsReady = useMapStore((s) => s.districtsReady);
+  const [mapSettled, setMapSettled] = useState(false);
+  useEffect(() => {
+    if (!districtsReady) return;
+    const id = window.setTimeout(() => setMapSettled(true), 500);
+    return () => window.clearTimeout(id);
+  }, [districtsReady]);
+
   const isTourActive =
     onboardingStatus === 'in_progress' || onboardingStatus === 'new';
 
@@ -298,11 +307,12 @@ export function OraSpotlightTour({
       window.removeEventListener('resize', onResize);
       window.clearTimeout(settleTimer);
     };
-  }, [activeStep, paused, syncRect, completedSteps.length, panelOpen, panelMinimized, lens, weatherOn]);
+  }, [activeStep, paused, syncRect, completedSteps.length, panelOpen, panelMinimized, lens, weatherOn, mapSettled]);
 
   const completeCardShowing = showCompleteCard && onboardingStatus === 'completed';
   const tourShowing =
     hydrated &&
+    mapSettled &&
     !paused &&
     !arrivedViaDeepLink &&
     (completeCardShowing || Boolean(isTourActive && activeStep && targetRect));
@@ -319,8 +329,15 @@ export function OraSpotlightTour({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [tourShowing, completeCardShowing, skipOnboarding]);
 
-  if (!hydrated || paused || arrivedViaDeepLink) {
-    return null;
+  // Stays mounted while the card moves, so a screen reader hears each new step without losing focus
+  const announcer = (message: string) => (
+    <span className="sr-only" aria-live="polite" aria-atomic="true">
+      {message}
+    </span>
+  );
+
+  if (!hydrated || !mapSettled || paused || arrivedViaDeepLink) {
+    return announcer('');
   }
 
   const handleStepHelperAction = (step: StarterStepId) => {
@@ -356,12 +373,15 @@ export function OraSpotlightTour({
   // ── Tour Completion Celebration Card ────────────────────────────────────
   if (showCompleteCard && onboardingStatus === 'completed') {
     return (
+      <>
+      {announcer(`${t('onboarding.completeTitle', language)}. ${t('onboarding.completeBody', language)}`)}
       <div
         className="pointer-events-none fixed inset-x-0 z-[45] flex justify-center px-3"
         style={{ bottom: 'calc(var(--hud-bottom-stack-top, 84px) + 14px)' }}
       >
         <motion.section
           data-testid="onboarding-complete-card"
+          aria-label={t('onboarding.regionLabel', language)}
           initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.94 }}
           animate={prefersReduced ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
           exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
@@ -415,12 +435,13 @@ export function OraSpotlightTour({
           </div>
         </motion.section>
       </div>
+      </>
     );
   }
 
   // ── Auto-Started Flying Ora + Live Spotlight Ring (6 Feature Steps) ─────
   if (!isTourActive || !activeStep || !targetRect) {
-    return null;
+    return announcer('');
   }
 
   const isFirstWelcomeStep = completedSteps.length === 0 && activeStep === 'district';
@@ -434,6 +455,10 @@ export function OraSpotlightTour({
   const stepIndex = STARTER_STEPS.indexOf(activeStep) + 1;
 
   return (
+    <>
+    {announcer(
+      `${t('onboarding.starterHeading', language, { done: stepIndex, total: STARTER_STEPS.length })}. ${t(STEP_TIP_KEY[activeStep], language)}`
+    )}
     <div
       data-testid="ora-spotlight-tour"
       className="pointer-events-none fixed inset-0 z-[45] overflow-hidden"
@@ -474,6 +499,8 @@ export function OraSpotlightTour({
       {/* Flying Ora Coach Bubble (glides smoothly across screen at 60fps via GPU transform) */}
       <motion.div
         data-testid="starter-mission-bar"
+        role="region"
+        aria-label={t('onboarding.regionLabel', language)}
         initial={
           prefersReduced
             ? { opacity: 0 }
@@ -651,5 +678,6 @@ export function OraSpotlightTour({
         </div>
       </motion.div>
     </div>
+    </>
   );
 }

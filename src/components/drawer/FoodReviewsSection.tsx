@@ -389,7 +389,7 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
               aria-label={t('reviews.nameLabel', lang)}
               className="min-h-11 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-base md:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
             />
-            <div className="mt-0.5 text-right text-[10px] tabular-nums text-slate-400">
+            <div className="mt-0.5 text-right text-xs tabular-nums text-[var(--hud-text-muted)]">
               {formatNumber(authorName.length, lang)}/{formatNumber(MAX_NAME, lang)}
             </div>
           </div>
@@ -404,7 +404,7 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
               aria-label={t('reviews.commentLabel', lang)}
               className="w-full resize-none rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-base md:text-sm leading-relaxed text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
             />
-            <div className="mt-0.5 text-right text-[10px] tabular-nums text-slate-400">
+            <div className="mt-0.5 text-right text-xs tabular-nums text-[var(--hud-text-muted)]">
               {formatNumber(comment.length, lang)}/{formatNumber(MAX_COMMENT, lang)}
             </div>
           </div>

@@ -24,7 +24,7 @@ import {
 } from '@/lib/foodGroups';
 import { FOOD_SORT_CHIPS, FOOD_SORT_META } from '@/lib/foodFormat';
 import { getDistrictName } from '@/lib/geo/districtCodes';
-import { formatNumber, t } from '@/i18n/map';
+import { formatCappedCount, formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { Chip, HudSurface, Popover, ScrollRail } from '@/components/hud/primitives';
 import { cn } from '@/lib/utils';
@@ -368,7 +368,7 @@ export default function FoodFilterStripV2({
         <LensFiltersHeader
           icon={Utensils}
           title={t('lens.food', language)}
-          count={formatNumber(foodPinsStatus.totalCount, language)}
+          count={formatCappedCount(foodPinsStatus.totalCount, foodPinsStatus.truncated, language)}
           countTestId="food-filter-count"
           color="var(--lens-food)"
           onClear={() => {
@@ -420,7 +420,7 @@ export default function FoodFilterStripV2({
                 data-testid="food-filter-count"
                 className="tabular-nums text-[var(--hud-text)]"
               >
-                {formatNumber(foodPinsStatus.totalCount, language)}
+                {formatCappedCount(foodPinsStatus.totalCount, foodPinsStatus.truncated, language)}
               </span>
             )}
           </div>

@@ -32,7 +32,6 @@ import { PlaceMenu } from '@/features/food/ui';
 import { getReviewerToken } from '@/lib/reviewerToken';
 import { getFoodService, isFoodApiError, subscribeFoodStale } from '@/services/foodClient';
 import { FOOD_GROUP_BY_ID, categoryToFoodGroup } from '@/lib/foodGroups';
-import { FOOD_GROUP_SVG_PATHS } from '@/components/map/icons';
 import { buildV2PlaceShareUrl } from '@/lib/mapUrlState';
 import {
   buildDirectionsUrl,
@@ -40,9 +39,10 @@ import {
   formatPlaceBreadcrumb,
   isPresentValue,
 } from '@/lib/panelHelpers';
-import { formatCompactNumber, formatNumber, t } from '@/i18n/map';
+import { formatCompactNumber, formatDuration, formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { FoodReviewsSection, RatingSummary } from './FoodReviewsSection';
+import { YouTubeFacade } from './YouTubeFacade';
 import { cn } from '@/lib/utils';
 
 function safeHttpUrl(raw: string | null | undefined): string | null {
@@ -56,12 +56,6 @@ function safeHttpUrl(raw: string | null | undefined): string | null {
     return null;
   }
   return null;
-}
-
-function formatDuration(seconds: number): string {
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
 function stripPinQueryParam() {
@@ -180,17 +174,12 @@ function VideoItem({
       className="overflow-hidden rounded-xl border"
       style={{ borderColor: 'var(--hud-border)' }}
     >
-      <div className="relative aspect-video w-full bg-black">
-        <iframe
-          src={embedUrl}
-          title={video.title}
-          loading="lazy"
-          allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          referrerPolicy="strict-origin-when-cross-origin"
-          allowFullScreen
-          className="h-full w-full border-0"
-        />
-      </div>
+      <YouTubeFacade
+        videoId={video.video_id}
+        title={video.title}
+        embedUrl={embedUrl}
+        language={lang}
+      />
 
       <div className="space-y-1 p-3 text-xs">
         <p className="font-semibold leading-snug text-[var(--hud-text)] line-clamp-2">
@@ -202,10 +191,10 @@ function VideoItem({
           <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
             {video.start_seconds !== null && video.start_seconds > 0 && (
               <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                {t('place.videoStarts', lang)} {formatDuration(video.start_seconds)}
+                {t('place.videoStarts', lang)} {formatDuration(video.start_seconds, lang)}
               </span>
             )}
-            <span>{formatDuration(video.duration_seconds)}</span>
+            <span>{formatDuration(video.duration_seconds, lang)}</span>
           </div>
         </div>
       </div>
@@ -252,7 +241,6 @@ export function PlacePanelV2({
   const setFoodToastMessage = useMapStore((s) => s.setFoodToastMessage);
   const triggerFoodReload = useMapStore((s) => s.triggerFoodReload);
   const language = useMapStore((s) => s.language);
-  const theme = useMapStore((s) => s.theme);
 
   // Ensure heading receives focus when PlacePanelV2 finishes lazy-mounting
   useEffect(() => {
@@ -263,7 +251,6 @@ export function PlacePanelV2({
     return () => window.cancelAnimationFrame(raf);
   }, [headingId, selectedFoodPinId]);
 
-  const isDark = theme === 'dark';
   const isBangla = language === 'bn';
   const isOpen = selectedFoodPinId !== null;
 
@@ -402,6 +389,9 @@ export function PlacePanelV2({
   const websiteHref = safeHttpUrl(detail?.website);
   const osmUrl = safeHttpUrl(detail?.osm_attribution.url);
 
+  // "Other" tells the visitor nothing
+  const cuisines = detail ? detail.cuisines.filter((c) => c !== 'other') : [];
+
   const hasAccordionDetails = Boolean(
     detail &&
       (detail.coordinates ||
@@ -517,7 +507,8 @@ export function PlacePanelV2({
                       className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold text-white dark:text-slate-950"
                       style={{ backgroundColor: 'var(--lens-food)' }}
                     >
-                      {t(groupDef.labelKey, language)}
+                      {/* One place, so the singular */}
+                      {t(groupId === 'restaurants' ? 'food.place.restaurant' : groupDef.labelKey, language)}
                     </span>
                   )}
                 </div>
@@ -541,16 +532,18 @@ export function PlacePanelV2({
                     reviewCount={cardReviewCount}
                     isBangla={isBangla}
                   />
-                  <span
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[var(--hud-text-muted)] tabular-nums"
-                    title={`${formatNumber(detail.view_count, language)} ${t('food.viewsUnit', language)}`}
-                  >
-                    <Eye size={13} className="shrink-0" aria-hidden="true" />
-                    <span>
-                      {formatCompactNumber(detail.view_count, language)}{' '}
-                      {t('food.viewsUnit', language)}
+                  {detail.videos.length > 0 && (
+                    <span
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--hud-text-muted)] tabular-nums"
+                      title={`${formatNumber(detail.view_count, language)} ${t('food.viewsUnit', language)}`}
+                    >
+                      <Eye size={13} className="shrink-0" aria-hidden="true" />
+                      <span>
+                        {formatCompactNumber(detail.view_count, language)}{' '}
+                        {t('food.viewsUnit', language)}
+                      </span>
                     </span>
-                  </span>
+                  )}
                 </div>
               </>
             )}
@@ -691,48 +684,14 @@ export function PlacePanelV2({
                 </button>
               </div>
 
-              {/* Hero Photo or Group Placeholder */}
-              {detail.photos.length > 0 ? (
+              {/* Hero photo. Without one, the panel starts clean. */}
+              {detail.photos.length > 0 && (
                 <PhotoFigure
                   photo={detail.photos[0]}
                   placeName={primaryName}
                   isBangla={isBangla}
                   hero
                 />
-              ) : (
-                groupId &&
-                groupDef && (
-                  <div
-                    data-testid="place-hero-placeholder"
-                    className="flex h-32 w-full flex-col items-center justify-center gap-2 rounded-xl border"
-                    style={{
-                      borderColor: 'var(--hud-border)',
-                      backgroundColor: isDark
-                        ? 'rgba(52, 211, 153, 0.1)'
-                        : 'rgba(4, 120, 87, 0.08)',
-                    }}
-                  >
-                    <span
-                      className="inline-flex h-12 w-12 items-center justify-center rounded-full text-white dark:text-slate-950"
-                      style={{ backgroundColor: 'var(--lens-food)' }}
-                    >
-                      <svg
-                        viewBox="0 0 24 24"
-                        width="22"
-                        height="22"
-                        fill="currentColor"
-                        aria-hidden="true"
-                      >
-                        {FOOD_GROUP_SVG_PATHS[groupId].map((d) => (
-                          <path key={d} d={d} />
-                        ))}
-                      </svg>
-                    </span>
-                    <span className="text-xs font-semibold text-[var(--hud-text-muted)]">
-                      {t(groupDef.labelKey, language)}
-                    </span>
-                  </div>
-                )
               )}
 
               {/* Description */}
@@ -743,9 +702,9 @@ export function PlacePanelV2({
               )}
 
               {/* Cuisines */}
-              {detail.cuisines.length > 0 && (
+              {cuisines.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
-                  {detail.cuisines.map((c) => {
+                  {cuisines.map((c) => {
                     const meta = FOOD_CUISINE_META[c];
                     return (
                       <span

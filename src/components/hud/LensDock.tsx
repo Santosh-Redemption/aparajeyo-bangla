@@ -25,6 +25,7 @@ import {
 } from '@/components/hud/primitives';
 import { t } from '@/i18n/map';
 import { cn } from '@/lib/utils';
+import { PRESS_CLASS } from './primitives/press';
 import { formatBadgeCount } from './alertBadge';
 
 export interface LensDockProps {
@@ -176,6 +177,7 @@ export default function LensDock({
     const targetLens = id as MapLens;
     const nextLens: MapLens = lens === targetLens ? 'map' : targetLens;
     setPreviewLens(null);
+    setHoveredId(null);
     setLens(nextLens);
     onLensSelect?.(nextLens);
   };
@@ -192,8 +194,20 @@ export default function LensDock({
   };
 
   const hasSelectedDockLens = dockLenses.some((e) => e.id === lens);
+  // Touch browsers fake a hover after a tap, and it would stick: only a mouse previews
+  const hoverIn = (id: string, preview?: MapLens) => (e: React.PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    setHoveredId(id);
+    if (preview) setPreviewLens(preview);
+  };
+  const hoverOut = (id: string, preview?: MapLens) => () => {
+    setHoveredId((prev) => (prev === id ? null : prev));
+    if (preview) setPreviewLens(null);
+  };
   const itemClassName = cn(
     ITEM_BASE,
+    // After the base, so the press transition wins the merge
+    PRESS_CLASS,
     compact ? ITEM_COMPACT : ITEM_LABELLED,
     fullWidth && 'flex-1'
   );
@@ -249,14 +263,8 @@ export default function LensDock({
               tabIndex={tabIndex}
               onClick={() => handleSelect(entry.id)}
               onKeyDown={(e) => handleKeyDown(idx, e)}
-              onMouseEnter={() => {
-                setHoveredId(entry.id);
-                setPreviewLens(entry.id as MapLens);
-              }}
-              onMouseLeave={() => {
-                setHoveredId((prev) => (prev === entry.id ? null : prev));
-                setPreviewLens(null);
-              }}
+              onPointerEnter={hoverIn(entry.id, entry.id as MapLens)}
+              onPointerLeave={hoverOut(entry.id, entry.id as MapLens)}
               className={cn(
                 itemClassName,
                 selected
@@ -296,8 +304,8 @@ export default function LensDock({
             setOverlay('weather', !weatherOn);
             onLensSelect?.(lens);
           }}
-          onMouseEnter={() => setHoveredId('weather')}
-          onMouseLeave={() => setHoveredId((prev) => (prev === 'weather' ? null : prev))}
+          onPointerEnter={hoverIn('weather')}
+          onPointerLeave={hoverOut('weather')}
           className={cn(
             itemClassName,
             weatherOn
@@ -325,8 +333,8 @@ export default function LensDock({
           aria-label={alertsLabel}
           data-testid="overlay-option-alerts"
           onClick={() => setOverlay('alerts', !overlays.alerts)}
-          onMouseEnter={() => setHoveredId('alerts')}
-          onMouseLeave={() => setHoveredId((prev) => (prev === 'alerts' ? null : prev))}
+          onPointerEnter={hoverIn('alerts')}
+          onPointerLeave={hoverOut('alerts')}
           className={cn(
             itemClassName,
             overlays.alerts

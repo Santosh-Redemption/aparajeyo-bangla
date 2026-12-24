@@ -12,7 +12,6 @@ import {
   getEscalatedCriticalAlert,
   getEscalatedOfficialAlert,
   readDismissedAlertIds,
-  sortOfficialAlerts,
 } from '@/lib/alerts';
 import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
@@ -145,6 +144,8 @@ export interface BannerPillProps {
   expanded?: boolean;
   /** Trailing 44px control, such as dismiss. */
   action?: React.ReactNode;
+  /** Spoken before the label, where the visible words do not say what the pill is. */
+  namePrefix?: string;
 }
 
 /** Phone form of a banner: a 36px pill whose controls respond over 44px. */
@@ -157,6 +158,7 @@ export function BannerPill({
   onView,
   expanded,
   action,
+  namePrefix,
 }: BannerPillProps) {
   return (
     // The surface and the controls share one grid cell
@@ -174,12 +176,13 @@ export function BannerPill({
           aria-expanded={expanded}
           className={cn(
             BANNER_PILL_BUTTON_CLASS,
-            'relative gap-1.5 pl-3 text-[var(--hud-text)]',
+            'relative min-w-0 shrink gap-1.5 pl-3 text-[var(--hud-text)]',
             !action && 'pr-3'
           )}
         >
           {icon}
-          <span className="text-[13px] leading-5 font-semibold whitespace-nowrap">{label}</span>
+          {namePrefix && <span className="sr-only">{namePrefix}: </span>}
+          <span className="min-w-0 truncate text-[13px] leading-5 font-semibold">{label}</span>
           {count !== null && (
             <span
               aria-hidden="true"
@@ -296,13 +299,6 @@ export default function CriticalAlertBanner({
         ? t('alerts.bannerDistrictSingular', language, { n: districtCount })
         : t('alerts.bannerDistricts', language, { n: districtCount });
 
-  // Every alert that qualifies for this banner, not only the one it names
-  const alertCount = escalatedOfficial
-    ? sortOfficialAlerts(alertsList).filter(
-        (a) => a.is_high_priority && (a.severity === 'extreme' || a.severity === 'severe')
-      ).length
-    : issues.filter((issue) => issue.severity === 'Critical').length;
-
   const handleView = () => {
     track('alert_banner_clicked', { severity: 'Critical' });
     if (escalatedOfficial) {
@@ -332,9 +328,18 @@ export default function CriticalAlertBanner({
   };
 
   const label = isBn ? 'সতর্কতা' : 'Alert';
-  // The phone pill is one or two words and the district count, so it does not cover the map
-  const pillLabel =
-    alertCount > 1 ? (isBn ? 'জরুরি' : 'Alert') : isBn ? 'সর্বশেষ' : 'Latest';
+  // The phone pill names the severity and the reach, in the same words in both languages
+  const pillSeverity = t(
+    escalatedOfficial?.leadAlert.severity === 'extreme' ? 'alerts.pillExtreme' : 'alerts.pillSevere',
+    language
+  );
+  const pillReach =
+    districtCount === 0
+      ? districtText
+      : isBn
+        ? `${formatNumber(districtCount, language)} জেলা`
+        : districtText;
+  const pillLabel = `${pillSeverity} · ${pillReach}`;
   const severityIcon = (
     <span
       aria-hidden="true"
@@ -362,14 +367,15 @@ export default function CriticalAlertBanner({
       role="status"
       aria-live="polite"
       aria-atomic="true"
-      className={cn('pointer-events-auto', layout === 'card' ? BANNER_CARD_WIDTH : 'min-w-0 max-w-[150px]')}
+      className={cn('pointer-events-auto', layout === 'card' ? BANNER_CARD_WIDTH : 'min-w-0 max-w-[230px]')}
     >
       {layout === 'pill' ? (
         <BannerPill
           icon={severityIcon}
           label={pillLabel}
-          count={districtCount > 0 ? formatNumber(districtCount, language) : null}
-          description={`${title} (${districtText})`}
+          count={null}
+          namePrefix={label}
+          description={title}
           viewTestId="critical-alert-view"
           onView={handleView}
           action={

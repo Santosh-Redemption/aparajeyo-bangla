@@ -51,9 +51,11 @@ import {
 import {
   formatCompactNumber,
   formatDecimal,
+  formatDuration,
   formatNumber,
   t,
 } from '@/i18n/map';
+import { YouTubeFacade } from './YouTubeFacade';
 import { useMapStore } from '@/store/useMapStore';
 import { areTravelCoordsEqual } from '@/components/map/hooks/useTravelPinsSync';
 import { cn } from '@/lib/utils';
@@ -69,12 +71,6 @@ function safeHttpUrl(raw: string | null | undefined): string | null {
     return null;
   }
   return null;
-}
-
-function formatDuration(seconds: number): string {
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
 function TravelPhotoFigure({
@@ -185,17 +181,12 @@ function TravelVideoItem({
       className="overflow-hidden rounded-xl border"
       style={{ borderColor: 'var(--hud-border)' }}
     >
-      <div className="relative aspect-video w-full bg-black">
-        <iframe
-          src={embedUrl}
-          title={video.title}
-          loading="lazy"
-          allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          referrerPolicy="strict-origin-when-cross-origin"
-          allowFullScreen
-          className="h-full w-full border-0"
-        />
-      </div>
+      <YouTubeFacade
+        videoId={video.video_id}
+        title={video.title}
+        embedUrl={embedUrl}
+        language={lang}
+      />
 
       <div className="space-y-1 p-3 text-xs">
         <p className="font-semibold leading-snug text-[var(--hud-text)] line-clamp-2">
@@ -207,10 +198,10 @@ function TravelVideoItem({
           <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
             {video.start_seconds !== null && video.start_seconds > 0 && (
               <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 dark:text-violet-300">
-                {t('place.videoStarts', lang)} {formatDuration(video.start_seconds)}
+                {t('place.videoStarts', lang)} {formatDuration(video.start_seconds, lang)}
               </span>
             )}
-            <span>{formatDuration(video.duration_seconds)}</span>
+            <span>{formatDuration(video.duration_seconds, lang)}</span>
           </div>
         </div>
       </div>
@@ -564,16 +555,18 @@ export function TravelPlacePanelV2({
                     )}
                   </span>
                 )}
-                <span
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[var(--hud-text-muted)] tabular-nums"
-                  title={`${formatNumber(detail.view_count, language)} ${t('travel.viewsUnit', language)}`}
-                >
-                  <Eye size={13} className="shrink-0" aria-hidden="true" />
-                  <span>
-                    {formatCompactNumber(detail.view_count, language)}{' '}
-                    {t('travel.viewsUnit', language)}
+                {detail.videos.length > 0 && (
+                  <span
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[var(--hud-text-muted)] tabular-nums"
+                    title={`${formatNumber(detail.view_count, language)} ${t('travel.viewsUnit', language)}`}
+                  >
+                    <Eye size={13} className="shrink-0" aria-hidden="true" />
+                    <span>
+                      {formatCompactNumber(detail.view_count, language)}{' '}
+                      {t('travel.viewsUnit', language)}
+                    </span>
                   </span>
-                </span>
+                )}
               </div>
             </>
           )}

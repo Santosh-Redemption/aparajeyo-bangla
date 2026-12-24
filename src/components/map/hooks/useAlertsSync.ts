@@ -20,6 +20,7 @@ import { districtPcodeToSlug } from '@/lib/districtPcodes';
 import { computeV2MapPadding } from '@/components/map/sheetPadding';
 import { resolveV2PanelCamera } from '@/lib/mapPadding';
 import { formatNumber } from '@/i18n/map';
+import { moveCamera } from '@/lib/moveCamera';
 import { useMapStore } from '@/store/useMapStore';
 import type { SeverityLevel } from '@/types';
 import { ensureAlertPinIconsForFeatures } from '../alertIcons';
@@ -349,11 +350,10 @@ export function useAlertsSync({
       viewportHeight: containerHeight,
     });
 
-    map.flyTo({
+    moveCamera(map, {
       center: alertFlyToCoordinates,
       zoom: Math.max(map.getZoom(), 9.5),
       duration: 900,
-      essential: true,
       padding,
     });
   }, [

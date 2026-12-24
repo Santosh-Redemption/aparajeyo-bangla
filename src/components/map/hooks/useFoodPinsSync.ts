@@ -7,6 +7,7 @@ import { getFoodService, isFoodApiError, subscribeFoodStale } from '@/services/f
 import { computeValidFoodBbox, isValidAdm2Pcode } from '@/lib/foodGeo';
 import { computeV2MapPadding } from '@/components/map/sheetPadding';
 import { t } from '@/i18n/map';
+import { moveCamera } from '@/lib/moveCamera';
 import { useMapStore } from '@/store/useMapStore';
 import {
   buildMemberRepMap,
@@ -159,11 +160,10 @@ export function useFoodPinsSync({
         placeOpen: true,
       });
 
-      map.flyTo({
+      moveCamera(map, {
         center: foodFlyToCoordinates,
         zoom: Math.max(map.getZoom(), 14.5),
         duration: 900,
-        essential: true,
         padding,
       });
     }
@@ -294,6 +294,7 @@ export function useFoodPinsSync({
           loading: false,
           totalCount: fc.metadata.total_count,
           truncated: fc.metadata.truncated,
+          featured: !validDistrictId && bbox === undefined,
           datasetVersion: fc.metadata.dataset_version,
           attributionText: fc.metadata.attribution_text,
           error: null,
