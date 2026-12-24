@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { computeBloomPanDelta } from '@/components/map/bloomEventGuards';
 import {
   MAGNETIC_FAN_SHIFT_Y,
   ORBIT_BLOOM_BEAT_SIZE,
@@ -259,5 +260,52 @@ describe('buildNewsBloomGroups & 14-layer resting model', () => {
         `expected ${(feature.properties as unknown as Record<string, unknown>).news_node_kind} category normalized to 'other'`
       );
     }
+  });
+});
+
+describe('computeBloomPanDelta (NEWS-2)', () => {
+  it('returns zero delta when bloom is already inside safeRect', () => {
+    assert.deepEqual(
+      computeBloomPanDelta(
+        { x: 500, y: 400 },
+        { left: 90, right: 90, top: 90, bottom: 112 },
+        { left: 16, right: 1200, top: 76, bottom: 812 }
+      ),
+      { dx: 0, dy: 0 }
+    );
+  });
+
+  it('pans down by exact overflow when bloom clips below safeRect.bottom', () => {
+    assert.deepEqual(
+      computeBloomPanDelta(
+        { x: 500, y: 850 },
+        { left: 90, right: 90, top: 90, bottom: 112 },
+        { left: 16, right: 1200, top: 76, bottom: 812 }
+      ),
+      { dx: 0, dy: 150 }
+    );
+  });
+
+  it('returns negative dx and dy when bloom clips past top-left of safeRect', () => {
+    const delta = computeBloomPanDelta(
+      { x: 40, y: 100 },
+      { left: 80, right: 80, top: 90, bottom: 110 },
+      { left: 16, right: 1200, top: 76, bottom: 812 }
+    );
+    assert.equal(delta.dx, -56);
+    assert.equal(delta.dy, -66);
+  });
+
+  it('centers oversized bloom with finite integer deltas and no NaN', () => {
+    const delta = computeBloomPanDelta(
+      { x: 250, y: 400 },
+      { left: 160, right: 160, top: 180, bottom: 200 },
+      { left: 20, right: 260, top: 80, bottom: 300 }
+    );
+    assert.equal(Number.isFinite(delta.dx), true);
+    assert.equal(Number.isFinite(delta.dy), true);
+    assert.equal(Number.isInteger(delta.dx), true);
+    assert.equal(Number.isInteger(delta.dy), true);
+    assert.deepEqual(delta, { dx: 110, dy: 220 });
   });
 });

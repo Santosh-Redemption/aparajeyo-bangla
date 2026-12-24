@@ -10,7 +10,11 @@ import {
 } from '@/components/map/PinBloomOverlay';
 import {
   NATIVE_BLOOM_GUARD_EVENTS,
+  advanceZoomWaterMark,
   attachNativeBloomEventGuards,
+  dismissActiveBloomEscape,
+  hasActiveBloomEscape,
+  registerActiveBloomEscape,
   shouldDismissBloomOnZoom,
 } from '@/components/map/bloomEventGuards';
 import { FOOD_CATEGORY_PIN_FILL } from '@/components/map/foodIcons';
@@ -438,6 +442,86 @@ describe('shouldDismissBloomOnZoom', () => {
     assert.equal(shouldDismissBloomOnZoom(11.5, 10.0, 10.05), true);
     assert.equal(shouldDismissBloomOnZoom(13.0, 12.0, 10.05), false);
     assert.equal(shouldDismissBloomOnZoom(10.0, 10.0, 10.05), false);
+  });
+
+  it('dismisses on slow zoom-out using advanceZoomWaterMark and never on zoom-in (CORE-4)', () => {
+    let wm = 11.2;
+    let dismissedAt: number | null = null;
+    for (let i = 1; i <= 200; i++) {
+      const z = 11.2 - i * 0.006;
+      wm = advanceZoomWaterMark(wm, z);
+      if (shouldDismissBloomOnZoom(wm, z, 10.05)) {
+        dismissedAt = z;
+        break;
+      }
+    }
+    assert.ok(dismissedAt !== null, 'expected slow zoom-out to dismiss bloom');
+    assert.ok(dismissedAt <= 10.05, `expected dismissal at <= 10.05, got ${dismissedAt}`);
+
+    let zoomInWm = 8.5;
+    for (let i = 1; i <= 50; i++) {
+      const z = 8.5 + i * 0.06;
+      zoomInWm = advanceZoomWaterMark(zoomInWm, z);
+      assert.equal(shouldDismissBloomOnZoom(zoomInWm, z, 10.05), false);
+    }
+  });
+});
+
+describe('active bloom Escape registry', () => {
+  it('registers, dismisses once, disposes cleanly, and guards against stale disposers', () => {
+    assert.equal(hasActiveBloomEscape(), false);
+    assert.equal(dismissActiveBloomEscape(), false);
+
+    let closedA = 0;
+    const disposeA = registerActiveBloomEscape(() => {
+      closedA += 1;
+    });
+    assert.equal(hasActiveBloomEscape(), true);
+    assert.equal(dismissActiveBloomEscape(), true);
+    assert.equal(closedA, 1);
+    assert.equal(hasActiveBloomEscape(), false);
+    assert.equal(dismissActiveBloomEscape(), false);
+    assert.equal(closedA, 1);
+
+    const disposeA2 = registerActiveBloomEscape(() => {
+      closedA += 1;
+    });
+    assert.equal(hasActiveBloomEscape(), true);
+    disposeA2();
+    assert.equal(hasActiveBloomEscape(), false);
+
+    let closedB = 0;
+    const staleDisposeA = registerActiveBloomEscape(() => {
+      closedA += 1;
+    });
+    const disposeB = registerActiveBloomEscape(() => {
+      closedB += 1;
+    });
+    staleDisposeA();
+    assert.equal(hasActiveBloomEscape(), true);
+    assert.equal(dismissActiveBloomEscape(), true);
+    assert.equal(closedA, 1);
+    assert.equal(closedB, 1);
+    disposeB();
+    assert.equal(hasActiveBloomEscape(), false);
+  });
+
+  it('does not attach window keydown listeners directly inside bloom overlays', () => {
+    for (const file of [
+      'src/components/map/NewsBloomOverlay.tsx',
+      'src/components/map/PinBloomOverlay.tsx',
+    ]) {
+      const src = readFileSync(resolve(process.cwd(), file), 'utf8');
+      assert.equal(
+        /window\.addEventListener\(\s*['"]keydown['"]/.test(src),
+        false,
+        `${file} must delegate Escape handling via registerActiveBloomEscape instead of window.addEventListener('keydown')`
+      );
+      assert.ok(
+        src.includes('registerActiveBloomEscape'),
+        `${file} must register Escape dismissal via registerActiveBloomEscape`
+      );
+    }
   });
 });
 

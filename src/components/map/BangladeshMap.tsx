@@ -54,7 +54,7 @@ import {
   type TravelBloomGroup,
 } from './layers';
 import { buildTransformedStyle, installMapLayers, syncMapLayerState } from './installMapLayers';
-import { shouldDismissBloomOnZoom } from './bloomEventGuards';
+import { advanceZoomWaterMark, shouldDismissBloomOnZoom } from './bloomEventGuards';
 import NewsBloomOverlay from './NewsBloomOverlay';
 import PinBloomOverlay, {
   alertGroupToBloomModel,
@@ -236,7 +236,7 @@ export default function BangladeshMap() {
   const bloomScopeKey = useMemo(
     () =>
       [
-        effectiveLens,
+        lens,
         newsDate,
         newsScrubberMinute ?? 'live',
         newsCategories.join(','),
@@ -244,7 +244,7 @@ export default function BangladeshMap() {
         activeDevelopingEventId ?? '',
       ].join('|'),
     [
-      effectiveLens,
+      lens,
       newsDate,
       newsScrubberMinute,
       newsCategories,
@@ -267,7 +267,7 @@ export default function BangladeshMap() {
   const overlayBloomScopeKey = useMemo(
     () =>
       [
-        effectiveLens,
+        lens,
         foodCategories.join(','),
         foodHasVideoOnly ? '1' : '0',
         foodDistrictPcode ?? '',
@@ -282,7 +282,7 @@ export default function BangladeshMap() {
         alertShowNational ? '1' : '0',
       ].join('|'),
     [
-      effectiveLens,
+      lens,
       foodCategories,
       foodHasVideoOnly,
       foodDistrictPcode,
@@ -689,10 +689,13 @@ export default function BangladeshMap() {
     const anyChanged = changedTo('food') || changedTo('travel') || changedTo('news') || changedTo('alerts');
     if (!anyChanged) return;
 
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+
     const newsBloomId = activeBloomIdRef.current;
     if (newsBloomId) {
       const members = newsBloomGroupsRef.current.get(newsBloomId)?.memberIds ?? [];
       const keepOpen =
+        !isMobile &&
         changedTo('news') &&
         !changedTo('food') &&
         !changedTo('travel') &&
@@ -719,7 +722,11 @@ export default function BangladeshMap() {
         (key) => key !== overlayBloom.overlay && changedTo(key)
       );
       const keepOpen =
-        !othersChanged && changedTo(overlayBloom.overlay) && own !== null && members.includes(own);
+        !isMobile &&
+        !othersChanged &&
+        changedTo(overlayBloom.overlay) &&
+        own !== null &&
+        members.includes(own);
       if (!keepOpen) {
         setActiveOverlayBloomState(null);
         setHoveredOverlayBloomState(null);
@@ -730,30 +737,38 @@ export default function BangladeshMap() {
   // Auto-dismiss blooms when zooming out into Supercluster range
   useEffect(() => {
     if (!mapInstance) return;
-    let prevZoom = mapInstance.getZoom();
+    const initialZoom = mapInstance.getZoom();
+    let newsWaterMark = initialZoom;
+    let foodTravelWaterMark = initialZoom;
+    let alertsWaterMark = initialZoom;
     const handleZoom = () => {
       const zoom = mapInstance.getZoom();
-      if (shouldDismissBloomOnZoom(prevZoom, zoom, 10.05)) {
+      newsWaterMark = advanceZoomWaterMark(newsWaterMark, zoom);
+      if (shouldDismissBloomOnZoom(newsWaterMark, zoom, 10.05)) {
         setActiveBloomState(null);
         setHoveredBloomState(null);
+        newsWaterMark = zoom;
       }
-      if (shouldDismissBloomOnZoom(prevZoom, zoom, 11.05)) {
+      foodTravelWaterMark = advanceZoomWaterMark(foodTravelWaterMark, zoom);
+      if (shouldDismissBloomOnZoom(foodTravelWaterMark, zoom, 11.05)) {
         setActiveOverlayBloomState((prev) =>
           prev && (prev.overlay === 'food' || prev.overlay === 'travel') ? null : prev
         );
         setHoveredOverlayBloomState((prev) =>
           prev && (prev.overlay === 'food' || prev.overlay === 'travel') ? null : prev
         );
+        foodTravelWaterMark = zoom;
       }
-      if (shouldDismissBloomOnZoom(prevZoom, zoom, 9.05)) {
+      alertsWaterMark = advanceZoomWaterMark(alertsWaterMark, zoom);
+      if (shouldDismissBloomOnZoom(alertsWaterMark, zoom, 9.05)) {
         setActiveOverlayBloomState((prev) =>
           prev && prev.overlay === 'alerts' ? null : prev
         );
         setHoveredOverlayBloomState((prev) =>
           prev && prev.overlay === 'alerts' ? null : prev
         );
+        alertsWaterMark = zoom;
       }
-      prevZoom = zoom;
     };
     mapInstance.on('zoom', handleZoom);
     return () => {

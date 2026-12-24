@@ -74,22 +74,25 @@ export function snapDetentFromDrag(
   return effective;
 }
 
-export type EscapeAction = 'popover' | 'search' | 'panel' | 'none';
+export type EscapeAction = 'popover' | 'search' | 'panel' | 'bloom' | 'none';
 
 /**
  * Strict Escape key priority order for Map UI v2 (SPEC.md §2.2 & Chunk 12):
  * 1. Popover / menu
  * 2. Search results
  * 3. Panel / sheet
+ * 4. Active pin bloom
  * Escape never changes the lens.
  */
 export function resolveEscapeAction(state: {
   hasOpenPopover: boolean;
   hasOpenSearch: boolean;
   hasOpenPanel: boolean;
+  hasOpenBloom?: boolean;
 }): EscapeAction {
   if (state.hasOpenPopover) return 'popover';
   if (state.hasOpenSearch) return 'search';
   if (state.hasOpenPanel) return 'panel';
+  if (state.hasOpenBloom) return 'bloom';
   return 'none';
 }

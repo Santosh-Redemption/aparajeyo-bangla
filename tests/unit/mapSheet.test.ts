@@ -46,12 +46,13 @@ describe('Mobile sheet detents and non-drag cycling (Chunk 12)', () => {
 });
 
 describe('Unified Escape key priority order (Chunk 12)', () => {
-  it('resolves popover -> search -> panel -> none strictly', () => {
+  it('resolves popover -> search -> panel -> bloom -> none strictly', () => {
     assert.equal(
       resolveEscapeAction({
         hasOpenPopover: true,
         hasOpenSearch: true,
         hasOpenPanel: true,
+        hasOpenBloom: true,
       }),
       'popover'
     );
@@ -60,6 +61,7 @@ describe('Unified Escape key priority order (Chunk 12)', () => {
         hasOpenPopover: false,
         hasOpenSearch: true,
         hasOpenPanel: true,
+        hasOpenBloom: true,
       }),
       'search'
     );
@@ -68,8 +70,27 @@ describe('Unified Escape key priority order (Chunk 12)', () => {
         hasOpenPopover: false,
         hasOpenSearch: false,
         hasOpenPanel: true,
+        hasOpenBloom: true,
       }),
       'panel'
+    );
+    assert.equal(
+      resolveEscapeAction({
+        hasOpenPopover: false,
+        hasOpenSearch: false,
+        hasOpenPanel: false,
+        hasOpenBloom: true,
+      }),
+      'bloom'
+    );
+    assert.equal(
+      resolveEscapeAction({
+        hasOpenPopover: false,
+        hasOpenSearch: false,
+        hasOpenPanel: false,
+        hasOpenBloom: false,
+      }),
+      'none'
     );
     assert.equal(
       resolveEscapeAction({

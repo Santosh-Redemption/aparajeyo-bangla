@@ -1,6 +1,10 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import {
+  dismissActiveBloomEscape,
+  hasActiveBloomEscape,
+} from '@/components/map/bloomEventGuards';
 import { resolveEscapeAction } from '@/lib/mapSheet';
 
 export interface UseMapKeyboardOptions {
@@ -8,14 +12,16 @@ export interface UseMapKeyboardOptions {
   hasOpenPopover: boolean;
   hasOpenSearch: boolean;
   hasOpenPanel: boolean;
+  hasOpenBloom?: boolean;
   onClosePopover: () => void;
   onCloseSearch: () => void;
   onClosePanel: () => void;
+  onCloseBloom?: () => void;
 }
 
 /**
  * Single page-level keyboard listener for Map UI v2 (Chunk 12 / SPEC.md §2.2).
- * Handles Escape in strict priority order: popover/menu → search results → panel.
+ * Handles Escape in strict priority order: popover/menu → search results → panel → bloom.
  * Never changes the active lens.
  */
 export function useMapKeyboard(options: UseMapKeyboardOptions): void {
@@ -35,6 +41,7 @@ export function useMapKeyboard(options: UseMapKeyboardOptions): void {
         hasOpenPopover: current.hasOpenPopover,
         hasOpenSearch: current.hasOpenSearch,
         hasOpenPanel: current.hasOpenPanel,
+        hasOpenBloom: current.hasOpenBloom ?? hasActiveBloomEscape(),
       });
 
       if (action === 'none') return;
@@ -46,6 +53,12 @@ export function useMapKeyboard(options: UseMapKeyboardOptions): void {
         current.onCloseSearch();
       } else if (action === 'panel') {
         current.onClosePanel();
+      } else if (action === 'bloom') {
+        if (current.onCloseBloom) {
+          current.onCloseBloom();
+        } else {
+          dismissActiveBloomEscape();
+        }
       }
     };
 
