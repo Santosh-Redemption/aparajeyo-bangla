@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useMapInstance } from '@/components/map/MapContext';
+import { getDataStatus, type DataSourceStatus } from '@/config/dataStatus';
 import {
   getSelectionKey,
   getV2TrackedCamera,
@@ -36,7 +37,10 @@ function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
  * Applies Contract v2.2 News & Official Alerts URL fields (`newsDate`, `newsScrubberMinute`,
  * `selectedNewsPinId`, `selectedAlertId`) on top of `applyParsedV2UrlToStore`.
  */
-export function applyV2NewsAndAlertsUrlState(parsed: ParsedV2UrlState): void {
+export function applyV2NewsAndAlertsUrlState(
+  parsed: ParsedV2UrlState,
+  options?: { alertsStatus?: DataSourceStatus }
+): void {
   const store = useMapStore.getState();
   if (parsed.developingEventId) {
     store.enterDevelopingEvent(parsed.developingEventId, parsed.developingEventDate);
@@ -46,6 +50,8 @@ export function applyV2NewsAndAlertsUrlState(parsed: ParsedV2UrlState): void {
   if (store.activeDevelopingEventId !== null) {
     store.exitDevelopingEvent();
   }
+
+  const alertsHidden = (options?.alertsStatus ?? getDataStatus('alerts')) === 'hidden';
 
   useMapStore.setState((state) => {
     const patch: Partial<MapState> = {};
@@ -71,7 +77,7 @@ export function applyV2NewsAndAlertsUrlState(parsed: ParsedV2UrlState): void {
       patch.travelFlyToCoordinates = null;
       patch.selectedAlertId = null;
       patch.alertFlyToCoordinates = null;
-    } else if (parsed.selectedAlertId) {
+    } else if (parsed.selectedAlertId && !alertsHidden) {
       patch.lens = 'map';
       patch.selectedAlertId = parsed.selectedAlertId;
       patch.panel = { ...state.panel, open: false, detent: 'peek' };
@@ -82,10 +88,13 @@ export function applyV2NewsAndAlertsUrlState(parsed: ParsedV2UrlState): void {
       patch.selectedNewsPinId = null;
       patch.newsFlyToCoordinates = null;
       patch.selection = null;
-      patch.overlays = { ...state.overlays, alerts: true };
+      patch.overlays = { ...state.overlays, alerts: true, weather: false };
     } else {
       patch.selectedNewsPinId = null;
       patch.selectedAlertId = null;
+      if (alertsHidden) {
+        patch.overlays = { ...state.overlays, alerts: false };
+      }
     }
 
     return patch;
@@ -113,6 +122,7 @@ function buildFullV2RelativeUrl(
       foodCategories: s.foodCategories,
       foodHasVideoOnly: s.foodHasVideoOnly,
       foodDistrictPcode: s.foodDistrictPcode,
+      foodSort: s.foodSort,
       travelCategories: s.travelCategories,
       travelSeasons: s.travelSeasons,
       travelHasVideoOnly: s.travelHasVideoOnly,
@@ -182,6 +192,7 @@ export function useMapUrlSync(enabled: boolean): void {
         !sameStringArray(state.foodCategories, prev.foodCategories) ||
         state.foodHasVideoOnly !== prev.foodHasVideoOnly ||
         state.foodDistrictPcode !== prev.foodDistrictPcode ||
+        state.foodSort !== prev.foodSort ||
         !sameStringArray(state.travelCategories, prev.travelCategories) ||
         !sameStringArray(state.travelSeasons, prev.travelSeasons) ||
         state.travelHasVideoOnly !== prev.travelHasVideoOnly ||
@@ -230,10 +241,11 @@ export function useMapUrlSync(enabled: boolean): void {
     if (!enabled || typeof window === 'undefined') return;
 
     const handlePopstate = () => {
-      const parsed = parseV2UrlState(window.location.search);
+      const alertsStatus = getDataStatus('alerts', undefined, window.location.search);
+      const parsed = parseV2UrlState(window.location.search, { alertsStatus });
       runWithPopstateLock(() => {
         applyParsedV2UrlToStore(parsed);
-        applyV2NewsAndAlertsUrlState(parsed);
+        applyV2NewsAndAlertsUrlState(parsed, { alertsStatus });
       });
 
       if (map && parsed.camera) {

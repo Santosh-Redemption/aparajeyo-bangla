@@ -22,6 +22,7 @@ import {
   isGroupSelected,
   type FoodGroupId,
 } from '@/lib/foodGroups';
+import { type DataSourceStatus } from '@/config/dataStatus';
 import { districtPcodeToSlug, districtSlugToPcode } from '@/lib/districtPcodes';
 import { isFoodPinSort } from '@/lib/foodFormat';
 import { isValidAdm2Pcode } from '@/lib/foodGeo';
@@ -85,6 +86,7 @@ export interface SerializableV2UrlState {
   foodCategories: FoodCategory[];
   foodHasVideoOnly: boolean;
   foodDistrictPcode: string | null;
+  foodSort?: FoodPinSort;
   travelCategories?: TravelCategory[];
   travelSeasons?: TravelSeason[];
   travelHasVideoOnly?: boolean;
@@ -227,8 +229,12 @@ export function encodeFoodFiltersForUrl(selectedCategories: readonly FoodCategor
  * Parses Map UI v2 query parameters (plus legacy deep-link fallbacks when canonical
  * params are absent). Invalid values are ignored silently; `theme`/`lang` are never read.
  */
-export function parseV2UrlState(search: string): ParsedV2UrlState {
+export function parseV2UrlState(
+  search: string,
+  options?: { alertsStatus?: DataSourceStatus }
+): ParsedV2UrlState {
   const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+  const alertsHidden = options?.alertsStatus === 'hidden';
 
   const rawLens = params.get('lens')?.trim().toLowerCase() ?? null;
   const legacyOverlay = params.get('overlay')?.trim().toLowerCase() ?? null;
@@ -241,9 +247,15 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
     lens = legacyOverlay as MapLens;
   }
 
-  let alertsOn: boolean | null =
-    legacyOverlay === 'alerts' || legacyView === 'priority' ? true : null;
+  let alertsOn: boolean | null = alertsHidden
+    ? false
+    : legacyOverlay === 'alerts' || legacyView === 'priority'
+      ? true
+      : null;
   let weatherOn: boolean | null = legacyOverlay === 'weather' ? true : null;
+  if (!alertsHidden && (legacyOverlay === 'alerts' || legacyView === 'priority')) {
+    weatherOn = false;
+  }
   const weatherMetric = parseWeatherMetricParam(params.get('metric'));
   const weatherHour = parseWeatherHourParam(params.get('hour'));
 
@@ -286,7 +298,9 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
       ? rawPin
       : null);
   const storyId = rawStory || (legacyOverlay === 'news' ? rawPin : null);
-  const alertId = rawAlert || (legacyOverlay === 'alerts' ? rawPin : null);
+  const alertId = alertsHidden
+    ? null
+    : rawAlert || (legacyOverlay === 'alerts' ? rawPin : null);
   if (developingEventId) {
     lens = 'news';
     weatherOn = false;
@@ -297,10 +311,13 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
     lens = 'food';
     weatherOn = false;
   } else if (storyId) {
-    lens = 'news';
+    if (lens !== 'travel') lens = 'news';
     weatherOn = false;
   }
-  if (alertId && !developingEventId) alertsOn = true;
+  if (alertId && !developingEventId && !alertsHidden) {
+    alertsOn = true;
+    weatherOn = false;
+  }
 
   // Food filters parsing
   const parsedGroups: FoodGroupId[] = [];
@@ -401,7 +418,7 @@ export function parseV2UrlState(search: string): ParsedV2UrlState {
     panelOpen = true;
     panelSection = 'food';
     selectedFoodPinId = placeId;
-  } else if (alertId) {
+  } else if (alertId && !alertsHidden) {
     panelOpen = false;
     panelSection = 'alerts';
     selectedAlertId = alertId;
@@ -575,6 +592,9 @@ export function serializeV2UrlSearch(
     }
   } else if (state.panel.open && state.selection) {
     if (state.selection.kind === 'district') {
+      if (state.alertsOn && state.lens === 'map') {
+        params.set('overlay', 'alerts');
+      }
       params.set('d', state.selection.slug);
       if (state.panel.section !== sectionForLens(state.lens)) {
         params.set('s', state.panel.section);
@@ -603,10 +623,12 @@ export function serializeV2UrlSearch(
     }
   }
 
+  const foodSort = state.foodSort ?? 'default';
   const hasFoodFilters =
     state.foodCategories.length > 0 ||
     state.foodHasVideoOnly ||
-    state.foodDistrictPcode !== null;
+    state.foodDistrictPcode !== null ||
+    foodSort !== 'default';
 
   if (state.lens === 'food' || hasFoodFilters) {
     const { g, c } = encodeFoodFiltersForUrl(state.foodCategories);
@@ -617,6 +639,7 @@ export function serializeV2UrlSearch(
       const fdSlug = districtPcodeToSlug(state.foodDistrictPcode);
       if (fdSlug) params.set('fd', fdSlug);
     }
+    if (foodSort !== 'default') params.set('sort', foodSort);
   }
 
   const travelCategories = state.travelCategories ?? [];

@@ -311,4 +311,90 @@ describe('Map UI v2 URL state codec (Chunk 14 / SPEC §2.9)', () => {
     assert.equal(reparsed.travelDistrictPcode, 'BD2022');
     assert.equal(reparsed.travelSort, 'most_popular');
   });
+
+  it('preserves lens=travel when parsing a co-rendered travel alert story URL (?lens=travel&story=...)', () => {
+    const parsed = parseV2UrlState('?lens=travel&story=s1');
+    assert.equal(parsed.lens, 'travel');
+    assert.equal(parsed.selectedNewsPinId, 's1');
+    assert.equal(parsed.weatherOn, false);
+  });
+
+  it('emits overlay=alerts alongside d= and s= when alertsOn is true and a district panel is open', () => {
+    const search = serializeV2UrlSearch(
+      {
+        alertsOn: true,
+        lens: 'map',
+        selection: { kind: 'district', slug: 'manikganj' },
+        panel: { open: true, section: 'alerts' },
+        selectedDistrictCode: 'manikganj',
+        foodCategories: [],
+        foodHasVideoOnly: false,
+        foodDistrictPcode: null,
+      },
+      ''
+    );
+    assert.equal(search, '?overlay=alerts&d=manikganj&s=alerts');
+    const reparsed = parseV2UrlState(search);
+    assert.equal(reparsed.alertsOn, true);
+  });
+
+  it('round-trips foodSort via ?sort= without dropping food filters or unmanaged keys', () => {
+    const search = serializeV2UrlSearch(
+      {
+        lens: 'food',
+        selection: null,
+        panel: { open: false, section: 'food' },
+        selectedDistrictCode: null,
+        foodCategories: ['tea_stall'],
+        foodHasVideoOnly: true,
+        foodDistrictPcode: null,
+        foodSort: 'top_rated',
+      },
+      '?alertsStatus=live&utm_source=x'
+    );
+    const out = new URLSearchParams(search);
+    assert.equal(out.get('sort'), 'top_rated');
+    assert.equal(out.get('c'), 'tea_stall');
+    assert.equal(out.get('v'), '1');
+    assert.equal(out.get('alertsStatus'), 'live');
+    assert.equal(out.get('utm_source'), 'x');
+
+    const reparsed = parseV2UrlState(search);
+    assert.equal(reparsed.foodSort, 'top_rated');
+    assert.deepEqual(reparsed.foodCategories, ['tea_stall']);
+    assert.equal(reparsed.foodHasVideoOnly, true);
+
+    const defaultSearch = serializeV2UrlSearch(
+      {
+        lens: 'food',
+        selection: null,
+        panel: { open: false, section: 'food' },
+        selectedDistrictCode: null,
+        foodCategories: ['tea_stall'],
+        foodHasVideoOnly: true,
+        foodDistrictPcode: null,
+        foodSort: 'default',
+      },
+      search
+    );
+    assert.equal(new URLSearchParams(defaultSearch).has('sort'), false);
+  });
+
+  it('clears weatherOn when parsing ?alert=<id> or ?overlay=alerts', () => {
+    const byAlert = parseV2UrlState('?alert=a1');
+    assert.equal(byAlert.weatherOn, false);
+    assert.equal(byAlert.alertsOn, true);
+
+    const byOverlay = parseV2UrlState('?overlay=alerts&district=BD3026');
+    assert.equal(byOverlay.weatherOn, false);
+    assert.equal(byOverlay.alertsOn, true);
+  });
+
+  it('suppresses alertId and alertsOn when alertsStatus option is hidden', () => {
+    const parsed = parseV2UrlState('?alert=a1&overlay=alerts', {
+      alertsStatus: 'hidden',
+    });
+    assert.equal(parsed.selectedAlertId, null);
+    assert.equal(parsed.alertsOn, false);
+  });
 });

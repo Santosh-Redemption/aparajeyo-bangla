@@ -1,3 +1,4 @@
+import { getDataStatus } from '@/config/dataStatus';
 import { sectionForLens, useMapStore } from '@/store/useMapStore';
 import {
   parseV2UrlState,
@@ -45,10 +46,11 @@ export function getSelectionKey(
 /** Applies parsed v2 URL state into `useMapStore` without touching theme or language. */
 export function applyParsedV2UrlToStore(parsed: ParsedV2UrlState): void {
   useMapStore.setState((state) => {
-    const rawAlerts = parsed.alertsOn ?? state.overlays.alerts;
+    const rawAlerts =
+      parsed.alertsOn ?? (parsed.weatherOn ? false : state.overlays.alerts);
     const rawWeather = parsed.weatherOn ?? Boolean(state.overlays.weather);
     const alerts = parsed.lens !== 'map' ? false : rawAlerts;
-    const weather = parsed.lens !== 'map' ? false : rawWeather;
+    const weather = parsed.lens !== 'map' || alerts ? false : rawWeather;
     const overlays = { ...state.overlays, alerts, weather };
     const isPlace = parsed.selection?.kind === 'place';
     const isTravelPlace = parsed.selection?.kind === 'travel_place';
@@ -100,7 +102,9 @@ export function applyParsedV2UrlToStore(parsed: ParsedV2UrlState): void {
 /** Hydrates v2 state directly from `window.location.search` before first HUD paint. */
 export function hydrateV2FromLocation(): UrlCameraState | null {
   if (typeof window === 'undefined') return null;
-  const parsed = parseV2UrlState(window.location.search);
+  const parsed = parseV2UrlState(window.location.search, {
+    alertsStatus: getDataStatus('alerts', undefined, window.location.search),
+  });
   applyParsedV2UrlToStore(parsed);
   return parsed.camera;
 }
@@ -127,6 +131,7 @@ export function buildCurrentV2RelativeUrl(
       foodCategories: s.foodCategories,
       foodHasVideoOnly: s.foodHasVideoOnly,
       foodDistrictPcode: s.foodDistrictPcode,
+      foodSort: s.foodSort,
       travelCategories: s.travelCategories,
       travelSeasons: s.travelSeasons,
       travelHasVideoOnly: s.travelHasVideoOnly,
