@@ -441,7 +441,7 @@ export function parseV2UrlState(
     panelOpen = true;
     panelSection =
       explicitSection ??
-      (legacyView === 'priority' || legacyOverlay === 'alerts'
+      (!alertsHidden && (legacyView === 'priority' || legacyOverlay === 'alerts')
         ? 'alerts'
         : legacyOverlay === 'weather'
           ? 'weather'
@@ -457,7 +457,7 @@ export function parseV2UrlState(
     panelOpen = true;
     panelSection =
       explicitSection ??
-      (legacyOverlay === 'alerts' || legacyView === 'priority'
+      (!alertsHidden && (legacyOverlay === 'alerts' || legacyView === 'priority')
         ? 'alerts'
         : legacyOverlay === 'news'
           ? 'news'
@@ -465,7 +465,7 @@ export function parseV2UrlState(
             ? 'weather'
             : // Legacy bare `?district=` links opened Alerts. An explicit non-map `lens=`
               // (e.g. `?lens=food&district=dhaka`) must settle on that lens's own tab.
-              lens !== 'map'
+              lens !== 'map' || alertsHidden
               ? sectionForLens(lens)
               : 'alerts');
     selectedDistrictCode = legacyDistrictInfo.slug;

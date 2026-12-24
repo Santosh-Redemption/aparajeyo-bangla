@@ -396,5 +396,28 @@ describe('Map UI v2 URL state codec (Chunk 14 / SPEC §2.9)', () => {
     });
     assert.equal(parsed.selectedAlertId, null);
     assert.equal(parsed.alertsOn, false);
+
+    const byDistrictOverlay = parseV2UrlState('?overlay=alerts&d=manikganj', {
+      alertsStatus: 'hidden',
+    });
+    assert.equal(byDistrictOverlay.alertsOn, false);
+    assert.equal(byDistrictOverlay.panelSection, 'overview');
+
+    const byDistrictPriority = parseV2UrlState('?view=priority&d=manikganj', {
+      alertsStatus: 'hidden',
+    });
+    assert.equal(byDistrictPriority.alertsOn, false);
+    assert.equal(byDistrictPriority.panelSection, 'overview');
+
+    const byLegacyDistrict = parseV2UrlState('?district=BD3026', {
+      alertsStatus: 'hidden',
+    });
+    assert.equal(byLegacyDistrict.panelSection, 'overview');
+
+    const byLegacyDistrictAlerts = parseV2UrlState('?overlay=alerts&district=BD3026', {
+      alertsStatus: 'hidden',
+    });
+    assert.equal(byLegacyDistrictAlerts.alertsOn, false);
+    assert.equal(byLegacyDistrictAlerts.panelSection, 'overview');
   });
 });

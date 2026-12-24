@@ -1066,10 +1066,12 @@ export const useMapStore = create<MapState>((set, get) => ({
       foodFlyToCoordinates: null,
       hoveredFoodPinId: null,
       isFoodListOpen: false,
+      ...CLEARED_FOOD_COLOCATED_STATE,
       selectedTravelPinId: null,
       travelFlyToCoordinates: null,
       hoveredTravelPinId: null,
       isTravelListOpen: false,
+      ...CLEARED_TRAVEL_COLOCATED_STATE,
       selectedNewsPinId: null,
       newsFlyToCoordinates: null,
       selectedAlertId: null,
@@ -1343,7 +1345,11 @@ export const useMapStore = create<MapState>((set, get) => ({
                   ? null
                   : state.selection,
               ...(closeColocatedTravelNewsPanel
-                ? { panel: { ...state.panel, open: false } }
+                ? {
+                    panel: { ...state.panel, open: false },
+                    selectedDistrictCode: null,
+                    selectedDistrictPcode: null,
+                  }
                 : {}),
             }
           : {}),
@@ -1459,10 +1465,12 @@ export const useMapStore = create<MapState>((set, get) => ({
       selectedFoodPinId: null,
       foodFlyToCoordinates: null,
       isFoodListOpen: false,
+      ...CLEARED_FOOD_COLOCATED_STATE,
       selectedTravelPinId: null,
       travelFlyToCoordinates: null,
       hoveredTravelPinId: null,
       isTravelListOpen: false,
+      ...CLEARED_TRAVEL_COLOCATED_STATE,
       selectedAlertId: null,
       alertFlyToCoordinates: null,
       ...CLEARED_NEWS_COLOCATED_STATE,

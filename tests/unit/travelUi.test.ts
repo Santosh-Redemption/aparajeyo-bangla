@@ -235,12 +235,26 @@ describe('Travel PlacePanel & fly-to guards (TRAVEL-1, TRAVEL-6)', () => {
     assert.equal(areTravelCoordsEqual(null, coords), false);
     assert.equal(areTravelCoordsEqual(coords, null), false);
     assert.equal(areTravelCoordsEqual(null, null), false);
+    assert.equal(areTravelCoordsEqual([Number.NaN, 21.4272], coords), false);
+    assert.equal(areTravelCoordsEqual(coords, [91.9812, Number.POSITIVE_INFINITY]), false);
+    assert.equal(
+      areTravelCoordsEqual([Number.NaN, Number.NaN], [Number.NaN, Number.NaN]),
+      false
+    );
 
     assert.equal(shouldTriggerTravelFlyTo('p1', coords, null), true);
     assert.equal(shouldTriggerTravelFlyTo('p1', coords, [91.9812, 21.4272]), false);
     assert.equal(shouldTriggerTravelFlyTo('p1', [91.9813, 21.4272], coords), true);
     assert.equal(shouldTriggerTravelFlyTo(null, coords, null), false);
     assert.equal(shouldTriggerTravelFlyTo('p1', null, null), false);
+    assert.equal(shouldTriggerTravelFlyTo('p1', [Number.NaN, 21.4272], null), false);
+    assert.equal(
+      shouldTriggerTravelFlyTo('p1', [91.9812, Number.POSITIVE_INFINITY], coords),
+      false
+    );
+    // Switching from pin p1 to co-located pin p2 after panning away still triggers flyTo
+    assert.equal(shouldTriggerTravelFlyTo('p2', coords, coords, 'p1'), true);
+    assert.equal(shouldTriggerTravelFlyTo('p1', coords, coords, 'p1'), false);
   });
 
   it('TRAVEL-1 & TRAVEL-6: TravelPlacePanelV2 fetch deps exclude language, clears copiedTimerRef, and MapHudV2 keys TravelPlacePanelV2', () => {

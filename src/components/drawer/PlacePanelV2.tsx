@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -286,6 +286,11 @@ export function PlacePanelV2({
   const requestKey = selectedFoodPinId ? `${selectedFoodPinId}:${retrySeq}` : null;
   const [fetchResult, setFetchResult] = useState<PlaceFetchResult | null>(null);
   const lastRecordedViewPinIdRef = useRef<string | null>(null);
+  const languageRef = useRef(language);
+
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  }, [language]);
 
   const handleClose = useCallback(() => {
     if (onRequestClose) {
@@ -345,7 +350,7 @@ export function PlacePanelV2({
             error: {
               kind: 'retryable',
               code: 'UPSTREAM_UNAVAILABLE',
-              message: t('place.unavailableBody', language),
+              message: t('place.unavailableBody', languageRef.current),
             },
             staleCode: observedStale,
           });
@@ -356,7 +361,7 @@ export function PlacePanelV2({
       cancelled = true;
       unsubStale();
     };
-  }, [selectedFoodPinId, requestKey, retrySeq, setFoodFlyToCoordinates, language]);
+  }, [selectedFoodPinId, requestKey, retrySeq, setFoodFlyToCoordinates]);
 
   const currentResult =
     requestKey && fetchResult?.key === requestKey ? fetchResult : null;

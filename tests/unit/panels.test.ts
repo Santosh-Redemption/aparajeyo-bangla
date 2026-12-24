@@ -244,5 +244,16 @@ describe('Food PlacePanel & fly-to guards (FOOD-1, FOOD-8, FOOD-9)', () => {
     assert.equal(placePanelSrc.includes('submittedAggregates?.key === requestKey'), true);
     assert.equal(placePanelSrc.includes('submittedAggregates?.pinId'), false);
     assert.match(mapHudSrc, /<PlacePanelV2\b[\s\S]*?key=\{selectedFoodPinId\}/);
+
+    assert.equal(placePanelSrc.includes('languageRef.current'), true);
+    const fetchEffectMatch = placePanelSrc.match(
+      /getFoodPinDetail\(selectedFoodPinId\)[\s\S]*?\},\s*\[([^\]]*)\]\);/
+    );
+    assert.ok(fetchEffectMatch, 'PlacePanelV2 must have getFoodPinDetail useEffect deps');
+    assert.equal(
+      /\blanguage\b/.test(fetchEffectMatch[1]),
+      false,
+      'PlacePanelV2 fetch useEffect deps must exclude language'
+    );
   });
 });

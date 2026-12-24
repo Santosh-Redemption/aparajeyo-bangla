@@ -1,3 +1,4 @@
+import { getDataStatus } from '@/config/dataStatus';
 import { applyParsedV2UrlToStore } from '@/lib/mapHistory';
 import { parseV2UrlState } from '@/lib/mapUrlState';
 import { applyV2NewsAndAlertsUrlState } from '@/hooks/useMapUrlSync';
@@ -34,9 +35,20 @@ export function applyChatDeepLink(
     return false;
   }
 
-  const parsed = parseV2UrlState(search);
+  const hasAlertsStatusParam = new URLSearchParams(search).has('alertsStatus');
+  const urlOptions =
+    typeof window !== 'undefined' || hasAlertsStatusParam
+      ? {
+          alertsStatus: getDataStatus(
+            'alerts',
+            undefined,
+            hasAlertsStatusParam ? search : window.location.search
+          ),
+        }
+      : undefined;
+  const parsed = parseV2UrlState(search, urlOptions);
   applyParsedV2UrlToStore(parsed);
-  applyV2NewsAndAlertsUrlState(parsed);
+  applyV2NewsAndAlertsUrlState(parsed, urlOptions);
   options?.onAfterNavigate?.();
   return true;
 }

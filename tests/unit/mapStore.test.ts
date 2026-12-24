@@ -667,6 +667,16 @@ describe('useMapStore v2.2 News & Official Alerts mutations and drawer mutual ex
     assert.equal(store.getState().travelShowNewsAlerts, false);
     assert.equal(store.getState().selectedNewsPinId, null);
 
+    // Turning off travelShowNewsAlerts while colocated travel news panel is open clears district selection
+    store.getState().setTravelShowNewsAlerts(true);
+    store.getState().openColocatedNews('dhaka', ['n1', 'n2'], true);
+    assert.equal(store.getState().selectedDistrictCode, 'dhaka');
+    assert.equal(store.getState().selectedDistrictPcode, 'BD3026');
+    store.getState().setTravelShowNewsAlerts(false);
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().selectedDistrictCode, null);
+    assert.equal(store.getState().selectedDistrictPcode, null);
+
     // Category and season toggles
     store.getState().toggleTravelCategory('beach_coast');
     store.getState().toggleTravelSeason('winter');
@@ -1540,6 +1550,40 @@ describe('useMapStore Task 2 state integrity & scoped colocated state', () => {
       travelColocatedLabel: 'Travel Stack',
     });
     store.getState().openAlertDetail('alert-1', [90.41, 23.81]);
+    assert.equal(store.getState().isFoodListOpen, false);
+    assert.equal(store.getState().foodColocatedFilterIds, null);
+    assert.equal(store.getState().foodColocatedLabel, null);
+    assert.equal(store.getState().isTravelListOpen, false);
+    assert.equal(store.getState().travelColocatedFilterIds, null);
+    assert.equal(store.getState().travelColocatedLabel, null);
+
+    // selectStory clears both food and travel colocated state
+    useMapStore.setState({
+      isFoodListOpen: true,
+      foodColocatedFilterIds: ['f1'],
+      foodColocatedLabel: 'Food Stack',
+      isTravelListOpen: true,
+      travelColocatedFilterIds: ['t1'],
+      travelColocatedLabel: 'Travel Stack',
+    });
+    store.getState().selectStory('story-1', 'map');
+    assert.equal(store.getState().isFoodListOpen, false);
+    assert.equal(store.getState().foodColocatedFilterIds, null);
+    assert.equal(store.getState().foodColocatedLabel, null);
+    assert.equal(store.getState().isTravelListOpen, false);
+    assert.equal(store.getState().travelColocatedFilterIds, null);
+    assert.equal(store.getState().travelColocatedLabel, null);
+
+    // openNewsPin clears both food and travel colocated state
+    useMapStore.setState({
+      isFoodListOpen: true,
+      foodColocatedFilterIds: ['f2'],
+      foodColocatedLabel: 'Food Stack 2',
+      isTravelListOpen: true,
+      travelColocatedFilterIds: ['t2'],
+      travelColocatedLabel: 'Travel Stack 2',
+    });
+    store.getState().openNewsPin('news-pin-1', [90.41, 23.81]);
     assert.equal(store.getState().isFoodListOpen, false);
     assert.equal(store.getState().foodColocatedFilterIds, null);
     assert.equal(store.getState().foodColocatedLabel, null);
