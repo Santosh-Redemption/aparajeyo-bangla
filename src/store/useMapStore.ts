@@ -1013,6 +1013,7 @@ export const useMapStore = create<MapState>((set, get) => ({
       travelFlyToCoordinates: null,
       hoveredTravelPinId: null,
       isTravelListOpen: false,
+      ...CLEARED_TRAVEL_COLOCATED_STATE,
       selectedNewsPinId: null,
       newsFlyToCoordinates: null,
       ...CLEARED_NEWS_COLOCATED_STATE,
@@ -1041,6 +1042,7 @@ export const useMapStore = create<MapState>((set, get) => ({
       foodFlyToCoordinates: null,
       hoveredFoodPinId: null,
       isFoodListOpen: false,
+      ...CLEARED_FOOD_COLOCATED_STATE,
       selectedNewsPinId: null,
       newsFlyToCoordinates: null,
       ...CLEARED_NEWS_COLOCATED_STATE,
@@ -1219,24 +1221,48 @@ export const useMapStore = create<MapState>((set, get) => ({
   setFoodPins: (foodPins) => set({ foodPins }),
   setIsFoodListOpen: (isFoodListOpen) =>
     set(isFoodListOpen ? { isFoodListOpen } : { isFoodListOpen, ...CLEARED_FOOD_COLOCATED_STATE }),
-  openColocatedFood: (memberIds, scopeLabel = null) =>
-    set((state) => ({
-      lens: 'food',
-      overlays:
-        state.overlays.alerts || state.overlays.weather
-          ? { ...state.overlays, alerts: false, weather: false }
-          : state.overlays,
-      isFoodListOpen: true,
-      foodColocatedFilterIds: [...memberIds],
-      foodColocatedLabel: scopeLabel ?? null,
-      selectedFoodPinId: null,
-      foodFlyToCoordinates: null,
-      selection: state.selection?.kind === 'place' ? null : state.selection,
-      panel:
-        state.selection?.kind === 'place'
-          ? { ...state.panel, open: false, detent: 'peek' }
-          : state.panel,
-    })),
+  openColocatedFood: (memberIds, scopeLabel = null) => {
+    developingEventDetailSeq += 1;
+    set((state) => {
+      const wasNews = state.lens === 'news';
+      return {
+        lens: 'food',
+        previewLens: null,
+        overlays:
+          state.overlays.alerts || state.overlays.weather
+            ? { ...state.overlays, alerts: false, weather: false }
+            : state.overlays,
+        isFoodListOpen: true,
+        foodColocatedFilterIds: [...memberIds],
+        foodColocatedLabel: scopeLabel ?? null,
+        selectedFoodPinId: null,
+        foodFlyToCoordinates: null,
+        selectedTravelPinId: null,
+        travelFlyToCoordinates: null,
+        hoveredTravelPinId: null,
+        isTravelListOpen: false,
+        ...CLEARED_TRAVEL_COLOCATED_STATE,
+        selectedNewsPinId: null,
+        hoveredNewsPinId: null,
+        newsFlyToCoordinates: null,
+        ...CLEARED_NEWS_COLOCATED_STATE,
+        selectedAlertId: null,
+        alertFlyToCoordinates: null,
+        ...(wasNews ? { newsStatus: { ...state.newsStatus, sseConnected: false } } : {}),
+        selectedDistrictCode: null,
+        selectedDistrictPcode: null,
+        selection: null,
+        panel: {
+          ...state.panel,
+          open: false,
+          section: 'food',
+          detent: 'peek',
+          minimized: false,
+        },
+        ...CLEARED_DEVELOPING_EVENT_STATE,
+      };
+    });
+  },
   clearFoodColocatedFilter: () => set(CLEARED_FOOD_COLOCATED_STATE),
   setFoodPinsStatus: (patch) =>
     set((state) => ({
@@ -1331,24 +1357,58 @@ export const useMapStore = create<MapState>((set, get) => ({
         ? { isTravelListOpen }
         : { isTravelListOpen, ...CLEARED_TRAVEL_COLOCATED_STATE }
     ),
-  openColocatedTravel: (memberIds, scopeLabel = null) =>
-    set((state) => ({
-      lens: 'travel',
-      overlays:
-        state.overlays.alerts || state.overlays.weather
-          ? { ...state.overlays, alerts: false, weather: false }
-          : state.overlays,
-      isTravelListOpen: true,
-      travelColocatedFilterIds: [...memberIds],
-      travelColocatedLabel: scopeLabel ?? null,
-      selectedTravelPinId: null,
-      travelFlyToCoordinates: null,
-      selection: state.selection?.kind === 'travel_place' ? null : state.selection,
-      panel:
-        state.selection?.kind === 'travel_place'
-          ? { ...state.panel, open: false, detent: 'peek' }
-          : state.panel,
-    })),
+  openColocatedTravel: (memberIds, scopeLabel = null) => {
+    developingEventDetailSeq += 1;
+    set((state) => {
+      const wasNews = state.lens === 'news';
+      const enteringTravel = state.lens !== 'travel';
+      return {
+        lens: 'travel',
+        previewLens: null,
+        overlays:
+          state.overlays.alerts || state.overlays.weather
+            ? { ...state.overlays, alerts: false, weather: false }
+            : state.overlays,
+        isTravelListOpen: true,
+        travelColocatedFilterIds: [...memberIds],
+        travelColocatedLabel: scopeLabel ?? null,
+        selectedTravelPinId: null,
+        travelFlyToCoordinates: null,
+        selectedFoodPinId: null,
+        foodFlyToCoordinates: null,
+        hoveredFoodPinId: null,
+        isFoodListOpen: false,
+        ...CLEARED_FOOD_COLOCATED_STATE,
+        selectedNewsPinId: null,
+        hoveredNewsPinId: null,
+        newsFlyToCoordinates: null,
+        ...CLEARED_NEWS_COLOCATED_STATE,
+        selectedAlertId: null,
+        alertFlyToCoordinates: null,
+        ...(wasNews && !state.travelShowNewsAlerts
+          ? { newsStatus: { ...state.newsStatus, sseConnected: false } }
+          : {}),
+        ...(enteringTravel
+          ? {
+              newsDate: getTodayBstDate(),
+              newsScrubberMinute: null,
+              travelNewsAlertsSlice: null,
+            }
+          : {}),
+        selectedDistrictCode: null,
+        selectedDistrictPcode: null,
+        selection: null,
+        panel: {
+          ...state.panel,
+          open: false,
+          section: 'travel',
+          detent: 'peek',
+          minimized: false,
+        },
+        ...CLEARED_DEVELOPING_EVENT_STATE,
+      };
+    });
+  },
   clearTravelColocatedFilter: () => set(CLEARED_TRAVEL_COLOCATED_STATE),
   setTravelPinsStatus: (patch) =>
     set((state) => ({
@@ -1805,10 +1865,12 @@ export const useMapStore = create<MapState>((set, get) => ({
         foodFlyToCoordinates: null,
         hoveredFoodPinId: null,
         isFoodListOpen: false,
+        ...CLEARED_FOOD_COLOCATED_STATE,
         selectedTravelPinId: null,
         travelFlyToCoordinates: null,
         hoveredTravelPinId: null,
         isTravelListOpen: false,
+        ...CLEARED_TRAVEL_COLOCATED_STATE,
         selectedNewsPinId: null,
         hoveredNewsPinId: null,
         newsFlyToCoordinates: null,
