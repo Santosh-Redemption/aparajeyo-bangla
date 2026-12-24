@@ -29,6 +29,7 @@ export const NEWS_PIN_LAYER_IDS = [
   'news-clusters',
   'news-cluster-count',
   'news-pins-selected-halo',
+  'news-pins-group-selected-halo',
   'news-pins-district',
   'news-pins-upazila',
   'news-pins-exact',
@@ -145,6 +146,16 @@ export function getNewsLayerFilters(
       : ['all', ...singlePinPredicates, ['==', ['get', 'is_travel_alert'], true]],
     label: ['all', ...singlePinPredicates],
     allUnclustered,
+    groupSelectedHalo: [
+      'all',
+      ...groupBasePredicates,
+      [
+        'any',
+        ['!=', ['get', 'location_precision'], 'Exact'],
+        ['!=', ['coalesce', ['get', 'colocated_count'], 1], 1],
+        ['!=', ['coalesce', ['get', 'news_node_kind'], 'pin'], 'pin'],
+      ],
+    ],
   };
 }
 
@@ -1066,7 +1077,55 @@ export function buildNewsLayers(ctx: MapLayerContext): LayerSpecification[] {
       id: 'news-pins-selected-halo',
       type: 'circle',
       source: 'news-pins',
-      filter: filters.allUnclustered as never,
+      filter: filters.exact as never,
+      layout: { visibility },
+      paint: {
+        'circle-radius': [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          6,
+          ['*', 20, ['coalesce', ['get', 'density_scale'], 1]],
+          10,
+          ['*', 23, ['coalesce', ['get', 'density_scale'], 1]],
+          14,
+          ['*', 26, ['coalesce', ['get', 'density_scale'], 1]],
+        ] as never,
+        'circle-translate': [0, -19.5],
+        'circle-translate-anchor': 'viewport',
+        'circle-color': tokens.selectionHalo,
+        'circle-opacity': [
+          'case',
+          ['boolean', ['feature-state', 'selected'], false],
+          0.9 * dimFactor,
+          ['boolean', ['feature-state', 'hover'], false],
+          0.35 * dimFactor,
+          0,
+        ] as never,
+        'circle-stroke-color': tokens.selectionRing,
+        'circle-stroke-width': [
+          'case',
+          ['boolean', ['feature-state', 'selected'], false],
+          2.5,
+          ['boolean', ['feature-state', 'hover'], false],
+          1.5,
+          0,
+        ],
+        'circle-stroke-opacity': [
+          'case',
+          ['boolean', ['feature-state', 'selected'], false],
+          0.95 * dimFactor,
+          ['boolean', ['feature-state', 'hover'], false],
+          0.55 * dimFactor,
+          0,
+        ] as never,
+      },
+    } as LayerSpecification,
+    {
+      id: 'news-pins-group-selected-halo',
+      type: 'circle',
+      source: 'news-pins',
+      filter: filters.groupSelectedHalo as never,
       layout: { visibility },
       paint: {
         'circle-radius': [

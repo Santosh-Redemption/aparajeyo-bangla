@@ -521,10 +521,15 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
       ? ['coalesce', ['get', 'dc_label_bn'], ['get', 'dc_label_en'], '']
       : ['coalesce', ['get', 'dc_label_en'], ['get', 'dc_label_bn'], ''];
 
-  if (map.getLayer('news-pins-selected-halo')) {
-    map.setFilter('news-pins-selected-halo', newsFilters.allUnclustered as never);
-    map.setPaintProperty('news-pins-selected-halo', 'circle-color', tokens.selectionHalo);
-    map.setPaintProperty('news-pins-selected-halo', 'circle-stroke-color', tokens.selectionRing);
+  for (const [haloId, haloFilter] of [
+    ['news-pins-selected-halo', newsFilters.exact],
+    ['news-pins-group-selected-halo', newsFilters.groupSelectedHalo],
+  ] as const) {
+    if (map.getLayer(haloId)) {
+      map.setFilter(haloId, haloFilter as never);
+      map.setPaintProperty(haloId, 'circle-color', tokens.selectionHalo);
+      map.setPaintProperty(haloId, 'circle-stroke-color', tokens.selectionRing);
+    }
   }
   if (map.getLayer('news-pins-exact')) {
     map.setFilter('news-pins-exact', newsFilters.exact as never);
@@ -707,31 +712,36 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
       map.setPaintProperty(id, 'text-opacity', newsPinOpacity as never);
     }
   }
-  if (map.getLayer('news-pins-selected-halo')) {
-    map.setPaintProperty(
-      'news-pins-selected-halo',
-      'circle-opacity',
-      [
-        'case',
-        ['boolean', ['feature-state', 'selected'], false],
-        0.9 * eventDimFactor,
-        ['boolean', ['feature-state', 'hover'], false],
-        0.35 * eventDimFactor,
-        0,
-      ] as never
-    );
-    map.setPaintProperty(
-      'news-pins-selected-halo',
-      'circle-stroke-opacity',
-      [
-        'case',
-        ['boolean', ['feature-state', 'selected'], false],
-        0.95 * eventDimFactor,
-        ['boolean', ['feature-state', 'hover'], false],
-        0.55 * eventDimFactor,
-        0,
-      ] as never
-    );
+  for (const haloId of [
+    'news-pins-selected-halo',
+    'news-pins-group-selected-halo',
+  ] as const) {
+    if (map.getLayer(haloId)) {
+      map.setPaintProperty(
+        haloId,
+        'circle-opacity',
+        [
+          'case',
+          ['boolean', ['feature-state', 'selected'], false],
+          0.9 * eventDimFactor,
+          ['boolean', ['feature-state', 'hover'], false],
+          0.35 * eventDimFactor,
+          0,
+        ] as never
+      );
+      map.setPaintProperty(
+        haloId,
+        'circle-stroke-opacity',
+        [
+          'case',
+          ['boolean', ['feature-state', 'selected'], false],
+          0.95 * eventDimFactor,
+          ['boolean', ['feature-state', 'hover'], false],
+          0.55 * eventDimFactor,
+          0,
+        ] as never
+      );
+    }
   }
 
   // Event Story Mode (v2.5) layers & affected district highlight
@@ -806,34 +816,39 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     map.setPaintProperty('food-cluster-count', 'text-color', newsPalette.clusterText);
     map.setPaintProperty('food-cluster-count', 'text-opacity', foodDimFactor as never);
   }
-  if (map.getLayer('food-pois-selected-halo')) {
-    map.setFilter('food-pois-selected-halo', foodFilters.allUnclustered as never);
-    map.setPaintProperty('food-pois-selected-halo', 'circle-color', tokens.selectionHalo);
-    map.setPaintProperty('food-pois-selected-halo', 'circle-stroke-color', tokens.selectionRing);
-    map.setPaintProperty(
-      'food-pois-selected-halo',
-      'circle-opacity',
-      [
-        'case',
-        ['boolean', ['feature-state', 'selected'], false],
-        0.9 * foodDimFactor,
-        ['boolean', ['feature-state', 'hover'], false],
-        0.35 * foodDimFactor,
-        0,
-      ] as never
-    );
-    map.setPaintProperty(
-      'food-pois-selected-halo',
-      'circle-stroke-opacity',
-      [
-        'case',
-        ['boolean', ['feature-state', 'selected'], false],
-        0.95 * foodDimFactor,
-        ['boolean', ['feature-state', 'hover'], false],
-        0.55 * foodDimFactor,
-        0,
-      ] as never
-    );
+  for (const [haloId, haloFilter] of [
+    ['food-pois-selected-halo', foodFilters.pin],
+    ['food-pois-group-selected-halo', foodFilters.groupSelectedHalo],
+  ] as const) {
+    if (map.getLayer(haloId)) {
+      map.setFilter(haloId, haloFilter as never);
+      map.setPaintProperty(haloId, 'circle-color', tokens.selectionHalo);
+      map.setPaintProperty(haloId, 'circle-stroke-color', tokens.selectionRing);
+      map.setPaintProperty(
+        haloId,
+        'circle-opacity',
+        [
+          'case',
+          ['boolean', ['feature-state', 'selected'], false],
+          0.9 * foodDimFactor,
+          ['boolean', ['feature-state', 'hover'], false],
+          0.35 * foodDimFactor,
+          0,
+        ] as never
+      );
+      map.setPaintProperty(
+        haloId,
+        'circle-stroke-opacity',
+        [
+          'case',
+          ['boolean', ['feature-state', 'selected'], false],
+          0.95 * foodDimFactor,
+          ['boolean', ['feature-state', 'hover'], false],
+          0.55 * foodDimFactor,
+          0,
+        ] as never
+      );
+    }
   }
   if (map.getLayer('food-pois-pin')) {
     map.setFilter('food-pois-pin', foodFilters.pin as never);

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
+import { createExpression, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import {
   FOOD_CATEGORIES,
   type FoodCategory,
@@ -70,11 +70,12 @@ function makeFoodCollection(features: FoodPinFeature[]): FoodPinsFeatureCollecti
 }
 
 describe('Food Direction 3 layer model & bloom grouping', () => {
-  it('exposes exact 10 FOOD_LAYER_IDS with light and dark frosted clusters', () => {
+  it('exposes exact 11 FOOD_LAYER_IDS with light and dark frosted clusters', () => {
     assert.deepEqual(FOOD_LAYER_IDS, [
       'food-clusters',
       'food-cluster-count',
       'food-pois-selected-halo',
+      'food-pois-group-selected-halo',
       'food-pois-pin',
       'food-pois-video-badge',
       'food-pois-street-stack',
@@ -364,6 +365,85 @@ describe('Food Direction 3 layer model & bloom grouping', () => {
             .join('; ')}`
         );
       }
+    }
+  });
+
+  it('FOOD-7: solo teardrop halo translates to pin head while group halo stays centered', () => {
+    const filters = getFoodLayerFilters(null);
+    for (const theme of ['light', 'dark'] as const) {
+      const layers = buildFoodLayers({
+        theme,
+        language: 'en',
+        lens: 'food',
+        overlays: { alerts: false, labels: 'auto' },
+        hoveredDistrictCode: null,
+        selectedDistrictCode: null,
+      });
+
+      const soloHalo = layers.find((l) => l.id === 'food-pois-selected-halo') as {
+        filter?: unknown;
+        paint?: Record<string, unknown>;
+      };
+      const groupHalo = layers.find((l) => l.id === 'food-pois-group-selected-halo') as {
+        filter?: unknown;
+        paint?: Record<string, unknown>;
+      };
+
+      assert.ok(soloHalo, 'missing food-pois-selected-halo');
+      assert.ok(groupHalo, 'missing food-pois-group-selected-halo');
+
+      assert.deepEqual(soloHalo.filter, filters.pin);
+      assert.deepEqual(soloHalo.paint?.['circle-translate'], [0, -19.5]);
+      assert.equal(soloHalo.paint?.['circle-translate-anchor'], 'viewport');
+
+      const groupTranslate = groupHalo.paint?.['circle-translate'];
+      assert.ok(
+        groupTranslate === undefined ||
+          (Array.isArray(groupTranslate) && groupTranslate[0] === 0 && groupTranslate[1] === 0),
+        `group halo must not translate, got ${JSON.stringify(groupTranslate)}`
+      );
+
+      const compiledGroup = createExpression(groupHalo.filter as never, { type: 'boolean' } as never);
+      assert.equal(compiledGroup.result, 'success');
+      if (compiledGroup.result === 'success') {
+        assert.equal(
+          compiledGroup.value.evaluate({ zoom: 10 }, {
+            type: 1,
+            properties: { colocated_count: 1, food_node_kind: 'pin' },
+          } as never),
+          false,
+          'group halo must exclude solo pin'
+        );
+        assert.equal(
+          compiledGroup.value.evaluate({ zoom: 10 }, {
+            type: 1,
+            properties: { colocated_count: 3, food_node_kind: 'street_stack' },
+          } as never),
+          true,
+          'group halo must include street_stack'
+        );
+        assert.equal(
+          compiledGroup.value.evaluate({ zoom: 10 }, {
+            type: 1,
+            properties: { colocated_count: 8, food_node_kind: 'mini_orbit_center' },
+          } as never),
+          true,
+          'group halo must include mini_orbit_center'
+        );
+      }
+
+      const style = {
+        version: 8 as const,
+        glyphs: 'https://example.com/{fontstack}/{range}.pbf',
+        sources: {
+          'food-pois': {
+            type: 'geojson' as const,
+            data: { type: 'FeatureCollection' as const, features: [] },
+          },
+        },
+        layers,
+      };
+      assert.deepEqual(validateStyleMin(style as never), []);
     }
   });
 });

@@ -28,6 +28,7 @@ export const FOOD_LAYER_IDS = [
   'food-clusters',
   'food-cluster-count',
   'food-pois-selected-halo',
+  'food-pois-group-selected-halo',
   'food-pois-pin',
   'food-pois-video-badge',
   'food-pois-street-stack',
@@ -109,6 +110,7 @@ const FROSTED_CLUSTER_PALETTE: Readonly<
 
 export function getFoodLayerFilters(excludedNodeId: string | null = null): {
   allUnclustered: unknown[];
+  groupSelectedHalo: unknown[];
   pin: unknown[];
   videoBadge: unknown[];
   streetStack: unknown[];
@@ -132,6 +134,15 @@ export function getFoodLayerFilters(excludedNodeId: string | null = null): {
 
   return {
     allUnclustered: ['all', ...groupBasePredicates],
+    groupSelectedHalo: [
+      'all',
+      ...groupBasePredicates,
+      [
+        'any',
+        ['!=', ['coalesce', ['get', 'colocated_count'], 1], 1],
+        ['!=', ['coalesce', ['get', 'food_node_kind'], 'pin'], 'pin'],
+      ],
+    ],
     pin: ['all', ...singlePinPredicates],
     videoBadge: ['all', ...singlePinPredicates, ['==', ['get', 'has_video'], true]],
     streetStack: [
@@ -554,9 +565,9 @@ export function buildFoodBloomGroups(
 }
 
 /**
- * Pure MapLibre layer specs for the 10-layer Direction 3 Food overlay:
- * frosted clusters, category-colored solid teardrop pins, video pip, resting street stacks,
- * mini-orbit hubs, Soft Dim, and active node exclusion.
+ * Pure MapLibre layer specs for the 11-layer Direction 3 Food overlay:
+ * frosted clusters, split solo/group selection halos, category-colored solid teardrop pins,
+ * video pip, resting street stacks, mini-orbit hubs, Soft Dim, and active node exclusion.
  */
 export function buildFoodLayers(ctx: MapLayerContext): LayerSpecification[] {
   const visibility = ctx.lens === 'food' ? 'visible' : 'none';
@@ -629,12 +640,62 @@ export function buildFoodLayers(ctx: MapLayerContext): LayerSpecification[] {
       },
     } as LayerSpecification,
 
-    // 3. Selected / hover outer halo
+    // 3a. Selected / hover outer halo (solo teardrop pins translated to pin head)
     {
       id: 'food-pois-selected-halo',
       type: 'circle',
       source: 'food-pois',
-      filter: filters.allUnclustered as never,
+      filter: filters.pin as never,
+      layout: { visibility },
+      paint: {
+        'circle-radius': [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          6,
+          ['*', 20, ['coalesce', ['get', 'density_scale'], 1]],
+          10,
+          ['*', 23, ['coalesce', ['get', 'density_scale'], 1]],
+          14,
+          ['*', 26, ['coalesce', ['get', 'density_scale'], 1]],
+        ] as never,
+        'circle-translate': [0, -19.5],
+        'circle-translate-anchor': 'viewport',
+        'circle-color': tokens.selectionHalo,
+        'circle-opacity': [
+          'case',
+          ['boolean', ['feature-state', 'selected'], false],
+          0.9 * dimFactor,
+          ['boolean', ['feature-state', 'hover'], false],
+          0.35 * dimFactor,
+          0,
+        ] as never,
+        'circle-stroke-color': tokens.selectionRing,
+        'circle-stroke-width': [
+          'case',
+          ['boolean', ['feature-state', 'selected'], false],
+          2.5,
+          ['boolean', ['feature-state', 'hover'], false],
+          1.5,
+          0,
+        ],
+        'circle-stroke-opacity': [
+          'case',
+          ['boolean', ['feature-state', 'selected'], false],
+          0.95 * dimFactor,
+          ['boolean', ['feature-state', 'hover'], false],
+          0.55 * dimFactor,
+          0,
+        ] as never,
+      },
+    } as LayerSpecification,
+
+    // 3b. Selected / hover outer halo (centered on stacks and mini-orbit hubs)
+    {
+      id: 'food-pois-group-selected-halo',
+      type: 'circle',
+      source: 'food-pois',
+      filter: filters.groupSelectedHalo as never,
       layout: { visibility },
       paint: {
         'circle-radius': [

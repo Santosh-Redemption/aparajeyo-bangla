@@ -263,7 +263,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     assert.equal(count2200.features[0]?.properties?.newsCount, 2);
   });
 
-  it('omits legacy density/ring/static-orbit layers and exposes all 14 click-to-bloom layers in canonical z-order', () => {
+  it('omits legacy density/ring/static-orbit layers and exposes all 15 click-to-bloom layers in canonical z-order', () => {
     const newsLayers = buildNewsLayers({
       theme: 'light',
       language: 'en',
@@ -287,6 +287,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
       'news-clusters',
       'news-cluster-count',
       'news-pins-selected-halo',
+      'news-pins-group-selected-halo',
       'news-pins-district',
       'news-pins-upazila',
       'news-pins-exact',
@@ -305,6 +306,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
     assert.equal(byId.get('news-clusters')?.type, 'circle');
     assert.equal(byId.get('news-cluster-count')?.type, 'symbol');
     assert.equal(byId.get('news-pins-selected-halo')?.type, 'circle');
+    assert.equal(byId.get('news-pins-group-selected-halo')?.type, 'circle');
     assert.equal(byId.get('news-pins-district')?.type, 'symbol');
     assert.equal(byId.get('news-pins-upazila')?.type, 'symbol');
     assert.equal(byId.get('news-pins-exact')?.type, 'symbol');
@@ -466,6 +468,7 @@ describe('MapLibre news layer filters, opacity, cluster visibility, and district
 
     const filteredLayerIds = [
       'news-pins-selected-halo',
+      'news-pins-group-selected-halo',
       'news-pins-exact',
       'news-pins-upazila',
       'news-pins-district',

@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { createExpression, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { computeBloomPanDelta } from '@/components/map/bloomEventGuards';
 import {
   MAGNETIC_FAN_SHIFT_Y,
@@ -259,6 +260,117 @@ describe('buildNewsBloomGroups & 14-layer resting model', () => {
         'other',
         `expected ${(feature.properties as unknown as Record<string, unknown>).news_node_kind} category normalized to 'other'`
       );
+    }
+  });
+
+  it('NEWS-5: exact teardrop halo translates to pin head while non-exact/group halo stays centered', () => {
+    const filters = getNewsLayerFilters([], null, false);
+    for (const theme of ['light', 'dark'] as const) {
+      const layers = buildNewsLayers({
+        theme,
+        language: 'en',
+        lens: 'news',
+        overlays: { alerts: false, labels: 'auto' },
+        hoveredDistrictCode: null,
+        selectedDistrictCode: null,
+      });
+
+      const exactHalo = layers.find((l) => l.id === 'news-pins-selected-halo') as {
+        filter?: unknown;
+        paint?: Record<string, unknown>;
+      };
+      const groupHalo = layers.find((l) => l.id === 'news-pins-group-selected-halo') as {
+        filter?: unknown;
+        paint?: Record<string, unknown>;
+      };
+
+      assert.ok(exactHalo, 'missing news-pins-selected-halo');
+      assert.ok(groupHalo, 'missing news-pins-group-selected-halo');
+
+      assert.deepEqual(exactHalo.filter, filters.exact);
+      assert.deepEqual(exactHalo.paint?.['circle-translate'], [0, -19.5]);
+      assert.equal(exactHalo.paint?.['circle-translate-anchor'], 'viewport');
+
+      const groupTranslate = groupHalo.paint?.['circle-translate'];
+      assert.ok(
+        groupTranslate === undefined ||
+          (Array.isArray(groupTranslate) && groupTranslate[0] === 0 && groupTranslate[1] === 0),
+        `group halo must not translate, got ${JSON.stringify(groupTranslate)}`
+      );
+
+      const compiledGroup = createExpression(groupHalo.filter as never, { type: 'boolean' } as never);
+      assert.equal(compiledGroup.result, 'success');
+      if (compiledGroup.result === 'success') {
+        assert.equal(
+          compiledGroup.value.evaluate({ zoom: 10 }, {
+            type: 1,
+            properties: { location_precision: 'Exact', colocated_count: 1, news_node_kind: 'pin' },
+          } as never),
+          false,
+          'group halo must exclude solo Exact teardrop pin'
+        );
+        assert.equal(
+          compiledGroup.value.evaluate({ zoom: 10 }, {
+            type: 1,
+            properties: { location_precision: 'Upazila', colocated_count: 1, news_node_kind: 'pin' },
+          } as never),
+          true,
+          'group halo must include solo Upazila pin'
+        );
+        assert.equal(
+          compiledGroup.value.evaluate({ zoom: 10 }, {
+            type: 1,
+            properties: { location_precision: 'District-wide', colocated_count: 1, news_node_kind: 'pin' },
+          } as never),
+          true,
+          'group halo must include solo District-wide pin'
+        );
+        assert.equal(
+          compiledGroup.value.evaluate({ zoom: 10 }, {
+            type: 1,
+            properties: { location_precision: 'Exact', colocated_count: 3, news_node_kind: 'street_stack' },
+          } as never),
+          true,
+          'group halo must include Exact street_stack'
+        );
+        assert.equal(
+          compiledGroup.value.evaluate({ zoom: 10 }, {
+            type: 1,
+            properties: { location_precision: 'District-wide', colocated_count: 5, news_node_kind: 'dc_office' },
+          } as never),
+          true,
+          'group halo must include dc_office'
+        );
+        assert.equal(
+          compiledGroup.value.evaluate({ zoom: 10 }, {
+            type: 1,
+            properties: { location_precision: 'Exact', colocated_count: 8, news_node_kind: 'mini_orbit_center' },
+          } as never),
+          true,
+          'group halo must include mini_orbit_center'
+        );
+        assert.equal(
+          compiledGroup.value.evaluate({ zoom: 10 }, {
+            type: 1,
+            properties: { location_precision: 'National', colocated_count: 1, news_node_kind: 'pin' },
+          } as never),
+          false,
+          'group halo must exclude National pins like allUnclustered'
+        );
+      }
+
+      const style = {
+        version: 8 as const,
+        glyphs: 'https://example.com/{fontstack}/{range}.pbf',
+        sources: {
+          'news-pins': {
+            type: 'geojson' as const,
+            data: { type: 'FeatureCollection' as const, features: [] },
+          },
+        },
+        layers,
+      };
+      assert.deepEqual(validateStyleMin(style as never), []);
     }
   });
 });

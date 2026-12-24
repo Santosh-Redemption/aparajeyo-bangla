@@ -11,8 +11,8 @@ import {
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './pinBloom.css';
-import type { FoodCategory, FoodPinsFeatureCollection } from '@/features/food';
-import type { TravelCategory, TravelPinsFeatureCollection } from '@/features/travel';
+import type { FoodPinsFeatureCollection } from '@/features/food';
+import type { TravelPinsFeatureCollection } from '@/features/travel';
 import {
   getNewsTimeWindow,
   NEWS_CATEGORY_STYLE,
@@ -175,16 +175,14 @@ export default function BangladeshMap() {
   const foodDistrictPcode = useMapStore((s) => s.foodDistrictPcode);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
   const openFoodPin = useMapStore((s) => s.openFoodPin);
-  const setFoodCategories = useMapStore((s) => s.setFoodCategories);
-  const setIsFoodListOpen = useMapStore((s) => s.setIsFoodListOpen);
+  const openColocatedFood = useMapStore((s) => s.openColocatedFood);
   const travelCategories = useMapStore((s) => s.travelCategories);
   const travelSeasons = useMapStore((s) => s.travelSeasons);
   const travelHasVideoOnly = useMapStore((s) => s.travelHasVideoOnly);
   const travelDistrictPcode = useMapStore((s) => s.travelDistrictPcode);
   const selectedTravelPinId = useMapStore((s) => s.selectedTravelPinId);
   const openTravelPin = useMapStore((s) => s.openTravelPin);
-  const setTravelCategories = useMapStore((s) => s.setTravelCategories);
-  const setIsTravelListOpen = useMapStore((s) => s.setIsTravelListOpen);
+  const openColocatedTravel = useMapStore((s) => s.openColocatedTravel);
   const alertCategories = useMapStore((s) => s.alertCategories);
   const alertSeverities = useMapStore((s) => s.alertSeverities);
   const alertHighPriorityOnly = useMapStore((s) => s.alertHighPriorityOnly);
@@ -192,7 +190,6 @@ export default function BangladeshMap() {
   const selectedAlertId = useMapStore((s) => s.selectedAlertId);
   const openAlertDetail = useMapStore((s) => s.openAlertDetail);
   const selectDistrict = useMapStore((s) => s.selectDistrict);
-  const setOverlay = useMapStore((s) => s.setOverlay);
   const setAlertCategories = useMapStore((s) => s.setAlertCategories);
   const travelShowNewsAlerts = useMapStore((s) => s.travelShowNewsAlerts);
   const newsCategories = useMapStore((s) => s.newsCategories);
@@ -856,22 +853,22 @@ export default function BangladeshMap() {
 
   const handleSelectOverlayBloomCategory = useCallback(
     (cat: PinBloomCategorySlice, model: PinBloomModel) => {
+      const isBn = currentLanguageRef.current === 'bn';
+      const baseLabel = isBn ? model.labelBn : model.labelEn;
+      const catLabel = isBn ? cat.labelBn : cat.labelEn;
+      const scopeLabel = baseLabel ? `${baseLabel} · ${catLabel}` : catLabel;
       if (model.overlay === 'food') {
-        setFoodCategories([cat.key as FoodCategory]);
-        setIsFoodListOpen(true);
+        openColocatedFood(cat.memberIds, scopeLabel);
       } else if (model.overlay === 'travel') {
-        setTravelCategories([cat.key as TravelCategory]);
-        setIsTravelListOpen(true);
+        openColocatedTravel(cat.memberIds, scopeLabel);
       } else {
         setAlertCategories([cat.key as AlertCategory]);
       }
       handleCloseOverlayBloom();
     },
     [
-      setFoodCategories,
-      setIsFoodListOpen,
-      setTravelCategories,
-      setIsTravelListOpen,
+      openColocatedFood,
+      openColocatedTravel,
       setAlertCategories,
       handleCloseOverlayBloom,
     ]
@@ -879,22 +876,34 @@ export default function BangladeshMap() {
 
   const handleSelectAllOverlayBloom = useCallback(
     (model: PinBloomModel) => {
+      const isBn = currentLanguageRef.current === 'bn';
+      const label = isBn ? model.labelBn : model.labelEn;
       if (model.overlay === 'food') {
-        setIsFoodListOpen(true);
+        openColocatedFood(model.memberIds, label);
       } else if (model.overlay === 'travel') {
-        setIsTravelListOpen(true);
+        openColocatedTravel(model.memberIds, label);
       } else {
-        const districtId = alertBloomGroupsRef.current.get(model.id)?.districtId;
+        const group = alertBloomGroupsRef.current.get(model.id);
+        const districtId = group?.districtId ?? null;
         const slug = districtId ? districtPcodeToSlug(districtId) : null;
         if (slug) {
           selectDistrict(slug, 'alert');
         } else {
-          setOverlay('alerts', true);
+          const firstId = group?.memberIds[0] ?? model.items[0]?.id;
+          if (firstId) {
+            openAlertDetail(firstId, null);
+          }
         }
       }
       handleCloseOverlayBloom();
     },
-    [setIsFoodListOpen, setIsTravelListOpen, selectDistrict, setOverlay, handleCloseOverlayBloom]
+    [
+      openColocatedFood,
+      openColocatedTravel,
+      selectDistrict,
+      openAlertDetail,
+      handleCloseOverlayBloom,
+    ]
   );
 
   const handleSelectBloomStory = useCallback(
