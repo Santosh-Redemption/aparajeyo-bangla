@@ -31,9 +31,9 @@ import { consoleLogger, errorFields, type Logger } from "./log";
 import type { NewsSearchPort } from "./news/port";
 import { retrieveNews } from "./news/source";
 import { newsWindow, resolveTimeRange, startsAfterToday } from "./timeRange";
-import { isComingSoon } from "./refusals/dataStatus";
 import {
-  comingSoonText,
+  mapOnlyText,
+  mapViewSource,
   noMenuText,
   noResultsText,
   noValidCitationsText,
@@ -44,7 +44,7 @@ import {
   staleNewsText,
   unavailableNotice,
 } from "./refusals/templates";
-import { answerLanguage, resolveScope } from "./resolver";
+import { answerLanguage, mapDistrict, resolveScope } from "./resolver";
 import { UpstreamError, type UpstreamDomain } from "./upstream/http";
 
 export interface ChatAppDeps {
@@ -197,8 +197,11 @@ export function createChatApp(deps: ChatAppDeps) {
       const clarify = ({ text, clarification }: ClarificationReply) =>
         templated(text, { outcome: "clarified", refusal_reason: null, clarification });
 
-      if (plan.intents.includes("unsupported_domain") && plan.unsupported_domain && isComingSoon(plan.unsupported_domain)) {
-        return refuse("unsupported_domain", comingSoonText(plan.unsupported_domain, answerLang));
+      if (plan.intents.includes("unsupported_domain") && plan.unsupported_domain) {
+        const view = plan.unsupported_domain;
+        return templated(mapOnlyText(view, answerLang), { outcome: "refused", refusal_reason: "unsupported_domain", clarification: null }, [
+          mapViewSource(view, mapDistrict(plan, request.context.selected_district_pcode)),
+        ]);
       }
       if (plan.intents.includes("out_of_scope")) return refuse("out_of_scope", outOfScopeText(answerLang));
 

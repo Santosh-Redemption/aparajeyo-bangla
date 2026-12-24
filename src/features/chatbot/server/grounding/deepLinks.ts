@@ -20,6 +20,12 @@ export function newsStoryLink(clusterId: string, eventTime: string, districtPcod
   return districtPcode ? `${link}&d=${encodeURIComponent(districtPcode)}` : link;
 }
 
+/** The Map's weather overlay or Travel lens, on one district when there is one to show. */
+export function mapViewLink(view: "weather" | "travel", districtPcode: string | null): string {
+  const link = view === "weather" ? "/?overlay=weather" : "/?lens=travel";
+  return districtPcode ? `${link}&d=${encodeURIComponent(districtPcode)}` : link;
+}
+
 /** `/?alert={alert_uuid}`: the Map opens the Official Alert's detail (contract §5.2). */
 export function alertLink(alertId: string): string {
   return `/?${new URLSearchParams({ alert: alertId })}`;

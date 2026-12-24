@@ -38,3 +38,19 @@ export function resolveScope(plan: Plan, selectedDistrictPcode: string | null): 
   if (resolved) return { status: "scoped", place: resolved.place };
   return { status: "scoped", place: (selectedDistrictPcode && placeByPcode(selectedDistrictPcode)) || null };
 }
+
+/**
+ * The one district a map link may point at: the scope's, but none when the Question names several
+ * (a route) or an ambiguous place.
+ */
+export function mapDistrict(plan: Plan, selectedDistrictPcode: string | null): string | null {
+  const named = new Set(
+    (plan.places ?? []).flatMap((mention) => {
+      const r = resolvePlace(mention.text);
+      return r.status === "resolved" ? [r.place.district_pcode] : [];
+    }),
+  );
+  if (named.size > 1) return null;
+  const scope = resolveScope(plan, selectedDistrictPcode);
+  return scope.status === "scoped" ? (scope.place?.district_pcode ?? null) : null;
+}

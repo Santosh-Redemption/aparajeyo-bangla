@@ -1,20 +1,45 @@
 // Templated Refusals (ADR-0004): fixed bilingual text, produced without an LLM call.
 import type { ChatLang, Source } from "../../contract/schemas";
-import type { UnsupportedDomain } from "./dataStatus";
+import { mapViewLink } from "../grounding/deepLinks";
+import type { UnsupportedDomain } from "../llm/port";
 
-const COMING_SOON: Record<UnsupportedDomain, Record<ChatLang, string>> = {
+/** Domains the assistant has no Retrieval for, though the Map already shows them. */
+const MAP_ONLY: Record<UnsupportedDomain, Record<ChatLang, string>> = {
   weather: {
-    bn: "আবহাওয়ার তথ্য এখনো এই সহকারীতে আসেনি, শিগগিরই আসছে। আমি খাবার, খবর ও সরকারি সতর্কতা নিয়ে সাহায্য করতে পারি।",
-    en: "Weather isn't in this assistant yet; it's coming soon. I can help with food, news and official alerts.",
+    bn: "আবহাওয়ার প্রশ্নের উত্তর এখনো দিতে পারি না, তবে মানচিত্রে দেখতে পারেন।",
+    en: "I can't answer weather questions yet, but the map can. Open the weather map to check the 24-hour forecast.",
   },
   travel: {
-    bn: "ভ্রমণের তথ্য এখনো এই সহকারীতে আসেনি, শিগগিরই আসছে। আমি খাবার, খবর ও সরকারি সতর্কতা নিয়ে সাহায্য করতে পারি।",
-    en: "Travel isn't in this assistant yet; it's coming soon. I can help with food, news and official alerts.",
+    bn: "ভ্রমণের প্রশ্নের উত্তর এখনো দিতে পারি না, তবে মানচিত্রে দেখতে পারেন।",
+    en: "I can't answer travel questions yet, but the map can. Open the travel map to browse places.",
   },
 };
 
-export function comingSoonText(domain: UnsupportedDomain, lang: ChatLang): string {
-  return COMING_SOON[domain][lang];
+export function mapOnlyText(domain: UnsupportedDomain, lang: ChatLang): string {
+  return MAP_ONLY[domain][lang];
+}
+
+const MAP_VIEW_TITLE: Record<UnsupportedDomain, { en: string; bn: string }> = {
+  weather: { en: "Open the weather map", bn: "আবহাওয়ার মানচিত্র খুলুন" },
+  travel: { en: "Open the travel map", bn: "ভ্রমণের মানচিত্র খুলুন" },
+};
+
+/**
+ * The map link sent with that Refusal. It travels as a help Source, the one Source type that needs
+ * no upstream item, so the contract's schema is unchanged.
+ */
+export function mapViewSource(domain: UnsupportedDomain, districtPcode: string | null): Source {
+  return {
+    n: 1,
+    type: "help",
+    id: "about_assistant",
+    title_en: MAP_VIEW_TITLE[domain].en,
+    title_bn: MAP_VIEW_TITLE[domain].bn,
+    timestamp: null,
+    district_id: null,
+    deep_link: mapViewLink(domain, districtPcode),
+    attribution: "Aparajeyo",
+  };
 }
 
 const OUT_OF_SCOPE: Record<ChatLang, string> = {

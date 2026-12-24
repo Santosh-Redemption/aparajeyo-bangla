@@ -3,7 +3,8 @@ import type { ChatLang, ChatTurn, HelpTopicId } from "../../contract/schemas";
 import type { AlertQuery } from "../alerts/source";
 import type { FoodQuery } from "../food/source";
 import type { NewsQuery } from "../news/source";
-import type { UnsupportedDomain } from "../refusals/dataStatus";
+/** The domains a Question can ask about that the assistant has no Retrieval for in v1. */
+export type UnsupportedDomain = "travel" | "weather";
 
 export type Intent =
   | "food_find"

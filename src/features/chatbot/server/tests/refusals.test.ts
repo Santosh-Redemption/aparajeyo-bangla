@@ -34,15 +34,25 @@ function answerText(events: ParsedEvent[]) {
 }
 
 describe("templated Refusals", () => {
-  test("a Weather question gets the Bangla 'coming soon' template without a Composer call (contract mock chat_stream_refused.json)", async () => {
+  const weatherMapSource = (deepLink: string) => ({
+    n: 1,
+    type: "help",
+    id: "about_assistant",
+    title_en: "Open the weather map",
+    title_bn: "আবহাওয়ার মানচিত্র খুলুন",
+    timestamp: null,
+    district_id: null,
+    deep_link: deepLink,
+    attribution: "Aparajeyo",
+  });
+
+  test("a Weather question gets the Bangla 'the map has it' template and a weather map link, without a Composer call", async () => {
     const { events, llm } = await ask(weatherDhaka, { question: "আগামীকাল ঢাকায় আবহাওয়া কেমন?" });
 
     expect(llm.composeInputs).toHaveLength(0);
     expect(events.map((e) => e.event)).toEqual(["status", "sources", "delta", "done"]);
-    expect(events[1].data).toEqual({ sources: [] });
-    expect(answerText(events)).toBe(
-      "আবহাওয়ার তথ্য এখনো এই সহকারীতে আসেনি, শিগগিরই আসছে। আমি খাবার, খবর ও সরকারি সতর্কতা নিয়ে সাহায্য করতে পারি।",
-    );
+    expect(events[1].data).toEqual({ sources: [weatherMapSource("/?overlay=weather&d=BD3026")] });
+    expect(answerText(events)).toBe("আবহাওয়ার প্রশ্নের উত্তর এখনো দিতে পারি না, তবে মানচিত্রে দেখতে পারেন।");
     expect(events.at(-1)!.data).toMatchObject({
       outcome: "refused",
       refusal_reason: "unsupported_domain",
@@ -53,13 +63,38 @@ describe("templated Refusals", () => {
     });
   });
 
-  test("an English Travel question gets the English 'coming soon' template, the reason taken from the hidden status", async () => {
-    const travel: LlmFixture = { ...weatherDhaka, plan: { intents: ["unsupported_domain"], unsupported_domain: "travel" } };
-    const { events, llm } = await ask(travel, { question: "Best bus from Dhaka to Cox's Bazar?" });
+  test.each([
+    ["weather", "en", "Will it rain tomorrow?", "I can't answer weather questions yet, but the map can. Open the weather map to check the 24-hour forecast."],
+    ["travel", "en", "Where should I travel?", "I can't answer travel questions yet, but the map can. Open the travel map to browse places."],
+    ["travel", "bn", "কোথায় বেড়াতে যাব?", "ভ্রমণের প্রশ্নের উত্তর এখনো দিতে পারি না, তবে মানচিত্রে দেখতে পারেন।"],
+  ])("a %s question in %s says the map has it, never 'coming soon'", async (domain, lang, question, text) => {
+    const fixture: LlmFixture = { ...weatherDhaka, plan: { intents: ["unsupported_domain"], unsupported_domain: domain as "weather" | "travel" } };
+    const { events, llm } = await ask(fixture, { question });
 
     expect(llm.composeInputs).toHaveLength(0);
-    expect(answerText(events)).toBe("Travel isn't in this assistant yet; it's coming soon. I can help with food, news and official alerts.");
-    expect(events.at(-1)!.data).toMatchObject({ outcome: "refused", refusal_reason: "unsupported_domain", answer_lang: "en" });
+    expect(answerText(events)).toBe(text);
+    expect(events.at(-1)!.data).toMatchObject({ outcome: "refused", refusal_reason: "unsupported_domain", answer_lang: lang });
+  });
+
+  test.each([
+    ["no place and no selected district", "weather", [], null, "/?overlay=weather"],
+    ["no place, so the selected district", "weather", [], "BD6091", "/?overlay=weather&d=BD6091"],
+    ["a named district over the selected one", "weather", [{ text: "ঢাকা" }], "BD6091", "/?overlay=weather&d=BD3026"],
+    ["a travel question about one district", "travel", [{ text: "Sylhet" }], null, "/?lens=travel&d=BD6091"],
+    ["a travel question with no district", "travel", [], null, "/?lens=travel"],
+    ["a route between two districts, so none of them", "travel", [{ text: "Dhaka" }, { text: "Cox's Bazar" }], "BD6091", "/?lens=travel"],
+    ["an ambiguous place, never guessed", "weather", [{ text: "Kaliganj" }], "BD6091", "/?overlay=weather"],
+  ])("the map link for %s", async (_name, domain, places, selected, link) => {
+    const fixture: LlmFixture = {
+      ...weatherDhaka,
+      plan: { intents: ["unsupported_domain"], unsupported_domain: domain as "weather" | "travel", places },
+    };
+    const context = { lang: "en", selected_district_pcode: selected, lens: "map" };
+    const { events } = await ask(fixture, { question: "What about there?", context });
+
+    const [source] = (events[1].data as { sources: { type: string; deep_link: string }[] }).sources;
+    expect(source.type).toBe("help");
+    expect(source.deep_link).toBe(link);
   });
 
   test.each([

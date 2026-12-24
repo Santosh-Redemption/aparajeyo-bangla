@@ -1,9 +1,10 @@
 "use client";
-// Conversation state for one panel (contract §7). The server is stateless, so the client keeps the
-// turns and sends the last ≤6 as History, using the text the user saw (after any `replace`).
-import { useCallback, useEffect, useRef, useState } from "react";
+// Conversation state (contract §7). The server is stateless, so the client keeps the
+// turns (conversation.ts) and sends the last ≤6 as History, using the text the user saw (after any `replace`).
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { HISTORY_MAX_TURNS, TURN_MAX_CHARS, type ChatRequest } from "../contract/schemas";
 import { streamChat, type ChatErrorCode, type ChatStreamEvent, type DoneEventData, type Source } from "./chatClient";
+import { getConversation, getEmptyConversation, subscribeConversation, updateConversation } from "./conversation";
 import { getVisitorId } from "./visitorId";
 import type { WarmupResult } from "./warmup";
 
@@ -72,7 +73,7 @@ function apply(m: AssistantMessage, e: ChatStreamEvent): AssistantMessage {
 }
 
 export function useChatStream({ baseUrl, context }: ChatStreamOptions) {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const messages = useSyncExternalStore(subscribeConversation, getConversation, getEmptyConversation);
   const inFlight = useRef<{ id: string; controller: AbortController } | null>(null);
 
   const stopInFlight = useCallback(() => {
@@ -80,7 +81,7 @@ export function useChatStream({ baseUrl, context }: ChatStreamOptions) {
     if (!current) return;
     current.controller.abort();
     inFlight.current = null;
-    setMessages((ms) =>
+    updateConversation((ms) =>
       ms.map((m) => (m.id === current.id && m.role === "assistant" && m.phase === "streaming" ? { ...m, phase: "stopped", status: null, queued: false } : m)),
     );
   }, []);
@@ -93,7 +94,7 @@ export function useChatStream({ baseUrl, context }: ChatStreamOptions) {
       const controller = new AbortController();
       inFlight.current = { id, controller };
       const update = (fn: (m: AssistantMessage) => AssistantMessage) =>
-        setMessages((ms) => ms.map((m) => (m.id === id && m.role === "assistant" ? fn(m) : m)));
+        updateConversation((ms) => ms.map((m) => (m.id === id && m.role === "assistant" ? fn(m) : m)));
 
       if (gate) {
         // Queued during a cold start: hold the POST until the shared /health warm-up settles.
@@ -133,7 +134,7 @@ export function useChatStream({ baseUrl, context }: ChatStreamOptions) {
         id: nextId(), role: "assistant", phase: "streaming", text: "", sources: [], status: null, done: null, error: null, request,
         queued: Boolean(gate),
       };
-      setMessages((ms) => [...ms, { id: nextId(), role: "user", text: trimmed }, assistant]);
+      updateConversation((ms) => [...ms, { id: nextId(), role: "user", text: trimmed }, assistant]);
       void run(assistant.id, request, gate);
     },
     [context, messages, run, stopInFlight],
@@ -143,7 +144,7 @@ export function useChatStream({ baseUrl, context }: ChatStreamOptions) {
     (id: string, gate?: Promise<WarmupResult>) => {
       const target = messages.find((m): m is AssistantMessage => m.id === id && m.role === "assistant");
       if (!target) return;
-      setMessages((ms) =>
+      updateConversation((ms) =>
         ms.map((m) =>
           m.id === id && m.role === "assistant"
             ? { ...m, phase: "streaming", text: "", sources: [], status: null, done: null, error: null, queued: Boolean(gate), wakeFailed: false }

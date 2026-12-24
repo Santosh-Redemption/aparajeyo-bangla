@@ -54,7 +54,7 @@ Decisions behind this shape are recorded in `adr/`.
 - **Deep Link**: a Map URL built server-side in the format `src/lib/mapUrlState.ts` parses (re-implemented in the chatbot, never imported).
 - **Pinned Alert**: an active Official Alert with `severity` `extreme` or `severe` whose `district_id` or `affected_district_ids` includes the resolved district. It is always added to the Composer input (`<pinned_alerts>`) whatever the Intent.
 - **Attribution**: licensing text shown under Sources. For Food it is the API's `attribution_text` (OSM/ODbL, Overture). For News it is the outlet names.
-- **Refusal**: a **templated** reply produced without an LLM call. Reasons: `no_results`, `unsupported_domain` (Travel/Weather: "coming soon", driven by `dataStatus` semantics), `stale_data`, `out_of_scope`, `no_valid_citations`.
+- **Refusal**: a **templated** reply produced without an LLM call. Reasons: `no_results`, `unsupported_domain` (Travel/Weather: the Map has it, with a link to that view), `stale_data`, `out_of_scope`, `no_valid_citations`.
 - **Clarification**: a **templated** reply (no Composer call, no Retrieval) asking the user to pick between 2–5 candidates: an ambiguous place (`kind: place`, each option carrying its P-code) or the Planner's `clarify` (`kind: intent`). Turn Outcome `clarified`. Each option's `reply` is sent by the UI as the next Question and resolves to exactly that candidate. It is not a Refusal.
 
 ### Geography

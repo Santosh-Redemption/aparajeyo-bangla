@@ -8,7 +8,7 @@
 - **CitationGuard** (after the Composer, with a short stream hold-back buffer):
   - it removes any `[n]` that doesn't match a Source;
   - if a factual (non-smalltalk, non-help) Answer ends with zero valid citations, it emits **`replace {text, reason: "no_valid_citations"}`** with the Refusal template.
-- **Templated Refusals (no LLM call):** `no_results`, `unsupported_domain` (Travel/Weather "coming soon"), `stale_data` (News outside the requested range; Food's `dataset_version` shown), `out_of_scope`.
+- **Templated Refusals (no LLM call):** `no_results`, `unsupported_domain` (Travel/Weather: the Map has it; one `help` Source links to that view), `stale_data` (News outside the requested range; Food's `dataset_version` shown), `out_of_scope`.
 - **Attribution:** whenever a Food Source is cited, the footer shows the Food API's `attribution_text` (OSM/ODbL, Overture). News Sources always name the outlet, and the Trust Score is shown.
 - **Pinned Alerts:** active `extreme`/`severe` Official Alerts for the resolved district are always included and cited, whatever the Intent.
 

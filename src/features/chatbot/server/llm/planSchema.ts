@@ -7,8 +7,7 @@ import { HelpTopicIdSchema } from "../../contract/schemas";
 import type { AlertCategory, AlertSeverity } from "../alerts/port";
 import type { FoodCategory, FoodCuisine } from "../food/port";
 import type { NewsCategory, NewsSearchSort } from "../news/port";
-import type { UnsupportedDomain } from "../refusals/dataStatus";
-import type { Intent, Plan, RelativeTime } from "./port";
+import type { Intent, Plan, RelativeTime, UnsupportedDomain } from "./port";
 
 /** True only when A and B are the same union: each enum below lists its type's every member. */
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;

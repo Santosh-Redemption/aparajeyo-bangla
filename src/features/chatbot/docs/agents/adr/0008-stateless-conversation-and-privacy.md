@@ -9,5 +9,6 @@
 - Golden-set growth comes from the owner's own testing, not user traffic.
 
 ## Consequences
+- The UI keeps the conversation in page memory only, so closing the panel doesn't lose it. A reload or "New chat" clears it. It is never written to browser storage.
 - A defensible privacy position on free-tier models, and nothing sensitive at rest.
 - Real-world failures can't be replayed. Debugging relies on metrics plus reproduction.

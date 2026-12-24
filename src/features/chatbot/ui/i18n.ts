@@ -7,6 +7,8 @@ type StatusState = "planning" | "searching:food" | "searching:news" | "searching
 export interface ChatStrings {
   title: string;
   close: string;
+  /** Clears the conversation. */
+  newChat: string;
   privacy: string;
   waking: string;
   unreachable: string;
@@ -37,11 +39,12 @@ export const STRINGS: Record<ChatLang, ChatStrings> = {
   en: {
     title: "Ora",
     close: "Close assistant",
+    newChat: "New chat",
     privacy: "Please don't share personal information. Questions may be processed by third-party AI providers.",
-    waking: "Waking up the assistant (≈30–60 s)… Your message will stay here.",
+    waking: "Connecting to Ora. The first question can take up to a minute.",
     unreachable: "The assistant isn't responding right now. You can still try sending.",
-    queuedWaking: "Waking up the assistant… your message will send automatically.",
-    wakeFailed: "The assistant didn't wake up. Your message is saved.",
+    queuedWaking: "Connecting to Ora… your message will send automatically.",
+    wakeFailed: "Couldn't connect to Ora. Your question is saved — try again.",
     placeholder: "Ask about food, news or alerts…",
     send: "Send",
     stop: "Stop",
@@ -77,11 +80,12 @@ export const STRINGS: Record<ChatLang, ChatStrings> = {
   bn: {
     title: "অরা",
     close: "সহকারী বন্ধ করুন",
+    newChat: "নতুন চ্যাট",
     privacy: "অনুগ্রহ করে ব্যক্তিগত তথ্য শেয়ার করবেন না। প্রশ্নগুলো তৃতীয় পক্ষের এআই সেবায় প্রক্রিয়া হতে পারে।",
-    waking: "সহকারীকে জাগানো হচ্ছে (≈৩০–৬০ সেকেন্ড)… আপনার লেখা এখানেই থাকবে।",
+    waking: "অরার সঙ্গে সংযোগ হচ্ছে। প্রথমবার এক মিনিট পর্যন্ত লাগতে পারে।",
     unreachable: "সহকারী এখন সাড়া দিচ্ছে না। তবুও পাঠিয়ে দেখতে পারেন।",
-    queuedWaking: "সহকারীকে জাগানো হচ্ছে… আপনার বার্তা স্বয়ংক্রিয়ভাবে পাঠানো হবে।",
-    wakeFailed: "সহকারী জাগেনি। আপনার বার্তা সংরক্ষিত আছে।",
+    queuedWaking: "অরার সঙ্গে সংযোগ হচ্ছে… আপনার বার্তা নিজে থেকেই পাঠানো হবে।",
+    wakeFailed: "সংযোগ হয়নি। আপনার প্রশ্ন রাখা আছে, আবার চেষ্টা করুন।",
     placeholder: "খাবার, খবর বা সতর্কতা নিয়ে জিজ্ঞেস করুন…",
     send: "পাঠান",
     stop: "থামান",

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { act, StrictMode } from "react";
 import { ChatPanel, type ChatPanelProps } from "../ChatPanel";
+import { resetConversation } from "../conversation";
 import { __resetWarmupForTests, prewarmOnClientLoad } from "../warmup";
 import type { Source } from "../../contract/schemas";
 import { controllableStream, flush, render, sse, sseResponse, type Mounted } from "./helpers";
@@ -93,7 +94,7 @@ async function ask(c: HTMLElement, text: string) {
   await flush();
 }
 
-beforeEach(() => { localStorage.clear(); __resetWarmupForTests(); net = installFetch(); });
+beforeEach(() => { localStorage.clear(); __resetWarmupForTests(); resetConversation(); net = installFetch(); });
 afterEach(async () => { await mounted?.unmount(); mounted = undefined; net.restore(); });
 
 describe("ChatPanel streaming", () => {
@@ -521,7 +522,7 @@ describe("ChatPanel chrome", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-    assert.ok(q(c, '[data-testid="warmup-banner"]')?.textContent?.includes("Waking up the assistant"));
+    assert.ok(q(c, '[data-testid="warmup-banner"]')?.textContent?.includes("Connecting to Ora. The first question can take up to a minute."));
     assert.equal((q(c, "textarea") as HTMLTextAreaElement).disabled, false, "typing stays open while waking");
     assert.equal((q(c, 'button[type="submit"]') as HTMLButtonElement).disabled, false, "Send queues instead of disabling");
 
@@ -575,7 +576,7 @@ describe("ChatPanel pre-warm", () => {
     assert.ok(q(c, '[data-testid="assistant-bubble"]')?.textContent?.includes("Warm hi"));
   });
 
-  for (const [lang, indicator] of [["en", "Waking up"], ["bn", "জাগানো হচ্ছে"]] as const) {
+  for (const [lang, indicator] of [["en", "Connecting to Ora"], ["bn", "অরার সঙ্গে সংযোগ হচ্ছে"]] as const) {
     it(`queues a ${lang} Send during a cold start and posts it the moment /health is up`, async () => {
       const { ctl, health } = pendingHealth();
       net.restore();
@@ -650,7 +651,7 @@ describe("ChatPanel pre-warm", () => {
 
     const bubble = q(c, '[data-testid="assistant-bubble"]')!;
     assert.equal(bubble.getAttribute("data-phase"), "failed");
-    assert.ok(bubble.textContent?.includes("সহকারী জাগেনি"), bubble.textContent ?? "");
+    assert.ok(bubble.textContent?.includes("সংযোগ হয়নি। আপনার প্রশ্ন রাখা আছে, আবার চেষ্টা করুন।"), bubble.textContent ?? "");
     assert.ok(c.textContent?.includes("আমার প্রশ্ন"), "prompt still shown");
     assert.equal(net.chatBodies.length, 0);
     assert.equal((q(c, 'button[type="submit"]') as HTMLButtonElement).disabled, true, "empty draft");
@@ -739,5 +740,174 @@ describe("ChatPanel surface and contrast", () => {
     const root = q(c, "section")!;
     assert.ok(!/backdrop-blur/.test(root.className), root.className);
     assert.ok(root.classList.contains("bg-[#FFFDF9]") && root.classList.contains("dark:bg-[#120D09]"), root.className);
+  });
+});
+
+const reply = (text: string, sources: Source[] = [], extra: Record<string, unknown> = {}) => () =>
+  sseResponse(sse("sources", { sources }) + sse("delta", { text }) + sse("done", done(extra)));
+const NEW_CHAT = '[data-testid="new-chat"]';
+
+/** Closes the panel as the host does, then opens a fresh one. */
+async function reopen(props: Partial<ChatPanelProps> = {}) {
+  await mounted!.unmount();
+  return mount(props);
+}
+
+describe("ChatPanel conversation memory", () => {
+  it("keeps the conversation when a source chip closes the panel, and sends it as History after reopening", async () => {
+    net.queue.push(reply("Try Kacchi Ghor [1].", [food]), reply("ok"));
+    const c = await mount();
+    await ask(c, "kacchi?");
+    await act(async () => q(c, CHIP)!.click());
+
+    const c2 = await reopen();
+    assertInOrder(c2, "kacchi?", "Try Kacchi Ghor");
+    assert.equal(q(c2, CHIP)!.textContent, "1Example Zindabazar Kacchi Ghor");
+    assert.equal(q(c2, '[data-testid="starter-question"]'), null);
+
+    await ask(c2, "and biryani?");
+    assert.deepEqual(net.chatBodies[1].history, [{ role: "user", text: "kacchi?" }, { role: "assistant", text: "Try Kacchi Ghor [1]." }]);
+  });
+
+  it("never writes the conversation to localStorage or sessionStorage", async () => {
+    net.queue.push(reply("Secret answer"));
+    const c = await mount();
+    await ask(c, "secret question");
+    for (const store of [localStorage, sessionStorage]) {
+      const all = Array.from({ length: store.length }, (_, i) => store.getItem(store.key(i)!)).join(" ");
+      assert.ok(!/secret/i.test(all), all);
+    }
+  });
+
+  it("closing mid-answer aborts the stream, keeps finished turns and the partial one, and Retry resends it", async () => {
+    const s = controllableStream();
+    net.queue.push(reply("First answer"), () => sseResponse(s.body), reply("Second answer"));
+    const c = await mount();
+    await ask(c, "one");
+    await ask(c, "two");
+    s.push(sse("sources", { sources: [] }) + sse("delta", { text: "Half an ans" }));
+    await flush();
+
+    const c2 = await reopen();
+    const bubbles = Array.from(c2.querySelectorAll(BUBBLE)) as HTMLElement[];
+    assert.deepEqual(bubbles.map((b) => b.getAttribute("data-phase")), ["done", "stopped"]);
+    assertInOrder(bubbles[1], "Half an ans", "Stopped.", "Retry");
+    assert.equal(q(c2, '[data-testid="chat-stop"]'), null);
+
+    await act(async () => Array.from(c2.querySelectorAll("button")).find((b) => b.textContent === "Retry")!.click());
+    await flush();
+    assert.deepEqual(net.chatBodies[2], net.chatBodies[1]);
+    assert.ok(c2.textContent?.includes("Second answer"));
+  });
+
+  it("works the same under StrictMode", async () => {
+    net.queue.push(reply("Strict answer"));
+    mounted = await render(<StrictMode>{panel()}</StrictMode>);
+    await flush();
+    await ask(mounted.container, "strict?");
+    await mounted.unmount();
+    mounted = await render(<StrictMode>{panel()}</StrictMode>);
+    await flush();
+    assertInOrder(mounted.container, "strict?", "Strict answer");
+  });
+
+  it("offers New chat only when there is something to clear and nothing is streaming", async () => {
+    const s = controllableStream();
+    net.queue.push(() => sseResponse(s.body));
+    const c = await mount();
+    assert.equal(q(c, NEW_CHAT), null, "nothing to clear");
+    await ask(c, "q");
+    assert.equal(q(c, NEW_CHAT), null, "mid-stream");
+    s.push(sse("sources", { sources: [] }) + sse("delta", { text: "a" }) + sse("done", done()));
+    await flush();
+    assert.equal(q(c, NEW_CHAT)!.textContent, "New chat");
+    assert.equal(q(c, NEW_CHAT)!.getAttribute("type"), "button");
+    assert.ok(q(c, NEW_CHAT)!.classList.contains("min-h-[44px]"), q(c, NEW_CHAT)!.className);
+  });
+
+  it("New chat clears the conversation for good and hands focus to the text box", async () => {
+    net.queue.push(reply("Old answer"), reply("Fresh answer"));
+    const c = await mount();
+    await ask(c, "old question");
+    q(c, NEW_CHAT)!.focus();
+    await act(async () => q(c, NEW_CHAT)!.click());
+    assert.equal(c.querySelectorAll(BUBBLE).length, 0);
+    assert.equal(c.querySelectorAll('[data-testid="starter-question"]').length, 3);
+    assert.equal(document.activeElement, q(c, "textarea"));
+
+    const c2 = await reopen();
+    assert.equal(c2.querySelectorAll(BUBBLE).length, 0);
+    await ask(c2, "new question");
+    assert.deepEqual(net.chatBodies[1].history, []);
+  });
+
+  it("labels New chat in Bangla", async () => {
+    net.queue.push(reply("উত্তর"));
+    const c = await mount({ lang: "bn" });
+    await ask(c, "প্রশ্ন");
+    assert.equal(q(c, NEW_CHAT)!.textContent, "নতুন চ্যাট");
+  });
+});
+
+describe("ChatPanel map link from a Weather or Travel refusal", () => {
+  const mapLink: Source = {
+    n: 1, type: "help", id: "about_assistant",
+    title_en: "Open the weather map", title_bn: "আবহাওয়ার মানচিত্র খুলুন",
+    timestamp: null, district_id: null, deep_link: "/?overlay=weather&d=BD3026", attribution: "Aparajeyo",
+  };
+
+  it("shows it as a map button, not a numbered source, and opens the map with it", async () => {
+    const urls: string[] = [];
+    net.queue.push(reply("I can't answer weather questions yet, but the map can.", [mapLink], { outcome: "refused", refusal_reason: "unsupported_domain" }));
+    const c = await mount({ navigate: (u) => urls.push(u) });
+    await ask(c, "rain?");
+    const chip = q(c, CHIP)!;
+    assert.equal(chip.textContent, "Open the weather map");
+    assert.equal(chip.closest("ul")!.getAttribute("aria-label"), null, "not announced as Sources");
+    assert.equal(q(c, '[data-testid="attribution"]'), null);
+    await act(async () => chip.click());
+    assert.deepEqual(urls, ["/?overlay=weather&d=BD3026"]);
+  });
+});
+
+describe("ChatPanel on phones", () => {
+  // happy-dom has no layout, safe areas or media queries, so these are pinned through classes.
+  const has = (el: Element, ...names: string[]) => {
+    for (const name of names) assert.ok(el.classList.contains(name), `${name} missing: ${el.getAttribute("class")}`);
+  };
+
+  it("keeps the header, the input row and both edges clear of the notch and home bar", async () => {
+    const c = await mount({ onClose: () => {} });
+    has(q(c, "section")!, "max-md:pl-[env(safe-area-inset-left)]", "max-md:pr-[env(safe-area-inset-right)]");
+    has(q(c, "header")!, "max-md:pt-[max(0.75rem,env(safe-area-inset-top))]");
+    has(q(c, "form")!, "max-md:pb-[max(12px,env(safe-area-inset-bottom))]");
+  });
+
+  it("uses 16px text on phones so iOS doesn't zoom, a visible focus ring and a Send key", async () => {
+    const c = await mount();
+    const input = q(c, "textarea")!;
+    has(input, "text-base", "md:text-sm", "focus-visible:outline-2", "focus-visible:outline-offset-1", "focus-visible:outline-[var(--map-brand)]");
+    assert.ok(!input.classList.contains("text-sm") && !input.classList.contains("outline-none"), input.className);
+    assert.equal(input.getAttribute("enterkeyhint"), "send");
+  });
+
+  it("lets a long source name shrink inside the bubble", async () => {
+    net.queue.push(reply("See [1].", [{ ...food, title_en: "A very long restaurant name that would not fit on a small phone screen" }]));
+    const c = await mount();
+    await ask(c, "q");
+    const chip = q(c, CHIP)!;
+    has(chip, "max-w-full", "min-w-0");
+    has(chip.closest("li")!, "max-w-full", "min-w-0");
+    has(chip.lastElementChild!, "min-w-0", "truncate");
+    assert.ok(!chip.className.includes("max-w-[16rem]"), chip.className);
+  });
+
+  it("draws the close button as an 18px icon", async () => {
+    const c = await mount({ onClose: () => {} });
+    const close = q(c, 'button[aria-label="Close assistant"]')!;
+    const icon = close.querySelector("svg")!;
+    assert.equal(icon.getAttribute("width"), "18");
+    assert.equal(icon.getAttribute("aria-hidden"), "true");
+    assert.equal(close.textContent, "");
   });
 });

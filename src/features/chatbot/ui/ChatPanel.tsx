@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { QUESTION_MAX_CHARS, type ChatLang, type Source } from "../contract/schemas";
 import { AnswerText, citedNumbers } from "./AnswerText";
+import { resetConversation } from "./conversation";
 import { STRINGS, localDigits, type ChatStrings } from "./i18n";
 import { useChatDeepLink, type Navigate } from "./useChatDeepLink";
 import { useChatStream, type AssistantMessage } from "./useChatStream";
@@ -64,6 +65,9 @@ export function ChatPanel(props: ChatPanelProps) {
   const lastQuestion = messages.findLast((m) => m.role === "user")?.id;
   useFollowAnswer(listRef, lastQuestion, messages);
 
+  // On touch, focusing the text box would pop the keyboard open over the answer.
+  const focusRest = () => (window.matchMedia("(pointer: coarse)").matches ? listRef : inputRef).current?.focus({ preventScroll: true });
+
   // Send and Stop swap in place, and a starter question goes away once asked. Whichever had focus
   // hands it on, so a keyboard user is never dropped.
   const handFocusOn = useRef(false);
@@ -74,8 +78,7 @@ export function ChatPanel(props: ChatPanelProps) {
     const active = document.activeElement;
     if (active && active !== document.body && active !== sendRef.current) return;
     if (pending) stopRef.current?.focus({ preventScroll: true });
-    // On touch, focusing the text box would pop the keyboard open over the answer.
-    else (window.matchMedia("(pointer: coarse)").matches ? listRef : inputRef).current?.focus({ preventScroll: true });
+    else focusRest();
   }, [pending]);
   const trackFocus = {
     onFocus: () => { handFocusOn.current = true; },
@@ -93,6 +96,11 @@ export function ChatPanel(props: ChatPanelProps) {
     send(draft, gate());
     setDraft("");
   };
+  // The button goes away with the conversation, so focus moves on first.
+  const startNewChat = () => {
+    focusRest();
+    resetConversation();
+  };
   const onStop = (e: MouseEvent) => {
     // The second half of a double-click on Send lands here; it is not a wish to stop.
     if (e.detail > 1) return;
@@ -108,11 +116,11 @@ export function ChatPanel(props: ChatPanelProps) {
       lang={lang}
       aria-label={t.title}
       className={
-        "flex h-full max-h-[100dvh] w-full flex-col overflow-hidden rounded-2xl border border-amber-950/15 bg-[#FFFDF9] text-[#18110A] shadow-2xl dark:border-amber-500/20 dark:bg-[#120D09] dark:text-[#FAF4EC] " +
+        "flex h-full max-h-[100dvh] w-full flex-col overflow-hidden max-md:pl-[env(safe-area-inset-left)] max-md:pr-[env(safe-area-inset-right)] rounded-2xl border border-amber-950/15 bg-[#FFFDF9] text-[#18110A] shadow-2xl dark:border-amber-500/20 dark:bg-[#120D09] dark:text-[#FAF4EC] " +
         (className ?? "")
       }
     >
-      <header className="flex items-center justify-between gap-2 border-b border-amber-950/10 bg-amber-500/[0.06] px-4 py-3 dark:border-amber-500/15 dark:bg-amber-500/[0.08]">
+      <header className="flex items-center justify-between gap-2 border-b border-amber-950/10 bg-amber-500/[0.06] px-4 py-3 max-md:pt-[max(0.75rem,env(safe-area-inset-top))] dark:border-amber-500/15 dark:bg-amber-500/[0.08]">
         <div className="flex items-center gap-2">
           <svg
             aria-hidden="true"
@@ -134,11 +142,20 @@ export function ChatPanel(props: ChatPanelProps) {
           </svg>
           <h2 translate="no" className="notranslate text-sm font-semibold">{t.title}</h2>
         </div>
-        {onClose && (
-          <button type="button" onClick={onClose} aria-label={t.close} className="-my-1.5 -mr-2 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-md text-amber-950/60 hover:bg-amber-900/10 hover:text-amber-950 dark:text-amber-200/70 dark:hover:bg-amber-500/15 dark:hover:text-amber-100">
-            ×
-          </button>
-        )}
+        <div className="-my-1.5 -mr-2 flex items-center gap-1">
+          {messages.length > 0 && !pending && (
+            <button type="button" data-testid="new-chat" onClick={startNewChat} className="min-h-[44px] rounded-md px-2 text-xs font-semibold text-[#9A3805] hover:bg-amber-900/10 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)] dark:text-[#FDE68A] dark:hover:bg-amber-500/15">
+              {t.newChat}
+            </button>
+          )}
+          {onClose && (
+            <button type="button" onClick={onClose} aria-label={t.close} className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-md text-amber-950/60 hover:bg-amber-900/10 hover:text-amber-950 dark:text-amber-200/70 dark:hover:bg-amber-500/15 dark:hover:text-amber-100">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          )}
+        </div>
       </header>
 
       {(warmup.state === "waking" || warmup.state === "unreachable") && (
@@ -181,7 +198,7 @@ export function ChatPanel(props: ChatPanelProps) {
         )}
       </ol>
 
-      <form onSubmit={submit} className="flex items-end gap-2 border-t border-amber-950/10 p-3 dark:border-amber-500/15">
+      <form onSubmit={submit} className="flex items-end gap-2 border-t border-amber-950/10 p-3 max-md:pb-[max(12px,env(safe-area-inset-bottom))] dark:border-amber-500/15">
         <textarea
           ref={inputRef}
           value={draft}
@@ -189,9 +206,10 @@ export function ChatPanel(props: ChatPanelProps) {
           onKeyDown={onKeyDown}
           maxLength={QUESTION_MAX_CHARS}
           rows={2}
+          enterKeyHint="send"
           placeholder={t.placeholder}
           aria-label={t.placeholder}
-          className="min-h-10 flex-1 resize-none rounded-xl border border-amber-950/20 bg-transparent px-3 py-2 text-sm outline-none focus:border-[#D9650E] dark:border-amber-500/25 dark:focus:border-[#F0851B]"
+          className="min-h-10 flex-1 resize-none rounded-xl border border-amber-950/20 bg-transparent px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--map-brand)] md:text-sm dark:border-amber-500/25"
         />
         {/* Send stays mounted while hidden: the companion reads its disabled state. */}
         <button
@@ -244,6 +262,8 @@ function AssistantBubble(props: {
     </button>
   );
   const options = m.done?.clarification?.options ?? [];
+  // That Refusal's only Source is a button to the Map, not something the text cites.
+  const mapLink = m.done?.refusal_reason === "unsupported_domain";
 
   return (
     <li data-testid="assistant-bubble" data-phase={m.phase} data-queued={m.queued ? "true" : undefined} className="mr-8 rounded-2xl rounded-bl-sm border border-amber-950/10 bg-[#F7F1E8] px-3 py-2 text-[#1A120B] dark:border-amber-500/15 dark:bg-[#1D150E] dark:text-[#F8F1E7]">
@@ -282,18 +302,18 @@ function AssistantBubble(props: {
       )}
 
       {chips.length > 0 && (
-        <ul aria-label={t.sources} className="mt-3 flex flex-wrap gap-x-1.5 gap-y-3">
+        <ul aria-label={mapLink ? undefined : t.sources} className="mt-3 flex flex-wrap gap-x-1.5 gap-y-3">
           {chips.map((s) => (
-            <li key={s.n}>
+            <li key={s.n} className="min-w-0 max-w-full">
               <button
                 type="button"
                 data-testid="source-chip"
                 disabled={!s.deep_link}
                 onClick={() => props.onOpen(s)}
-                className="relative inline-flex min-h-8 max-w-[16rem] items-center gap-1.5 rounded-full border border-amber-950/20 bg-white px-3 py-1 text-xs after:absolute after:-inset-x-0.5 after:-inset-y-1.5 after:content-[''] hover:border-[#D9650E] disabled:cursor-default dark:border-amber-500/25 dark:bg-[#120D09] dark:hover:border-[#F0851B]"
+                className="relative inline-flex min-h-8 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-amber-950/20 bg-white px-3 py-1 text-xs after:absolute after:-inset-x-0.5 after:-inset-y-1.5 after:content-[''] hover:border-[#D9650E] disabled:cursor-default dark:border-amber-500/25 dark:bg-[#120D09] dark:hover:border-[#F0851B]"
               >
-                <span className="font-semibold tabular-nums text-[#B84908] dark:text-[#FBBF24]">{localDigits(s.n, lang)}</span>
-                <span className="truncate">{title(s)}</span>
+                {!mapLink && <span className="shrink-0 font-semibold tabular-nums text-[#B84908] dark:text-[#FBBF24]">{localDigits(s.n, lang)}</span>}
+                <span className="min-w-0 truncate">{title(s)}</span>
               </button>
             </li>
           ))}
