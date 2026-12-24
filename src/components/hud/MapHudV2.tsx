@@ -1262,9 +1262,17 @@ export default function MapHudV2({
           data-testid={isPlaceOpen ? 'place-panel' : 'district-drawer'}
         >
           {isTravelPlaceOpen ? (
-            <TravelPlacePanelV2 headingId="map-panel-heading" onRequestClose={handleClosePanel} />
+            <TravelPlacePanelV2
+              key={selectedTravelPinId}
+              headingId="map-panel-heading"
+              onRequestClose={handleClosePanel}
+            />
           ) : isFoodPlaceOpen ? (
-            <PlacePanelV2 headingId="map-panel-heading" onRequestClose={handleClosePanel} />
+            <PlacePanelV2
+              key={selectedFoodPinId}
+              headingId="map-panel-heading"
+              onRequestClose={handleClosePanel}
+            />
           ) : (
             <DistrictPanelV2
               headingId="map-panel-heading"

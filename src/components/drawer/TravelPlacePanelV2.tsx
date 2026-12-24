@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Calendar,
@@ -55,6 +55,7 @@ import {
   t,
 } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
+import { areTravelCoordsEqual } from '@/components/map/hooks/useTravelPinsSync';
 import { cn } from '@/lib/utils';
 
 function safeHttpUrl(raw: string | null | undefined): string | null {
@@ -279,6 +280,31 @@ export function TravelPlacePanelV2({
   const requestKey = selectedTravelPinId ? `${selectedTravelPinId}:${retrySeq}` : null;
   const [fetchResult, setFetchResult] = useState<TravelPlaceFetchResult | null>(null);
   const lastRecordedViewPinIdRef = useRef<string | null>(null);
+  const languageRef = useRef(language);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  }, [language]);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        clearTimeout(copiedTimerRef.current);
+        copiedTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const scheduleCopiedReset = useCallback(() => {
+    if (copiedTimerRef.current !== null) {
+      clearTimeout(copiedTimerRef.current);
+    }
+    copiedTimerRef.current = setTimeout(() => {
+      copiedTimerRef.current = null;
+      setCopiedAction(null);
+    }, 1800);
+  }, []);
 
   const handleClose = useCallback(() => {
     if (onRequestClose) {
@@ -307,7 +333,14 @@ export function TravelPlacePanelV2({
           error: null,
           staleCode: observedStale,
         });
-        if (Array.isArray(data.coordinates) && data.coordinates.length === 2) {
+        if (
+          Array.isArray(data.coordinates) &&
+          data.coordinates.length === 2 &&
+          !areTravelCoordsEqual(
+            useMapStore.getState().travelFlyToCoordinates,
+            data.coordinates
+          )
+        ) {
           setTravelFlyToCoordinates(data.coordinates);
         }
       })
@@ -336,7 +369,7 @@ export function TravelPlacePanelV2({
             error: {
               kind: 'retryable',
               code: 'UPSTREAM_UNAVAILABLE',
-              message: t('travel.place.unavailableBody', language),
+              message: t('travel.place.unavailableBody', languageRef.current),
             },
             staleCode: observedStale,
           });
@@ -347,7 +380,7 @@ export function TravelPlacePanelV2({
       cancelled = true;
       unsubStale();
     };
-  }, [selectedTravelPinId, requestKey, setTravelFlyToCoordinates, language]);
+  }, [selectedTravelPinId, requestKey, setTravelFlyToCoordinates]);
 
   const currentResult =
     requestKey && fetchResult?.key === requestKey ? fetchResult : null;
@@ -428,7 +461,7 @@ export function TravelPlacePanelV2({
       await navigator.clipboard.writeText(absolute);
       setCopiedAction('share');
       setFoodToastMessage(t('place.linkCopied', language));
-      setTimeout(() => setCopiedAction(null), 1800);
+      scheduleCopiedReset();
     } catch {
       window.history.replaceState(window.history.state, '', relative);
     }
@@ -441,7 +474,7 @@ export function TravelPlacePanelV2({
       await navigator.clipboard.writeText(text);
       setCopiedAction('coords');
       setFoodToastMessage(t('place.coordsCopied', language));
-      setTimeout(() => setCopiedAction(null), 1800);
+      scheduleCopiedReset();
     } catch {
       // Ignore clipboard failures
     }

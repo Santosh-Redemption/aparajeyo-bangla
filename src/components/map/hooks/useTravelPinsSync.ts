@@ -35,6 +35,30 @@ export interface UseTravelPinsSyncParams {
 }
 
 /**
+ * Returns true when two `[lng, lat]` pairs are both present and within `eps` degrees.
+ */
+export function areTravelCoordsEqual(
+  a: readonly [number, number] | null | undefined,
+  b: readonly [number, number] | null | undefined,
+  eps = 1e-6
+): boolean {
+  if (!a || !b) return false;
+  return Math.abs(a[0] - b[0]) < eps && Math.abs(a[1] - b[1]) < eps;
+}
+
+/**
+ * Returns true when a selected Travel pin has valid coordinates that differ from the last fly-to target.
+ */
+export function shouldTriggerTravelFlyTo(
+  selectedPinId: string | null,
+  nextCoords: readonly [number, number] | null,
+  lastCoords: readonly [number, number] | null
+): boolean {
+  if (!selectedPinId || !nextCoords) return false;
+  return !areTravelCoordsEqual(lastCoords, nextCoords);
+}
+
+/**
  * Keeps the MapLibre `travel-pois` source, ranked store list, selected feature-state,
  * and fly-to framing synchronized with the live Travel API (`@/features/travel`).
  */
@@ -51,6 +75,7 @@ export function useTravelPinsSync({
   const internalMemberRepMapRef = useRef<Map<string, string>>(new Map());
   const travelMemberRepMapRef = externalMemberRepMapRef ?? internalMemberRepMapRef;
   const lastAppliedSelectedRepIdRef = useRef<string | null>(null);
+  const lastFlyToCoordsRef = useRef<[number, number] | null>(null);
 
   const language = useMapStore((s) => s.language);
   const panelDetent = useMapStore((s) => s.panel.detent);
@@ -116,6 +141,9 @@ export function useTravelPinsSync({
   // Sync selected Travel POI feature-state & camera fly-to
   useEffect(() => {
     selectedTravelIdRef.current = selectedTravelPinId;
+    if (!selectedTravelPinId) {
+      lastFlyToCoordsRef.current = null;
+    }
 
     if (!map) return;
 
@@ -124,7 +152,19 @@ export function useTravelPinsSync({
       : null;
     applySelectedRepFeatureState(map, nextRepId);
 
-    if (selectedTravelPinId && travelFlyToCoordinates) {
+    if (
+      shouldTriggerTravelFlyTo(
+        selectedTravelPinId,
+        travelFlyToCoordinates,
+        lastFlyToCoordsRef.current
+      ) &&
+      travelFlyToCoordinates
+    ) {
+      lastFlyToCoordsRef.current = [
+        travelFlyToCoordinates[0],
+        travelFlyToCoordinates[1],
+      ];
+
       const containerWidth =
         containerRef.current?.clientWidth ||
         (typeof window !== 'undefined' ? window.innerWidth : 1000);

@@ -18,6 +18,8 @@ import {
   buildRankedListResetKey,
   filterRankedListPins,
 } from '../../src/components/map/FoodRankedList';
+import { classifyFoodPlaceErrorKind } from '../../src/components/drawer/PlacePanelV2';
+import { shouldFlyToCoords } from '../../src/components/map/hooks/useFoodPinsSync';
 
 function createMemStorage(): SimpleStorageLike {
   const map = new Map<string, string>();
@@ -200,5 +202,47 @@ describe('Ranked list interactions & scoping (LIVE-1, FOOD-2, FOOD-3, FOOD-5/TRA
       buildRankedListResetKey({ ...base, scopedIds: ['a', 'b'] }),
       baseKey
     );
+  });
+});
+
+describe('Food PlacePanel & fly-to guards (FOOD-1, FOOD-8, FOOD-9)', () => {
+  it('FOOD-1: classifyFoodPlaceErrorKind maps FOOD_PLACE_NOT_FOUND, INVALID_ID, and NOT_FOUND to not_found', () => {
+    assert.equal(classifyFoodPlaceErrorKind('FOOD_PLACE_NOT_FOUND'), 'not_found');
+    assert.equal(classifyFoodPlaceErrorKind('INVALID_ID'), 'not_found');
+    assert.equal(classifyFoodPlaceErrorKind('NOT_FOUND'), 'not_found');
+
+    assert.equal(classifyFoodPlaceErrorKind('UPSTREAM_UNAVAILABLE'), 'retryable');
+    assert.equal(classifyFoodPlaceErrorKind('INTERNAL_ERROR'), 'retryable');
+    assert.equal(classifyFoodPlaceErrorKind('RATE_LIMITED'), 'retryable');
+  });
+
+  it('FOOD-8: shouldFlyToCoords skips duplicate coordinates within 1e-6 and flies on distinct pin or new coords', () => {
+    const coords = [90.4125, 23.8103] as const;
+    // Distinct pin (prev is null) or initial flyTo -> flies
+    assert.equal(shouldFlyToCoords(null, coords), true);
+    // Duplicate within 1e-6 -> skips
+    assert.equal(shouldFlyToCoords(coords, [90.4125, 23.8103]), false);
+    assert.equal(shouldFlyToCoords(coords, [90.4125 + 5e-7, 23.8103 - 5e-7]), false);
+    // New coords beyond 1e-6 -> flies
+    assert.equal(shouldFlyToCoords(coords, [90.4126, 23.8103]), true);
+    assert.equal(shouldFlyToCoords(coords, [90.4125, 23.8104]), true);
+    // Null next -> never flies
+    assert.equal(shouldFlyToCoords(coords, null), false);
+    assert.equal(shouldFlyToCoords(null, null), false);
+  });
+
+  it('FOOD-9: PlacePanelV2 keys submittedAggregates by requestKey and MapHudV2 keys PlacePanelV2 by selectedFoodPinId', () => {
+    const placePanelSrc = readFileSync(
+      new URL('../../src/components/drawer/PlacePanelV2.tsx', import.meta.url),
+      'utf8'
+    );
+    const mapHudSrc = readFileSync(
+      new URL('../../src/components/hud/MapHudV2.tsx', import.meta.url),
+      'utf8'
+    );
+
+    assert.equal(placePanelSrc.includes('submittedAggregates?.key === requestKey'), true);
+    assert.equal(placePanelSrc.includes('submittedAggregates?.pinId'), false);
+    assert.match(mapHudSrc, /<PlacePanelV2\b[\s\S]*?key=\{selectedFoodPinId\}/);
   });
 });
