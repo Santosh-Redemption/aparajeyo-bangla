@@ -13,7 +13,10 @@ import {
   filterNewsByNormalizedCategory,
   formatColocatedBannerText,
   normalizeNewsCategoryCounts,
+  resolveEffectiveNewsCategory,
 } from '../../src/components/drawer/NewsAggregatorTab';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { isSelectableNewsDate } from '../../src/components/map/NewsTimeBar';
 import { shouldRenderLiveNewsTab } from '../../src/components/drawer/DistrictPanelV2';
 import {
@@ -1794,6 +1797,29 @@ describe('NewsAggregatorTab helpers (null-safety, colocated scope, category norm
     assert.equal(
       formatColocatedBannerText(2, 'bn', 'জেলা প্রশাসকের কার্যালয় · ঢাকা · অপরাধ'),
       'জেলা প্রশাসকের কার্যালয় · ঢাকা · অপরাধ · ২টি সংবাদ'
+    );
+  });
+
+  it('uses controlled colocated category without including newsColocatedCategory in mount key', () => {
+    assert.equal(resolveEffectiveNewsCategory(true, 'economy', 'crime'), 'economy');
+    assert.equal(resolveEffectiveNewsCategory(false, 'economy', 'crime'), 'crime');
+    assert.equal(resolveEffectiveNewsCategory(true, 'all', 'transport'), 'all');
+
+    const source = readFileSync(
+      resolve(process.cwd(), 'src/components/drawer/NewsAggregatorTab.tsx'),
+      'utf8'
+    );
+    const keyBlock = source.match(/const colocatedScopeKey = buildNewsColocatedScopeKey\([\s\S]*?\);/);
+    assert.ok(keyBlock, 'expected colocatedScopeKey calculation in NewsAggregatorTab.tsx');
+    assert.equal(
+      keyBlock[0].includes('newsColocatedCategory'),
+      false,
+      'colocatedScopeKey must omit newsColocatedCategory so dropdown changes do not remount LiveNewsDistrictView'
+    );
+    assert.equal(
+      source.includes('resolveEffectiveNewsCategory('),
+      true,
+      'LiveNewsDistrictView must use resolveEffectiveNewsCategory for controlled colocated category'
     );
   });
 });

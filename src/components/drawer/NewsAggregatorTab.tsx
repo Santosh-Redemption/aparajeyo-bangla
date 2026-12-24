@@ -337,6 +337,14 @@ export function buildNewsColocatedScopeKey(
   return `${effectivePcode ?? ''}:${category}:${filterIds ? filterIds.join(',') : ''}`;
 }
 
+export function resolveEffectiveNewsCategory(
+  isColocated: boolean,
+  colocatedCategory: ContractNewsCategory | 'all',
+  localCategory: ContractNewsCategory | 'all'
+): ContractNewsCategory | 'all' {
+  return isColocated ? colocatedCategory : localCategory;
+}
+
 function deriveColocatedBannerLabel({
   effectivePcode,
   scopeKind,
@@ -392,7 +400,7 @@ function LiveNewsDistrictView({
   effectivePcode,
   colocatedScopeKind,
   colocatedLabel,
-  initialCategory = 'all',
+  colocatedCategory = 'all',
   onCategoryChange,
   onClearColocated,
 }: {
@@ -404,12 +412,15 @@ function LiveNewsDistrictView({
   effectivePcode: string | null;
   colocatedScopeKind: 'dc_office' | 'mini_orbit' | 'street_stack' | null;
   colocatedLabel?: string | null;
-  initialCategory?: ContractNewsCategory | 'all';
+  colocatedCategory?: ContractNewsCategory | 'all';
   onCategoryChange?: (next: ContractNewsCategory | 'all') => void;
   onClearColocated?: () => void;
 }) {
-  const [selectedCategory, setSelectedCategory] = useState<ContractNewsCategory | 'all'>(
-    initialCategory
+  const [localCategory, setLocalCategory] = useState<ContractNewsCategory | 'all'>('all');
+  const selectedCategory = resolveEffectiveNewsCategory(
+    isColocated,
+    colocatedCategory,
+    localCategory
   );
   const isBn = language === 'bn';
 
@@ -446,10 +457,11 @@ function LiveNewsDistrictView({
   );
 
   const handleCategoryChange = (next: ContractNewsCategory | 'all') => {
-    setSelectedCategory(next);
     if (isColocated) {
       onCategoryChange?.(next);
+      return;
     }
+    setLocalCategory(next);
   };
 
   return (
@@ -699,7 +711,7 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
   if (liveDistrictFeatures !== null) {
     const colocatedScopeKey = buildNewsColocatedScopeKey(
       effectivePcode ?? null,
-      newsColocatedCategory,
+      'all',
       newsColocatedFilterIds
     );
     return (
@@ -708,7 +720,7 @@ export function NewsAggregatorTab({ news, language, districtPcode }: NewsAggrega
         features={liveDistrictFeatures}
         language={language}
         isDark={isDark}
-        initialCategory={newsColocatedCategory}
+        colocatedCategory={newsColocatedCategory}
         isColocated={newsColocatedFilterIds !== null}
         effectivePcode={effectivePcode ?? null}
         colocatedScopeKind={newsColocatedScopeKind}
