@@ -11,6 +11,7 @@ import {
   isValidBstDate,
 } from '@/features/news';
 import { toBanglaDigits } from '@/features/weather';
+import { isOutsideDhakaTime } from '@/lib/weatherUi';
 import { NewsCategoryIcon } from '@/components/news/NewsCategoryIcon';
 import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
@@ -99,7 +100,7 @@ export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBa
           // Already open, or not allowed: the field still takes typed input.
         }
       }}
-      aria-label={isBn ? 'সংবাদের তারিখ (BST)' : 'News date (BST)'}
+      aria-label={isBn ? 'সংবাদের তারিখ' : 'News date'}
       className={className}
     />
   );
@@ -178,7 +179,8 @@ export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBa
       step={5}
       value={sliderValue}
       onChange={setNewsScrubberMinute}
-      sliderAriaLabel={isBn ? '২৪ ঘণ্টার সময় স্লাইডার (BST)' : '24h BST time scrubber'}
+      sliderAriaLabel={isBn ? '২৪ ঘণ্টার সময় স্লাইডার' : '24-hour time slider'}
+      note={isOutsideDhakaTime() ? t('time.dhaka', language) : null}
       readoutText={formattedMinute}
       readoutHighlighted={isScrubbing}
       rightSlot={

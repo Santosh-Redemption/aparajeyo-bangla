@@ -83,7 +83,7 @@ test.describe('Phase 3 Weather Overlay, 60fps BST Time-Bar & District WeatherTab
     const slider = page.getByTestId('weather-time-slider');
     await expect(slider).toBeVisible();
     await slider.fill('6');
-    await expect(page.getByTestId('weather-time-offset')).toContainText(/\+6h|\+৬ ঘণ্টা/);
+    await expect(page.getByTestId('weather-time-offset')).toContainText(/In 6h|৬ ঘণ্টা পর/);
     expect(weatherApiOverlayCalls).toBe(callsBeforeScrub);
     await expect(page).toHaveURL(/overlay=weather.*hour=\d{2}/);
 

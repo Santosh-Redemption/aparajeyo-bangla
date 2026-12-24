@@ -1372,15 +1372,15 @@ test.describe('Map pin interactions regression suite', () => {
     await waitForMapReady(page);
 
     await expect(page.getByTestId('lens-option-travel')).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByRole('slider', { name: /24h BST time scrubber/i })).toHaveCount(0);
-    await expect(page.getByLabel(/News date \(BST\)/i)).toHaveCount(0);
+    await expect(page.getByRole('slider', { name: /24-hour time slider/i })).toHaveCount(0);
+    await expect(page.getByLabel(/News date/i)).toHaveCount(0);
 
     await page.reload();
     await waitForMapReady(page);
 
     await expect(page.getByTestId('lens-option-travel')).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByRole('slider', { name: /24h BST time scrubber/i })).toHaveCount(0);
-    await expect(page.getByLabel(/News date \(BST\)/i)).toHaveCount(0);
+    await expect(page.getByRole('slider', { name: /24-hour time slider/i })).toHaveCount(0);
+    await expect(page.getByLabel(/News date/i)).toHaveCount(0);
   });
 
   test('NEWS-4: invalid ?story=missing-id strips story param; copy link from Travel alert story emits lens=travel&story=<id>', async ({
@@ -1444,7 +1444,7 @@ test.describe('Map pin interactions regression suite', () => {
 
     await page.evaluate((nextDate) => {
       const input = document.querySelector(
-        'input[type="date"][aria-label="News date (BST)"]'
+        'input[type="date"][aria-label="News date"]'
       ) as HTMLInputElement | null;
       if (!input) throw new Error('News date input not found');
       const setter = Object.getOwnPropertyDescriptor(

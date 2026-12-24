@@ -34,11 +34,7 @@ export default function MaskedEditorialText({
   const maskPos = useMotionValue('100% 0%');
 
   useEffect(() => {
-    if (!isActive) {
-      maskPos.stop();
-      maskPos.set('100% 0%');
-      return;
-    }
+    if (!isActive) return;
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reducedMotion) {
@@ -64,11 +60,7 @@ export default function MaskedEditorialText({
         initial="hidden"
         animate={isActive ? 'visible' : 'hidden'}
         variants={maskVariants}
-        transition={{
-          duration: isActive ? 0.85 : 0.15,
-          delay: isActive ? delay : 0,
-          ease: [0.22, 1, 0.36, 1],
-        }}
+        transition={{ duration: 0.85, delay, ease: [0.22, 1, 0.36, 1] }}
         style={{
           maskImage: 'linear-gradient(105deg, black 45%, transparent 55%)',
           WebkitMaskImage: 'linear-gradient(105deg, black 45%, transparent 55%)',

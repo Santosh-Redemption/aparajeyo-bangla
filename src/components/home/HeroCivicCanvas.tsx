@@ -13,7 +13,6 @@ interface HeroCivicCanvasProps {
   activeSignalId: HeroSignalId;
   isDark: boolean;
   language: Language;
-  replayNonce: number;
   pinElementsRef: React.MutableRefObject<
     Partial<Record<HeroSignalId, HTMLButtonElement | null>>
   >;
@@ -90,7 +89,6 @@ export default function HeroCivicCanvas({
   activeSignalId,
   isDark,
   language,
-  replayNonce,
   pinElementsRef,
   onSelectSignal,
   onInspectDistrict,
@@ -120,14 +118,6 @@ export default function HeroCivicCanvas({
     };
     wakeRef.current(SETTLE_MS);
   }, [signals, activeSignalId, isDark, onSelectSignal, onInspectDistrict]);
-
-  // Replay choreography cleanly on demand without re-creating WebGL buffers
-  useEffect(() => {
-    if (replayNonce > 0) {
-      startTimeRef.current = performance.now();
-      wakeRef.current(INTRO_MS);
-    }
-  }, [replayNonce]);
 
   useEffect(() => {
     const container = mountRef.current;

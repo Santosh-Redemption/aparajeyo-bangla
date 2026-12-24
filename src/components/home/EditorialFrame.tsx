@@ -21,30 +21,6 @@ export function EditorialSectionDivider() {
   );
 }
 
-export function EditorialMarginalia({
-  text,
-  side = 'left',
-  className,
-}: {
-  text: string;
-  side?: 'left' | 'right';
-  className?: string;
-}) {
-  return (
-    <div
-      aria-hidden="true"
-      style={{ writingMode: 'vertical-rl' }}
-      className={cn(
-        'hidden xl:flex items-center pointer-events-none select-none telemetry-mono text-[10px] uppercase tracking-[0.14em] text-neutral-400/80 dark:text-neutral-500/80 absolute top-1/2 -translate-y-1/2 z-20',
-        side === 'left' ? 'left-3 rotate-180' : 'right-3',
-        className
-      )}
-    >
-      {text}
-    </div>
-  );
-}
-
 export function EditorialStamp({
   children,
   tone = 'emerald',
@@ -63,7 +39,7 @@ export function EditorialStamp({
     >
       <span
         className={cn(
-          'h-1.5 w-1.5 rounded-full animate-pulse shrink-0',
+          'h-1.5 w-1.5 rounded-full animate-pulse motion-reduce:animate-none shrink-0',
           tone === 'crimson'
             ? 'bg-[var(--brand-crimson)]'
             : 'bg-[var(--brand-emerald)]'

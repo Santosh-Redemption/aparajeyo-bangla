@@ -1179,7 +1179,7 @@ test.describe('Map UX time bar (slice 4)', () => {
       const rail = page.getByTestId('time-scrubber-mobile-rail');
       await expect(rail).not.toContainText(lang === 'bn' ? 'লাইভ' : 'Live');
 
-      const date = rail.getByLabel(lang === 'bn' ? 'সংবাদের তারিখ (BST)' : 'News date (BST)');
+      const date = rail.getByLabel(lang === 'bn' ? 'সংবাদের তারিখ' : 'News date');
       await expect(date).toHaveAttribute('max', /^\d{4}-\d{2}-\d{2}$/);
       // A tap anywhere on the localized label opens the native picker.
       await page.evaluate(() => {
@@ -1205,7 +1205,7 @@ test.describe('Map UX time bar (slice 4)', () => {
       await page.getByTestId('time-scrubber-mobile-rail').locator('input[type="range"]').fill('6');
       await expect(page).toHaveURL(/[?&]hour=\d{2}(&|$)/);
       await page.getByTestId('time-scrubber-mobile-toggle').click();
-      await expect(page.getByTestId('time-scrubber-mobile-toggle')).toContainText(/\+6h|\+৬ ঘণ্টা/);
+      await expect(page.getByTestId('weather-time-offset')).toContainText(/In 6h|৬ ঘণ্টা পর/);
       expect(errors).toEqual([]);
     });
   }
@@ -1225,7 +1225,7 @@ test.describe('Map UX time bar (slice 4)', () => {
     await expect(page.getByTestId('map-key-weather')).toBeInViewport();
   });
 
-  test('desktop keeps one row, 8px above the dock', async ({ page }) => {
+  test('desktop stays compact, 8px above the dock', async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 1440, height: 900 });
     for (const state of ['news', 'weather'] as const) {
@@ -1233,7 +1233,10 @@ test.describe('Map UX time bar (slice 4)', () => {
       const boxes = await expectStackClear(page, ['time-bar', 'dock']);
       const box = (zone: string) => boxes.find((b) => b.zone === zone)!;
       expect(box('dock').top - box('time-bar').bottom).toBeCloseTo(8, 0);
-      expect(box('time-bar').bottom - box('time-bar').top).toBeLessThanOrEqual(56);
+      // The weather bar carries its colour key above the slider
+      expect(box('time-bar').bottom - box('time-bar').top).toBeLessThanOrEqual(
+        state === 'weather' ? 96 : 56
+      );
     }
   });
 

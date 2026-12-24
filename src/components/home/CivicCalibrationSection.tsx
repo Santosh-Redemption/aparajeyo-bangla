@@ -46,18 +46,8 @@ export default function CivicCalibrationSection({
     timersRef.current = [];
   }, []);
 
-  const handleSectionExit = useCallback(() => {
-    clearChoreographyTimers();
-    setUserInterrupted(false);
-    setIsSweeping(false);
-    setScrubProgress(0);
-    setValues({ noise: 1.0, priority: 1.0, news: 1.0 });
-    setUntouched({ noise: true, priority: true, news: true });
-  }, [clearChoreographyTimers]);
-
   const { isActive, playCount } = useReplayInView(sectionRef, {
     enterThreshold: 0.22,
-    onExit: handleSectionExit,
   });
 
   useEffect(() => {
@@ -186,8 +176,8 @@ export default function CivicCalibrationSection({
               )}
             >
               {isBangla
-                ? 'স্থানীয় খাবারের স্থান, ৪৮ ঘণ্টার বৃষ্টি ও আবহাওয়ার পূর্বাভাস, সরকারি নিরাপত্তা সতর্কতা এবং যাচাইকৃত সংবাদ এক মানচিত্রে যুক্ত। প্রতিটি লাইভ স্তর সমন্বয় করুন বা অরাকে জিজ্ঞাসা করুন।'
-                : 'Local food spots, 48-hour rain & comfort forecasts, official safety alerts, and verified dispatches share one canvas. Tune every live lens at once—or ask Ora in Bangla or English.'}
+                ? 'স্থানীয় খাবারের স্থান, ৪৮ ঘণ্টার বৃষ্টি ও আবহাওয়ার পূর্বাভাস, সরকারি নিরাপত্তা সতর্কতা এবং বহু-গণমাধ্যমের সংবাদ এক মানচিত্রে যুক্ত। প্রতিটি লাইভ স্তর সমন্বয় করুন বা অরাকে জিজ্ঞাসা করুন।'
+                : 'Local food spots, 48-hour rain & comfort forecasts, official safety alerts, and news from several outlets share one map. Tune every live lens at once—or ask Ora in Bangla or English.'}
             </MaskedEditorialText>
           </div>
         </div>

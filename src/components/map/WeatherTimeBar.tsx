@@ -1,20 +1,23 @@
 'use client';
 
 import React, { useState } from 'react';
-import { formatBstTimestamp, formatWeatherNumber } from '@/features/weather';
+import { formatBstTimestamp } from '@/features/weather';
 import { getDataStatus } from '@/config/dataStatus';
 import { t } from '@/i18n/map';
 import {
-  formatBstHourLabel,
+  formatWeatherOffsetLabel,
   isDryRainOutlook,
+  isOutsideDhakaTime,
   isWeatherForecastUnavailable,
   resolveWeatherSlotIndex,
   slotIndexToBstHour,
+  type WeatherUiMetric,
 } from '@/lib/weatherUi';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
-import type { Language } from '@/types';
+import type { Language, Theme } from '@/types';
 import { BstTimeBar } from './BstTimeBar';
+import { WEATHER_RAIN_SCALE, WEATHER_TEMP_SCALE } from './layers/weather';
 
 export interface WeatherTimeBarProps {
   isMobile?: boolean;
@@ -58,6 +61,60 @@ export function DryDayNotice({
 }
 
 /**
+ * What the district colours mean, and which hour they show. The rain key leaves out the 0.2 mm
+ * "any rain at all" stop, so five steps fit a phone.
+ */
+export function WeatherColorKey({
+  language,
+  metric,
+  theme,
+  timeLabel,
+  className,
+}: {
+  language: Language;
+  metric: WeatherUiMetric;
+  theme: Theme;
+  timeLabel: string | null;
+  className?: string;
+}) {
+  const stops =
+    metric === 'temp'
+      ? WEATHER_TEMP_SCALE[theme]
+      : WEATHER_RAIN_SCALE[theme].filter((stop) => stop.value !== 0.2);
+
+  return (
+    <div
+      data-testid="weather-color-key"
+      className={cn('text-[11px] leading-tight text-[var(--hud-text-muted)]', className)}
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <span>{t(metric === 'temp' ? 'weather.keyTemp' : 'weather.keyRain', language)}</span>
+        {timeLabel && (
+          <span
+            data-testid="weather-time-offset"
+            className="ml-auto text-xs font-semibold text-[var(--map-brand)] tabular-nums"
+          >
+            {timeLabel}
+          </span>
+        )}
+      </div>
+      <ul className="mt-1 flex gap-0.5">
+        {stops.map((stop) => (
+          <li key={stop.value} className="min-w-0 flex-1 text-center tabular-nums">
+            <span
+              aria-hidden="true"
+              className="block h-1.5 rounded-full ring-1 ring-slate-900/15 ring-inset dark:ring-white/20"
+              style={{ backgroundColor: stop.color }}
+            />
+            {(language === 'bn' ? stop.labelBn : stop.labelEn).replace(/ ?(mm|মিমি|°C|°সে)/, '')}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
  * 24-hour BST Weather Time-Bar built on `BstTimeBar`.
  * Scrubs all 64 district polygons strictly in memory via `useWeatherSync` -> `map.setFeatureState()`
  * with zero extra network calls.
@@ -80,6 +137,7 @@ export function WeatherTimeBar({
   const setWeatherHour = useMapStore((s) => s.setWeatherHour);
   const weatherMetric = useMapStore((s) => s.weatherMetric);
   const setWeatherMetric = useMapStore((s) => s.setWeatherMetric);
+  const theme = useMapStore((s) => s.theme);
 
   const [fallbackStart] = useState(() => formatBstTimestamp(Date.now()));
 
@@ -87,7 +145,6 @@ export function WeatherTimeBar({
     return null;
   }
 
-  const isBn = language === 'bn';
   const anyRightDrawerOpen =
     (panelOpen && !panelMinimized) ||
     selectedFoodPinId !== null ||
@@ -99,8 +156,11 @@ export function WeatherTimeBar({
   const slotIndex = resolveWeatherSlotIndex(windowStart, weatherHour);
   const activeBstHour = slotIndexToBstHour(windowStart, slotIndex);
   const isNow = weatherHour === null || slotIndex === 0;
-  const offsetStr = formatWeatherNumber(slotIndex, language, 0);
-  const offsetLabel = isBn ? `+${offsetStr} ঘণ্টা` : `+${offsetStr}h`;
+  const timeLabel = formatWeatherOffsetLabel(isNow ? 0 : slotIndex, activeBstHour, language);
+  // Only a clock hour needs a zone
+  const zonedTimeLabel =
+    !isNow && isOutsideDhakaTime() ? `${timeLabel} · ${t('time.dhaka', language)}` : timeLabel;
+  const unavailable = isWeatherForecastUnavailable(weatherOverlay, weatherStatus);
 
   const handleSlotChange = (nextSlot: number) => {
     if (nextSlot <= 0) {
@@ -119,38 +179,36 @@ export function WeatherTimeBar({
       />
     ) : null;
 
+  // Phones collapse the bar into a pill, so the notice and the key sit above the dock, left of Ora
+  const colorKey = unavailable ? null : (
+    <WeatherColorKey
+      language={language}
+      metric={weatherMetric}
+      theme={theme}
+      // A desktop bar already says "Now" on its pressed button
+      timeLabel={isMobile || !isNow ? zonedTimeLabel : null}
+      className="px-2 py-1"
+    />
+  );
+
   const timeBar = (
     <BstTimeBar
       testId="weather-time-bar"
-      topSlot={dryNotice}
+      topSlot={
+        isMobile ? undefined : (
+          <>
+            {dryNotice}
+            {colorKey}
+          </>
+        )
+      }
       isMobile={isMobile}
       maxWidthClass="max-w-[320px]"
-      showReadoutWhenDefault={false}
+      hideReadout
       anyRightDrawerOpen={anyRightDrawerOpen}
-      openLabel={t('time.openScrubber', language)}
+      openLabel={`${t('time.openScrubber', language)}, ${zonedTimeLabel}`}
       hideLabel={t('time.hideScrubber', language)}
-      mobileCollapsedLabel={!isNow ? offsetLabel : null}
       onMobileOpenChange={onMobileOpenChange}
-      mobileMetaSlot={
-        !isNow ? (
-          <span
-            data-testid="weather-time-offset"
-            className="px-0.5 text-center text-[10px] leading-tight font-semibold text-[var(--map-brand)] tabular-nums"
-          >
-            {offsetLabel}
-          </span>
-        ) : undefined
-      }
-      leftSlot={
-        !isNow ? (
-          <span
-            data-testid="weather-time-offset"
-            className="inline-flex h-9 shrink-0 items-center px-2 text-[13px] font-semibold text-[var(--map-brand)] tabular-nums"
-          >
-            {offsetLabel}
-          </span>
-        ) : undefined
-      }
       resetLabel={t('weather.now', language)}
       resetTestId="weather-time-now"
       isDefaultMode={isNow}
@@ -162,24 +220,18 @@ export function WeatherTimeBar({
       onChange={handleSlotChange}
       sliderAriaLabel={t('weather.timeScrubberAria', language)}
       sliderTestId="weather-time-slider"
-      readoutText={formatBstHourLabel(activeBstHour, language)}
-      readoutTestId="weather-time-readout"
-      readoutHighlighted={!isNow}
+      readoutText={zonedTimeLabel}
       // Phones have no filter strip to say this; never pass the raw load error through.
-      errorText={
-        isMobile && isWeatherForecastUnavailable(weatherOverlay, weatherStatus)
-          ? t('weather.forecastUnavailable', language)
-          : null
-      }
+      errorText={isMobile && unavailable ? t('weather.forecastUnavailable', language) : null}
     />
   );
 
-  // Phones collapse the bar into a pill, so the notice sits above the dock, left of Ora
-  if (!isMobile || !dryNotice || anyRightDrawerOpen) return timeBar;
+  if (!isMobile || anyRightDrawerOpen || (!dryNotice && !colorKey)) return timeBar;
 
   return (
     <>
       <div
+        data-testid="weather-mobile-key"
         className="pointer-events-auto fixed z-30 max-w-[320px] rounded-[var(--radius-hud-container)] border border-[var(--hud-border)] bg-[var(--hud-bg)] py-0.5 shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]"
         style={{
           left: 'max(12px, env(safe-area-inset-left, 0px))',
@@ -188,6 +240,7 @@ export function WeatherTimeBar({
         }}
       >
         {dryNotice}
+        {colorKey}
       </div>
       {timeBar}
     </>

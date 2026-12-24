@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import type { HeroFeaturedSignal, HeroSignalId, Language } from '@/types';
 import { cn } from '@/lib/utils';
 import type { DistrictSilhouette } from './heroGeo';
@@ -68,6 +68,7 @@ export default function HeroSignalDeck({
   language,
 }: HeroSignalDeckProps) {
   const isBangla = language === 'bn';
+  const reduceMotion = useReducedMotion();
 
   return (
     <aside
@@ -115,7 +116,7 @@ export default function HeroSignalDeck({
                       <span className="h-6 w-6 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 text-[11px] font-bold flex items-center justify-center shrink-0">
                         {signal.pinLabel}
                       </span>
-                      <h3 className="text-xs font-semibold text-neutral-950 dark:text-white truncate">
+                      <h3 className="text-xs font-semibold leading-snug text-balance text-neutral-950 dark:text-white">
                         {isBangla
                           ? `${signal.nameBn} · ${signal.topicBn}`
                           : `${signal.nameEn} · ${signal.topicEn}`}
@@ -166,12 +167,12 @@ export default function HeroSignalDeck({
                               stroke={beaconColor}
                               strokeWidth="1.2"
                               initial={{ scale: 0.6, opacity: 0.85 }}
-                              animate={{ scale: 1.85, opacity: 0 }}
-                              transition={{
-                                duration: 1.8,
-                                repeat: Infinity,
-                                ease: 'easeOut',
-                              }}
+                              animate={reduceMotion ? { scale: 0.6, opacity: 0.85 } : { scale: 1.85, opacity: 0 }}
+                              transition={
+                                reduceMotion
+                                  ? { duration: 0 }
+                                  : { duration: 1.8, repeat: Infinity, ease: 'easeOut' }
+                              }
                               style={{
                                 transformOrigin: `${silhouette.centroidX}px ${silhouette.centroidY}px`,
                               }}
@@ -229,7 +230,7 @@ export default function HeroSignalDeck({
 
                       <Link
                         href={`/?district=${signal.districtCode}`}
-                        className="inline-flex items-center gap-1 font-semibold text-neutral-950 dark:text-white hover:text-[var(--brand-emerald)] transition-colors"
+                        className="-my-3.5 inline-flex min-h-[44px] items-center gap-1 font-semibold text-neutral-950 dark:text-white hover:text-[var(--brand-emerald)] transition-colors"
                       >
                         <span>{isBangla ? 'জেলা দেখুন' : 'Inspect District'}</span>
                         <ArrowRight size={11} className="stroke-[2.5]" />

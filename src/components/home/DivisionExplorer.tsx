@@ -262,19 +262,19 @@ export default function DivisionExplorer({ language }: DivisionExplorerProps) {
                   <div className="space-y-1.5">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                       <CloudRain size={12} className="text-[#D9650E] dark:text-amber-400" />
-                      {isBangla ? '৪৮ ঘণ্টার আবহাওয়া ও অরা' : '48h Weather & Ora Assistant'}
+                      {isBangla ? '৪৮ ঘণ্টার আবহাওয়া' : '48h Weather'}
                     </span>
                     <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                       {isBangla
-                        ? `${selectedDivision.nameBn}-এর ঘণ্টাভিত্তিক বৃষ্টি ও আরাম সূচক দেখুন অথবা বাংলা ও ইংরেজিতে অরাকে জিজ্ঞাসা করুন।`
-                        : `Scrub hourly BMD rain & feels-like comfort across ${selectedDivision.division}, or ask Ora for cited answers.`}
+                        ? `${selectedDivision.nameBn}-এর ঘণ্টাভিত্তিক বৃষ্টি ও অনুভূত তাপমাত্রা দেখুন।`
+                        : `See hourly rain and how warm it feels across ${selectedDivision.division}.`}
                     </p>
                   </div>
                   <Link
                     href={`/?overlay=weather&d=${selectedDivision.keyDistrictCode}`}
                     className="inline-flex min-h-11 items-center gap-1 text-xs font-bold text-[#C24E0A] dark:text-amber-400 hover:underline"
                   >
-                    <span>{isBangla ? 'আবহাওয়া ও অরা খুলুন' : 'Open Weather & Ora'}</span>
+                    <span>{isBangla ? 'আবহাওয়া দেখুন' : 'Open weather'}</span>
                     <ArrowRight size={12} className="stroke-[2.4]" />
                   </Link>
                 </div>

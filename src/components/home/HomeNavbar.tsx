@@ -2,7 +2,8 @@
 
 import React, { useSyncExternalStore } from 'react';
 import { motion, useScroll, useSpring } from 'motion/react';
-import { useMapStore } from '@/store/useMapStore';
+import { useMapStore, useSiteTheme } from '@/store/useMapStore';
+import { t } from '@/i18n/map';
 import { cn } from '@/lib/utils';
 import type { Language } from '@/types';
 import AparajeyoPinLogo from './AparajeyoPinLogo';
@@ -20,10 +21,9 @@ function subscribeScroll(onChange: () => void) {
 
 export default function HomeNavbar({ language }: { language: Language }) {
   const toggleLanguage = useMapStore((s) => s.toggleLanguage);
-  const homeTheme = useMapStore((s) => s.homeTheme);
-  const toggleHomeTheme = useMapStore((s) => s.toggleHomeTheme);
+  const isDark = useSiteTheme() === 'dark';
+  const toggleTheme = useMapStore((s) => s.toggleTheme);
 
-  const isDark = homeTheme === 'dark';
   const isBangla = language === 'bn';
   // Past 24px the bar turns solid, so headlines never run under the logo
   const scrolled = useSyncExternalStore(
@@ -89,22 +89,22 @@ export default function HomeNavbar({ language }: { language: Language }) {
         {/* Right: Two Pills Side by Side */}
         <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 max-[479px]:gap-1 sm:gap-2">
           {/* Pill 1: Frosted Glass EN/বাং + Theme */}
-          <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-md border border-black/5 dark:border-white/10 rounded-full p-1 pl-1.5 pr-1.5 shadow-sm flex items-center gap-1 max-[479px]:gap-0 max-[479px]:p-0.5 sm:gap-1.5">
+          <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-md border border-black/5 dark:border-white/10 rounded-full px-1.5 shadow-sm flex items-center gap-1 max-[479px]:gap-0 max-[479px]:px-0.5 sm:gap-1.5">
             <LanguagePillToggle
               language={language}
               isDark={isDark}
               size="md"
-              minHitTarget={false}
+              className="px-0.5"
               onToggle={toggleLanguage}
-              ariaLabel={isBangla ? 'Switch language to English' : 'Switch language to Bangla'}
+              ariaLabel={isBangla ? 'ইংরেজি ভাষায় বদলান' : 'Switch language to Bangla'}
             />
 
             <ThemePillToggle
               isDark={isDark}
               size="md"
-              minHitTarget={false}
-              onToggle={toggleHomeTheme}
-              ariaLabel={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="px-0.5"
+              onToggle={toggleTheme}
+              ariaLabel={t(isDark ? 'controls.switchToLight' : 'controls.switchToDark', language)}
             />
           </div>
 

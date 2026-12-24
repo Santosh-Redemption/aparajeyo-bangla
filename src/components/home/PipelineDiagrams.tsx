@@ -436,7 +436,7 @@ export function BroadcastDiagram({
                   isBangla && 'font-bangla'
                 )}
               >
-                {isBangla ? 'যাচাইকৃত' : 'Verified'}
+                {isBangla ? 'সূত্রসহ' : 'Sourced'}
               </motion.span>
             ) : (
               <span

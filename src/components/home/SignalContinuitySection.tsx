@@ -25,16 +25,8 @@ export default function SignalContinuitySection({
   const [userInterrupted, setUserInterrupted] = useState(false);
   const animControlsRef = useRef<{ stop: () => void } | null>(null);
 
-  const handleSectionExit = useCallback(() => {
-    animControlsRef.current?.stop();
-    animControlsRef.current = null;
-    setUserInterrupted(false);
-    setTimelineProgress(0);
-  }, []);
-
   const { isActive, playCount } = useReplayInView(sectionRef, {
     enterThreshold: 0.22,
-    onExit: handleSectionExit,
   });
 
   useEffect(() => {
@@ -86,8 +78,8 @@ export default function SignalContinuitySection({
             <EmeraldSweepHeading
               lines={
                 isBangla
-                  ? ['এক জেলা সীমানা।', 'প্রতিটি *স্তর* সংযুক্ত।']
-                  : ['One district polygon.', 'Every *layer* holds.']
+                  ? ['একটি জেলা বাছুন।', 'সব তথ্য *এক জায়গায়*।']
+                  : ['Pick a district.', 'See *everything* about it.']
               }
               className={cn(
                 'text-4xl md:text-6xl font-medium tracking-[-0.04em] leading-[1.04]',
@@ -104,8 +96,8 @@ export default function SignalContinuitySection({
               )}
             >
               {isBangla
-                ? 'খাবারের রিভিউ, আবহাওয়ার চার্ট, স্থানীয় সংবাদ ও সরকারি সতর্কতা আলাদা মাধ্যমে বিচ্ছিন্ন হয়ে থাকে। অপরাজেয় বাংলা সব স্তরকে বিবিএস জেলা সীমানা ও ২৪ ঘণ্টার সময়রেখায় যুক্ত রাখে—যেখানে অরা সূত্রসহ উত্তর দেয়।'
-                : 'Food reviews, weather charts, breaking local stories, and agency alerts fracture across separate apps. Aparajeyo Bangla anchors every layer to its BBS district polygon and 24h BST timeline—ready to scrub or ask Ora.'}
+                ? 'আর পাঁচটি অ্যাপ ঘাঁটতে হবে না। একটি জেলা ও একটি সময় বেছে নিন।'
+                : 'No more switching between five apps. Choose a district and a time.'}
             </MaskedEditorialText>
           </div>
         </div>

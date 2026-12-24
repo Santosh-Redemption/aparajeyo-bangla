@@ -10,7 +10,7 @@ import {
   buildFeaturedHeroSignalsSync,
   getFeaturedHeroSignals,
 } from '@/services/dataService';
-import { useMapStore } from '@/store/useMapStore';
+import { useSiteTheme } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 import HeroCivicCanvas from './HeroCivicCanvas';
 import HeroSignalDeck from './HeroSignalDeck';
@@ -21,8 +21,6 @@ import {
 } from './heroGeo';
 import EmeraldSweepHeading from './motion/EmeraldSweepHeading';
 import MaskedEditorialText from './motion/MaskedEditorialText';
-import { useReplayInView } from './motion/useReplayInView';
-import { EditorialMarginalia } from './EditorialFrame';
 
 interface HeroSectionProps {
   language: Language;
@@ -31,28 +29,7 @@ interface HeroSectionProps {
 export default function HeroSection({ language }: HeroSectionProps) {
   const router = useRouter();
   const isBangla = language === 'bn';
-  const homeTheme = useMapStore((s) => s.homeTheme);
-  const isDark = homeTheme === 'dark';
-
-  const sectionRef = useRef<HTMLElement>(null);
-  const hasLeftOnceRef = useRef(false);
-  const [replayNonce, setReplayNonce] = useState(0);
-
-  const handleHeroEnter = useCallback(() => {
-    if (hasLeftOnceRef.current) {
-      setReplayNonce((n) => n + 1);
-    }
-  }, []);
-
-  const handleHeroExit = useCallback(() => {
-    hasLeftOnceRef.current = true;
-  }, []);
-
-  useReplayInView(sectionRef, {
-    enterThreshold: 0.2,
-    onEnter: handleHeroEnter,
-    onExit: handleHeroExit,
-  });
+  const isDark = useSiteTheme() === 'dark';
 
   const [signals, setSignals] = useState<HeroFeaturedSignal[]>(() =>
     buildFeaturedHeroSignalsSync()
@@ -91,7 +68,6 @@ export default function HeroSection({ language }: HeroSectionProps) {
 
   return (
     <section
-      ref={sectionRef}
       aria-label={isBangla ? 'অপরাজেয় বাংলা নাগরিক সংকেত মানচিত্র' : 'Aparajeyo Bangla civic signal overview'}
       className="relative min-h-[96vh] w-full overflow-hidden rounded-b-[28px] bg-[var(--surface-paper)] border-b border-black/5 dark:border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.04)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.45)]"
     >
@@ -102,7 +78,6 @@ export default function HeroSection({ language }: HeroSectionProps) {
         activeSignalId={activeSignalId}
         isDark={isDark}
         language={language}
-        replayNonce={replayNonce}
         pinElementsRef={pinElementsRef}
         onSelectSignal={setActiveSignalId}
         onInspectDistrict={handleInspectDistrict}
@@ -140,7 +115,7 @@ export default function HeroSection({ language }: HeroSectionProps) {
               {isActive && (
                 <span
                   className={cn(
-                    'absolute -inset-1.5 rounded-full border-2 opacity-60 animate-ping pointer-events-none',
+                    'absolute -inset-1.5 rounded-full border-2 opacity-60 animate-ping motion-reduce:hidden pointer-events-none',
                     pingRingClass
                   )}
                 />
@@ -153,8 +128,6 @@ export default function HeroSection({ language }: HeroSectionProps) {
 
       {/* ─── Layer 2-3: Responsive Framing Container ─── */}
       <div className="relative z-20 w-full min-h-[96vh] px-6 sm:px-8 pt-28 pb-12 lg:p-0 flex flex-col justify-center gap-10 pointer-events-none">
-        <EditorialMarginalia text="23.8103° N · 90.4125° E — APARAJEYO BANGLA" side="left" />
-
         {/* Left Editorial Hero Lockup */}
         <motion.div
           initial={{ opacity: 0, y: 12 }}
@@ -183,8 +156,8 @@ export default function HeroSection({ language }: HeroSectionProps) {
             )}
           >
             {isBangla
-              ? 'স্থানীয় খাবারের স্থান, বহু-গণমাধ্যমে যাচাইকৃত সংবাদ, ৪৮ ঘণ্টার বৃষ্টি ও আবহাওয়া, সরকারি সতর্কতা এবং দ্বিভাষিক সহকারী অরা—৬৪ জেলার মানচিত্রে একীভূত।'
-              : 'Local food spots, verified multi-outlet news, 48h rain & comfort forecasts, official safety alerts, and the Ora bilingual assistant—anchored across all 64 districts.'}
+              ? '৬৪ জেলার খাবার, সংবাদ, আবহাওয়া, ভ্রমণ ও সরকারি সতর্কতা—এক মানচিত্রে। বাংলা ও ইংরেজিতে।'
+              : 'Food, news, weather, travel and official alerts for all 64 districts, on one map. In Bangla and English.'}
           </MaskedEditorialText>
 
           <Link

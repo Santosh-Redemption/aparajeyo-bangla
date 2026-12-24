@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useId } from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { cn } from '@/lib/utils';
 import type { CalibrationId, CalibrationVisualState } from './calibrationData';
 
@@ -15,6 +15,7 @@ export default function CalibrationMedallion({
   visualState,
 }: CalibrationMedallionProps) {
   const uid = useId().replace(/:/g, '');
+  const reduceMotion = useReducedMotion();
   const isTarget = visualState === 'target';
   const isTooHigh = visualState === 'too-high';
   const isMonochrome = !isTarget && !isTooHigh;
@@ -35,8 +36,8 @@ export default function CalibrationMedallion({
 
   return (
     <motion.div
-      animate={{ y: [-4, 4, -4] }}
-      transition={{ duration: 3.8, repeat: Infinity, ease: 'easeInOut' }}
+      animate={{ y: reduceMotion ? -4 : [-4, 4, -4] }}
+      transition={reduceMotion ? { duration: 0 } : { duration: 3.8, repeat: Infinity, ease: 'easeInOut' }}
       className={cn(
         'relative w-28 h-28 md:w-32 md:h-32 flex items-center justify-center transition-all duration-500 pointer-events-none select-none',
         isMonochrome && 'grayscale opacity-80',

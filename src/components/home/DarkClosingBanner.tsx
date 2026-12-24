@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import type { Language } from '@/types';
 import { cn } from '@/lib/utils';
 import AparajeyoPinLogo from './AparajeyoPinLogo';
@@ -14,6 +14,8 @@ interface DarkClosingBannerProps {
 }
 
 function BangladeshOrbitalWireframe({ isCtaHovered }: { isCtaHovered: boolean }) {
+  const reduceMotion = useReducedMotion();
+
   return (
     <div className="relative z-10 flex-1 flex items-center justify-center my-6 pointer-events-none">
       {/* Centered Radial Ambient Emerald Bloom */}
@@ -43,8 +45,8 @@ function BangladeshOrbitalWireframe({ isCtaHovered }: { isCtaHovered: boolean })
       >
         {/* Slow rotating outer orbital wireframe rings */}
         <motion.g
-          animate={{ rotate: 360 }}
-          transition={{ duration: 90, repeat: Infinity, ease: 'linear' }}
+          animate={{ rotate: reduceMotion ? 0 : 360 }}
+          transition={reduceMotion ? { duration: 0 } : { duration: 90, repeat: Infinity, ease: 'linear' }}
           style={{ transformOrigin: '200px 200px' }}
         >
           <circle
@@ -160,8 +162,8 @@ export default function DarkClosingBanner({ language }: DarkClosingBannerProps) 
             darkSurface
             lines={
               isBangla
-                ? ['একক শিরোনামে যা *ধরা পড়ে না*,', 'তা দেখবেন?']
-                : ['Watching shifts no *single headline*', 'explains?']
+                ? ['আপনার জেলায় *কী হচ্ছে*,', 'দেখে নিন।']
+                : ['Find out what’s *happening*', 'in your district.']
             }
             className={cn(
               'text-center text-3xl md:text-5xl lg:text-[54px] font-normal tracking-[-0.03em] leading-[1.08] max-w-4xl mx-auto',
@@ -186,7 +188,7 @@ export default function DarkClosingBanner({ language }: DarkClosingBannerProps) 
 
           {/* Center: Clean Horizontal Links */}
           <nav
-            aria-label="Footer navigation"
+            aria-label={isBangla ? 'ফুটার নেভিগেশন' : 'Footer navigation'}
             className="text-xs text-neutral-400 flex flex-wrap items-center justify-center gap-x-4 gap-y-0"
           >
             <Link

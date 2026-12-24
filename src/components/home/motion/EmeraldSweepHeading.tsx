@@ -8,7 +8,7 @@ import {
   useMotionValue,
   useTransform,
 } from 'motion/react';
-import { useMapStore } from '@/store/useMapStore';
+import { useSiteTheme } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 import { useReplayInView } from './useReplayInView';
 
@@ -115,8 +115,8 @@ export default function EmeraldSweepHeading({
   const { isActive, playCount } = useReplayInView(containerRef, {
     enterThreshold: 0.25,
   });
-  const homeTheme = useMapStore((s) => s.homeTheme);
-  const isDark = darkSurface || homeTheme === 'dark';
+  const theme = useSiteTheme();
+  const isDark = darkSurface || theme === 'dark';
 
   const inkColor = isDark ? '#FFFFFF' : '#0A0A0A';
   const mutedColor = isDark ? 'rgba(163, 163, 163, 0.55)' : 'rgba(163, 163, 163, 0.7)';
@@ -185,11 +185,7 @@ export default function EmeraldSweepHeading({
   }, [lines]);
 
   useEffect(() => {
-    if (!isActive) {
-      sweepProgress.stop();
-      sweepProgress.set(-0.15);
-      return;
-    }
+    if (!isActive) return;
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reducedMotion) {

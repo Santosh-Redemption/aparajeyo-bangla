@@ -84,8 +84,8 @@ describe('Phase 3 Weather UI helpers, choropleth layers, and tooltip safety', ()
       assert.equal(resolveWeatherSlotIndex(windowStart, hour), slot);
     }
 
-    assert.equal(formatBstHourLabel(14, 'en'), '14:00 BST');
-    assert.equal(formatBstHourLabel(14, 'bn'), '১৪:০০ BST');
+    assert.equal(formatBstHourLabel(14, 'en', -360), '14:00');
+    assert.equal(formatBstHourLabel(14, 'bn', -360), '১৪:০০');
   });
 
   it('maps WMO 4677 codes to lucide-react icons across day and night', () => {

@@ -74,7 +74,7 @@ export default function AparajeyoPinLogo({ className, compact = false }: Aparaje
           stroke="rgba(52, 211, 153, 0.45)"
           strokeWidth="1.2"
           strokeDasharray="3 3"
-          className="animate-[spin_20s_linear_infinite]"
+          className="animate-[spin_20s_linear_infinite] motion-reduce:animate-none"
         />
 
         <circle

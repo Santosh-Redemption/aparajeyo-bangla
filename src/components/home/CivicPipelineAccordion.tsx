@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Minus } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useMapStore } from '@/store/useMapStore';
+import { useSiteTheme } from '@/store/useMapStore';
 import type { Language } from '@/types';
 import { cn } from '@/lib/utils';
 import { EditorialSectionDivider } from './EditorialFrame';
@@ -31,17 +31,17 @@ const PIPELINE_STEPS = [
     numBn: '০১',
     titleEn: 'Collect',
     titleBn: 'সংগ্রহ',
-    captionEn: 'OSM/Overture food POIs, 48h weather, local news, and official alerts anchor by district P-code.',
-    captionBn: 'ওএসএম খাবারের স্থান, ৪৮ ঘণ্টার আবহাওয়া, সংবাদ ও সরকারি সতর্কতা জেলা পি-কোডে সংযুক্ত হয়।',
+    captionEn: 'We collect food places, news, weather and official alerts.',
+    captionBn: 'আমরা খাবারের জায়গা, খবর, আবহাওয়া ও সরকারি সতর্কতা সংগ্রহ করি।',
   },
   {
     index: 1 as StepIndex,
     numEn: '02',
     numBn: '০২',
     titleEn: 'Cross-Check',
-    titleBn: 'যাচাই',
-    captionEn: 'Outlets corroborate stories, reviews pass moderation, and BMD rain & comfort tiers score hourly.',
-    captionBn: 'গণমাধ্যম সূত্র যাচাই, রিভিউ পরিমার্জন এবং ঘণ্টাভিত্তিক বৃষ্টি ও আরাম সূচক নির্ণয় হয়।',
+    titleBn: 'মিলিয়ে দেখা',
+    captionEn: 'We group stories that several outlets report, and check guest reviews.',
+    captionBn: 'একাধিক গণমাধ্যমে আসা খবর আমরা একসঙ্গে রাখি এবং অতিথিদের রিভিউ দেখে নিই।',
   },
   {
     index: 2 as StepIndex,
@@ -49,8 +49,8 @@ const PIPELINE_STEPS = [
     numBn: '০৩',
     titleEn: 'Broadcast',
     titleBn: 'সম্প্রচার',
-    captionEn: 'Live layers power MapLibre lenses, 24h BST scrubbers, and Ora cited bilingual answers.',
-    captionBn: 'লাইভ ম্যাপ লেন্স, ২৪ ঘণ্টার টাইম-বার এবং সূত্রসহ দ্বিভাষিক সহকারী অরায় তাৎক্ষণিক প্রকাশিত হয়।',
+    captionEn: 'You see it on the map, or ask Ora. Every answer shows its sources.',
+    captionBn: 'মানচিত্রে দেখুন, বা অরাকে জিজ্ঞাসা করুন। প্রতিটি উত্তরে উৎস লেখা থাকে।',
   },
 ];
 
@@ -58,8 +58,7 @@ export default function CivicPipelineAccordion({
   language,
 }: CivicPipelineAccordionProps) {
   const isBangla = language === 'bn';
-  const homeTheme = useMapStore((s) => s.homeTheme);
-  const isDark = homeTheme === 'dark';
+  const isDark = useSiteTheme() === 'dark';
 
   const sectionRef = useRef<HTMLElement>(null);
 
@@ -76,14 +75,8 @@ export default function CivicPipelineAccordion({
     step3TimersRef.current = [];
   }, []);
 
-  const handleSectionExit = useCallback(() => {
-    clearStep3Timers();
-    setStep3Phase('relief');
-  }, [clearStep3Timers]);
-
   const { isActive: sectionIsActive, playCount } = useReplayInView(sectionRef, {
     enterThreshold: 0.22,
-    onExit: handleSectionExit,
   });
 
   useEffect(() => {
@@ -137,7 +130,7 @@ export default function CivicPipelineAccordion({
               lines={
                 isBangla
                   ? ['প্রতিটি তথ্যের', '*উৎস* জানা যায়।']
-                  : ['Every layer', 'is *grounded* first.']
+                  : ['Every fact', 'has a *source*.']
               }
               className={cn(
                 'text-4xl md:text-6xl font-medium tracking-[-0.04em] leading-[1.04]',
@@ -154,8 +147,8 @@ export default function CivicPipelineAccordion({
               )}
             >
               {isBangla
-                ? 'খাবারের স্থান ও ৪৮ ঘণ্টার আবহাওয়া থেকে শুরু করে বহু-গণমাধ্যমের সংবাদ ও বিএমডি/ইউএসজিএস সতর্কতা—প্রতিটি তথ্যের পাশে তার উৎস লেখা থাকে।'
-                : 'From OSM food spots and 48-hour weather forecasts to multi-outlet news and official BMD/USGS alerts. Every item shows where it came from.'}
+                ? 'খাবারের জায়গা, ৪৮ ঘণ্টার আবহাওয়া, বহু-গণমাধ্যমের সংবাদ ও সরকারি সতর্কতা—প্রতিটি তথ্যের পাশে তার উৎস লেখা থাকে।'
+                : 'Food places, 48-hour weather, news from several outlets and official alerts. Every item shows where it came from.'}
             </MaskedEditorialText>
           </div>
         </div>

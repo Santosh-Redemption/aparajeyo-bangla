@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useId } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { useMapStore } from '@/store/useMapStore';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
+import { useSiteTheme } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 
 interface ContinuityCascadeCardProps {
@@ -20,7 +20,7 @@ const COL2_NODES = [
 ];
 const COL3_NODES = [
   { x: 484, y: 48, labelEn: 'Food & Reviews', labelBn: 'খাবার ও রিভিউ' },
-  { x: 484, y: 122, labelEn: 'Verified News', labelBn: 'যাচাইকৃত সংবাদ' },
+  { x: 484, y: 122, labelEn: 'News Outlets', labelBn: 'গণমাধ্যম সংবাদ' },
   { x: 484, y: 198, labelEn: 'Rain & Alerts', labelBn: 'বৃষ্টি ও সতর্কতা' },
   { x: 484, y: 272, labelEn: 'Ora Assistant', labelBn: 'অরা সহকারী' },
 ];
@@ -36,9 +36,9 @@ export default function ContinuityCascadeCard({
   isBangla,
 }: ContinuityCascadeCardProps) {
   const uid = useId().replace(/:/g, '');
-  const homeTheme = useMapStore((s) => s.homeTheme);
-  const isDark = homeTheme === 'dark';
+  const isDark = useSiteTheme() === 'dark';
   const isThread = variant === 'thread';
+  const reduceMotion = useReducedMotion();
 
   // Reveal progressions synchronized with timelineProgress
   const pBranch1 = clamp01((timelineProgress - 0.25) / 0.3); // 0.25 -> 0.55
@@ -55,8 +55,8 @@ export default function ContinuityCascadeCard({
 
   const statusText = isThread
     ? isBangla
-      ? 'যাচাইকৃত'
-      : 'Verified'
+      ? 'সূত্রসহ'
+      : 'Sourced'
     : isBangla
       ? 'বিচ্ছিন্ন'
       : 'Fragments';
@@ -230,8 +230,12 @@ export default function ContinuityCascadeCard({
               cy={COL1_NODE.y}
               r="28"
               fill={isThread ? 'rgba(255,255,255,0.22)' : 'rgba(16,185,129,0.16)'}
-              animate={{ scale: [1, 1.12, 1], opacity: [0.65, 0.25, 0.65] }}
-              transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
+              animate={
+                reduceMotion
+                  ? { scale: 1, opacity: 0.65 }
+                  : { scale: [1, 1.12, 1], opacity: [0.65, 0.25, 0.65] }
+              }
+              transition={reduceMotion ? { duration: 0 } : { duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
               style={{ transformOrigin: `${COL1_NODE.x}px ${COL1_NODE.y}px` }}
             />
             <circle
@@ -418,8 +422,8 @@ export default function ContinuityCascadeCard({
         >
           {isThread
             ? isBangla
-              ? 'খাবার, সংবাদ, আবহাওয়া, সতর্কতা ও অরা—একই জেলা সীমানায় সংযুক্ত'
-              : 'Food, news, weather, alerts & Ora bound to each district polygon'
+              ? 'খাবার, সংবাদ, আবহাওয়া, সতর্কতা ও অরা—জেলা ধরে সাজানো'
+              : 'Food, news, weather, alerts and Ora, sorted by district'
             : isBangla
             ? 'আলাদা অ্যাপ ও ফিডে আঞ্চলিক প্রেক্ষাপট হারিয়ে যায়'
             : 'Regional context scatters across disconnected apps & feeds'}

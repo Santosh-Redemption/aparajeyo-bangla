@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { motion, useSpring, useTransform } from 'motion/react';
+import { motion, useReducedMotion, useSpring, useTransform } from 'motion/react';
 import { cn } from '@/lib/utils';
 import CalibrationMedallion from './CalibrationMedallion';
 import VerticalRulerSlider from './VerticalRulerSlider';
@@ -34,6 +34,7 @@ export default function CalibrationCard({
   onChange,
 }: CalibrationCardProps) {
   const uid = useId().replace(/:/g, '');
+  const reduceMotion = useReducedMotion();
   const [displayValue, setDisplayValue] = useState(value);
   const latestValueRef = useRef(value);
   const snapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -124,8 +125,8 @@ export default function CalibrationCard({
         <motion.svg
           viewBox="0 0 800 600"
           preserveAspectRatio="none"
-          animate={{ x: ['-50%', '0%'] }}
-          transition={{ duration: 9.5, repeat: Infinity, ease: 'linear' }}
+          animate={{ x: reduceMotion ? '-50%' : ['-50%', '0%'] }}
+          transition={reduceMotion ? { duration: 0 } : { duration: 9.5, repeat: Infinity, ease: 'linear' }}
           className="absolute -top-6 left-0 w-[200%] h-[calc(100%+24px)] opacity-55 pointer-events-none"
         >
           <defs>
@@ -161,8 +162,8 @@ export default function CalibrationCard({
         <motion.svg
           viewBox="0 0 800 600"
           preserveAspectRatio="none"
-          animate={{ x: ['0%', '-50%'] }}
-          transition={{ duration: 6.2, repeat: Infinity, ease: 'linear' }}
+          animate={{ x: reduceMotion ? '0%' : ['0%', '-50%'] }}
+          transition={reduceMotion ? { duration: 0 } : { duration: 6.2, repeat: Infinity, ease: 'linear' }}
           className="absolute -top-5 left-0 w-[200%] h-[calc(100%+20px)] pointer-events-none"
         >
           <defs>

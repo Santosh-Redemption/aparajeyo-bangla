@@ -430,16 +430,19 @@ export const MAP_COPY = {
   'time.openScrubber': { en: 'Open time scrubber', bn: 'সময় স্লাইডার খুলুন' },
   'time.hideScrubber': { en: 'Hide time scrubber', bn: 'সময় স্লাইডার লুকান' },
   'weather.now': { en: 'Now', bn: 'এখন' },
+  'weather.keyRain': { en: 'Rain, mm', bn: 'বৃষ্টি, মিমি' },
+  'weather.keyTemp': { en: 'Feels like, °C', bn: 'অনুভূত তাপমাত্রা, °সে' },
+  'time.dhaka': { en: 'Dhaka time', bn: 'ঢাকার সময়' },
   'weather.timeScrubberAria': {
-    en: '24-hour BST weather forecast scrubber',
-    bn: '২৪ ঘণ্টার আবহাওয়া সময় স্লাইডার (BST)',
+    en: '24-hour weather forecast scrubber',
+    bn: '২৪ ঘণ্টার আবহাওয়া সময় স্লাইডার',
   },
   'weather.rainOutlook': { en: 'Rain Outlook', bn: 'বৃষ্টিপাতের পূর্বাভাস' },
   'weather.feelsLikeComfort': {
     en: 'Feels-Like Comfort',
     bn: 'অনুভূত তাপমাত্রা ও স্বস্তি',
   },
-  'weather.hourly24h': { en: '24-Hour Forecast (BST)', bn: '২৪ ঘণ্টার পূর্বাভাস (BST)' },
+  'weather.hourly24h': { en: '24-Hour Forecast', bn: '২৪ ঘণ্টার পূর্বাভাস' },
   'weather.activeAlerts': { en: 'Active Official Alerts', bn: 'চলমান সরকারি সতর্কতা' },
   'weather.rain24hTotal': { en: '24h Total', bn: '২৪ ঘণ্টায় মোট' },
   'weather.maxChance': { en: 'Max Chance', bn: 'সর্বোচ্চ সম্ভাবনা' },
@@ -459,7 +462,7 @@ export const MAP_COPY = {
   'weather.feelsLike': { en: 'Feels like', bn: 'অনুভূত' },
   'weather.humidity': { en: 'Humidity', bn: 'আর্দ্রতা' },
   'weather.uvIndex': { en: 'UV Index', bn: 'ইউভি সূচক' },
-  'weather.issuedAt': { en: 'Updated {time} BST', bn: 'হালনাগাদ {time} BST' },
+  'weather.issuedAt': { en: 'Updated {time}', bn: 'হালনাগাদ {time}' },
   'weather.offlineDemo': {
     en: 'Offline Demo Data',
     bn: 'অফলাইন ডেমো ডেটা',
@@ -486,8 +489,8 @@ export const MAP_COPY = {
     bn: 'অনুভূত তাপমাত্রা (°সে)',
   },
   'weather.credits': {
-    en: 'Forecast: Open-Meteo · Tiers: BMD thresholds (BST)',
-    bn: 'পূর্বাভাস: Open-Meteo · শ্রেণিবিন্যাস: বিএমডি মানদণ্ড (BST)',
+    en: 'Forecast: Open-Meteo · Tiers: BMD thresholds',
+    bn: 'পূর্বাভাস: Open-Meteo · শ্রেণিবিন্যাস: বিএমডি মানদণ্ড',
   },
 
   // Travel Overlay, Filter Strip, Ranked List, Map Key & Place Panel (v0.1)

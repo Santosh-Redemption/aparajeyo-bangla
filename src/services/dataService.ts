@@ -183,7 +183,7 @@ const HERO_SIGNAL_PRESETS: Record<
     metricValue: 2.4,
     metricSuffix: '×',
     metricLabelEn: 'Corroborated Surge',
-    metricLabelBn: 'যাচাইকৃত সংকেত',
+    metricLabelBn: 'সমন্বিত সংকেত',
     baselineRatio: 0.36,
     liveRatio: 0.91,
     tone: 'crimson',

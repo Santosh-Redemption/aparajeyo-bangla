@@ -46,6 +46,10 @@ export interface BstTimeBarProps {
   readoutHighlighted?: boolean;
   /** Whether to show readout text in default/unscrubbed mode. */
   showReadoutWhenDefault?: boolean;
+  /** Keeps the readout for screen readers only, when the caller shows the time elsewhere. */
+  hideReadout?: boolean;
+  /** Small muted line under the controls. */
+  note?: string | null;
   /** Optional right-side action slot (e.g. News Topics filter button). */
   rightSlot?: React.ReactNode;
   /** Optional error notice below main controls. */
@@ -98,6 +102,8 @@ export function BstTimeBar({
   readoutTestId,
   readoutHighlighted = false,
   showReadoutWhenDefault = false,
+  hideReadout = false,
+  note,
   rightSlot,
   errorText,
   mobileCollapsible = true,
@@ -112,7 +118,7 @@ export function BstTimeBar({
 }: BstTimeBarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const fill = max > min ? ((value - min) / (max - min)) * 100 : 0;
-  const showReadout = !isDefaultMode || showReadoutWhenDefault;
+  const showReadout = !hideReadout && (!isDefaultMode || showReadoutWhenDefault);
   const showMobileLayout = isMobile && mobileCollapsible;
 
   const setExpanded = (next: boolean) => {
@@ -257,6 +263,12 @@ export function BstTimeBar({
               )}
 
               {mobileVerticalActions}
+
+              {note && (
+                <span className="px-0.5 text-center text-[10px] leading-tight text-[var(--hud-text-muted)]">
+                  {note}
+                </span>
+              )}
             </div>
           </div>
         )}
@@ -347,6 +359,9 @@ export function BstTimeBar({
 
         {errorText && (
           <p className="px-2 pb-1 text-[11px] text-amber-700 dark:text-amber-300">{errorText}</p>
+        )}
+        {note && (
+          <p className="px-2 pb-0.5 text-right text-[11px] text-[var(--hud-text-muted)]">{note}</p>
         )}
       </div>
     </div>

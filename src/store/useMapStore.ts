@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import type {
   FoodCategory,
@@ -200,6 +201,7 @@ export interface MapState {
   closedDistrictPcode: string | null;
   hoveredDistrictCode: string | null;
   theme: Theme;
+  /** `/docs` only. The map and `/home` share `theme`, saved as `ab.theme`. */
   homeTheme: Theme;
   language: Language;
   activeNewsCategory: NewsCategory;
@@ -2214,3 +2216,15 @@ export const useMapStore = create<MapState>((set, get) => ({
       weatherStatus: { ...state.weatherStatus, ...patch },
     })),
 }));
+
+/**
+ * The saved site theme, safe to read while hydrating: the server only knows the light default, so
+ * the first client render matches it and the saved theme follows at once.
+ */
+export function useSiteTheme(): Theme {
+  return useSyncExternalStore(
+    useMapStore.subscribe,
+    () => useMapStore.getState().theme,
+    () => 'light'
+  );
+}

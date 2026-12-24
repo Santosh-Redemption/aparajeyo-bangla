@@ -20,6 +20,7 @@ import {
   toBanglaDigits,
   type RainVerdictInput,
 } from '@/features/weather';
+import { formatBanglaTime } from '@/components/map/banglaTime';
 import { t } from '@/i18n/map';
 import type { Language } from '@/types';
 
@@ -97,11 +98,30 @@ export function slotIndexToBstHour(
   return (startHour + clampedSlot) % 24;
 }
 
-/** Formats a BST hour (`0..23`) as `HH:00 BST` in English or Bangla digits. */
-export function formatBstHourLabel(hour: number, lang: Language): string {
-  const hh = formatWeatherHourParam(hour);
-  const timePart = `${hh}:00`;
-  return lang === 'bn' ? `${toBanglaDigits(timePart)} BST` : `${timePart} BST`;
+/**
+ * True when the visitor's clock is not on Bangladesh time (UTC+6). Only then does a time need to
+ * say whose it is. `offsetMinutes` is `Date#getTimezoneOffset()`: minutes behind UTC.
+ */
+export function isOutsideDhakaTime(offsetMinutes = new Date().getTimezoneOffset()): boolean {
+  return offsetMinutes !== -360;
+}
+
+/** Formats a Dhaka hour (`0..23`) as `HH:00`, naming Dhaka time for visitors elsewhere. */
+export function formatBstHourLabel(hour: number, lang: Language, offsetMinutes?: number): string {
+  const time = formatShortBstHour(hour, lang);
+  return isOutsideDhakaTime(offsetMinutes) ? `${time} · ${t('time.dhaka', lang)}` : time;
+}
+
+/** "Now", or how long from now and the Dhaka clock hour: "In 3h · 7 AM". */
+export function formatWeatherOffsetLabel(
+  offsetHours: number,
+  hour: number,
+  lang: Language
+): string {
+  if (offsetHours <= 0) return t('weather.now', lang);
+  const offset = formatWeatherNumber(offsetHours, lang, 0);
+  if (lang === 'bn') return `${offset} ঘণ্টা পর · ${formatBanglaTime(hour)}`;
+  return `In ${offset}h · ${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}`;
 }
 
 /** Formats a short compact hour tick (`14:00` / `১৪:০০`) for chart axes. */
