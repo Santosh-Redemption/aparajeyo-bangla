@@ -66,6 +66,13 @@ describe("createPgTravelRepository & seedContractMocks (live PostGIS)", () => {
     const expectedKaptai = TravelPinDetailSchema.parse(
       loadMockJson("travel_pin_detail_minimal.json"),
     );
+    const expectedSearch = TravelSearchResponseSchema.parse(
+      loadMockJson("travel_search.json"),
+    );
+    const expectedKhadimnagar = expectedSearch.items.find(
+      (r) => r.id === "7a7e5001-0000-4000-8000-000000000002",
+    );
+    assert.ok(expectedKhadimnagar);
 
     await withTempTravelDb(async (sql) => {
       const firstSeed = await seedContractMocks(sql, GEO);
@@ -89,18 +96,18 @@ describe("createPgTravelRepository & seedContractMocks (live PostGIS)", () => {
         expectedPins.features.map((f) => [f.id, f]),
       );
       for (const actual of pinsBody.features) {
-        if (actual.id === expectedKaptai.id) {
+        if (actual.id === expectedKhadimnagar.id) {
           assert.deepEqual(actual.geometry, {
             type: "Point",
-            coordinates: expectedKaptai.coordinates,
+            coordinates: expectedKhadimnagar.coordinates,
           });
-          assert.equal(actual.properties.district_id, expectedKaptai.district_id);
-          assert.equal(actual.properties.upazila_id, expectedKaptai.upazila_id);
-          assert.equal(actual.properties.name_en, expectedKaptai.name_en);
-          assert.equal(actual.properties.name_bn, expectedKaptai.name_bn);
-          assert.equal(actual.properties.category, expectedKaptai.category);
+          assert.equal(actual.properties.district_id, expectedKhadimnagar.district_id);
+          assert.equal(actual.properties.upazila_id, expectedKhadimnagar.upazila_id);
+          assert.equal(actual.properties.name_en, expectedKhadimnagar.name_en);
+          assert.equal(actual.properties.name_bn, expectedKhadimnagar.name_bn);
+          assert.equal(actual.properties.category, expectedKhadimnagar.category);
           assert.equal(actual.properties.has_video, false);
-          assert.equal(actual.properties.source, expectedKaptai.source);
+          assert.equal(actual.properties.source, expectedKhadimnagar.source);
           continue;
         }
         const expected = expectedById.get(actual.id);
@@ -226,7 +233,7 @@ describe("createPgTravelRepository & seedContractMocks (live PostGIS)", () => {
         ["Ratargul Swamp Forest"],
       );
 
-      // has_video=true excludes Kaptai Lake & Ahsan Manzil; has_video=false excludes all video POIs
+      // has_video=true excludes Kaptai Lake, Khadimnagar & Ahsan Manzil; has_video=false returns those 3
       const videoTrueRes = await app.request(
         "/api/v1/pins?overlay=travel&has_video=true",
       );
@@ -247,14 +254,14 @@ describe("createPgTravelRepository & seedContractMocks (live PostGIS)", () => {
       const videoFalseBody = TravelPinsFeatureCollectionSchema.parse(
         await videoFalseRes.json(),
       );
-      assert.equal(videoFalseBody.metadata.total_count, 2);
+      assert.equal(videoFalseBody.metadata.total_count, 3);
       assert.equal(
         videoFalseBody.features.every((f) => !f.properties.has_video),
         true,
       );
       assert.deepEqual(
         videoFalseBody.features.map((f) => f.properties.name_bn).sort(),
-        ["আহসান মঞ্জিল", "কাপ্তাই হ্রদ ঝুলন্ত সেতু ঘাট"],
+        ["আহসান মঞ্জিল", "কাপ্তাই হ্রদ ঝুলন্ত সেতু ঘাট", "খাদিমনগর জাতীয় উদ্যান"],
       );
 
       // Limit + truncated check

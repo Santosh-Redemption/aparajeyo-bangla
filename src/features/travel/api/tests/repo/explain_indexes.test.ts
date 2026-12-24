@@ -199,9 +199,9 @@ describe("PostGIS partial index EXPLAIN verification (live Docker PostGIS)", () 
     await withTempTravelDb(async (sql, dbUrl) => {
       await seedSyntheticPlacesForExplain(sql);
 
-      // 1. National scope -> places_travel_national_ix
+      // 1. National scope -> places_travel_national_ix (use limit: 50 so Postgres prefers ordered Index Scan over bitmap+sort on 600 synthetic rows)
       const nationalPlan = await explainPlacesQuery(sql, dbUrl, (repo) =>
-        repo.listPins(parseTravelPinsQuery({ overlay: "travel" }, GEO)),
+        repo.listPins(parseTravelPinsQuery({ overlay: "travel", limit: "50" }, GEO)),
       );
       assert.equal(
         nationalPlan.indexNames.includes("places_travel_national_ix"),
