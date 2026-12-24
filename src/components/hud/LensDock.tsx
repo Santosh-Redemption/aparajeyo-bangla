@@ -26,7 +26,6 @@ import {
 import { t } from '@/i18n/map';
 import { cn } from '@/lib/utils';
 import { PRESS_CLASS } from './primitives/press';
-import { formatBadgeCount } from './alertBadge';
 
 export interface LensDockProps {
   /** Stretch across available dock width (used on <768px viewports). */
@@ -79,7 +78,9 @@ const ITEM_BASE = cn(
 const ITEM_COMPACT = 'h-11 rounded-full px-3 md:h-9 md:rounded-md';
 const ITEM_LABELLED = cn(
   'h-12 min-w-[60px] flex-wrap content-center gap-x-0.5 gap-y-0.5 rounded-[18px] px-1 text-xs leading-4',
-  '@[560px]:h-11 @[560px]:flex-nowrap @[560px]:gap-1.5 @[560px]:rounded-full @[560px]:px-2.5 @[560px]:text-sm @[560px]:leading-5 md:h-9! md:rounded-md! md:font-medium'
+  '@[560px]:h-11 @[560px]:flex-nowrap @[560px]:gap-1.5 @[560px]:rounded-full @[560px]:px-2.5 @[560px]:text-sm @[560px]:leading-5 md:h-9! md:rounded-md! md:font-medium',
+  // Five 60px items do not fit a 320px phone: there each takes what its label needs (AUD-019)
+  'max-[359px]:min-w-[44px] max-[359px]:flex-auto max-[359px]:px-0.5'
 );
 
 interface DockItemContentProps {
@@ -88,11 +89,9 @@ interface DockItemContentProps {
   selected: boolean;
   hovered: boolean;
   compact: boolean;
-  /** Active item count, shown beside the icon when stacked and after the label otherwise. */
-  count?: string;
 }
 
-function DockItemContent({ icon, label, selected, hovered, compact, count }: DockItemContentProps) {
+function DockItemContent({ icon, label, selected, hovered, compact }: DockItemContentProps) {
   const prefersReduced = useReducedMotion() ?? false;
   return (
     <>
@@ -105,29 +104,13 @@ function DockItemContent({ icon, label, selected, hovered, compact, count }: Doc
       </motion.span>
 
       {!compact && (
-        // Stacked, the label takes the second row, so the count sits beside the icon and not over it
+        // Stacked, the label takes the second row, under the icon
         <span
           data-dock-label=""
           aria-hidden="true"
           className="order-2 basis-full text-center @[560px]:order-none @[560px]:basis-auto"
         >
           {label}
-        </span>
-      )}
-
-      {!compact && count && (
-        <span
-          data-dock-count=""
-          aria-hidden="true"
-          className={cn(
-            'order-1 min-w-4 rounded-full px-1 text-center text-[11px] font-bold leading-4 tabular-nums',
-            '@[560px]:order-none @[560px]:min-w-5 @[560px]:px-1.5 @[560px]:text-xs @[560px]:leading-5',
-            selected
-              ? 'bg-white text-slate-900 dark:bg-slate-950 dark:text-white'
-              : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-100'
-          )}
-        >
-          {count}
         </span>
       )}
     </>
@@ -150,8 +133,6 @@ export default function LensDock({
   const setPreviewLens = useMapStore((s) => s.setPreviewLens);
   const overlays = useMapStore((s) => s.overlays);
   const setOverlay = useMapStore((s) => s.setOverlay);
-  const alertsList = useMapStore((s) => s.alertsList);
-  const alertsStatus = useMapStore((s) => s.alertsStatus);
   const language = useMapStore((s) => s.language);
 
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -169,9 +150,6 @@ export default function LensDock({
     () => getVisibleOverlays(entries).some((entry) => entry.id === 'weather'),
     [entries]
   );
-  const activeAlertCount = alertsStatus.unsupported
-    ? 0
-    : alertsList.filter((a) => a.is_active).length;
 
   const handleSelect = (id: string) => {
     const targetLens = id as MapLens;
@@ -350,7 +328,6 @@ export default function LensDock({
             selected={overlays.alerts}
             hovered={alertsHovered}
             compact={compact}
-            count={activeAlertCount > 0 ? formatBadgeCount(activeAlertCount, language) : undefined}
           />
         </button>
       )}

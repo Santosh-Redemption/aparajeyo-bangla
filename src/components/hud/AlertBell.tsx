@@ -19,6 +19,7 @@ import {
   sortOfficialAlerts,
 } from '@/lib/alerts';
 import { districtPcodeToSlug } from '@/lib/districtPcodes';
+import { countActiveAlerts, formatAlertCount, formatAlertCountLabel } from '@/lib/alertCounts';
 import { getDistrictName } from '@/lib/geo/districtCodes';
 import { formatNumber, formatRelativeTime, severityLabel, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
@@ -26,7 +27,6 @@ import { IconButton, Popover } from '@/components/hud/primitives';
 import type { PriorityIssue, SeverityLevel } from '@/types';
 import { cn } from '@/lib/utils';
 import {
-  formatBadgeCount,
   getSeenAlerts,
   getServerSeenAlerts,
   markAlertsSeen,
@@ -111,7 +111,9 @@ export default function AlertBell({
 
   if (alertsStatus === 'hidden') return null;
 
-  const count = hasLiveNewsApi ? sortedOfficialAlerts.length : sortedAlerts.length;
+  const { count, capped } = hasLiveNewsApi
+    ? countActiveAlerts(sortedOfficialAlerts, alertsStoreStatus)
+    : { count: sortedAlerts.length, capped: false };
   const highestUnseen: SeverityLevel | null = hasLiveNewsApi
     ? (() => {
         const sev = getHighestOfficialAlertSeverity(
@@ -122,7 +124,11 @@ export default function AlertBell({
     : getHighestAlertSeverity(sortedAlerts.filter((alert) => !seenIds.has(alert.id)));
   const unseenCount = open ? 0 : alerts.filter((alert) => !seenIds.has(alert.id)).length;
   const unseenText = formatNumber(unseenCount, language);
-  const bellLabel = t('alerts.bellLabel', language, { n: count });
+  // All of a capped list unread is a floor too; the badge then matches the other counts
+  const unseenCapped = capped && unseenCount === alerts.length;
+  const bellLabel = t('alerts.bellLabel', language, {
+    n: formatAlertCount(count, capped, language),
+  });
 
   const handleSelectAlert = (issue: PriorityIssue) => {
     setOverlay('alerts', true);
@@ -181,7 +187,7 @@ export default function AlertBell({
                 BADGE_COLOR[highestUnseen ?? 'Advisory']
               )}
             >
-              {formatBadgeCount(unseenCount, language)}
+              {formatAlertCount(unseenCount, unseenCapped, language)}
             </span>
           )}
         </IconButton>
@@ -208,7 +214,7 @@ export default function AlertBell({
             )}
           </div>
           <span className="shrink-0 text-xs font-medium text-[var(--hud-text-muted)] tabular-nums">
-            {t('alerts.activeCount', language, { n: count })}
+            {formatAlertCountLabel(count, capped, language)}
           </span>
         </div>
 

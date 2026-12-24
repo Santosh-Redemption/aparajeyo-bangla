@@ -1391,7 +1391,7 @@ test.describe('Map UX dock labels (slice 5)', () => {
 
           await test.step(district ? 'panel open' : 'panel closed', async () => {
             await openStack(page, 'plain', { lang, district });
-            await expect(page.locator('[data-dock-count]')).toHaveText(lang === 'bn' ? '১৯' : '19');
+            await expect(page.locator('[data-dock-count]')).toHaveCount(0);
             await expectLabels();
             await expectStackClear(page, ['dock', 'companion', 'map-controls']);
 
@@ -4202,8 +4202,9 @@ test.describe('Map UX HUD refinement', () => {
       for (const theme of ['light', 'dark']) {
         await openStack(page, 'plain', { lang: 'en', theme });
         // 120 alerts: the badge is at its widest
-        await expect(page.getByTestId('alert-bell-badge')).toHaveText('99+');
-        await expect(page.locator('[data-dock-count]')).toHaveText('99+');
+        await expect(page.getByTestId('alert-bell-badge')).toHaveText('120');
+        // The bell is the only count: the dock has none
+        await expect(page.locator('[data-dock-count]')).toHaveCount(0);
         const islands = await Promise.all(
           ['home-island', 'search-island', 'app-island'].map((id) =>
             page.getByTestId(id).evaluate((el) => {
@@ -4223,7 +4224,7 @@ test.describe('Map UX HUD refinement', () => {
           expect(Math.abs(island.top - islands[0].top)).toBeLessThanOrEqual(1);
           expect(island.look).toEqual(islands[0].look);
         }
-        // The badge stays inside the envelope and off the bell; the dock count stays off its icon
+        // The badge stays inside the envelope and off the bell
         const inside = await page.getByTestId('app-island').evaluate((island) => {
           const box = island.getBoundingClientRect();
           const badge = island.querySelector('[data-testid="alert-bell-badge"]')!.getBoundingClientRect();
@@ -4232,7 +4233,6 @@ test.describe('Map UX HUD refinement', () => {
         expect(inside).toBe(true);
         for (const [icon, count] of [
           ['[data-testid="alert-bell-toggle"] svg', '[data-testid="alert-bell-badge"]'],
-          ['[data-testid="overlay-option-alerts"] svg', '[data-dock-count]'],
         ]) {
           const a = (await page.locator(icon).boundingBox())!;
           const b = (await page.locator(count).boundingBox())!;
@@ -4282,7 +4282,7 @@ test.describe('Map UX HUD refinement', () => {
       // The Alerts lens puts its filter bar right under the top bar
       await page.getByTestId('overlay-option-alerts').click();
       await expect(page.getByTestId('alerts-filter-bar')).toBeVisible();
-      await expect(page.getByTestId('alert-bell-badge')).toHaveText('99+');
+      await expect(page.getByTestId('alert-bell-badge')).toHaveText('120');
 
       await page.getByTestId('alert-bell-toggle').click();
       await expectPopoverUncovered(page, 'alert-bell-popover');

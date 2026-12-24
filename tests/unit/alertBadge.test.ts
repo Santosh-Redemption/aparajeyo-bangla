@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   addSeenAlertIds,
-  formatBadgeCount,
   readSeenAlertIds,
 } from '../../src/components/hud/alertBadge';
 import { placePortalPanel } from '../../src/components/hud/primitives/Popover';
@@ -18,13 +17,6 @@ function memoryStorage(initial?: string) {
 }
 
 describe('alert badge', () => {
-  it('caps the count at 99+ in both languages', () => {
-    assert.equal(formatBadgeCount(7, 'en'), '7');
-    assert.equal(formatBadgeCount(99, 'en'), '99');
-    assert.equal(formatBadgeCount(100, 'en'), '99+');
-    assert.equal(formatBadgeCount(100, 'bn'), '৯৯+');
-  });
-
   it('stores seen ids and returns the same set when nothing is new', () => {
     const storage = memoryStorage();
     const seen = addSeenAlertIds(new Set(), ['a', 'b'], storage);

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { useMapStore } from '@/store/useMapStore';
 import { findContainingFeature } from '@/lib/pointInPolygon';
+import { loadDistrictGeo } from '@/lib/loadDistrictGeo';
 import { hydrateV2FromLocation } from '@/lib/mapHistory';
 import { parseV2UrlState } from '@/lib/mapUrlState';
 import { getDataStatus } from '@/config/dataStatus';
@@ -96,9 +97,7 @@ export default function MapShell() {
     const handleSuccess = async (pos: GeolocationPosition) => {
       try {
         const lngLat: [number, number] = [pos.coords.longitude, pos.coords.latitude];
-        const res = await fetch('/data/bangladesh-districts.geojson');
-        if (!res.ok) return;
-        const geojson = (await res.json()) as GeoJSON.FeatureCollection;
+        const geojson = await loadDistrictGeo();
         const feature = findContainingFeature(lngLat, geojson);
         const slug = feature?.properties?.district_code;
         if (typeof slug !== 'string' || !slug) return; // Outside Bangladesh: stay national

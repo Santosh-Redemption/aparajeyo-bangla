@@ -1,18 +1,16 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ZoomIn, ZoomOut, Maximize2, LocateFixed, Loader2 } from 'lucide-react';
 import { useMapStore } from '@/store/useMapStore';
-import { locateErrorKey, t } from '@/i18n/map';
-import { moveCamera } from '@/lib/moveCamera';
-import { findContainingFeature } from '@/lib/pointInPolygon';
+import { t } from '@/i18n/map';
 import { HudSurface, IconButton } from '@/components/hud/primitives';
 import { USER_MOVE } from '@/hooks/useMapUrlSync';
 import { computeV2MapPadding } from '@/components/map/sheetPadding';
 import { resolveV2PanelCamera } from '@/lib/mapPadding';
 import { useMapInstance } from './MapContext';
+import { useLocateUser } from './useLocateUser';
 import { BANGLADESH_BOUNDS } from './layers';
-
 
 export interface MapControlsProps {
   /** Optional slot rendered at the top of the map-controls stack (LayersMenu). */
@@ -21,27 +19,13 @@ export interface MapControlsProps {
   hideZoom?: boolean;
 }
 
-/** Judged by the district borders: a box around the country would take in Kolkata and Agartala. */
-async function isOutsideBangladesh(at: [number, number]): Promise<boolean> {
-  try {
-    const response = await fetch('/data/bangladesh-districts.geojson');
-    const districts = (await response.json()) as GeoJSON.FeatureCollection;
-    return findContainingFeature(at, districts) === null;
-  } catch {
-    // Without the borders, trust the device and move there
-    return false;
-  }
-}
-
 export default function MapControls({
   layersSlot,
   hideZoom = false,
 }: MapControlsProps) {
   const map = useMapInstance();
   const language = useMapStore((s) => s.language);
-  const [locating, setLocating] = useState(false);
-  // The one toast on the map; the name is historical
-  const setToast = useMapStore((s) => s.setFoodToastMessage);
+  const { locate, locating } = useLocateUser();
 
   const handleZoomIn = () => {
     map?.zoomIn({ duration: 300 }, USER_MOVE);
@@ -67,29 +51,6 @@ export default function MapControls({
       pitch: 0,
       duration: reducedMotion ? 0 : 1000,
     });
-  };
-
-  const handleLocate = () => {
-    if (locating || typeof navigator === 'undefined' || !navigator.geolocation) return;
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const at: [number, number] = [pos.coords.longitude, pos.coords.latitude];
-        const outside = await isOutsideBangladesh(at);
-        setLocating(false);
-        if (outside) {
-          setToast(t('locate.outside', language));
-          return;
-        }
-        if (!map) return;
-        moveCamera(map, { center: at, zoom: Math.max(map.getZoom(), 14), duration: 1000 }, USER_MOVE);
-      },
-      (error) => {
-        setLocating(false);
-        setToast(t(locateErrorKey(error.code), language));
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
-    );
   };
 
   return (
@@ -139,7 +100,7 @@ export default function MapControls({
 
       <IconButton
         data-testid="map-locate-btn"
-        onClick={handleLocate}
+        onClick={locate}
         disabled={locating}
         aria-label={t('controls.currentLocation', language)}
         tooltipSide="right"

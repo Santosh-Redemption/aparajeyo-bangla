@@ -26,7 +26,9 @@ import { getNewsService } from '@/services/newsClient';
 import { getDataStatus } from '@/config/dataStatus';
 import { DISTRICT_OFFICE_NAMES_BN } from '@/lib/districtOfficeCoords';
 import { districtPcodeToSlug } from '@/lib/districtPcodes';
+import { loadDistrictGeo } from '@/lib/loadDistrictGeo';
 import { parseV2UrlState } from '@/lib/mapUrlState';
+import { t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { useProgressionStore } from '@/store/useProgressionStore';
 import type { DistrictSummary, Theme } from '@/types';
@@ -97,6 +99,8 @@ export default function BangladeshMap() {
     return () => publishDistrictsReady(false);
   }, [districtsReady, publishDistrictsReady]);
   const [isThemeFading, setIsThemeFading] = useState(false);
+  const [boundariesFailed, setBoundariesFailed] = useState(false);
+  const retryBoundariesRef = useRef<() => void>(() => {});
   const setContextMap = useSetMapInstance();
 
   // Persistent GeoJSON & lookup refs preserved across theme swaps
@@ -1043,22 +1047,61 @@ export default function BangladeshMap() {
     // Not on `idle`: re-syncing there repaints the map, which goes idle again, for ever.
     map.on('style.load', ensureInstalled);
 
-    // Initial district GeoJSON & summaries fetch
-    map.on('load', async () => {
-      try {
-        const [geojsonRes, summaries] = await Promise.all([
-          fetch('/data/bangladesh-districts.geojson').then((r) => r.json()),
-          getAllDistrictSummaries(),
-        ]);
+    // District boundaries and summaries are asked for at once, not after the basemap has drawn
+    let disposed = false;
+    let boundariesShown = false;
 
-        const geojson = geojsonRes as GeoJSON.FeatureCollection;
+    // Needs both the data and the style's sources, which arrive in either order
+    const showBoundaries = () => {
+      const districts = enrichedGeoJsonRef.current;
+      const distSrc = map.getSource('bangladesh-districts') as GeoJSONSource | undefined;
+      if (disposed || boundariesShown || !districts || !distSrc) return;
+      boundariesShown = true;
+
+      distSrc.setData(districts);
+      const borderSrc = map.getSource('bangladesh-country-border') as GeoJSONSource | undefined;
+      borderSrc?.setData(countryBorderGeoJsonRef.current!);
+      const veilSrc = map.getSource(EXTERIOR_VEIL_SOURCE_ID) as GeoJSONSource | undefined;
+      veilSrc?.setData(exteriorVeilGeoJsonRef.current!);
+      const centSrc = map.getSource('district-centroids') as GeoJSONSource | undefined;
+      centSrc?.setData(districtCentroidsGeoJsonRef.current!);
+
+      installMapLayers(map, getLayerContext(), getDataSnapshot());
+      setDistrictsReady(true);
+
+      if (
+        selectedDistrictRef.current &&
+        !selectedFoodIdRef.current &&
+        !selectedTravelIdRef.current &&
+        !selectedNewsIdRef.current &&
+        !selectedAlertIdRef.current &&
+        !urlCamera
+      ) {
+        flyToDistrictRef.current(selectedDistrictRef.current);
+      }
+    };
+
+    const loadBoundaries = async () => {
+      try {
+        const [shared, summaries] = await Promise.all([
+          loadDistrictGeo(),
+          // Without summaries the map still draws; only its counts are empty
+          getAllDistrictSummaries().catch(() => []),
+        ]);
+        if (disposed) return;
         for (const s of summaries) {
           summariesRef.current.set(s.districtCode, s);
         }
 
-        geojson.features.forEach((f, i) => {
-          f.id = f.properties?.district_code || i;
-        });
+        // Ids and colours are written onto the features, so the map works on its own copy
+        const geojson: GeoJSON.FeatureCollection = {
+          ...shared,
+          features: shared.features.map((f, i) => ({
+            ...f,
+            id: f.properties?.district_code || i,
+            properties: { ...f.properties },
+          })),
+        };
 
         colorizeDistrictFeatures(geojson, summariesRef.current);
         let enrichedDistricts: GeoJSON.FeatureCollection = geojson;
@@ -1072,8 +1115,7 @@ export default function BangladeshMap() {
         enrichedGeoJsonRef.current = enrichedDistricts;
         const countryBorder = buildCountryBorderCollection(enrichedDistricts);
         countryBorderGeoJsonRef.current = countryBorder;
-        const exteriorVeil = buildExteriorVeilCollection(countryBorder, geojson);
-        exteriorVeilGeoJsonRef.current = exteriorVeil;
+        exteriorVeilGeoJsonRef.current = buildExteriorVeilCollection(countryBorder, geojson);
         let centroids: GeoJSON.FeatureCollection = buildCentroidsCollection(
           enrichedDistricts,
           summariesRef.current
@@ -1087,45 +1129,22 @@ export default function BangladeshMap() {
         }
         districtCentroidsGeoJsonRef.current = centroids;
 
-        const distSrc = map.getSource('bangladesh-districts') as GeoJSONSource | undefined;
-        if (distSrc) {
-          distSrc.setData(enrichedDistricts);
-        }
-
-        const borderSrc = map.getSource('bangladesh-country-border') as GeoJSONSource | undefined;
-        if (borderSrc) {
-          borderSrc.setData(countryBorder);
-        }
-
-        const veilSrc = map.getSource(EXTERIOR_VEIL_SOURCE_ID) as GeoJSONSource | undefined;
-        if (veilSrc) {
-          veilSrc.setData(exteriorVeil);
-        }
-
-        const centSrc = map.getSource('district-centroids') as GeoJSONSource | undefined;
-        if (centSrc) {
-          centSrc.setData(centroids);
-        }
-
-        installMapLayers(map, getLayerContext(), getDataSnapshot());
-        setDistrictsReady(true);
-
-        if (
-          selectedDistrictRef.current &&
-          !selectedFoodIdRef.current &&
-          !selectedTravelIdRef.current &&
-          !selectedNewsIdRef.current &&
-          !selectedAlertIdRef.current &&
-          !urlCamera
-        ) {
-          flyToDistrictRef.current(selectedDistrictRef.current);
-        }
+        showBoundaries();
       } catch (err) {
         console.error('[Aparajeyo MapLibre] Failed to load initial district data:', err);
+        if (!disposed) setBoundariesFailed(true);
       }
-    });
+    };
+
+    retryBoundariesRef.current = () => {
+      setBoundariesFailed(false);
+      void loadBoundaries();
+    };
+    void loadBoundaries();
+    map.on('style.load', showBoundaries);
 
     return () => {
+      disposed = true;
       resizeObserver.disconnect();
       map.remove();
       mapRef.current = null;
@@ -1206,6 +1225,23 @@ export default function BangladeshMap() {
         onSelectCategory={handleSelectOverlayBloomCategory}
         onSelectAll={handleSelectAllOverlayBloom}
       />
+      {boundariesFailed && (
+        <div
+          role="status"
+          data-testid="district-borders-error"
+          className="hud-island pointer-events-auto fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+124px)] z-[31] flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-1 py-0 pl-3 pr-1 text-xs font-medium text-[var(--hud-text)]"
+        >
+          <span>{t('map.bordersFailed', language)}</span>
+          <button
+            type="button"
+            data-testid="district-borders-retry"
+            onClick={() => retryBoundariesRef.current()}
+            className="min-h-11 shrink-0 cursor-pointer rounded-md px-2 font-semibold text-[var(--map-brand)] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+          >
+            {t('drawer.retry', language)}
+          </button>
+        </div>
+      )}
       {/* Floating Tooltip (Bengal Editorial flat 1px surface when Weather overlay is active) */}
       <div
         ref={tooltipRef}

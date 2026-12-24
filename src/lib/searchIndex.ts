@@ -1,4 +1,4 @@
-import { getFoodDisplayName, type FoodPinFeature } from '@/features/food';
+import { getFoodDisplayName, type FoodPinFeature, type FoodSearchItem } from '@/features/food';
 import {
   getTravelDisplayName,
   type TravelPinFeature,
@@ -10,6 +10,8 @@ import type { Language, NewsCluster } from '@/types';
 
 /** Maximum options rendered per search section (SPEC.md §2.8). */
 export const SEARCH_MAX_PER_GROUP = 4;
+/** Food has one more row, so a server result can show under a full set of loaded pins. */
+export const FOOD_SEARCH_MAX_RESULTS = 5;
 
 export type SearchGroupType = 'districts' | 'food' | 'travel' | 'news';
 
@@ -160,6 +162,37 @@ export function searchFoodPins(
   return rankAndLimit(scored, limit);
 }
 
+/**
+ * Loaded pins that match come first; the server's results (any district, Banglish too) fill the
+ * rest in the server's order. A place shows once.
+ */
+export function searchFood(
+  pins: readonly FoodPinFeature[],
+  query: string,
+  language: Language,
+  apiItems: readonly FoodSearchItem[] = []
+): FoodSearchResult[] {
+  const loaded = searchFoodPins(pins, query, language);
+  const seen = new Set(loaded.map((r) => r.id));
+  const remote: FoodSearchResult[] = [];
+  for (const item of apiItems) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    const primary = getFoodDisplayName(item, language);
+    const other = language === 'bn' ? item.name_en : item.name_bn;
+    remote.push({
+      type: 'food',
+      id: item.id,
+      primary,
+      secondary: other && other !== primary ? other : null,
+      coords: Array.isArray(item.coordinates)
+        ? [item.coordinates[0], item.coordinates[1]]
+        : null,
+    });
+  }
+  return [...loaded, ...remote].slice(0, FOOD_SEARCH_MAX_RESULTS);
+}
+
 /** Travel destinations match loaded map pins and optional API search items. */
 export function searchTravelPins(
   pins: readonly TravelPinFeature[],
@@ -269,6 +302,7 @@ export interface BuildSearchGroupsInput {
   lens: MapLens;
   language: Language;
   foodPins: readonly FoodPinFeature[];
+  foodApiItems?: readonly FoodSearchItem[];
   travelPins?: readonly TravelPinFeature[];
   travelApiItems?: readonly TravelSearchItem[];
   news: readonly NewsCluster[];
@@ -277,12 +311,13 @@ export interface BuildSearchGroupsInput {
   includeNews?: boolean;
 }
 
-/** Builds non-empty, lens-ordered result groups (max 4 per group). */
+/** Builds non-empty, lens-ordered result groups (max 4 per group, 5 for food). */
 export function buildSearchGroups({
   query,
   lens,
   language,
   foodPins,
+  foodApiItems = [],
   travelPins = [],
   travelApiItems = [],
   news,
@@ -292,7 +327,7 @@ export function buildSearchGroups({
 }: BuildSearchGroupsInput): SearchGroup[] {
   const byType: Record<SearchGroupType, SearchResult[]> = {
     districts: searchDistricts(query, language),
-    food: includeFood ? searchFoodPins(foodPins, query, language) : [],
+    food: includeFood ? searchFood(foodPins, query, language, foodApiItems) : [],
     travel: includeTravel
       ? searchTravelPins(travelPins, query, language, SEARCH_MAX_PER_GROUP, travelApiItems)
       : [],

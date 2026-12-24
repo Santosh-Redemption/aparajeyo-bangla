@@ -19,6 +19,15 @@ export const MAP_COPY = {
   'overlay.alerts': { en: 'Alerts', bn: 'সতর্কতা' },
   'overlay.labels': { en: 'Place names', bn: 'স্থানের নাম' },
   'hud.layers': { en: 'Layers', bn: 'স্তর' },
+  'search.nearYou': { en: 'Near you', bn: 'আপনার কাছাকাছি' },
+  'search.group.recent': { en: 'Recent searches', bn: 'সাম্প্রতিক খোঁজ' },
+  'search.group.examples': { en: 'Try', bn: 'খুঁজে দেখুন' },
+  'search.searching': { en: 'Searching…', bn: 'খোঁজা হচ্ছে…' },
+  'panel.food.places': { en: 'Places to eat', bn: 'খাওয়ার জায়গা' },
+  'panel.food.allCategories': { en: 'Show all', bn: 'সব দেখুন' },
+  'panel.food.rating': { en: 'Rating', bn: 'রেটিং' },
+  'panel.food.video': { en: 'Video', bn: 'ভিডিও' },
+  'map.bordersFailed': { en: "Couldn't load district borders.", bn: 'জেলার সীমানা লোড হয়নি।' },
   'hud.lensSwitcher': { en: 'Map view', bn: 'মানচিত্রের ধরন' },
   'hud.clearFilters': { en: 'Clear', bn: 'মুছুন' },
   'hud.turnOffLens': { en: 'Turn off {lens}', bn: '{lens} বন্ধ করুন' },
@@ -57,14 +66,6 @@ export const MAP_COPY = {
   'alerts.criticalBanner': {
     en: '{title} · {n} districts · View',
     bn: '{title} · {n}টি জেলা · দেখুন',
-  },
-  'alerts.bannerDistricts': {
-    en: '{n} districts',
-    bn: '{n}টি জেলা',
-  },
-  'alerts.bannerDistrictSingular': {
-    en: '{n} district',
-    bn: '{n}টি জেলা',
   },
   'alerts.bannerView': { en: 'View', bn: 'দেখুন' },
   'alerts.dismissBanner': {

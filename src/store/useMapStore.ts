@@ -116,6 +116,10 @@ export interface AlertsStatus {
   sseConnected: boolean;
   unsupported: boolean;
   error: string | null;
+  /** The last list request hit its cap, so the loaded alerts may not be all of them. */
+  truncated?: boolean;
+  /** The server's own total, when it is larger than what it sent. */
+  reportedTotal?: number | null;
 }
 
 export interface WeatherStatus {

@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils';
 import DevelopingEventsSection, { useActiveDevelopingEvents } from './DevelopingEventsSection';
 import MapKeyV2 from './MapKeyV2';
 import { countActiveFilters, resolveLayersButtonIndicator } from './lensFilters';
+import { countActiveAlerts, formatAlertCountLabel } from '@/lib/alertCounts';
 import type { WeatherUiMetric } from '@/lib/weatherUi';
 import FoodFilterStripV2 from './FoodFilterStripV2';
 import TravelFilterStripV2 from './TravelFilterStripV2';
@@ -84,11 +85,9 @@ export default function LayersMenu({
   const showAlertsOverlay = visibleOverlays.some((e) => e.id === 'alerts');
   const showWeatherOverlay = visibleOverlays.some((e) => e.id === 'weather');
   const [fetchedAlertCount, setFetchedAlertCount] = useState<number | null>(null);
-  const liveAlertCount = alertsStoreStatus.unsupported
-    ? 0
-    : alertsList.filter((a) => a.is_active).length;
+  const liveAlerts = countActiveAlerts(alertsList, alertsStoreStatus);
   const activeAlertCount = hasLiveNewsApi
-    ? liveAlertCount
+    ? liveAlerts.count
     : providedAlertCount !== undefined
       ? providedAlertCount
       : fetchedAlertCount;
@@ -257,7 +256,11 @@ export default function LayersMenu({
                           'bg-slate-900/8 text-[var(--hud-text-muted)] dark:bg-white/10'
                         )}
                       >
-                        {formatNumber(activeAlertCount, language)}
+                        {formatAlertCountLabel(
+                          activeAlertCount,
+                          hasLiveNewsApi && liveAlerts.capped,
+                          language
+                        )}
                       </span>
                     )}
                   </>

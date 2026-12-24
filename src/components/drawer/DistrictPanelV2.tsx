@@ -41,17 +41,15 @@ import { getTravelService } from '@/services/travelClient';
 import { getNewsService, getPortalAlertsUrl } from '@/services/newsClient';
 import type { TravelCategory } from '@/features/travel';
 import { getDistrictName, slugToPcode } from '@/lib/geo/districtCodes';
-import {
-  FOOD_GROUP_BY_ID,
-  getTopFoodGroups,
-  type FoodGroupId,
-} from '@/lib/foodGroups';
+import type { FoodGroupId } from '@/lib/foodGroups';
+import type { FoodPinFeature } from '@/features/food';
+import DistrictFoodPlaces from './DistrictFoodPlaces';
 import {
   categoryToTravelGlyph,
   getTopTravelCategories,
   getTravelCategoryLabel,
 } from '@/lib/travelMeta';
-import { FOOD_GROUP_SVG_PATHS, TRAVEL_GLYPH_SVG_PATHS } from '@/components/map/icons';
+import { TRAVEL_GLYPH_SVG_PATHS } from '@/components/map/icons';
 import {
   OFFICIAL_ALERT_SEVERITY_GLYPH,
   SEVERITY_GLYPH,
@@ -242,7 +240,7 @@ interface DistrictFoodSummary {
   totalCount: number;
   /** The server cut the list short, so `totalCount` is a floor. */
   truncated: boolean;
-  topGroups: Array<{ groupId: FoodGroupId; count: number }>;
+  pins: FoodPinFeature[];
   failed: boolean;
 }
 
@@ -411,7 +409,7 @@ export function DistrictPanelV2({
             pcode: districtPcode,
             totalCount: fc.metadata.total_count,
             truncated: fc.metadata.truncated,
-            topGroups: getTopFoodGroups(fc.features, 3),
+            pins: fc.features,
             failed: false,
           });
         }
@@ -422,7 +420,7 @@ export function DistrictPanelV2({
             pcode: districtPcode,
             totalCount: 0,
             truncated: false,
-            topGroups: [],
+            pins: [],
             failed: true,
           });
         }
@@ -432,6 +430,10 @@ export function DistrictPanelV2({
     };
   }, [shouldFetchFoodSummary, districtPcode, foodSeq]);
 
+  // Kept with its district, so the next district opens unfiltered
+  const [foodFilter, setFoodFilter] = useState<{ pcode: string; groupId: FoodGroupId } | null>(
+    null
+  );
   const foodSummary =
     districtPcode && loadedFood?.pcode === districtPcode ? loadedFood : null;
   const foodLoading = Boolean(
@@ -1416,48 +1418,19 @@ export function DistrictPanelV2({
                         </span>
                       </div>
 
-                      {foodSummary.topGroups.length > 0 ? (
-                        <section className={cn(CARD_SURFACE_CLASS, 'p-4 space-y-3')}>
-                          <h3 className="border-b border-[var(--hud-border)] pb-2.5 text-xs font-semibold tracking-[0.01em] text-[var(--hud-text-muted)]">
-                            {t('panel.food.topCategories', language)}
-                          </h3>
-                          <div className="space-y-2">
-                            {foodSummary.topGroups.map(({ groupId, count }) => {
-                              const group = FOOD_GROUP_BY_ID[groupId];
-                              return (
-                                <div
-                                  key={groupId}
-                                  className="flex items-center justify-between gap-2 text-sm"
-                                >
-                                  <span className="flex items-center gap-2 min-w-0">
-                                    <span
-                                      aria-hidden="true"
-                                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white dark:text-slate-950"
-                                      style={{ backgroundColor: 'var(--lens-food)' }}
-                                    >
-                                      <svg
-                                        viewBox="0 0 24 24"
-                                        width="12"
-                                        height="12"
-                                        fill="currentColor"
-                                      >
-                                        {FOOD_GROUP_SVG_PATHS[groupId].map((d) => (
-                                          <path key={d} d={d} />
-                                        ))}
-                                      </svg>
-                                    </span>
-                                    <span className="font-medium text-[var(--hud-text)] truncate">
-                                      {t(group.labelKey, language)}
-                                    </span>
-                                  </span>
-                                  <span className="font-semibold tabular-nums text-[var(--hud-text-muted)]">
-                                    {formatNumber(count, language)}
-                                  </span>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </section>
+                      {foodSummary.pins.length > 0 ? (
+                        <DistrictFoodPlaces
+                          pins={foodSummary.pins}
+                          language={language}
+                          activeGroupId={
+                            foodFilter?.pcode === districtPcode ? foodFilter.groupId : null
+                          }
+                          onSelectGroup={(groupId) =>
+                            setFoodFilter(groupId ? { pcode: districtPcode, groupId } : null)
+                          }
+                          onOpenPlace={(id, coordinates) => selectPlace(id, 'map', coordinates)}
+                          cardClassName={CARD_SURFACE_CLASS}
+                        />
                       ) : (
                         <p className="text-xs text-[var(--hud-text-muted)]">
                           {t('panel.food.empty', language)}

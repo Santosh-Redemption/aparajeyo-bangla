@@ -1,3 +1,5 @@
+import { loadDistrictGeo } from '@/lib/loadDistrictGeo';
+
 export interface DistrictGeoProperties {
   district_code: string;
   district_name: string;
@@ -216,12 +218,9 @@ export function loadHeroGeoData(): Promise<{
   silhouettes: Record<string, DistrictSilhouette>;
 }> {
   if (!geoCachePromise) {
-    geoCachePromise = fetch('/data/bangladesh-districts.geojson')
-      .then((res) => {
-        if (!res.ok) throw new Error(`Failed to fetch GeoJSON: ${res.status}`);
-        return res.json() as Promise<RawGeoCollection>;
-      })
-      .then((collection) => {
+    geoCachePromise = loadDistrictGeo()
+      .then((shared) => {
+        const collection = shared as unknown as RawGeoCollection;
         const districts: ProcessedDistrict[] = [];
         const silhouettes: Record<string, DistrictSilhouette> = {};
 
@@ -246,7 +245,11 @@ export function loadHeroGeoData(): Promise<{
 
         return { districts, silhouettes };
       })
-      .catch(() => ({ districts: [], silhouettes: {} }));
+      .catch(() => {
+        // Not kept, so a later visit can load the map again
+        geoCachePromise = null;
+        return { districts: [], silhouettes: {} };
+      });
   }
   return geoCachePromise;
 }

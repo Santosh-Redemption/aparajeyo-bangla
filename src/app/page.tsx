@@ -1,6 +1,7 @@
 import type { Viewport } from 'next';
 import MapPageClient from './MapPageClient';
 import { NEWS_PORTAL_URL, SiteJsonLd, pageMetadata } from './seo';
+import { DISTRICT_GEO_URL } from '@/lib/loadDistrictGeo';
 import { MAP_THEME_COLOR } from '@/lib/themeColor';
 
 export const metadata = pageMetadata(
@@ -14,6 +15,8 @@ export const metadata = pageMetadata(
 // `themeColor` follows the OS until MapShell rewrites it to the app's own theme.
 export const viewport: Viewport = {
   viewportFit: 'cover',
+  // The page shrinks above the on-screen keyboard instead of being covered by it
+  interactiveWidget: 'resizes-content',
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: MAP_THEME_COLOR.light },
     { media: '(prefers-color-scheme: dark)', color: MAP_THEME_COLOR.dark },
@@ -24,6 +27,8 @@ export default function Page() {
   return (
     <>
       <SiteJsonLd />
+      {/* The district borders are asked for with the page, ahead of the map code that draws them */}
+      <link rel="preload" as="fetch" href={DISTRICT_GEO_URL} crossOrigin="anonymous" />
       {/* Screen-reader and no-JS summary of the map. Links skip the tab order so focus never lands off-screen. */}
       <section className="sr-only" aria-labelledby="site-summary-heading">
         <h1 id="site-summary-heading">অপরাজেয় বাংলা: বাংলাদেশের ৬৪ জেলার নাগরিক তথ্য মানচিত্র</h1>

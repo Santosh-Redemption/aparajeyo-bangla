@@ -1,7 +1,7 @@
 'use client';
 
 import type { CSSProperties, ReactNode } from 'react';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Globe, MoreHorizontal, SunMoon } from 'lucide-react';
 import { ChatPanel, type Navigate } from '@/features/chatbot';
@@ -45,6 +45,7 @@ import {
   ThemePillToggle,
   ThemeChoiceVisual,
 } from '@/components/shared/TactileToggles';
+import { useKeyboardViewportStyle, useViewportSize } from './useKeyboardViewport';
 
 const MapControls = dynamic(() => import('@/components/map/MapControls'), {
   ssr: false,
@@ -134,42 +135,6 @@ const ExplorerPassportModal = dynamic(
   () => import('@/components/onboarding/ExplorerPassportModal').then((m) => m.ExplorerPassportModal),
   { ssr: false }
 );
-
-interface ViewportSize {
-  width: number;
-  height: number;
-}
-
-const SERVER_VIEWPORT: ViewportSize = { width: 1280, height: 800 };
-let cachedViewport: ViewportSize = SERVER_VIEWPORT;
-
-function getViewportSnapshot(): ViewportSize {
-  if (typeof window === 'undefined') return SERVER_VIEWPORT;
-  const width = window.innerWidth;
-  const height = window.innerHeight;
-  if (cachedViewport.width !== width || cachedViewport.height !== height) {
-    cachedViewport = { width, height };
-  }
-  return cachedViewport;
-}
-
-function getServerViewportSnapshot(): ViewportSize {
-  return SERVER_VIEWPORT;
-}
-
-function subscribeViewport(onStoreChange: () => void): () => void {
-  if (typeof window === 'undefined') return () => {};
-  window.addEventListener('resize', onStoreChange, { passive: true });
-  return () => window.removeEventListener('resize', onStoreChange);
-}
-
-function useViewportSize(): ViewportSize {
-  return useSyncExternalStore(
-    subscribeViewport,
-    getViewportSnapshot,
-    getServerViewportSnapshot
-  );
-}
 
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -348,6 +313,7 @@ export default function MapHudV2({
   // full-screen mobile chat covers them. The chat sits outside the background layer, so only the
   // modal sheet makes it inert.
   const isMobileChatOpen = chatOpen && viewport.width < 768;
+  const oraKeyboardStyle = useKeyboardViewportStyle(isMobileChatOpen);
   useEffect(() => {
     const backgroundInert = isSheetFullModal || isMobileChatOpen;
     const bgEl = backgroundHudRef.current as (HTMLDivElement & { inert?: boolean }) | null;
@@ -464,7 +430,8 @@ export default function MapHudV2({
   const isDark = theme === 'dark';
   const isMobile = viewport.width < 768;
   const isDesktopWide = viewport.width >= 1024;
-  const isShortViewport = viewport.height < 500;
+  // Not while the keyboard is what took the height (AUD-167)
+  const isShortViewport = viewport.isShort;
   const isFoodPlaceOpen = selectedFoodPinId !== null;
   const isTravelPlaceOpen = selectedTravelPinId !== null;
   const isPlaceOpen = isFoodPlaceOpen || isTravelPlaceOpen;
@@ -1329,7 +1296,7 @@ export default function MapHudV2({
           )}
           style={
             isMobile
-              ? undefined
+              ? oraKeyboardStyle
               : {
                   right: 'calc(var(--panel-inset-right, 0px) + 16px)',
                   // Above the measured bottom stack (ADR 0001). Very short windows have no room

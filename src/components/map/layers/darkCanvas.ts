@@ -1,4 +1,5 @@
 import type { LayerSpecification } from 'maplibre-gl';
+import { localizeBasemapLabel } from './basemapLabels';
 import type { MapLayerContext } from './types';
 
 /**
@@ -74,7 +75,9 @@ function recolorLayer(layer: LooseLayer, ctx: MapLayerContext): LooseLayer {
   if (layer.type === 'background') {
     return withPaint(layer, { 'background-color': DARK_CANVAS.outside });
   }
-  if (layer.type === 'symbol') return recolorLabel(layer);
+  if (layer.type === 'symbol') {
+    return localizeBasemapLabel(recolorLabel(layer), 'dark', ctx.language);
+  }
   if (source === 'boundaries') return withPaint(layer, { 'line-color': DARK_CANVAS.road });
   if (source === 'water') {
     // The shadow layer is transparent and stays so

@@ -13,7 +13,8 @@ import {
   getEscalatedOfficialAlert,
   readDismissedAlertIds,
 } from '@/lib/alerts';
-import { formatNumber, t } from '@/i18n/map';
+import { formatDistrictCountLabel } from '@/lib/alertCounts';
+import { t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { HudSurface } from '@/components/hud/primitives';
 import type { PriorityIssue } from '@/types';
@@ -295,9 +296,7 @@ export default function CriticalAlertBanner({
       ? isBn
         ? 'জাতীয়'
         : 'National'
-      : districtCount === 1
-        ? t('alerts.bannerDistrictSingular', language, { n: districtCount })
-        : t('alerts.bannerDistricts', language, { n: districtCount });
+      : formatDistrictCountLabel(districtCount, language);
 
   const handleView = () => {
     track('alert_banner_clicked', { severity: 'Critical' });
@@ -333,13 +332,7 @@ export default function CriticalAlertBanner({
     escalatedOfficial?.leadAlert.severity === 'extreme' ? 'alerts.pillExtreme' : 'alerts.pillSevere',
     language
   );
-  const pillReach =
-    districtCount === 0
-      ? districtText
-      : isBn
-        ? `${formatNumber(districtCount, language)} জেলা`
-        : districtText;
-  const pillLabel = `${pillSeverity} · ${pillReach}`;
+  const pillLabel = `${pillSeverity} · ${districtText}`;
   const severityIcon = (
     <span
       aria-hidden="true"
@@ -384,7 +377,7 @@ export default function CriticalAlertBanner({
               data-testid="critical-alert-dismiss"
               onClick={handleDismiss}
               aria-label={t('alerts.dismissBanner', language)}
-              className={cn(BANNER_PILL_BUTTON_CLASS, 'w-9')}
+              className={cn(BANNER_PILL_BUTTON_CLASS, 'w-11')}
             >
               <X size={14} aria-hidden="true" />
             </button>

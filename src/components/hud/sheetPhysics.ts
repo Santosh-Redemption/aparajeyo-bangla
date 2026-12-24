@@ -149,3 +149,32 @@ export function resolveSheetRelease({
     Math.abs(heights[next] - visible) < Math.abs(heights[best] - visible) ? next : best
   );
 }
+
+/** Under this the HUD takes its short-screen layout: a phone held sideways. */
+export const SHORT_SCREEN_PX = 500;
+
+export interface ViewportState {
+  width: number;
+  height: number;
+  /** The height without the on-screen keyboard, as far as it is known. */
+  restingHeight: number;
+  isShort: boolean;
+}
+
+/**
+ * With `interactiveWidget: 'resizes-content'` the keyboard shrinks the window. Height lost while a
+ * text box has focus and the width holds is the keyboard, not a sideways phone.
+ */
+export function resolveViewport(
+  previous: ViewportState | null,
+  { width, height }: { width: number; height: number },
+  textFocused: boolean
+): ViewportState {
+  const keyboardMayBeOpen =
+    textFocused && previous?.width === width && height < previous.restingHeight;
+  const restingHeight = keyboardMayBeOpen ? previous.restingHeight : height;
+  // A screen narrower than it is tall was never sideways, even if it loaded with the keyboard up
+  const isShort =
+    restingHeight < SHORT_SCREEN_PX && !(textFocused && width < restingHeight);
+  return { width, height, restingHeight, isShort };
+}

@@ -1,11 +1,3 @@
-import { formatNumber } from '@/i18n/map';
-import type { Language } from '@/types';
-
-/** Badge text, capped so a three-digit count never grows over its icon: `99+` / `৯৯+`. */
-export function formatBadgeCount(count: number, language: Language): string {
-  return count > 99 ? `${formatNumber(99, language)}+` : formatNumber(count, language);
-}
-
 const SEEN_ALERTS_KEY = 'ab.seenAlerts';
 /** Oldest ids drop out first, so the stored list cannot grow without end. */
 const SEEN_ALERTS_LIMIT = 1000;

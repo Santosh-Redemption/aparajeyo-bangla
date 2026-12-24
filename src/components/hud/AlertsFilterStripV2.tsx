@@ -21,6 +21,7 @@ import {
   filterAlertsList,
   hasActiveAlertFilters,
 } from '@/lib/alerts';
+import { countActiveAlerts, formatAlertCount } from '@/lib/alertCounts';
 import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { Chip, HudSurface, Popover, ScrollRail, Switch } from '@/components/hud/primitives';
@@ -87,6 +88,9 @@ export default function AlertsFilterStripV2({
     () => filterAlertsList(activeAlerts, filters).length,
     [activeAlerts, filters]
   );
+
+  const total = countActiveAlerts(activeAlerts, alertsStatus);
+  const totalText = formatAlertCount(total.count, total.capped, language);
 
   if (!overlays.alerts || alertsDataStatus === 'hidden' || alertsStatus.unsupported) {
     return null;
@@ -325,9 +329,11 @@ export default function AlertsFilterStripV2({
               data-testid="alerts-filter-count"
               className="tabular-nums text-[var(--hud-text)]"
             >
-              {filtersActive && visibleCount !== activeAlerts.length
-                ? `${formatNumber(visibleCount, language)}/${formatNumber(activeAlerts.length, language)}`
-                : formatNumber(visibleCount, language)}
+              {visibleCount === activeAlerts.length
+                ? totalText
+                : filtersActive
+                  ? `${formatNumber(visibleCount, language)}/${totalText}`
+                  : formatNumber(visibleCount, language)}
             </span>
           )}
           <button

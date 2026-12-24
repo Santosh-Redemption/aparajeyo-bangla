@@ -7,6 +7,7 @@ import type {
   AlertOverlayFeatureCollection,
 } from '@/features/news';
 import { getDataStatus } from '@/config/dataStatus';
+import { ALERTS_FETCH_LIMIT, isAlertListTruncated } from '@/lib/alertCounts';
 import { getNewsService, isAlertsUnsupportedError, isNewsApiError } from '@/services/newsClient';
 import {
   SEVERITY_RANK,
@@ -196,13 +197,20 @@ export function useAlertsSync({
 
     Promise.all([
       newsService.getAlertsOverlay({ highPriorityOnly: false }),
-      newsService.getAlertsList({ highPriorityOnly: false, limit: 100 }),
+      newsService.getAlertsList({ highPriorityOnly: false, limit: ALERTS_FETCH_LIMIT }),
     ])
       .then(([overlayFc, listResp]) => {
         if (cancelled || seq !== fetchSeqRef.current) return;
         setAlertsOverlay(overlayFc);
         setAlertsList(listResp.items);
-        setAlertsStatus({ loading: false, unsupported: false, error: null });
+        setAlertsStatus({
+          loading: false,
+          unsupported: false,
+          error: null,
+          truncated: isAlertListTruncated(listResp.items.length, listResp.total_count),
+          reportedTotal:
+            listResp.total_count > listResp.items.length ? listResp.total_count : null,
+        });
         setSseReady(true);
       })
       .catch((err: unknown) => {

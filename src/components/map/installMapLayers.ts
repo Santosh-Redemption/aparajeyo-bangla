@@ -13,6 +13,7 @@ import {
   buildLightBasemapLayers,
   lightWaterColor,
 } from './layers/lightCanvas';
+import { getBasemapLabelVariants } from './layers/basemapLabels';
 import {
   ALERT_PIN_LAYER_IDS,
   ALERT_PIN_SOURCE_OPTIONS,
@@ -255,7 +256,10 @@ function changedWritesOnly(map: MapLibreMap) {
       }
     }) as (id: string, name: string, value: unknown) => void,
     setFilter: (id: string, filter: Parameters<MapLibreMap['setFilter']>[1]) => {
-      if (!isSameValue(map.getFilter?.(id), filter)) map.setFilter(id, filter);
+      const current = map.getFilter?.(id);
+      // A layer with no filter that is given none is unchanged too
+      if (filter === undefined && current === undefined) return;
+      if (!isSameValue(current, filter)) map.setFilter(id, filter);
     },
     setFeatureState: (
       target: Parameters<MapLibreMap['setFeatureState']>[0],
@@ -298,6 +302,15 @@ export function syncMapLayerState(rawMap: MapLibreMap, ctx: MapLayerContext): vo
       : [LIGHT_WATER_LAYERS, lightWaterColor(ctx)];
   for (const [id, property] of waterLayers) {
     if (map.getLayer(id)) map.setPaintProperty(id, property, waterColor);
+  }
+  // Basemap names follow the language; English restores the style's own text and filter
+  for (const [id, variants] of getBasemapLabelVariants(ctx.theme)) {
+    if (!map.getLayer(id)) continue;
+    const { textField, filter } = variants[ctx.language];
+    map.setLayoutProperty(id, 'text-field', textField);
+    if (variants.en.filter !== undefined || variants.bn.filter !== undefined) {
+      map.setFilter(id, filter as Parameters<MapLibreMap['setFilter']>[1]);
+    }
   }
   for (const id of LIGHT_WATER_NAME_LAYER_IDS) {
     if (map.getLayer(id)) {

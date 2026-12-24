@@ -173,6 +173,31 @@ export function resolveFoodStatusSlot(
   return null;
 }
 
+/** How many places the district card previews. */
+export const DISTRICT_FOOD_PREVIEW = 10;
+
+/**
+ * The places to show first for a district: rated ones by rating, then those with a video, then the
+ * most viewed. `groupId` narrows them to one category.
+ */
+export function getDistrictFoodPlaces(
+  pins: readonly FoodPinFeature[],
+  groupId: FoodGroupId | null,
+  limit = DISTRICT_FOOD_PREVIEW
+): FoodPinFeature[] {
+  const matching = groupId
+    ? pins.filter((p) => categoryToFoodGroup(p.properties.category) === groupId)
+    : [...pins];
+  return matching
+    .sort(
+      (a, b) =>
+        (b.properties.rating ?? 0) - (a.properties.rating ?? 0) ||
+        Number(b.properties.has_video) - Number(a.properties.has_video) ||
+        (b.properties.view_count ?? 0) - (a.properties.view_count ?? 0)
+    )
+    .slice(0, limit);
+}
+
 /** Computes top food groups ranked by pin count for a set of features (used in DistrictPanel). */
 export function getTopFoodGroups(
   pins: readonly Pick<FoodPinFeature, 'properties'>[],
