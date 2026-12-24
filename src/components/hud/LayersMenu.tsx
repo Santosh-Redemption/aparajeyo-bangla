@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import dynamic from 'next/dynamic';
 import { AlertTriangle, CloudRain, Layers, Stamp, X } from 'lucide-react';
 import { getDataStatus, type DataSourceStatus } from '@/config/dataStatus';
 import {
@@ -23,12 +22,11 @@ import { formatNumber, t } from '@/i18n/map';
 import { cn } from '@/lib/utils';
 import DevelopingEventsSection, { useActiveDevelopingEvents } from './DevelopingEventsSection';
 import MapKeyV2 from './MapKeyV2';
-import { countActiveFilters } from './lensFilters';
+import { countActiveFilters, resolveLayersButtonIndicator } from './lensFilters';
 import type { WeatherUiMetric } from '@/lib/weatherUi';
-
-const FoodFilterStripV2 = dynamic(() => import('./FoodFilterStripV2'), { ssr: false });
-const TravelFilterStripV2 = dynamic(() => import('./TravelFilterStripV2'), { ssr: false });
-const AlertsFilterStripV2 = dynamic(() => import('./AlertsFilterStripV2'), { ssr: false });
+import FoodFilterStripV2 from './FoodFilterStripV2';
+import TravelFilterStripV2 from './TravelFilterStripV2';
+import AlertsFilterStripV2 from './AlertsFilterStripV2';
 
 export interface LayersMenuProps {
   open: boolean;
@@ -113,10 +111,15 @@ export default function LayersMenu({
   }, [hasLiveNewsApi, providedAlertCount, alertsStatus]);
 
   const hasDevelopingEvents = useActiveDevelopingEvents().length > 0;
-  const overlayOn = overlays.alerts || Boolean(overlays.weather);
+  const indicator = resolveLayersButtonIndicator({
+    isMobile,
+    lens,
+    overlays,
+    hasDevelopingEvents,
+    lensFailed,
+    filterCount,
+  });
   const layersLabel = t('hud.layers', language);
-  const badgeCount = isMobile ? filterCount : 0;
-  const showError = isMobile && lensFailed;
   const showAlertsFilters =
     isMobile && overlays.alerts && alertsStatus !== 'hidden' && !alertsStoreStatus.unsupported;
   const hasLensFilters =
@@ -128,7 +131,7 @@ export default function LayersMenu({
         ? 'চলমান ঘটনা আছে'
         : 'developing events active'
       : null,
-    badgeCount > 0 ? t('hud.filtersActive', language, { n: badgeCount }) : null,
+    indicator.badgeCount > 0 ? t('hud.filtersActive', language, { n: indicator.badgeCount }) : null,
   ]
     .filter(Boolean)
     .join(', ');
@@ -155,32 +158,29 @@ export default function LayersMenu({
           aria-label={buttonName}
           tooltip={layersLabel}
           tooltipSide="right"
-          active={open || overlayOn}
+          active={open || indicator.active}
           className="relative"
         >
           <Layers size={18} aria-hidden="true" />
-          {/* One dot: a developing event first, else a failed lens or the overlay that tints the button */}
-          {(hasDevelopingEvents || showError || (overlayOn && badgeCount === 0)) && (
+          {/* One dot: a developing event first, else a failed lens or the active overlay/mobile lens filter */}
+          {indicator.showDot && (
             <span
               aria-hidden="true"
               data-testid={hasDevelopingEvents ? 'layers-developing-dot' : undefined}
               className="absolute top-2 right-2 h-2 w-2 rounded-full ring-2 ring-[var(--hud-solid)]"
               style={{
-                backgroundColor:
-                  hasDevelopingEvents || showError || overlays.alerts
-                    ? 'var(--alert-critical)'
-                    : 'var(--map-brand)',
+                backgroundColor: indicator.dotColor ?? 'var(--map-brand)',
               }}
             />
           )}
           {/* Phone filter count, in its own corner so the dot never hides it */}
-          {badgeCount > 0 && (
+          {indicator.badgeCount > 0 && (
             <span
               aria-hidden="true"
               data-testid="layers-filter-badge"
               className="absolute bottom-0.5 right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--hud-text)] px-1 text-[10px] font-bold leading-none tabular-nums text-[var(--bg-primary)]"
             >
-              {formatNumber(badgeCount, language)}
+              {formatNumber(indicator.badgeCount, language)}
             </span>
           )}
         </IconButton>

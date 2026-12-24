@@ -1,7 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { countActiveFilters, type LensFilterState } from '../../src/components/hud/lensFilters';
+import {
+  countActiveFilters,
+  resolveLayersButtonIndicator,
+  type LensFilterState,
+} from '../../src/components/hud/lensFilters';
 
 const clean: LensFilterState = {
   lens: 'map',
@@ -58,5 +62,126 @@ describe('FoodFilterStripV2 More popover layout (LIVE-2)', () => {
     assert.equal(src.includes('md:max-h-[260px]'), false);
     assert.equal(src.includes('md:overflow-y-auto'), true);
     assert.match(src, /<div\s+key=\{group\.id\}\s+className="[^"]*shrink-0[^"]*"/);
+  });
+});
+
+describe('resolveLayersButtonIndicator and eager LayersMenu imports', () => {
+  it('highlights mobile Layers button with lens color for Travel and Food when no filters are active', () => {
+    assert.deepEqual(
+      resolveLayersButtonIndicator({
+        isMobile: true,
+        lens: 'travel',
+        overlays: { alerts: false, weather: false },
+        hasDevelopingEvents: false,
+        lensFailed: false,
+        filterCount: 0,
+      }),
+      {
+        active: true,
+        showDot: true,
+        dotColor: 'var(--lens-travel)',
+        badgeCount: 0,
+      }
+    );
+
+    assert.deepEqual(
+      resolveLayersButtonIndicator({
+        isMobile: true,
+        lens: 'food',
+        overlays: { alerts: false, weather: false },
+        hasDevelopingEvents: false,
+        lensFailed: false,
+        filterCount: 0,
+      }),
+      {
+        active: true,
+        showDot: true,
+        dotColor: 'var(--lens-food)',
+        badgeCount: 0,
+      }
+    );
+  });
+
+  it('does not highlight desktop Layers button for Travel/Food lenses alone', () => {
+    assert.deepEqual(
+      resolveLayersButtonIndicator({
+        isMobile: false,
+        lens: 'travel',
+        overlays: { alerts: false, weather: false },
+        hasDevelopingEvents: false,
+        lensFailed: false,
+        filterCount: 2,
+      }),
+      {
+        active: false,
+        showDot: false,
+        dotColor: null,
+        badgeCount: 0,
+      }
+    );
+  });
+
+  it('prioritizes critical dot color for developing events or failed lens fetches, and hides normal dot when badge is shown', () => {
+    assert.deepEqual(
+      resolveLayersButtonIndicator({
+        isMobile: true,
+        lens: 'travel',
+        overlays: { alerts: false, weather: false },
+        hasDevelopingEvents: true,
+        lensFailed: false,
+        filterCount: 2,
+      }),
+      {
+        active: true,
+        showDot: true,
+        dotColor: 'var(--alert-critical)',
+        badgeCount: 2,
+      }
+    );
+
+    assert.deepEqual(
+      resolveLayersButtonIndicator({
+        isMobile: true,
+        lens: 'travel',
+        overlays: { alerts: false, weather: false },
+        hasDevelopingEvents: false,
+        lensFailed: true,
+        filterCount: 0,
+      }),
+      {
+        active: true,
+        showDot: true,
+        dotColor: 'var(--alert-critical)',
+        badgeCount: 0,
+      }
+    );
+
+    assert.deepEqual(
+      resolveLayersButtonIndicator({
+        isMobile: true,
+        lens: 'travel',
+        overlays: { alerts: false, weather: false },
+        hasDevelopingEvents: false,
+        lensFailed: false,
+        filterCount: 3,
+      }),
+      {
+        active: true,
+        showDot: false,
+        dotColor: 'var(--lens-travel)',
+        badgeCount: 3,
+      }
+    );
+  });
+
+  it('statically imports mobile filter strips in LayersMenu to avoid blank flash on open', () => {
+    const src = readFileSync(
+      new URL('../../src/components/hud/LayersMenu.tsx', import.meta.url),
+      'utf8'
+    );
+    assert.equal(/dynamic\(\s*\(\)\s*=>\s*import\(['"]\.\/(Food|Travel|Alerts)FilterStripV2['"]\)/.test(src), false);
+    assert.match(src, /import\s+FoodFilterStripV2\s+from\s+['"]\.\/FoodFilterStripV2['"]/);
+    assert.match(src, /import\s+TravelFilterStripV2\s+from\s+['"]\.\/TravelFilterStripV2['"]/);
+    assert.match(src, /import\s+AlertsFilterStripV2\s+from\s+['"]\.\/AlertsFilterStripV2['"]/);
   });
 });

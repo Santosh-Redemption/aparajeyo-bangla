@@ -45,3 +45,50 @@ export function countActiveFilters(s: LensFilterState): number {
   }
   return count;
 }
+
+export interface LayersButtonIndicatorInput {
+  isMobile: boolean;
+  lens: string;
+  overlays: { alerts: boolean; weather?: boolean };
+  hasDevelopingEvents: boolean;
+  lensFailed: boolean;
+  filterCount: number;
+}
+
+export interface LayersButtonIndicator {
+  active: boolean;
+  showDot: boolean;
+  dotColor: string | null;
+  badgeCount: number;
+}
+
+/** Resolves the Layers trigger button highlight, status dot, and phone filter badge. */
+export function resolveLayersButtonIndicator({
+  isMobile,
+  lens,
+  overlays,
+  hasDevelopingEvents,
+  lensFailed,
+  filterCount,
+}: LayersButtonIndicatorInput): LayersButtonIndicator {
+  const overlayOn = overlays.alerts || Boolean(overlays.weather);
+  const mobileLensFilterActive = isMobile && (lens === 'food' || lens === 'travel');
+  const badgeCount = isMobile ? filterCount : 0;
+  const showError = isMobile && lensFailed;
+  const active = overlayOn || mobileLensFilterActive;
+  const showDot =
+    hasDevelopingEvents || showError || ((overlayOn || mobileLensFilterActive) && badgeCount === 0);
+
+  let dotColor: string | null = null;
+  if (hasDevelopingEvents || showError || overlays.alerts) {
+    dotColor = 'var(--alert-critical)';
+  } else if (isMobile && lens === 'travel') {
+    dotColor = 'var(--lens-travel)';
+  } else if (isMobile && lens === 'food') {
+    dotColor = 'var(--lens-food)';
+  } else if (overlays.weather) {
+    dotColor = 'var(--map-brand)';
+  }
+
+  return { active, showDot, dotColor, badgeCount };
+}
