@@ -24,7 +24,7 @@ import type { ChatKv } from "./kv/valkey";
 import type { RateLimitPort } from "./guards/rateLimit";
 import type { MetricsPort, RequestMetric } from "./metrics/requestMetrics";
 import { hashId } from "./privacy";
-import { retrieveFood } from "./food/source";
+import { isMenuListing, retrieveFood } from "./food/source";
 import { retrieveHelp } from "./help/source";
 import { LlmUpstreamError, type LlmCallInfo, type LlmPort, type Plan } from "./llm/port";
 import { consoleLogger, errorFields, type Logger } from "./log";
@@ -34,6 +34,7 @@ import { newsWindow, resolveTimeRange, startsAfterToday } from "./timeRange";
 import { isComingSoon } from "./refusals/dataStatus";
 import {
   comingSoonText,
+  noMenuText,
   noResultsText,
   noValidCitationsText,
   outOfScopeText,
@@ -280,7 +281,11 @@ export function createChatApp(deps: ChatAppDeps) {
         return refuseCitingPinned("stale_data", staleFoodText(datasetVersion, answerLang));
       }
       if (newsStale) return refuseCitingPinned("stale_data", staleNewsText(bstDate(at), answerLang));
-      if (domain.length === 0 && isFactual(plan)) return refuseCitingPinned("no_results", noResultsText(answerLang));
+      if (domain.length === 0 && isFactual(plan)) {
+        // Food was searched and answered: an empty menu listing has a more exact reply.
+        const noMenus = wantsFood && !failed.includes("food") && isMenuListing(plan.food!);
+        return refuseCitingPinned("no_results", noMenus ? noMenuText(scope.place, answerLang) : noResultsText(answerLang));
+      }
 
       const retrieved = numbered([...domain, ...pinned]);
       await send({ event: "sources", data: { sources: retrieved.map((r) => r.source) } });

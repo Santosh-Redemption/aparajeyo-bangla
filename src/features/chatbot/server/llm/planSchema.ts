@@ -65,6 +65,7 @@ export const PlanWireSchema = z.strictObject({
       // v0.8 menu search. No min/max here (providers' strict mode): code clamps them (food/source.ts).
       dish: text.nullable(),
       max_price_bdt: z.number().nullable(),
+      wants_menu: z.boolean(),
     })
     .nullable(),
   news: z

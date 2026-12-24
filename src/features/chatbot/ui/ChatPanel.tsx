@@ -231,7 +231,12 @@ function AssistantBubble(props: {
 }) {
   const { m, t, lang } = props;
   const title = (s: Source) => (lang === "bn" ? s.title_bn : s.title_en);
-  const attributions = footerAttributions(m.text, m.sources);
+  // Below the text, and only once the turn settles, so chips never flash first or jump while streaming.
+  const settled = m.phase !== "streaming";
+  const chips = settled ? visibleSources(m.text, m.sources) : [];
+  // Mid-stream there are no chips yet: credit what the text already cites.
+  const cited = citedNumbers(m.text);
+  const attributions = footerAttributions(m.text, settled ? chips : m.sources.filter((s) => cited.has(s.n)));
   const canRetry = m.phase === "stopped" || (m.phase === "failed" && (m.wakeFailed || m.error?.code === "upstream_down" || m.error?.code === "internal"));
   const retryButton = canRetry && (
     <button type="button" onClick={props.onRetry} className="relative ml-2 font-semibold underline after:absolute after:-inset-x-2 after:-inset-y-3.5 after:content-['']">
@@ -276,10 +281,9 @@ function AssistantBubble(props: {
         </div>
       )}
 
-      {/* Below the text, and only once the turn settles, so chips never flash first or jump while streaming. */}
-      {m.phase !== "streaming" && m.sources.length > 0 && (
+      {chips.length > 0 && (
         <ul aria-label={t.sources} className="mt-3 flex flex-wrap gap-x-1.5 gap-y-3">
-          {m.sources.map((s) => (
+          {chips.map((s) => (
             <li key={s.n}>
               <button
                 type="button"
@@ -306,7 +310,17 @@ function AssistantBubble(props: {
 }
 
 /**
- * Each distinct attribution of the cited Sources (contract §5.1), plus every Food Source's
+ * The Sources that get a chip: the cited ones, or all of them when the text cites none. A Pinned
+ * Alert is a safety warning, so it is shown either way.
+ */
+function visibleSources(text: string, sources: Source[]): Source[] {
+  const cited = citedNumbers(text);
+  if (!sources.some((s) => cited.has(s.n))) return sources;
+  return sources.filter((s) => cited.has(s.n) || (s.type === "alert" && s.pinned));
+}
+
+/**
+ * Each distinct attribution of the cited Sources (contract §5.1), plus every shown Food Source's
  * attribution: its chip shows OSM/Overture data, and ODbL needs the credit wherever that is shown.
  */
 export function footerAttributions(text: string, sources: Source[]): string[] {

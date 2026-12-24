@@ -28,6 +28,8 @@ export interface FoodQuery {
   dish?: string | null;
   /** v0.8: the budget in whole taka. Sent as `max_price_bdt`. */
   max_price_bdt?: number | null;
+  /** The Question asks which places have a menu, naming no dish or budget. */
+  wants_menu?: boolean;
 }
 
 /** The v0.8 limits (CHATBOT_HANDOFF): a dish is 1-60 characters, a budget 10-50000 taka. */
@@ -45,6 +47,13 @@ const cleanBudget = (price: number | null | undefined): number | undefined => {
   const whole = Math.round(price);
   return whole >= PRICE_MIN_BDT && whole <= PRICE_MAX_BDT ? whole : undefined;
 };
+
+/**
+ * "Which places have a menu?": Food has no such filter, so it is searched as "any price at all"
+ * (the v0.8 ceiling). A dish or a budget is a narrower menu search of its own.
+ */
+export const isMenuListing = (query: FoodQuery) =>
+  query.wants_menu === true && cleanDish(query.dish) === undefined && cleanBudget(query.max_price_bdt) === undefined;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -79,9 +88,14 @@ export async function retrieveFood(
   if (query.cuisines?.length) params.cuisine = query.cuisines;
   if (query.categories?.length) params.category = query.categories;
   const dish = cleanDish(query.dish);
-  const maxPrice = cleanBudget(query.max_price_bdt);
+  const maxPrice = isMenuListing(query) ? PRICE_MAX_BDT : cleanBudget(query.max_price_bdt);
   const menuSearch = dish !== undefined || maxPrice !== undefined;
-  if (dish !== undefined) params.dish = dish;
+  if (dish !== undefined) {
+    params.dish = dish;
+    // The default order is by name, which lets a fuzzy look-alike ("Raj Kachori" for "kacchi")
+    // push out the exact dish. Food accepts relevance only with a dish or q.
+    params.sort = "relevance";
+  }
   if (maxPrice !== undefined) params.max_price_bdt = maxPrice;
   // A menu search is filtered by the dish and budget: cuisine, category or a name `q` would only
   // AND away places whose menu matches.

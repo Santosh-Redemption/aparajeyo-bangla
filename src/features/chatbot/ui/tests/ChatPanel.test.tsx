@@ -231,6 +231,56 @@ describe("ChatPanel streaming", () => {
   });
 });
 
+describe("ChatPanel source chips", () => {
+  const other: Source = { ...food, n: 2, id: "f00d5001-0000-4000-8000-000000000002", title_en: "Uncited Dosa Corner", attribution: "Uncited credit" };
+  const pinned: Source = { ...alert, n: 3 };
+  const titles = (c: HTMLElement) => Array.from(c.querySelectorAll(CHIP), (chip) => chip.lastElementChild!.textContent);
+  const footer = (c: HTMLElement) => q(c, '[data-testid="attribution"]')?.textContent ?? "";
+
+  async function answered(sources: Source[], text: string) {
+    net.queue.push(() => sseResponse(sse("sources", { sources }) + sse("delta", { text }) + sse("done", done())));
+    const c = await mount();
+    await ask(c, "kacchi?");
+    return c;
+  }
+
+  it("shows only the cited chips once settled, and credits only those", async () => {
+    const c = await answered([food, other], "Try the Ghor [1].");
+    assert.deepEqual(titles(c), [food.title_en]);
+    assert.ok(footer(c).includes("OpenStreetMap contributors"));
+    assert.ok(!footer(c).includes("Uncited credit"), footer(c));
+  });
+
+  it("never hides a Pinned Alert chip, cited or not", async () => {
+    const c = await answered([food, other, pinned], "Try the Ghor [1].");
+    assert.deepEqual(titles(c), [food.title_en, pinned.title_en]);
+  });
+
+  it("shows every chip when the text cites none, crediting each Food one", async () => {
+    const c = await answered([food, other], "Nothing cited here.");
+    assert.deepEqual(titles(c), [food.title_en, other.title_en]);
+    assert.ok(footer(c).includes("Uncited credit"), footer(c));
+  });
+
+  it("credits only what is already cited while the text streams", async () => {
+    const s = controllableStream();
+    net.queue.push(() => sseResponse(s.body));
+    const c = await mount();
+    await ask(c, "kacchi?");
+    s.push(sse("sources", { sources: [food, other] }) + sse("delta", { text: "Thinking" }));
+    await flush();
+    assert.equal(footer(c), "");
+    s.push(sse("delta", { text: " of the Ghor [1]." }));
+    await flush();
+    assert.ok(footer(c).includes("OpenStreetMap contributors"));
+    assert.ok(!footer(c).includes("Uncited credit"), footer(c));
+    s.push(sse("done", done()));
+    s.close();
+    await flush();
+    assert.deepEqual(titles(c), [food.title_en]);
+  });
+});
+
 const button = (c: HTMLElement, label: string) => Array.from(c.querySelectorAll("button")).find((b) => b.textContent === label);
 
 describe("ChatPanel stop and retry", () => {

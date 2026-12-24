@@ -4,6 +4,8 @@
 import { describe, expect, test } from "vitest";
 import { createChatApp } from "../app";
 import { inMemoryAlerts } from "../alerts/fake";
+import type { Source } from "../../contract/schemas";
+import { allAlerts, NOW } from "./fixtures/alerts/alerts";
 import { foodHttp } from "../food/http";
 import { inMemoryFoodSearch } from "../food/fake";
 import type { FoodCommunityMatchedDish, FoodMatchedDish, FoodSearchItem, FoodSearchResponse } from "../food/port";
@@ -123,7 +125,7 @@ describe("retrieveFood with dish and budget", () => {
       max_price_bdt: 400,
     });
     expect(port.calls).toEqual([
-      { limit: 5, district_id: "BD6091", dish: "kacchi", max_price_bdt: 400, include_community: true },
+      { limit: 5, district_id: "BD6091", dish: "kacchi", max_price_bdt: 400, include_community: true, sort: "relevance" },
     ]);
   });
 
@@ -223,7 +225,7 @@ describe("Planner wire schema and prompts", () => {
     is_banglish: true,
     clarify: null,
   };
-  const food = { query_en: "kacchi", query_bn: "কাচ্চি", cuisines: [], categories: [], dish: "kacchi", max_price_bdt: 400 };
+  const food = { query_en: "kacchi", query_bn: "কাচ্চি", cuisines: [], categories: [], dish: "kacchi", max_price_bdt: 400, wants_menu: false };
 
   test("parsePlan carries dish and max_price_bdt through", () => {
     const plan = parsePlan(JSON.stringify({ ...base, food }));
@@ -408,5 +410,93 @@ describe("v0.9 Composer prompt: community prices", () => {
   test("never credits them to a restaurant, its website, a menu or a delivery app, and prefers official prices", () => {
     expect(system).toMatch(/never say or imply that a community price is from a menu, a website, the restaurant or a delivery app/i);
     expect(system).toMatch(/prefer matched_dishes/i);
+  });
+});
+
+describe("dish search order", () => {
+  test("a dish search asks for relevance, so an exact dish outranks a fuzzy look-alike", async () => {
+    const { port } = await ask(withDishes([kacchi]), { dish: "kacchi" });
+    expect(port.calls[0]).toMatchObject({ dish: "kacchi", sort: "relevance" });
+  });
+
+  test("a budget alone keeps the default order (the Food API rejects relevance without a dish)", async () => {
+    const { port } = await ask(withDishes([]), { max_price_bdt: 200 });
+    expect(port.calls[0]).not.toHaveProperty("sort");
+  });
+});
+
+describe("wants_menu: which places have a menu", () => {
+  const menus = { query_en: "restaurant", query_bn: "রেস্তোরাঁ", cuisines: [], categories: ["restaurant"], wants_menu: true };
+
+  test("searches every priced dish, guest-reported ones included, in the default order", async () => {
+    const { port } = await ask(withDishes([kacchi]), menus, "what restaurants have menu available?");
+    expect(port.calls).toEqual([{ limit: 5, district_id: "BD6091", max_price_bdt: 50_000, include_community: true }]);
+  });
+
+  test("with a dish it is a normal dish search, without the price ceiling", async () => {
+    const { port } = await ask(withDishes([kacchi]), { dish: "kacchi", wants_menu: true });
+    expect(port.calls[0]).not.toHaveProperty("max_price_bdt");
+  });
+
+  async function askEmpty(question: string, food: Record<string, unknown>, places = [{ text: "Sylhet" }]) {
+    const fixture = dishFixture(food);
+    const llm = fixtureLlm({ ...fixture, plan: { ...fixture.plan, places } });
+    const app = createChatApp({
+      llm,
+      food: inMemoryFoodSearch({ ...catalogue, items: [] }),
+      alerts: inMemoryAlerts(allAlerts),
+      news: inMemoryNewsSearch(),
+      now: () => NOW,
+    });
+    const events = await readSse(await postChat(app, chatBody({ question })));
+    const data = <T,>(event: string) => events.filter((e) => e.event === event).map((e) => e.data as T);
+    return {
+      llm,
+      sources: data<{ sources: Source[] }>("sources")[0].sources,
+      text: data<{ text: string }>("delta").map((d) => d.text).join(""),
+      done: data<Record<string, unknown>>("done")[0],
+    };
+  }
+
+  test.each([
+    ["which restaurants have a menu?", "No menus or reported prices for Sylhet yet.", "Official alerts for this area"],
+    ["কোন রেস্তোরাঁয় মেনু আছে?", "সিলেট এলাকার কোনো মেনু বা জানানো দাম এখনো ম্যাপে নেই।", "এই এলাকার সরকারি সতর্কতা"],
+  ])("%s with nothing priced says so, without a Composer call, still citing Pinned Alerts", async (question, reply, pinned) => {
+    const { llm, sources, text, done } = await askEmpty(question, menus);
+    expect(llm.composeInputs).toHaveLength(0);
+    expect(text.startsWith(reply)).toBe(true);
+    expect(text).toContain(pinned);
+    expect(sources.length).toBeGreaterThan(0);
+    expect(sources.every((s) => s.type === "alert" && s.pinned)).toBe(true);
+    expect(done).toMatchObject({ outcome: "refused", refusal_reason: "no_results" });
+  });
+
+  test("with no district the empty reply names no place", async () => {
+    const { text } = await askEmpty("which restaurants have a menu?", menus, []);
+    expect(text).toBe("No menus or reported prices on the map yet.");
+  });
+
+  test("an empty search with a budget keeps the general no-results reply", async () => {
+    const { text } = await askEmpty("menus under 100?", { ...menus, max_price_bdt: 100 });
+    expect(text).not.toContain("No menus");
+  });
+
+  test("the Planner sets wants_menu, and the wire schema requires it", () => {
+    const { system } = plannerPrompt({ question: "q", history: [], today: "2026-12-22" });
+    expect(system).toMatch(/wants_menu: true/);
+    const base = { intents: ["food_find"], places: [], help_topic: null, news: null, alerts: null, time_range: null, unsupported_domain: null, is_banglish: false, clarify: null };
+    const food = { query_en: null, query_bn: null, cuisines: [], categories: [], dish: null, max_price_bdt: null };
+    expect(parsePlan(JSON.stringify({ ...base, food: { ...food, wants_menu: true } }))?.food).toMatchObject({ wants_menu: true });
+    expect(parsePlan(JSON.stringify({ ...base, food }))).toBeNull();
+  });
+});
+
+describe("Composer prompt: plain wording and districts", () => {
+  test.each(["en", "bn"] as const)("%s: never talks about sources or provided data, and names each food place's district", (answerLang) => {
+    const { system } = composerPrompt({ question: "q", sourceBlocks: "", answerLang });
+    expect(system).toMatch(/never (write|say)[^.]*"sources"[^.]*"provided data"/i);
+    expect(system).toContain("the map doesn't have");
+    expect(system).toContain("ম্যাপে এখনো");
+    expect(system).toMatch(/food place[^.]*district/i);
   });
 });

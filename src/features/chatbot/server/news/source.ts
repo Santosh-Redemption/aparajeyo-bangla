@@ -5,7 +5,7 @@
 import type { ChatLang, Source } from "../../contract/schemas";
 import { newsStoryLink } from "../grounding/deepLinks";
 import type { RetrievedSource } from "../grounding/sourceBlocks";
-import type { GazetteerPlace } from "../gazetteer/resolve";
+import { placeByPcode, type GazetteerPlace } from "../gazetteer/resolve";
 import type { DateRange } from "../timeRange";
 import type { ArticleSource, NewsCategory, NewsSearchItem, NewsSearchParams, NewsSearchPort, NewsSearchSort } from "./port";
 
@@ -34,11 +34,18 @@ export async function retrieveNews(
   lang: ChatLang,
 ): Promise<RetrievedSource[]> {
   // Bilingual expansion: q in the Answer Language, q_alt in the other one.
-  const en = clean(query.query_en);
-  const bn = clean(query.query_bn);
+  let en = clean(query.query_en);
+  let bn = clean(query.query_bn);
+  // News needs a q, and words like "big news" match nothing: with no topic, search the district's
+  // own name (else the country's), newest first.
+  const topicless = [en, bn].every((text) => text === null || namesNoTopic(text, scope));
+  if (topicless) {
+    const district = scope ? placeByPcode(scope.district_pcode) : undefined;
+    en = district?.name_en ?? "Bangladesh";
+    bn = district?.name_bn ?? "বাংলাদেশ";
+  }
   const queries = (lang === "bn" ? [["bn", bn], ["en", en]] : [["en", en], ["bn", bn]]) as [ChatLang, string | null][];
   const [first, second] = queries.filter(([, text]) => text !== null) as [ChatLang, string][];
-  if (!first) return [];
 
   const [qLang, q] = first;
   const alt = second?.[1];
@@ -56,7 +63,8 @@ export async function retrieveNews(
   if (query.travel_alerts_only) params.travel_alerts_only = true;
   // Compact payloads: the Composer grounds on headline + summary, not per-claim attributions.
   params.include_claims = false;
-  if (query.sort) params.sort = query.sort;
+  const sort = topicless ? "recent" : query.sort;
+  if (sort) params.sort = sort;
   params.limit = NEWS_SOURCE_LIMIT;
 
   const { response } = await port.search(params);
@@ -85,6 +93,37 @@ export async function retrieveNews(
       };
       return { source, content: composerContent(item, lang === "bn" ? outlet_names_bn : outlet_names_en, lang) };
     });
+}
+
+/** Words that ask for news without saying what about. */
+const GENERIC_NEWS_WORDS = new Set(
+  (
+    "news new big latest recent today top main headline headlines event events update updates happening happenings " +
+    "happened what the of in at from for this that here district area any about is are me tell show bangladesh " +
+    "খবর খবরা সংবাদ নিউজ বড় সর্বশেষ নতুন আজ আজকে আজকের প্রধান ঘটনা আপডেট জেলা জেলার এলাকা এলাকার এই এখানে কী কি বাংলাদেশ বাংলাদেশের"
+  )
+    .normalize("NFC")
+    .split(" "),
+);
+/** Bangla case endings a place name may carry ("টাঙ্গাইলের"). */
+const PLACE_ENDINGS = ["", "র", "ের", "ে", "তে", "য়"].map((s) => s.normalize("NFC"));
+
+/** True when every word is a generic news word or part of the scope's own name. */
+function namesNoTopic(text: string, scope: GazetteerPlace | null): boolean {
+  const words = (s: string) =>
+    s
+      .normalize("NFC")
+      .toLowerCase()
+      .replace(/['’]s\b/g, "")
+      .split(/[^\p{L}\p{M}\p{N}]+/u)
+      .filter(Boolean);
+  const district = scope ? placeByPcode(scope.district_pcode) : undefined;
+  const placeWords = [scope, district].flatMap((p) => (p ? words(`${p.name_en} ${p.name_bn}`) : []));
+  return words(text).every(
+    (word) =>
+      GENERIC_NEWS_WORDS.has(word) ||
+      placeWords.some((name) => word.startsWith(name) && PLACE_ENDINGS.includes(word.slice(name.length))),
+  );
 }
 
 /** In the Answer Language only (the other language's text would invite mixed-language Answers). */

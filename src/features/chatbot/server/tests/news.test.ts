@@ -6,6 +6,7 @@ import { createChatApp } from "../app";
 import { inMemoryFoodSearch } from "../food/fake";
 import type { FoodSearchResponse } from "../food/port";
 import { fixtureLlm, type LlmFixture } from "../llm/fake";
+import { plannerPrompt } from "../llm/prompts";
 import { inMemoryNewsSearch } from "../news/fake";
 import type { NewsSearchItem } from "../news/port";
 import { allAlerts, NOW } from "./fixtures/alerts/alerts";
@@ -222,6 +223,46 @@ describe("news_search questions", () => {
   test("a range within 30 days gets no notice", async () => {
     const { events } = await ask(newsGazipurYesterday);
     expect(answerText(events)).toBe("A fire broke out at a garment factory in Tongi last night [1].");
+  });
+});
+
+describe("topic-less news questions", () => {
+  const topicless = (news: Record<string, unknown>, places: { text: string }[] = []): LlmFixture => ({
+    ...newsGazipurYesterday,
+    plan: {
+      ...newsGazipurYesterday.plan,
+      places,
+      time_range: { relative: "today" },
+      news: { query_en: null, query_bn: null, categories: [], travel_alerts_only: false, sort: "relevance", ...news },
+    },
+  });
+  const inTangail = { question: "What's the big news in this district today?", context: { lang: "en", selected_district_pcode: "BD3093", lens: "news" } };
+
+  test.each([
+    ["null queries", null, null],
+    ["only generic news words", "big news", "বড় খবর"],
+    ["generic words and the place name", "new's of Tangail", "টাঙ্গাইলের খবর"],
+  ])("%s search the district name, newest first", async (_, query_en, query_bn) => {
+    const { news } = await ask(topicless({ query_en, query_bn }), { body: inTangail });
+
+    expect(news.calls[0]).toMatchObject({ q: "Tangail", q_alt: "টাঙ্গাইল", lang: "en", district_id: "BD3093", sort: "recent" });
+  });
+
+  test("with no district they search Bangladesh", async () => {
+    const { news } = await ask(topicless({}), { body: { question: "আজকের বড় খবর কী?" } });
+
+    expect(news.calls[0]).toMatchObject({ q: "বাংলাদেশ", q_alt: "Bangladesh", lang: "bn", sort: "recent" });
+    expect(news.calls[0]).not.toHaveProperty("district_id");
+  });
+
+  test("a real topic is searched as the Planner wrote it", async () => {
+    const { news } = await ask(topicless({ query_en: "Tangail drowning", query_bn: null }), { body: inTangail });
+
+    expect(news.calls[0]).toMatchObject({ q: "Tangail drowning", sort: "relevance" });
+  });
+
+  test("the Planner is told to leave the queries null when no topic is named", () => {
+    expect(plannerPrompt({ question: "q", history: [], today: "2026-12-10" }).system).toMatch(/names no topic[^]*both null[^]*"recent"/);
   });
 });
 

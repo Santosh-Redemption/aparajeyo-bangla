@@ -35,6 +35,12 @@ export function noResultsText(lang: ChatLang): string {
   return NO_RESULTS[lang];
 }
 
+/** Food: nothing in the searched area has a brand menu or a guest-reported price (null: nowhere). */
+export function noMenuText(place: { name_en: string; name_bn: string } | null, lang: ChatLang): string {
+  if (lang === "bn") return `${place ? `${place.name_bn} এলাকার ` : ""}কোনো মেনু বা জানানো দাম এখনো ম্যাপে নেই।`;
+  return place ? `No menus or reported prices for ${place.name_en} yet.` : "No menus or reported prices on the map yet.";
+}
+
 const NO_VALID_CITATIONS: Record<ChatLang, string> = {
   bn: "এর কোনো সূত্রসহ উত্তর খুঁজে পাইনি। একটি জায়গা বা তারিখের নাম লিখে দেখুন।",
   en: "I couldn't find a sourced answer to that. Try naming a place or a date.",
