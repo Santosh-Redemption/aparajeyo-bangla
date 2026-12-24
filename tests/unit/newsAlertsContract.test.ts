@@ -25,6 +25,11 @@ import {
   type NewsPinDetail,
   type NewsPinFeature,
 } from '../../src/features/news';
+import {
+  buildNewsPinShareUrl,
+  shouldFlyToNewsDetailCoords,
+  stripStoryQueryParams,
+} from '../../src/components/drawer/NewsPinDrawer';
 
 function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -481,5 +486,78 @@ describe('Contract v2.2 SSE stream parsing & connectStream channels', () => {
         value: prevEventSource,
       });
     }
+  });
+});
+
+describe('NewsPinDrawer URL and fly-to helpers', () => {
+  it('stripStoryQueryParams removes story and pin while preserving other params', () => {
+    assert.equal(
+      stripStoryQueryParams(
+        'https://example.com/?lens=news&date=2026-12-23&story=s-1&pin=p-1'
+      ),
+      '/?lens=news&date=2026-12-23'
+    );
+    assert.equal(
+      stripStoryQueryParams('https://example.com/?story=s-1'),
+      '/'
+    );
+    assert.equal(
+      stripStoryQueryParams('https://example.com/?lens=news&date=2026-12-23'),
+      null
+    );
+  });
+
+  it('buildNewsPinShareUrl emits canonical lens, story, district slug, and omits null time', () => {
+    assert.equal(
+      buildNewsPinShareUrl('https://example.com', {
+        pinId: 'story-42',
+        lens: 'travel',
+        date: '2026-12-23',
+        timeMinute: null,
+        districtId: 'BD3026',
+      }),
+      'https://example.com/?lens=travel&story=story-42&d=dhaka&date=2026-12-23'
+    );
+    assert.equal(
+      buildNewsPinShareUrl('https://example.com/', {
+        pinId: 'story-99',
+        lens: 'news',
+        date: '2026-12-23',
+        timeMinute: 90,
+        districtId: null,
+      }),
+      'https://example.com/?lens=news&story=story-99&date=2026-12-23&time=01%3A30'
+    );
+  });
+
+  it('shouldFlyToNewsDetailCoords rejects National stories and null coordinates', () => {
+    assert.equal(
+      shouldFlyToNewsDetailCoords({
+        location_precision: 'National',
+        coordinates: [90.41, 23.81],
+      }),
+      false
+    );
+    assert.equal(
+      shouldFlyToNewsDetailCoords({
+        location_precision: 'Exact',
+        coordinates: null,
+      }),
+      false
+    );
+    assert.equal(
+      shouldFlyToNewsDetailCoords({
+        location_precision: 'Exact',
+        coordinates: [90.41, 23.81],
+      }),
+      true
+    );
+    assert.equal(
+      shouldFlyToNewsDetailCoords({
+        location_precision: 'District-wide',
+        coordinates: [91.97, 21.44],
+      }),
+      true
+    );
   });
 });

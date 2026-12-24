@@ -51,7 +51,11 @@ export function applyV2NewsAndAlertsUrlState(
     store.exitDevelopingEvent();
   }
 
-  const alertsHidden = (options?.alertsStatus ?? getDataStatus('alerts')) === 'hidden';
+  const alertsHidden =
+    options?.alertsStatus !== undefined
+      ? options.alertsStatus === 'hidden'
+      : typeof window !== 'undefined' &&
+        getDataStatus('alerts', undefined, window.location.search) === 'hidden';
 
   useMapStore.setState((state) => {
     const patch: Partial<MapState> = {};

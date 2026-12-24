@@ -943,6 +943,12 @@ export default function BangladeshMap() {
       openColocatedNews(slug, group.memberIds, isTravel, {
         initialCategory: beat.category,
         scopeLabel,
+        scopeKind:
+          group.kind === 'dc_orbital'
+            ? 'dc_office'
+            : group.kind === 'mini_orbital'
+              ? 'mini_orbit'
+              : 'street_stack',
       });
     },
     [openColocatedNews]

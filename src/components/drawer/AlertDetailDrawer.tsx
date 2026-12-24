@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -17,11 +17,11 @@ import {
 import {
   ALERT_CATEGORY_STYLE,
   ALERT_SEVERITY_STYLE,
-  getAlertsDeepLink,
   type AlertCertainty,
   type AlertDetail,
   type AlertUrgency,
 } from '@/features/news';
+import { getDataStatus, type DataSourceStatus } from '@/config/dataStatus';
 import {
   getNewsService,
   getPortalAlertsUrl,
@@ -77,6 +77,29 @@ interface AlertErrorState {
   message: string;
 }
 
+export function buildAlertShareRelativeUrl(alertId: string): string {
+  return `/?alert=${encodeURIComponent(alertId)}`;
+}
+
+export function shouldFlyToAlertCoords(
+  prevCoords: readonly [number, number] | null,
+  nextCoords: readonly [number, number] | null
+): boolean {
+  if (!nextCoords) return false;
+  if (!prevCoords) return true;
+  return (
+    Math.abs(prevCoords[0] - nextCoords[0]) >= 1e-6 ||
+    Math.abs(prevCoords[1] - nextCoords[1]) >= 1e-6
+  );
+}
+
+export function shouldFetchAlertDetail(
+  alertId: string | null,
+  alertsDataStatus: DataSourceStatus
+): boolean {
+  return Boolean(alertId) && alertsDataStatus !== 'hidden';
+}
+
 export interface AlertDetailDrawerProps {
   onRequestClose?: () => void;
 }
@@ -94,9 +117,10 @@ export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
 
+  const alertsDataStatus = getDataStatus('alerts');
   const isDark = theme === 'dark';
   const isBangla = language === 'bn';
-  const isOpen = selectedAlertId !== null;
+  const isOpen = shouldFetchAlertDetail(selectedAlertId, alertsDataStatus);
   const drawerRef = useRef<HTMLElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
   useDrawerLifecycle('alert', drawerRef, backdropRef, isOpen);
@@ -118,6 +142,13 @@ export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
     [alertsList, selectedAlertId]
   );
 
+  const isBanglaRef = useRef(isBangla);
+  const cachedItemRef = useRef(cachedItem);
+  useLayoutEffect(() => {
+    isBanglaRef.current = isBangla;
+    cachedItemRef.current = cachedItem;
+  }, [isBangla, cachedItem]);
+
   const isMatchedFetch =
     selectedAlertId !== null &&
     fetchState !== null &&
@@ -137,24 +168,26 @@ export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
   }, [onRequestClose, closeAlertDetail]);
 
   useEffect(() => {
-    if (!selectedAlertId) return;
+    if (!shouldFetchAlertDetail(selectedAlertId, alertsDataStatus) || !selectedAlertId) return;
 
     const newsService = getNewsService();
     const alertId = selectedAlertId;
     const seq = retrySeq;
 
     if (!newsService) {
+      const cached = cachedItemRef.current;
+      const bn = isBanglaRef.current;
       queueMicrotask(() => {
         setFetchState({
           alertId,
           retrySeq: seq,
-          detail: cachedItem,
-          error: cachedItem
+          detail: cached,
+          error: cached
             ? null
             : {
                 kind: 'unconfigured',
                 code: 'UNCONFIGURED',
-                message: isBangla
+                message: bn
                   ? 'সরকারি সতর্কতা API সংযুক্ত নয়।'
                   : 'Official alerts API is not configured.',
               },
@@ -170,13 +203,18 @@ export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
         if (cancelled) return;
         setFetchState({ alertId, retrySeq: seq, detail: data, error: null });
         if (data.location_precision !== 'National' && data.coordinates) {
-          setAlertFlyToCoordinates(data.coordinates);
+          const prevCoords = useMapStore.getState().alertFlyToCoordinates;
+          if (shouldFlyToAlertCoords(prevCoords, data.coordinates)) {
+            setAlertFlyToCoordinates(data.coordinates);
+          }
         }
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        if (cachedItem) {
-          setFetchState({ alertId, retrySeq: seq, detail: cachedItem, error: null });
+        const cached = cachedItemRef.current;
+        const bn = isBanglaRef.current;
+        if (cached) {
+          setFetchState({ alertId, retrySeq: seq, detail: cached, error: null });
           return;
         }
         if (isAlertsUnsupportedError(err)) {
@@ -187,7 +225,7 @@ export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
             error: {
               kind: 'unsupported',
               code: isNewsApiError(err) ? err.code : 'UNSUPPORTED',
-              message: isBangla
+              message: bn
                 ? 'এই সার্ভারে এখনো সরকারি সতর্কতা সেবা চালু হয়নি।'
                 : 'Official alerts are not enabled on this server yet.',
             },
@@ -234,18 +272,27 @@ export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
     return () => {
       cancelled = true;
     };
-  }, [selectedAlertId, retrySeq, cachedItem, isBangla, setAlertFlyToCoordinates]);
+  }, [selectedAlertId, retrySeq, alertsDataStatus, setAlertFlyToCoordinates]);
 
   const handleCopyDeepLink = async () => {
     if (!detail || typeof window === 'undefined') return;
-    const relative = getAlertsDeepLink({ districtId: detail.primary_district_id });
+    const relative = buildAlertShareRelativeUrl(detail.id);
     const absolute = `${window.location.origin}${relative}`;
     try {
       await navigator.clipboard.writeText(absolute);
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 1800);
     } catch {
-      window.history.replaceState(null, '', relative);
+      const url = new URL(window.location.href);
+      url.searchParams.set('alert', detail.id);
+      const nextSearch = url.searchParams.toString();
+      window.history.replaceState(
+        window.history.state,
+        '',
+        nextSearch
+          ? `${url.pathname}?${nextSearch}${url.hash}`
+          : `${url.pathname}${url.hash}`
+      );
     }
   };
 

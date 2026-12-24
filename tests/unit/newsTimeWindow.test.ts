@@ -14,6 +14,7 @@ import {
   formatColocatedBannerText,
   normalizeNewsCategoryCounts,
 } from '../../src/components/drawer/NewsAggregatorTab';
+import { isSelectableNewsDate } from '../../src/components/map/NewsTimeBar';
 import { shouldRenderLiveNewsTab } from '../../src/components/drawer/DistrictPanelV2';
 import {
   NEWS_BLOOM_DIM_OPACITY,
@@ -1771,6 +1772,28 @@ describe('NewsAggregatorTab helpers (null-safety, colocated scope, category norm
         travelNewsAlertsSlice: null,
       }),
       true
+    );
+  });
+
+  it('guards future and invalid dates with isSelectableNewsDate', () => {
+    assert.equal(isSelectableNewsDate('2026-12-23', '2026-12-24'), true);
+    assert.equal(isSelectableNewsDate('2026-12-24', '2026-12-24'), true);
+    assert.equal(isSelectableNewsDate('2026-12-25', '2026-12-24'), false);
+    assert.equal(isSelectableNewsDate('invalid', '2026-12-24'), false);
+  });
+
+  it('formats colocated beat banner text with localized digits and scope label', () => {
+    assert.equal(
+      formatColocatedBannerText(2, 'en', 'DC Office · Dhaka · Crime'),
+      'DC Office · Dhaka · Crime · 2 stories'
+    );
+    assert.equal(
+      formatColocatedBannerText(1, 'en', 'DC Office · Dhaka · Crime'),
+      'DC Office · Dhaka · Crime · 1 story'
+    );
+    assert.equal(
+      formatColocatedBannerText(2, 'bn', 'জেলা প্রশাসকের কার্যালয় · ঢাকা · অপরাধ'),
+      'জেলা প্রশাসকের কার্যালয় · ঢাকা · অপরাধ · ২টি সংবাদ'
     );
   });
 });
