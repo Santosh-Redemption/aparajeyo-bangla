@@ -111,24 +111,63 @@ describe('exterior veil layer', () => {
     assert.equal(ids.filter((id) => id === 'outside-veil').length, 1);
   });
 
-  it('sits above the basemap labels so they soften outside the country', () => {
-    const style = buildTransformedStyle(
+  const styled = (theme: 'light' | 'dark') =>
+    buildTransformedStyle(
       {
         version: 8,
         sources: {},
         layers: [
           { id: 'background', type: 'background' },
-          { id: 'place_country', type: 'symbol', source: 'carto' },
+          { id: 'place_country_1', type: 'symbol', source: 'carto', 'source-layer': 'places' },
+          { id: 'boundary_country_inner', type: 'line', source: 'carto', 'source-layer': 'boundaries' },
         ],
       } as StyleSpecification,
-      ctx('light'),
+      ctx(theme),
       { districts: null, centroids: null, foodPins: null, exteriorVeil: veil }
     );
+
+  it('sits above the dark basemap labels so they soften outside the country', () => {
+    const style = styled('dark');
     assert.deepEqual(
-      style.layers.slice(0, 4).map((l) => l.id),
-      ['background', 'place_country', 'outside-veil', 'districts-hit']
+      style.layers.slice(0, 5).map((l) => l.id),
+      ['background', 'districts-land', 'place_country_1', 'boundary_country_inner', 'outside-veil']
     );
     assert.ok(style.sources['bangladesh-exterior-veil']);
+  });
+
+  it('sits under the light basemap labels, over its lines', () => {
+    const style = styled('light');
+    assert.deepEqual(
+      style.layers.slice(0, 6).map((l) => l.id),
+      [
+        'background',
+        'districts-land',
+        'boundary_country_inner',
+        'outside-veil',
+        'place_country_1',
+        'districts-hit',
+      ]
+    );
+    assert.equal(style.layers.filter((l) => l.id === 'outside-veil').length, 1);
+  });
+
+  it('hides the basemap country names and borders of the light canvas', () => {
+    const { layers } = styled('light');
+    for (const id of ['place_country_1', 'boundary_country_inner']) {
+      const layer = layers.find((l) => l.id === id);
+      assert.equal((layer?.layout as { visibility?: string } | undefined)?.visibility, 'none', id);
+    }
+  });
+
+  it('names rivers, sea and neighbours on the light canvas only', () => {
+    const light = buildAllMapLayers(ctx('light')).map((l) => l.id);
+    const dark = buildAllMapLayers(ctx('dark')).map((l) => l.id);
+    for (const id of ['river-courses', 'sea-name', 'country-names', 'river-names']) {
+      assert.ok(light.includes(id), id);
+      assert.ok(!dark.includes(id), id);
+    }
+    assert.ok(styled('light').sources['water-names']);
+    assert.ok(!styled('dark').sources['water-names']);
   });
 
   it('takes the ground colour of each basemap, so its legs never show on land', () => {
@@ -139,7 +178,7 @@ describe('exterior veil layer', () => {
       assert.ok(typeof opacity === 'number' && opacity > 0 && opacity < 1);
       return layer.paint?.['fill-color'];
     });
-    // Positron's `background-color`, and the ground the dark canvas paints over Dark Matter's
-    assert.deepEqual([light, dark], ['#fafaf8', '#0f1715']);
+    // The ground each canvas paints over its basemap's `background-color`
+    assert.deepEqual([light, dark], ['#dce3e0', '#0f1715']);
   });
 });

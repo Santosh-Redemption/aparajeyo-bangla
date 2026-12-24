@@ -1,8 +1,8 @@
 import { LngLatBounds, type LayerSpecification } from 'maplibre-gl';
 import { formatAlertBadgeLabel } from '@/lib/alerts';
 import { formatNumber } from '@/i18n/map';
-import { MAP_TOKENS } from '@/styles/mapTokens';
 import { DARK_CANVAS } from './darkCanvas';
+import { LIGHT_CANVAS } from './lightCanvas';
 import type { DistrictSummary } from '@/types';
 import type { MapLayerContext } from './types';
 
@@ -307,9 +307,9 @@ export function buildExteriorVeilCollection(
 }
 
 /**
- * Softens the basemap beyond the land border. The colour is exactly the basemap ground (Positron and
- * Dark Matter `background-color`), so only roads, rivers and labels fade and the legs that run across
- * neighbouring land never read as an edge.
+ * Softens the basemap beyond the land border. The colour is exactly the ground each canvas paints
+ * (`background-color`), so only what lies on it fades and the legs that run across neighbouring land
+ * never read as an edge.
  */
 export function buildExteriorVeilLayer(ctx: MapLayerContext): LayerSpecification {
   const isDark = ctx.theme === 'dark';
@@ -318,8 +318,8 @@ export function buildExteriorVeilLayer(ctx: MapLayerContext): LayerSpecification
     type: 'fill',
     source: EXTERIOR_VEIL_SOURCE_ID,
     paint: {
-      'fill-color': isDark ? DARK_CANVAS.outside : '#fafaf8',
-      'fill-opacity': isDark ? 0.68 : 0.7,
+      'fill-color': isDark ? DARK_CANVAS.outside : LIGHT_CANVAS.outside,
+      'fill-opacity': 0.68,
       'fill-antialias': false,
     },
   };
@@ -429,11 +429,9 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
       type: 'line',
       source: 'bangladesh-districts',
       paint: {
-        'line-color': isDark ? DARK_CANVAS.border : 'rgba(30, 41, 59, 0.48)',
-        'line-width': 1.1,
-        ...(isDark && {
-          'line-opacity': ['interpolate', ['linear'], ['zoom'], 5, 0.55, 7, 0.75, 9, 1],
-        }),
+        'line-color': isDark ? DARK_CANVAS.border : LIGHT_CANVAS.border,
+        'line-width': isDark ? 1.1 : ['interpolate', ['linear'], ['zoom'], 5, 0.5, 6.5, 0.8, 9, 1.2],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 5, 0.55, 7, 0.75, 9, 1],
       },
     } as LayerSpecification,
 
@@ -447,8 +445,10 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
         'line-join': 'round',
       },
       paint: {
-        'line-color': isDark ? DARK_CANVAS.text : '#005a43',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 5.5, 1.75, 8, 2.0, 12, 2.2],
+        'line-color': isDark ? DARK_CANVAS.text : LIGHT_CANVAS.text,
+        'line-width': isDark
+          ? ['interpolate', ['linear'], ['zoom'], 5.5, 1.75, 8, 2.0, 12, 2.2]
+          : ['interpolate', ['linear'], ['zoom'], 5, 1.4, 6.5, 2, 8, 2.25],
       },
     } as LayerSpecification,
 
@@ -459,7 +459,7 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
       source: 'bangladesh-districts',
       filter: ['==', ['get', 'district_code'], ctx.hoveredDistrictCode || ''],
       paint: {
-        'line-color': isDark ? DARK_CANVAS.brand : '#0284c7',
+        'line-color': isDark ? DARK_CANVAS.brand : LIGHT_CANVAS.brand,
         'line-width': 2.0,
       },
     } as LayerSpecification,
@@ -471,7 +471,7 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
       source: 'bangladesh-districts',
       filter: ['==', ['get', 'district_code'], ctx.selectedDistrictCode || ''],
       paint: {
-        'fill-color': isDark ? DARK_CANVAS.text : MAP_TOKENS.light.selectionRing,
+        'fill-color': isDark ? DARK_CANVAS.text : LIGHT_CANVAS.text,
         'fill-opacity': 0.1,
       },
     } as LayerSpecification,
@@ -483,7 +483,7 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
       source: 'bangladesh-districts',
       filter: ['==', ['get', 'district_code'], ctx.selectedDistrictCode || ''],
       paint: {
-        'line-color': isDark ? DARK_CANVAS.text : MAP_TOKENS.light.selectionRing,
+        'line-color': isDark ? DARK_CANVAS.text : LIGHT_CANVAS.text,
         'line-width': 2.5,
       },
     } as LayerSpecification,

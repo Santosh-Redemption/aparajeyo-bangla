@@ -2,6 +2,7 @@ import type { ExpressionSpecification, LayerSpecification } from 'maplibre-gl';
 import type { WeatherUiMetric } from '@/lib/weatherUi';
 import type { Theme } from '@/types';
 import { DARK_CANVAS } from './darkCanvas';
+import { LIGHT_CANVAS } from './lightCanvas';
 import type { MapLayerContext } from './types';
 
 export const WEATHER_LAYER_IDS = [
@@ -121,7 +122,7 @@ export function buildWeatherFillOpacityExpression(
 }
 
 export function getWeatherOutlineColor(theme: Theme): string {
-  return theme === 'dark' ? `${DARK_CANVAS.border}66` : 'rgba(15, 23, 42, 0.34)';
+  return theme === 'dark' ? `${DARK_CANVAS.border}66` : `${LIGHT_CANVAS.border}66`;
 }
 
 /**

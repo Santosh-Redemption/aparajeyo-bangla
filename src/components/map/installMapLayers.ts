@@ -5,6 +5,15 @@ import {
   darkWaterColor,
 } from './layers/darkCanvas';
 import {
+  LIGHT_RIVER_COURSES_LAYER_ID,
+  LIGHT_WATER_LAYERS,
+  LIGHT_WATER_NAMES,
+  LIGHT_WATER_NAMES_SOURCE_ID,
+  LIGHT_WATER_NAME_LAYER_IDS,
+  buildLightBasemapLayers,
+  lightWaterColor,
+} from './layers/lightCanvas';
+import {
   ALERT_PIN_LAYER_IDS,
   ALERT_PIN_SOURCE_OPTIONS,
   DEVELOPING_EVENT_DISTRICT_LAYER_IDS,
@@ -90,6 +99,7 @@ export const CUSTOM_MAP_LAYER_IDS = [
   'districts-hit',
   ...WEATHER_LAYER_IDS,
   'districts-explored-fill',
+  LIGHT_RIVER_COURSES_LAYER_ID,
   'districts-outline',
   'bangladesh-country-border',
   'districts-hover-outline',
@@ -99,6 +109,7 @@ export const CUSTOM_MAP_LAYER_IDS = [
   'districts-alert-outline',
   'districts-alert-badge',
   ...ALERT_PIN_LAYER_IDS,
+  ...LIGHT_WATER_NAME_LAYER_IDS,
   'civic-labels',
   ...FOOD_LAYER_IDS,
   ...TRAVEL_LAYER_IDS,
@@ -154,10 +165,22 @@ export function buildTransformedStyle(
   data: MapDataSnapshot
 ): StyleSpecification {
   try {
+    const overlays = buildAllMapLayers(ctx);
+    // Dark keeps the veil above the basemap labels; light slips it under them
+    const layers =
+      ctx.theme === 'dark'
+        ? [...buildDarkBasemapLayers(nextStyle.layers, ctx), ...overlays]
+        : [
+            ...buildLightBasemapLayers(nextStyle.layers, ctx, overlays[0]),
+            ...overlays.slice(1),
+          ];
     return {
       ...nextStyle,
       sources: {
         ...nextStyle.sources,
+        ...(ctx.theme === 'light' && {
+          [LIGHT_WATER_NAMES_SOURCE_ID]: { type: 'geojson', data: LIGHT_WATER_NAMES },
+        }),
         'bangladesh-districts': {
           type: 'geojson',
           data: data.districts || EMPTY_GEOJSON,
@@ -201,12 +224,7 @@ export function buildTransformedStyle(
           data: data.developingEventTrajectory || EMPTY_GEOJSON,
         },
       },
-      layers: [
-        ...(ctx.theme === 'dark'
-          ? buildDarkBasemapLayers(nextStyle.layers, ctx)
-          : nextStyle.layers),
-        ...buildAllMapLayers(ctx),
-      ],
+      layers,
     } as StyleSpecification;
   } catch (err) {
     console.error('[Aparajeyo transformStyle error]', err);
@@ -237,9 +255,16 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     Boolean(ctx.showExploredLayer) && !showWeather && exploredSlugs.length > 0;
 
   // Follows the Weather layer, which changes without a new style
-  if (ctx.theme === 'dark') {
-    for (const [id, property] of DARK_WATER_LAYERS) {
-      if (map.getLayer(id)) map.setPaintProperty(id, property, darkWaterColor(ctx));
+  const [waterLayers, waterColor] =
+    ctx.theme === 'dark'
+      ? [DARK_WATER_LAYERS, darkWaterColor(ctx)]
+      : [LIGHT_WATER_LAYERS, lightWaterColor(ctx)];
+  for (const [id, property] of waterLayers) {
+    if (map.getLayer(id)) map.setPaintProperty(id, property, waterColor);
+  }
+  for (const id of LIGHT_WATER_NAME_LAYER_IDS) {
+    if (map.getLayer(id)) {
+      map.setLayoutProperty(id, 'text-field', ['get', ctx.language === 'bn' ? 'bn' : 'en']);
     }
   }
 
@@ -1242,6 +1267,10 @@ export function installMapLayers(
       type: 'geojson',
       data: borderData,
     });
+  }
+
+  if (ctx.theme === 'light' && !map.getSource(LIGHT_WATER_NAMES_SOURCE_ID)) {
+    map.addSource(LIGHT_WATER_NAMES_SOURCE_ID, { type: 'geojson', data: LIGHT_WATER_NAMES });
   }
 
   if (!map.getSource(EXTERIOR_VEIL_SOURCE_ID)) {

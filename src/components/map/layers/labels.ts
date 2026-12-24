@@ -1,4 +1,5 @@
 import { DARK_CANVAS } from './darkCanvas';
+import { LIGHT_CANVAS } from './lightCanvas';
 import type { LayerSpecification } from 'maplibre-gl';
 import type { MapLayerContext } from './types';
 
@@ -22,8 +23,8 @@ export function buildLabelLayers(ctx: MapLayerContext): LayerSpecification[] {
         'text-optional': true,
       },
       paint: {
-        'text-color': isDark ? DARK_CANVAS.text : 'rgba(15, 23, 42, 0.95)',
-        'text-halo-color': isDark ? DARK_CANVAS.land : '#ffffff',
+        'text-color': isDark ? DARK_CANVAS.text : LIGHT_CANVAS.text,
+        'text-halo-color': isDark ? DARK_CANVAS.land : LIGHT_CANVAS.land,
         'text-halo-width': 1.5,
       },
     } as LayerSpecification,

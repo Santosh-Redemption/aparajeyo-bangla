@@ -8,6 +8,7 @@ import {
 import { NEWS_PIN_LAYER_IDS } from './news';
 import { WEATHER_LAYER_IDS } from './weather';
 import { buildExteriorVeilLayer } from './districts';
+import { buildLightRiverCoursesLayer, buildLightWaterNameLayers } from './lightCanvas';
 import type { MapLayerContext } from './types';
 
 export * from './types';
@@ -27,7 +28,23 @@ export * from './pinGrouping';
  * outside-veil (basemap only) -> districts-hit -> weather -> outlines -> selection -> event-affected-districts -> alerts (district + pins) -> place labels -> food -> travel -> news -> event story trajectory/markers.
  */
 export function buildAllMapLayers(ctx: MapLayerContext): LayerSpecification[] {
-  return [buildExteriorVeilLayer(ctx), ...buildOverlayLayers(ctx)];
+  const layers = [buildExteriorVeilLayer(ctx), ...buildOverlayLayers(ctx)];
+  return ctx.theme === 'light' ? withWaterNames(layers, ctx) : layers;
+}
+
+/** River courses go under the district lines, water and neighbour names just under ours. */
+function withWaterNames(
+  layers: LayerSpecification[],
+  ctx: MapLayerContext
+): LayerSpecification[] {
+  const result = [...layers];
+  const before = (id: string, added: LayerSpecification[]) => {
+    const at = result.findIndex((l) => l.id === id);
+    result.splice(at < 0 ? result.length : at, 0, ...added);
+  };
+  before('districts-outline', [buildLightRiverCoursesLayer(ctx)]);
+  before('civic-labels', buildLightWaterNameLayers(ctx));
+  return result;
 }
 
 function buildOverlayLayers(ctx: MapLayerContext): LayerSpecification[] {

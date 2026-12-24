@@ -12,7 +12,7 @@ import {
   type SimpleStorageLike,
 } from '../../src/lib/panelHelpers';
 import { buildDistrictBaseLayers } from '../../src/components/map/layers';
-import { MAP_TOKENS } from '../../src/styles/mapTokens';
+import { LIGHT_CANVAS } from '../../src/components/map/layers/lightCanvas';
 
 function createMemStorage(): SimpleStorageLike {
   const map = new Map<string, string>();
@@ -103,8 +103,8 @@ describe('Panel data sanitization and formatting (Chunk 11)', () => {
       paint?: Record<string, unknown>;
     };
     assert.equal(fill?.paint?.['fill-opacity'], 0.1);
-    assert.equal(fill?.paint?.['fill-color'], MAP_TOKENS.light.selectionRing);
+    assert.equal(fill?.paint?.['fill-color'], LIGHT_CANVAS.text);
     assert.equal(outline?.paint?.['line-width'], 2.5);
-    assert.equal(outline?.paint?.['line-color'], MAP_TOKENS.light.selectionRing);
+    assert.equal(outline?.paint?.['line-color'], LIGHT_CANVAS.text);
   });
 });
