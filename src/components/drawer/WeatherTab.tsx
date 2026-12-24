@@ -120,6 +120,42 @@ function WmoWeatherGlyph({ code, isDay }: { code: number; isDay: boolean }) {
   });
 }
 
+/** Shown instead of a forecast when there is no live or cached one. Never shows numbers. */
+export function WeatherUnavailable({
+  language,
+  onRetry,
+  className,
+}: {
+  language: Language;
+  onRetry: () => void;
+  className?: string;
+}) {
+  return (
+    <div data-testid="district-weather-error" className={cn(className, 'space-y-3 p-5 text-center')}>
+      <p className="text-sm font-medium text-[var(--hud-text)]">
+        {t('weather.unavailable', language)}
+      </p>
+      <p
+        className={cn(
+          'text-xs text-[var(--hud-text-muted)]',
+          language === 'bn' ? 'leading-[1.65]' : 'leading-relaxed'
+        )}
+      >
+        {t('weather.bmdReference', language)}
+      </p>
+      <button
+        type="button"
+        data-testid="district-weather-retry"
+        onClick={onRetry}
+        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+      >
+        <RefreshCw size={13} aria-hidden="true" />
+        <span>{t('weather.retry', language)}</span>
+      </button>
+    </div>
+  );
+}
+
 /**
  * District Weather Panel (`WeatherTab` inside `DistrictPanelV2`).
  * Fetches full 48h district forecast via `weatherClient.getDistrictWeather(pcode)`,
@@ -230,23 +266,11 @@ export function WeatherTab({ districtPcode }: WeatherTabProps) {
 
   if (failed || !detail) {
     return (
-      <div
-        data-testid="district-weather-error"
-        className={cn(cardClass, 'space-y-3 p-5 text-center')}
-      >
-        <p className="text-sm font-medium text-[var(--hud-text)]">
-          {t('weather.unavailable', language)}
-        </p>
-        <button
-          type="button"
-          data-testid="district-weather-retry"
-          onClick={() => setRetrySeq((n) => n + 1)}
-          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 cursor-pointer"
-        >
-          <RefreshCw size={13} aria-hidden="true" />
-          <span>{t('weather.retry', language)}</span>
-        </button>
-      </div>
+      <WeatherUnavailable
+        language={language}
+        onRetry={() => setRetrySeq((n) => n + 1)}
+        className={cardClass}
+      />
     );
   }
 

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { HeroFeaturedSignal, HeroSignalId, Language } from '@/types';
 import { cn } from '@/lib/utils';
 import type { ProcessedDistrict } from './heroGeo';
+import { createRenderLoop } from './renderLoop';
 
 interface HeroCivicCanvasProps {
   districts: ProcessedDistrict[];
@@ -47,6 +48,13 @@ interface HoveredTooltip {
   x: number;
   y: number;
 }
+
+const MAX_PIXEL_RATIO = 1.5;
+/** Full frame rate windows: the assembly intro, and settling after a change or a pointer move. */
+const INTRO_MS = 4000;
+const SETTLE_MS = 1500;
+/** Idle breathing and halo drift are slow enough to draw at half rate. */
+const AMBIENT_INTERVAL_MS = 1000 / 30;
 
 function seeded01(index: number, salt: number): number {
   const x = Math.sin((index + 1) * 12.9898 + salt * 78.233) * 43758.5453;
@@ -100,6 +108,7 @@ export default function HeroCivicCanvas({
 
   const startTimeRef = useRef<number>(0);
   const hoveredCodeRef = useRef<string | null>(null);
+  const wakeRef = useRef<(durationMs: number) => void>(() => {});
 
   useEffect(() => {
     latestRef.current = {
@@ -109,12 +118,14 @@ export default function HeroCivicCanvas({
       onSelectSignal,
       onInspectDistrict,
     };
+    wakeRef.current(SETTLE_MS);
   }, [signals, activeSignalId, isDark, onSelectSignal, onInspectDistrict]);
 
   // Replay choreography cleanly on demand without re-creating WebGL buffers
   useEffect(() => {
     if (replayNonce > 0) {
       startTimeRef.current = performance.now();
+      wakeRef.current(INTRO_MS);
     }
   }, [replayNonce]);
 
@@ -122,7 +133,8 @@ export default function HeroCivicCanvas({
     const container = mountRef.current;
     if (!container || districts.length === 0) return;
 
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let reducedMotion = motionQuery.matches;
     const width = container.clientWidth || 1;
     const height = container.clientHeight || 1;
 
@@ -138,10 +150,12 @@ export default function HeroCivicCanvas({
       return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Refreshed only on active frames: idle breathing is too small to move a shadow visibly.
+    renderer.shadowMap.autoUpdate = false;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
     renderer.domElement.style.display = 'block';
@@ -410,6 +424,7 @@ export default function HeroCivicCanvas({
       targetMouse.x = pointerNdc.x;
       targetMouse.y = pointerNdc.y;
       targetMouse.active = true;
+      wakeRef.current(SETTLE_MS);
     };
 
     const handlePointerLeave = () => {
@@ -417,6 +432,7 @@ export default function HeroCivicCanvas({
       targetMouse.y = 0;
       targetMouse.active = false;
       pointerNdc.set(-99, -99);
+      wakeRef.current(SETTLE_MS);
       if (hoveredCodeRef.current !== null) {
         hoveredCodeRef.current = null;
         setHovered(null);
@@ -462,8 +478,9 @@ export default function HeroCivicCanvas({
       viewH = container.clientHeight || 1;
       camera.aspect = viewW / viewH;
       camera.updateProjectionMatrix();
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
       renderer.setSize(viewW, viewH);
+      wakeRef.current(SETTLE_MS);
     };
     const ro = new ResizeObserver(handleResize);
     ro.observe(container);
@@ -485,9 +502,10 @@ export default function HeroCivicCanvas({
     const lookTarget = new THREE.Vector3();
 
     startTimeRef.current = performance.now();
-    let rafId = 0;
+    // Under reduced motion there is one frame per change, so easing jumps straight to its target.
+    const ease = (factor: number) => (reducedMotion ? 1 : factor);
 
-    const tick = (now: number) => {
+    const drawFrame = (now: number, active: boolean) => {
       const elapsed = reducedMotion ? 10 : Math.max(0, (now - startTimeRef.current) / 1000);
 
       const {
@@ -524,8 +542,8 @@ export default function HeroCivicCanvas({
       camera.lookAt(lookTarget);
 
       // Smooth damped pointer parallax (±5° = ±0.087 rad) + subtle active district tilt
-      smoothMouse.x += (targetMouse.x - smoothMouse.x) * 0.05;
-      smoothMouse.y += (targetMouse.y - smoothMouse.y) * 0.05;
+      smoothMouse.x = reducedMotion ? 0 : smoothMouse.x + (targetMouse.x - smoothMouse.x) * 0.05;
+      smoothMouse.y = reducedMotion ? 0 : smoothMouse.y + (targetMouse.y - smoothMouse.y) * 0.05;
 
       const activeTiltY = activeRuntime ? -activeRuntime.centroid2D[0] * 0.015 : 0;
       const activeTiltX = activeRuntime ? activeRuntime.centroid2D[1] * 0.015 : 0;
@@ -568,9 +586,9 @@ export default function HeroCivicCanvas({
           }
         } else if (hitCode) {
           setHovered((prev) =>
-            prev
+            prev && (prev.x !== pointerScreen.x || prev.y !== pointerScreen.y)
               ? { ...prev, x: pointerScreen.x, y: pointerScreen.y }
-              : null
+              : prev
           );
         }
         container.style.cursor = hitCode ? 'pointer' : 'default';
@@ -618,7 +636,7 @@ export default function HeroCivicCanvas({
             ? 0.09
             : 0;
 
-        rt.currentLift += (targetLift - rt.currentLift) * 0.12;
+        rt.currentLift += (targetLift - rt.currentLift) * ease(0.12);
 
         const breathing =
           p >= 0.99 && !reducedMotion
@@ -639,13 +657,13 @@ export default function HeroCivicCanvas({
           tmpSeamTarget.copy(isCrit ? crimsonColor : emeraldColor).multiplyScalar(0.65);
           tmpEmissiveTarget.copy(isCrit ? crimsonColor : emeraldColor);
           const pulse = reducedMotion ? 0.25 : 0.22 + Math.sin(elapsed * 3.0) * 0.08;
-          rt.topMat.emissive.lerp(tmpEmissiveTarget, 0.14);
-          rt.topMat.emissiveIntensity += (pulse - rt.topMat.emissiveIntensity) * 0.14;
+          rt.topMat.emissive.lerp(tmpEmissiveTarget, ease(0.14));
+          rt.topMat.emissiveIntensity += (pulse - rt.topMat.emissiveIntensity) * ease(0.14);
         } else if (isHovered) {
           tmpColorTarget.copy(dark ? hoverDarkColor : hoverLightColor);
           tmpSeamTarget.copy(emeraldColor).multiplyScalar(0.65);
-          rt.topMat.emissive.lerp(emeraldColor, 0.16);
-          rt.topMat.emissiveIntensity += (0.18 - rt.topMat.emissiveIntensity) * 0.16;
+          rt.topMat.emissive.lerp(emeraldColor, ease(0.16));
+          rt.topMat.emissiveIntensity += (0.18 - rt.topMat.emissiveIntensity) * ease(0.16);
         } else {
           tmpColorTarget.copy(dark ? darkBaseColor : lightBaseColor);
           tmpSeamTarget.copy(dark ? darkSeamColor : lightSeamColor);
@@ -655,12 +673,12 @@ export default function HeroCivicCanvas({
             p > 0.85 && p < 1.0
               ? Math.sin(((p - 0.85) / 0.15) * Math.PI) * 0.42
               : 0;
-          rt.topMat.emissive.lerp(lockFlash > 0.01 ? emeraldColor : blackColor, 0.2);
-          rt.topMat.emissiveIntensity += (lockFlash - rt.topMat.emissiveIntensity) * 0.2;
+          rt.topMat.emissive.lerp(lockFlash > 0.01 ? emeraldColor : blackColor, ease(0.2));
+          rt.topMat.emissiveIntensity += (lockFlash - rt.topMat.emissiveIntensity) * ease(0.2);
         }
 
-        rt.topMat.color.lerp(tmpColorTarget, 0.12);
-        rt.seamMat.color.lerp(tmpSeamTarget, 0.12);
+        rt.topMat.color.lerp(tmpColorTarget, ease(0.12));
+        rt.seamMat.color.lerp(tmpSeamTarget, ease(0.12));
       }
 
       mapPivot.updateMatrixWorld();
@@ -689,14 +707,45 @@ export default function HeroCivicCanvas({
         pinEl.style.pointerEvents = pinFade > 0.5 ? 'auto' : 'none';
       }
 
+      renderer.shadowMap.needsUpdate = active;
       renderer.render(scene, camera);
-      rafId = requestAnimationFrame(tick);
     };
 
-    rafId = requestAnimationFrame(tick);
+    // 9. Draw only while on screen in a visible tab
+    const loop = createRenderLoop({
+      render: drawFrame,
+      requestFrame: (callback) => requestAnimationFrame(callback),
+      cancelFrame: (id) => cancelAnimationFrame(id),
+      now: () => performance.now(),
+      ambientIntervalMs: AMBIENT_INTERVAL_MS,
+    });
+    wakeRef.current = loop.wake;
+
+    let inView = true;
+    const syncVisibility = () => loop.setVisible(inView && !document.hidden);
+    const io = new IntersectionObserver((entries) => {
+      inView = entries[entries.length - 1].isIntersecting;
+      syncVisibility();
+    });
+    io.observe(container);
+    document.addEventListener('visibilitychange', syncVisibility);
+
+    const handleMotionChange = () => {
+      reducedMotion = motionQuery.matches;
+      loop.setReducedMotion(reducedMotion);
+    };
+    motionQuery.addEventListener('change', handleMotionChange);
+
+    loop.setReducedMotion(reducedMotion);
+    syncVisibility();
+    loop.wake(INTRO_MS);
 
     return () => {
-      cancelAnimationFrame(rafId);
+      wakeRef.current = () => {};
+      loop.dispose();
+      io.disconnect();
+      document.removeEventListener('visibilitychange', syncVisibility);
+      motionQuery.removeEventListener('change', handleMotionChange);
       ro.disconnect();
       container.removeEventListener('pointermove', handlePointerMove);
       container.removeEventListener('pointerleave', handlePointerLeave);

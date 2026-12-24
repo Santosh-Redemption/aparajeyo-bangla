@@ -1035,8 +1035,8 @@ export default function BangladeshMap() {
     const ensureInstalled = () => {
       installMapLayers(map, getLayerContext(), getDataSnapshot());
     };
+    // Not on `idle`: re-syncing there repaints the map, which goes idle again, for ever.
     map.on('style.load', ensureInstalled);
-    map.on('idle', ensureInstalled);
 
     // Initial district GeoJSON & summaries fetch
     map.on('load', async () => {

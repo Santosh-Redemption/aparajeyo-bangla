@@ -280,6 +280,8 @@ export interface MapState {
   weatherHour: number | null;
   weatherOverlay: WeatherOverlayResponse | null;
   weatherStatus: WeatherStatus;
+  /** Bumped by Retry to load the weather overlay again. */
+  weatherReloadSeq: number;
 
   // v2 actions
   setLens: (lens: MapLens) => void;
@@ -416,6 +418,7 @@ export interface MapState {
   setWeatherHour: (hour: number | null) => void;
   setWeatherOverlay: (payload: WeatherOverlayResponse | null) => void;
   setWeatherStatus: (patch: Partial<WeatherStatus>) => void;
+  retryWeather: () => void;
 }
 
 // Calm first-visit defaults (SPEC.md §2.1 & Chunk 4)
@@ -680,6 +683,7 @@ export const useMapStore = create<MapState>((set, get) => ({
   weatherMetric: 'rain',
   weatherHour: null,
   weatherOverlay: null,
+  weatherReloadSeq: 0,
   weatherStatus: {
     loading: false,
     source: null,
@@ -2190,6 +2194,7 @@ export const useMapStore = create<MapState>((set, get) => ({
   setWeatherMetric: (weatherMetric) => set({ weatherMetric }),
   setWeatherHour: (weatherHour) => set({ weatherHour }),
   setWeatherOverlay: (weatherOverlay) => set({ weatherOverlay }),
+  retryWeather: () => set((state) => ({ weatherReloadSeq: state.weatherReloadSeq + 1 })),
   setWeatherStatus: (patch) =>
     set((state) => ({
       weatherStatus: { ...state.weatherStatus, ...patch },

@@ -32,19 +32,23 @@ export function subscribeWeatherFallback(listener: FallbackListener): () => void
 }
 
 let singleton: WeatherService | null = null;
-let singletonBaseUrl: string | null | undefined = undefined;
+let singletonKey: string | undefined = undefined;
 
 /**
  * Single browser-tab WeatherService instance owning its 64-LRU ETag & stale-if-error cache.
- * Falls back cleanly to the 64-district deterministic mock when `NEXT_PUBLIC_WEATHER_API_BASE_URL`
- * is unset or temporarily unreachable.
+ * Outside production, falls back to the 64-district deterministic mock when
+ * `NEXT_PUBLIC_WEATHER_API_BASE_URL` is unset or unreachable. Production never invents a forecast:
+ * it serves a cached one if it has it, and otherwise fails.
  */
 export function getWeatherService(): WeatherService {
   const baseUrl = resolveWeatherApiBaseUrl();
-  if (!singleton || singletonBaseUrl !== baseUrl) {
-    singletonBaseUrl = baseUrl;
+  const allowMockFallback = process.env.NODE_ENV !== 'production';
+  const key = `${allowMockFallback}|${baseUrl ?? ''}`;
+  if (!singleton || singletonKey !== key) {
+    singletonKey = key;
     singleton = createWeatherService({
       baseUrl,
+      allowMockFallback,
       onStale: ({ url, error }) => {
         for (const listener of staleListeners) {
           listener({ url, code: error.code, error });

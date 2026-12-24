@@ -471,6 +471,14 @@ export const MAP_COPY = {
     bn: 'এই জেলার আবহাওয়ার পূর্বাভাস লোড করা যায়নি।',
   },
   'weather.retry': { en: 'Retry', bn: 'আবার চেষ্টা করুন' },
+  'weather.forecastUnavailable': {
+    en: 'Forecast unavailable right now.',
+    bn: 'পূর্বাভাস এখন পাওয়া যাচ্ছে না।',
+  },
+  'weather.bmdReference': {
+    en: 'For official forecasts, check the Bangladesh Meteorological Department (BMD).',
+    bn: 'আনুষ্ঠানিক পূর্বাভাসের জন্য বাংলাদেশ আবহাওয়া অধিদপ্তর (বিএমডি) দেখুন।',
+  },
   'weather.legendRainTitle': {
     en: 'Hourly Rain (mm/h)',
     bn: 'ঘণ্টাপ্রতি বৃষ্টিপাত (মিমি/ঘণ্টা)',

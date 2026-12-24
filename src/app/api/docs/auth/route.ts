@@ -4,6 +4,7 @@ import {
   createSessionToken,
   DOCS_SESSION_COOKIE,
   getAdminSessionFromRequest,
+  isDocsAuthConfigured,
   verifyAdminCredentials,
 } from '@/features/docs/server/auth';
 
@@ -18,6 +19,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (!isDocsAuthConfigured()) {
+    return NextResponse.json({ error: 'Admin sign-in is unavailable.' }, { status: 503 });
+  }
   try {
     const json = await request.json();
     const parsed = loginSchema.safeParse(json);

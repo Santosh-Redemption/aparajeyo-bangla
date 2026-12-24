@@ -852,26 +852,27 @@ const defaultEmergency = [
   { label: 'Shastho Batayon', labelBn: 'স্বাস্থ্য বাতায়ন', number: '16263' },
 ];
 
+// No public notices here: this data is sample data, and a made-up civic notice reads as real.
 export const civicInfoMap: Record<string, CivicInfo> = {
   dhaka: {
     districtCode: 'dhaka', overviewEn: 'Dhaka is the capital and largest city of Bangladesh, serving as the economic, political, and cultural center of the country. It is one of the most densely populated cities in the world.',
     overviewBn: 'ঢাকা বাংলাদেশের রাজধানী ও বৃহত্তম শহর। এটি দেশের অর্থনৈতিক, রাজনৈতিক ও সাংস্কৃতিক কেন্দ্র।',
     emergencyNumbers: defaultEmergency,
-    notices: [{ titleEn: 'Water supply maintenance Nov 20-21', titleBn: 'নভেম্বর ২০-২১ পানি সরবরাহ রক্ষণাবেক্ষণ', date: '2026-11-18' }, { titleEn: 'DNCC mosquito fogging schedule updated', titleBn: 'ডিএনসিসি মশা নিধন সময়সূচি আপডেট', date: '2026-11-17' }],
+    notices: [],
     adminInfo: [{ labelEn: 'DC Office', labelBn: 'ডিসি অফিস', value: 'Dhaka DC', valueBn: 'ঢাকা ডিসি' }, { labelEn: 'Division', labelBn: 'বিভাগ', value: 'Dhaka', valueBn: 'ঢাকা' }, { labelEn: 'Area', labelBn: 'আয়তন', value: '1,463 km²', valueBn: '১,৪৬৩ বর্গ কিমি' }],
   },
   chattogram: {
     districtCode: 'chattogram', overviewEn: 'Chattogram is Bangladesh\'s main seaport city and the second-largest city. It is a major commercial and industrial hub.',
     overviewBn: 'চট্টগ্রাম বাংলাদেশের প্রধান সমুদ্র বন্দর নগরী এবং দ্বিতীয় বৃহত্তম শহর।',
     emergencyNumbers: defaultEmergency,
-    notices: [{ titleEn: 'Port operations schedule for November', titleBn: 'নভেম্বরের বন্দর কার্যক্রম সময়সূচি', date: '2026-11-15' }],
+    notices: [],
     adminInfo: [{ labelEn: 'DC Office', labelBn: 'ডিসি অফিস', value: 'Chattogram DC', valueBn: 'চট্টগ্রাম ডিসি' }, { labelEn: 'Division', labelBn: 'বিভাগ', value: 'Chattogram', valueBn: 'চট্টগ্রাম' }, { labelEn: 'Area', labelBn: 'আয়তন', value: '5,283 km²', valueBn: '৫,২৮৩ বর্গ কিমি' }],
   },
   sylhet: {
     districtCode: 'sylhet', overviewEn: 'Sylhet is known for its tea gardens, natural beauty, and significant expatriate population. It is a major spiritual and cultural center.',
     overviewBn: 'সিলেট চা বাগান, প্রাকৃতিক সৌন্দর্য এবং উল্লেখযোগ্য প্রবাসী জনগোষ্ঠীর জন্য পরিচিত।',
     emergencyNumbers: defaultEmergency,
-    notices: [{ titleEn: 'Flood relief distribution centers active', titleBn: 'বন্যা ত্রাণ বিতরণ কেন্দ্র সক্রিয়', date: '2026-11-19' }],
+    notices: [],
     adminInfo: [{ labelEn: 'DC Office', labelBn: 'ডিসি অফিস', value: 'Sylhet DC', valueBn: 'সিলেট ডিসি' }, { labelEn: 'Division', labelBn: 'বিভাগ', value: 'Sylhet', valueBn: 'সিলেট' }, { labelEn: 'Area', labelBn: 'আয়তন', value: '3,490 km²', valueBn: '৩,৪৯০ বর্গ কিমি' }],
   },
 };

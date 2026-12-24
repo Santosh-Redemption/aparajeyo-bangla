@@ -6,6 +6,7 @@ import { getDataStatus } from '@/config/dataStatus';
 import { t } from '@/i18n/map';
 import {
   formatBstHourLabel,
+  isWeatherForecastUnavailable,
   resolveWeatherSlotIndex,
   slotIndexToBstHour,
 } from '@/lib/weatherUi';
@@ -113,7 +114,12 @@ export function WeatherTimeBar({
       readoutText={formatBstHourLabel(activeBstHour, language)}
       readoutTestId="weather-time-readout"
       readoutHighlighted={!isNow}
-      errorText={weatherStatus.error}
+      // Phones have no filter strip to say this; never pass the raw load error through.
+      errorText={
+        isMobile && isWeatherForecastUnavailable(weatherOverlay, weatherStatus)
+          ? t('weather.forecastUnavailable', language)
+          : null
+      }
     />
   );
 }

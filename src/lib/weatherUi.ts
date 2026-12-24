@@ -114,3 +114,11 @@ export function getWmoLucideIcon(code: number, isDay = true): LucideIcon {
   if (code >= 95) return CloudLightning;
   return Cloud;
 }
+
+/** A load failed and there is nothing real to show (no live or cached overlay). */
+export function isWeatherForecastUnavailable(
+  overlay: unknown,
+  status: { loading: boolean; error: string | null }
+): boolean {
+  return !overlay && !status.loading && Boolean(status.error);
+}

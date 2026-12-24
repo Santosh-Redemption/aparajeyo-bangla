@@ -236,7 +236,8 @@ NEXT_PUBLIC_FOOD_API_BASE_URL=http://127.0.0.1:8002
 NEXT_PUBLIC_CHAT_API_BASE_URL=http://localhost:8003
 NEXT_PUBLIC_WEATHER_API_BASE_URL=http://127.0.0.1:8004
 
-# Optional: /docs Admin & Super Admin CMS keys
+# /docs Admin & Super Admin CMS keys. All three are required in production, where a missing one
+# turns sign-in off. Local development has built-in defaults.
 # DOCS_SUPER_ADMIN_KEY=
 # DOCS_ADMIN_KEY=
 # DOCS_SESSION_SECRET=

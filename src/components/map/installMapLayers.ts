@@ -232,11 +232,48 @@ export function buildTransformedStyle(
   }
 }
 
+function isSameValue(current: unknown, next: unknown): boolean {
+  return current !== undefined && JSON.stringify(current) === JSON.stringify(next);
+}
+
+/**
+ * `syncMapLayerState` restates the whole map on every call, and each MapLibre setter requests a
+ * repaint even when the value is unchanged. This view of the map drops those no-op writes.
+ */
+function changedWritesOnly(map: MapLibreMap) {
+  return {
+    getLayer: (id: string) => map.getLayer(id),
+    getSource: (id: string) => map.getSource(id),
+    setPaintProperty: ((id: string, name: never, value: never) => {
+      if (!isSameValue(map.getPaintProperty?.(id, name), value)) {
+        map.setPaintProperty(id, name, value);
+      }
+    }) as (id: string, name: string, value: unknown) => void,
+    setLayoutProperty: ((id: string, name: never, value: never) => {
+      if (!isSameValue(map.getLayoutProperty?.(id, name), value)) {
+        map.setLayoutProperty(id, name, value);
+      }
+    }) as (id: string, name: string, value: unknown) => void,
+    setFilter: (id: string, filter: Parameters<MapLibreMap['setFilter']>[1]) => {
+      if (!isSameValue(map.getFilter?.(id), filter)) map.setFilter(id, filter);
+    },
+    setFeatureState: (
+      target: Parameters<MapLibreMap['setFeatureState']>[0],
+      state: Record<string, unknown>
+    ) => {
+      const current = map.getFeatureState?.(target) as Record<string, unknown> | undefined;
+      if (current && Object.entries(state).every(([key, value]) => current[key] === value)) return;
+      map.setFeatureState(target, state);
+    },
+  };
+}
+
 /**
  * Re-applies active layer visibility, language text-fields, district filters,
  * and food pin feature-states onto an already-installed map style.
  */
-export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void {
+export function syncMapLayerState(rawMap: MapLibreMap, ctx: MapLayerContext): void {
+  const map = changedWritesOnly(rawMap);
   const showAlerts = ctx.overlays.alerts;
   const showWeather = Boolean(ctx.overlays.weather);
   const weatherMetric = ctx.weatherMetric ?? 'rain';
@@ -249,7 +286,7 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
   const exploredSlugs = ctx.exploredDistrictSlugs ?? [];
 
   if (ctx.alertFeatures?.length) {
-    ensureAlertPinIconsForFeatures(map, ctx.alertFeatures, ctx.theme);
+    ensureAlertPinIconsForFeatures(rawMap, ctx.alertFeatures, ctx.theme);
   }
   const showExplored =
     Boolean(ctx.showExploredLayer) && !showWeather && exploredSlugs.length > 0;
@@ -322,13 +359,13 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
     );
   }
 
-  registerAlertBadgeIcons(map, ctx.theme);
-  registerFoodMapIcons(map, ctx.theme);
-  registerTravelMapIcons(map, ctx.theme);
-  registerFoodDirection3Icons(map, ctx.theme);
-  registerTravelDirection3Icons(map, ctx.theme);
-  registerAlertBaseIcons(map, ctx.theme);
-  registerNewsMapIcons(map, ctx.theme);
+  registerAlertBadgeIcons(rawMap, ctx.theme);
+  registerFoodMapIcons(rawMap, ctx.theme);
+  registerTravelMapIcons(rawMap, ctx.theme);
+  registerFoodDirection3Icons(rawMap, ctx.theme);
+  registerTravelDirection3Icons(rawMap, ctx.theme);
+  registerAlertBaseIcons(rawMap, ctx.theme);
+  registerNewsMapIcons(rawMap, ctx.theme);
 
   if (map.getLayer('districts-alert-outline')) {
     const outlineState = resolveV2AlertOutlineState(ctx);
@@ -1249,7 +1286,7 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
 /**
  * Idempotent installer: adds any missing custom sources and layers in canonical order,
  * pushes current GeoJSON snapshots if sources were missing, and re-applies store state.
- * Safe to invoke on initial load, `style.load`, `idle`, and after theme switches.
+ * Safe to invoke on initial load, `style.load`, and after theme switches.
  */
 export function installMapLayers(
   map: MapLibreMap,

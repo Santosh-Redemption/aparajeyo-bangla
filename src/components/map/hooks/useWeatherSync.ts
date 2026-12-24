@@ -52,6 +52,7 @@ export function useWeatherSync({
   const weatherHour = useMapStore((s) => s.weatherHour);
   const weatherOverlay = useMapStore((s) => s.weatherOverlay);
   const weatherSource = useMapStore((s) => s.weatherStatus.source);
+  const weatherReloadSeq = useMapStore((s) => s.weatherReloadSeq);
   const theme = useMapStore((s) => s.theme);
   const setWeatherOverlay = useMapStore((s) => s.setWeatherOverlay);
   const setWeatherStatus = useMapStore((s) => s.setWeatherStatus);
@@ -129,7 +130,14 @@ export function useWeatherSync({
       cancelled = true;
       unsub();
     };
-  }, [weatherOn, weatherOverlay, weatherSource, setWeatherOverlay, setWeatherStatus]);
+  }, [
+    weatherOn,
+    weatherOverlay,
+    weatherSource,
+    weatherReloadSeq,
+    setWeatherOverlay,
+    setWeatherStatus,
+  ]);
 
   // Index 64 districts by GeoJSON `district_code` slug once per overlay payload
   useEffect(() => {

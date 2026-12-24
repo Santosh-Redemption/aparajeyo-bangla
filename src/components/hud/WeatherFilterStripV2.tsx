@@ -1,10 +1,10 @@
 'use client';
 
 import React from 'react';
-import { CloudRain, Thermometer, X } from 'lucide-react';
+import { CloudRain, RefreshCw, Thermometer, X } from 'lucide-react';
 import { getDataStatus } from '@/config/dataStatus';
 import { t } from '@/i18n/map';
-import type { WeatherUiMetric } from '@/lib/weatherUi';
+import { isWeatherForecastUnavailable, type WeatherUiMetric } from '@/lib/weatherUi';
 import { useMapStore } from '@/store/useMapStore';
 import { Chip, HudSurface, ScrollRail } from '@/components/hud/primitives';
 
@@ -37,6 +37,8 @@ export default function WeatherFilterStripV2() {
   const weatherOn = useMapStore((s) => Boolean(s.overlays.weather));
   const weatherMetric = useMapStore((s) => s.weatherMetric);
   const weatherStatus = useMapStore((s) => s.weatherStatus);
+  const weatherOverlay = useMapStore((s) => s.weatherOverlay);
+  const retryWeather = useMapStore((s) => s.retryWeather);
   const language = useMapStore((s) => s.language);
   const setWeatherMetric = useMapStore((s) => s.setWeatherMetric);
   const setOverlay = useMapStore((s) => s.setOverlay);
@@ -46,6 +48,7 @@ export default function WeatherFilterStripV2() {
     return null;
   }
 
+  const unavailable = isWeatherForecastUnavailable(weatherOverlay, weatherStatus);
 
   return (
     <div
@@ -116,6 +119,29 @@ export default function WeatherFilterStripV2() {
           </span>
         )}
       </HudSurface>
+
+      {unavailable && (
+        <HudSurface
+          role="status"
+          data-testid="weather-unavailable-status"
+          className="mt-1.5 flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 text-xs"
+          style={{ borderRadius: 'var(--radius-hud-control)' }}
+        >
+          <span className="font-semibold text-[var(--hud-text)]">
+            {t('weather.forecastUnavailable', language)}
+          </span>
+          <span className="text-[var(--hud-text-muted)]">{t('weather.bmdReference', language)}</span>
+          <button
+            type="button"
+            data-testid="weather-unavailable-retry"
+            onClick={retryWeather}
+            className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 font-semibold text-[var(--map-brand)] hover:bg-slate-900/5 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)] dark:hover:bg-white/10"
+          >
+            <RefreshCw size={13} aria-hidden="true" />
+            <span>{t('weather.retry', language)}</span>
+          </button>
+        </HudSurface>
+      )}
     </div>
   );
 }
