@@ -21,6 +21,10 @@ import AlertBell from '@/components/hud/AlertBell';
 import CriticalAlertBanner from '@/components/hud/CriticalAlertBanner';
 import LensDock from '@/components/hud/LensDock';
 import LayersMenu from '@/components/hud/LayersMenu';
+import MapKeyV2, {
+  computeLeftRailOffsetPx,
+  hasActiveMapKey,
+} from '@/components/hud/MapKeyV2';
 import MapPanel from '@/components/hud/MapPanel';
 import PassportMenuItem from '@/components/hud/PassportMenuItem';
 import SearchComboboxV2 from '@/components/hud/SearchComboboxV2';
@@ -251,6 +255,7 @@ export default function MapHudV2({
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
+  const [mapKeyOpen, setMapKeyOpen] = useState(true);
   const [foodMoreOpen, setFoodMoreOpen] = useState(false);
   const [travelMoreOpen, setTravelMoreOpen] = useState(false);
   const [alertsMoreOpen, setAlertsMoreOpen] = useState(false);
@@ -756,9 +761,26 @@ export default function MapHudV2({
     ? `max(min(600px, ${chatRoomBelow(chatTopClear(`calc(var(--hud-top-column-bottom) + ${BOTTOM_STACK_GAP}px)`))}), min(320px, ${chatRoomBelow(chatTopClear('var(--hud-top-bar-bottom)'))}))`
     : `max(${CHAT_MIN_HEIGHT}px, min(600px, ${chatRoomBelow(chatTopClear('var(--hud-top-bar-bottom)'))}))`;
 
+  const hasDesktopMapKey =
+    !isMobile &&
+    hasActiveMapKey({
+      lens,
+      overlays,
+      alertsStatus,
+      newsStatus: getDataStatus('news'),
+    });
+  const effectiveMapKeyOpen = mapKeyOpen && !(isTablet && isAnyDrawerOpen);
+  const leftRailLeftPx = computeLeftRailOffsetPx({
+    isMobile,
+    hasKey: hasDesktopMapKey,
+    drawerExpanded: effectiveMapKeyOpen,
+    gutterPx,
+  });
+
   const rootStyle = {
     '--panel-inset-right': insets.panelInsetRightCss,
     '--sheet-inset-bottom': insets.sheetInsetBottomCss,
+    '--hud-left-rail-left': `${leftRailLeftPx}px`,
     // Where the right panel and drawers start: under the first top-bar row on tablets
     '--panel-top-offset': `${panelTopPx}px`,
     // Where the banner column starts: under every top-bar row, filters included
@@ -1087,14 +1109,40 @@ export default function MapHudV2({
         )}
       </div>
 
+      {/* Option C full editorial left Map Key drawer (>=768px only; mobile keeps it inside LayersMenu) */}
+      {hasDesktopMapKey && (
+        <div
+          data-testid="map-key-drawer"
+          data-hud-zone="map-key"
+          className="pointer-events-auto fixed z-20"
+          style={{
+            left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
+            top: effectiveMapKeyOpen ? `${topColumnBottomPx + 8}px` : 'auto',
+            bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))',
+          }}
+        >
+          <MapKeyV2
+            variant="drawer"
+            open={effectiveMapKeyOpen}
+            onOpenChange={setMapKeyOpen}
+          />
+        </div>
+      )}
+
       {/* Map controls zone (left edge: LayersMenu, +, −, reset, current location; hides on mobile half/full) */}
       {showMobileControls && (
         <div
           data-hud-zone="map-controls"
-          className="pointer-events-auto fixed z-20 -translate-y-1/2"
+          className={cn(
+            'pointer-events-auto fixed z-20 transition-[left] duration-[var(--motion-base)] ease-out',
+            hasDesktopMapKey && effectiveMapKeyOpen ? 'translate-y-0' : '-translate-y-1/2'
+          )}
           style={{
-            left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
-            top: `${controlsCentrePx}px`,
+            left: 'max(var(--hud-left-rail-left), env(safe-area-inset-left, 0px))',
+            top:
+              hasDesktopMapKey && effectiveMapKeyOpen
+                ? `${topColumnBottomPx + 8}px`
+                : `${controlsCentrePx}px`,
           }}
         >
           <MapControls

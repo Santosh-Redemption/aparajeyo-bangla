@@ -366,7 +366,7 @@ export default function LayersMenu({
 
         {/* Contextual: renders nothing, divider included, when no active layer needs a key */}
         <div className="border-t border-[var(--hud-border)] pt-2.5 empty:hidden">
-          <MapKeyV2 />
+          {isMobile && <MapKeyV2 />}
         </div>
       </div>
     </Popover>

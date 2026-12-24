@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { ChevronDown, Map as MapGlyph } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Map as MapGlyph } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getDataStatus } from '@/config/dataStatus';
 import {
@@ -59,6 +59,19 @@ import { SEVERITY_GLYPH } from '@/lib/alerts';
 import { useMapStore } from '@/store/useMapStore';
 import { formatNumber, severityLabel, t } from '@/i18n/map';
 import type { SeverityLevel, Theme } from '@/types';
+import {
+  computeLeftRailOffsetPx,
+  hasActiveMapKey,
+  MAP_KEY_DRAWER_WIDTH_PX,
+  MAP_KEY_RAIL_GAP_PX,
+} from './mapKeyHelpers';
+
+export {
+  computeLeftRailOffsetPx,
+  hasActiveMapKey,
+  MAP_KEY_DRAWER_WIDTH_PX,
+  MAP_KEY_RAIL_GAP_PX,
+};
 
 const SEVERITIES: readonly SeverityLevel[] = ['Critical', 'High', 'Advisory'];
 
@@ -216,15 +229,27 @@ const KEY_BLOCK_DIVIDER = 'border-t border-[var(--hud-border)] pt-3';
 
 export interface MapKeyV2Props {
   entries?: readonly MapRegistryEntry[];
+  variant?: 'inline' | 'drawer';
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /**
  * Contextual Map key driven by active, non-hidden entries in `MAP_REGISTRY`
- * (SPEC.md §2.5, §2.6, Chunk 17), drawn as the last section of the Layers menu:
+ * (SPEC.md §2.5, §2.6, Chunk 17):
  * - Absent on the plain map, when no active overlay or lens has key entries.
  * - Shows ONLY active entries + data credits.
+ * - `variant="inline"` renders inside mobile `LayersMenu`.
+ * - `variant="drawer"` renders the Option C full-height foldable left drawer on `>= 768px`.
  */
-export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
+export default function MapKeyV2({
+  entries = MAP_REGISTRY,
+  variant = 'inline',
+  open,
+  defaultOpen,
+  onOpenChange,
+}: MapKeyV2Props) {
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
   const lens = useMapStore((s) => s.lens);
@@ -248,9 +273,16 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
   const isWeatherOn = activeKeys.some((k) => k.kind === 'weather');
   const hasLiveNewsApi = getNewsService() !== null && alertsStatus === 'live';
   const isBn = language === 'bn';
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(defaultOpen ?? variant === 'drawer');
+  const isOpen = open ?? internalOpen;
+  const setOpen = (next: boolean) => {
+    if (open === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
 
   if (activeKeys.length === 0 && !isNewsOn) return null;
+
+  const hasCredits = isWeatherOn || isFoodOn || isTravelOn;
 
   const blockNames = [
     isWeatherOn && t('lens.weather', language),
@@ -289,43 +321,8 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
     </span>
   );
 
-  return (
-    <section data-testid="map-legend" aria-labelledby="map-key-title" className="flex flex-col">
-      <h3 id="map-key-title" className="m-0">
-        <button
-          type="button"
-          data-testid="map-key-toggle"
-          aria-expanded={open}
-          aria-controls="map-key-content"
-          onClick={() => setOpen((prev) => !prev)}
-          className={cn(
-            'flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[var(--radius-hud-control)] px-1 text-left text-sm font-medium text-[var(--hud-text)]',
-            'transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 dark:hover:bg-white/10',
-            'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)]'
-          )}
-        >
-          <MapGlyph size={16} aria-hidden="true" className="shrink-0 text-[var(--hud-text-muted)]" />
-          <span className="min-w-0 flex-1 truncate">{t('hud.legend', language)}</span>
-          <span className="shrink-0 rounded-full bg-slate-900/8 px-2 py-0.5 text-xs font-semibold text-[var(--hud-text-muted)] tabular-nums dark:bg-white/10">
-            {pill}
-          </span>
-          <ChevronDown
-            size={16}
-            aria-hidden="true"
-            className={cn(
-              'shrink-0 text-[var(--hud-text-muted)] transition-transform duration-[var(--motion-fast)]',
-              open && 'rotate-180'
-            )}
-          />
-        </button>
-      </h3>
-
-      {open && (
-        <div
-          id="map-key-content"
-          data-testid="map-key-content"
-          className="custom-scrollbar flex max-h-[min(46dvh,22rem)] flex-col gap-3 overflow-y-auto overscroll-contain px-1 pt-2 pb-1 text-xs text-[var(--hud-text)]"
-        >
+  const keyBlocks = (
+    <>
           {/* Weather key (dynamic Rain vs Feels-Like scale + bilingual BMD / comfort labels) */}
           {isWeatherOn && (
             <div data-testid="map-key-weather" className="flex flex-col gap-2">
@@ -869,14 +866,138 @@ export default function MapKeyV2({ entries = MAP_REGISTRY }: MapKeyV2Props) {
             </div>
           )}
 
+    </>
+  );
+
+  const creditsContent = hasCredits ? (
+    <>
+      {isWeatherOn && <p>{t('weather.credits', language)}</p>}
+      {isFoodOn && <p>{foodPinsStatus.attributionText || t('food.key.credits', language)}</p>}
+      {isTravelOn && (
+        <p>{travelPinsStatus.attributionText || t('travel.key.credits', language)}</p>
+      )}
+    </>
+  ) : null;
+
+  if (variant === 'drawer') {
+    if (!isOpen) {
+      return (
+        <section data-testid="map-legend" aria-label={t('hud.legend', language)}>
+          <button
+            type="button"
+            data-testid="map-key-toggle"
+            aria-expanded={false}
+            aria-controls="map-key-content"
+            aria-label={t('hud.expandLegend', language)}
+            onClick={() => setOpen(true)}
+            className={cn(
+              'flex min-h-11 cursor-pointer items-center gap-2 rounded-[var(--radius-hud-container)] border border-[var(--hud-border)] bg-[var(--hud-bg)] px-3 text-sm font-medium text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]',
+              'transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 dark:hover:bg-white/10',
+              'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)]'
+            )}
+          >
+            <MapGlyph size={16} aria-hidden="true" className="shrink-0 text-[var(--hud-text-muted)]" />
+            <span className="truncate">{t('hud.legend', language)}</span>
+            <span className="shrink-0 rounded-full bg-slate-900/8 px-2 py-0.5 text-xs font-semibold text-[var(--hud-text-muted)] tabular-nums dark:bg-white/10">
+              {pill}
+            </span>
+            <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-[var(--hud-text-muted)]" />
+          </button>
+        </section>
+      );
+    }
+
+    return (
+      <section
+        data-testid="map-legend"
+        aria-labelledby="map-key-title"
+        className="flex h-full w-[240px] flex-col overflow-hidden rounded-[var(--radius-hud-container)] border border-[var(--hud-border)] bg-[var(--hud-bg)] text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]"
+      >
+        <div className="flex shrink-0 items-center gap-2 border-b border-[var(--hud-border)] py-1.5 pr-1.5 pl-3">
+          <MapGlyph size={16} aria-hidden="true" className="shrink-0 text-[var(--hud-text-muted)]" />
+          <h3 id="map-key-title" className="m-0 min-w-0 flex-1 truncate text-sm font-semibold text-[var(--hud-text)]">
+            {t('hud.legend', language)}
+          </h3>
+          <span className="shrink-0 rounded-full bg-slate-900/8 px-2 py-0.5 text-xs font-semibold text-[var(--hud-text-muted)] tabular-nums dark:bg-white/10">
+            {pill}
+          </span>
+          <button
+            type="button"
+            data-testid="map-key-toggle"
+            aria-expanded={true}
+            aria-controls="map-key-content"
+            aria-label={t('hud.foldLegend', language)}
+            onClick={() => setOpen(false)}
+            className={cn(
+              'inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-hud-control)] text-[var(--hud-text-muted)]',
+              'transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 hover:text-[var(--hud-text)] dark:hover:bg-white/10',
+              'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)]'
+            )}
+          >
+            <ChevronLeft size={16} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div
+          id="map-key-content"
+          data-testid="map-key-content"
+          className="custom-scrollbar flex flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3 py-3 text-xs text-[var(--hud-text)]"
+        >
+          {keyBlocks}
+        </div>
+
+        {creditsContent && (
+          <div className="flex shrink-0 flex-col gap-1 border-t border-[var(--hud-border)] px-3 py-2 text-[11px] leading-snug text-[var(--hud-text-muted)]">
+            {creditsContent}
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  return (
+    <section data-testid="map-legend" aria-labelledby="map-key-title" className="flex flex-col">
+      <h3 id="map-key-title" className="m-0">
+        <button
+          type="button"
+          data-testid="map-key-toggle"
+          aria-expanded={isOpen}
+          aria-controls="map-key-content"
+          onClick={() => setOpen(!isOpen)}
+          className={cn(
+            'flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[var(--radius-hud-control)] px-1 text-left text-sm font-medium text-[var(--hud-text)]',
+            'transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 dark:hover:bg-white/10',
+            'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)]'
+          )}
+        >
+          <MapGlyph size={16} aria-hidden="true" className="shrink-0 text-[var(--hud-text-muted)]" />
+          <span className="min-w-0 flex-1 truncate">{t('hud.legend', language)}</span>
+          <span className="shrink-0 rounded-full bg-slate-900/8 px-2 py-0.5 text-xs font-semibold text-[var(--hud-text-muted)] tabular-nums dark:bg-white/10">
+            {pill}
+          </span>
+          <ChevronDown
+            size={16}
+            aria-hidden="true"
+            className={cn(
+              'shrink-0 text-[var(--hud-text-muted)] transition-transform duration-[var(--motion-fast)]',
+              isOpen && 'rotate-180'
+            )}
+          />
+        </button>
+      </h3>
+
+      {isOpen && (
+        <div
+          id="map-key-content"
+          data-testid="map-key-content"
+          className="custom-scrollbar flex max-h-[min(46dvh,22rem)] flex-col gap-3 overflow-y-auto overscroll-contain px-1 pt-2 pb-1 text-xs text-[var(--hud-text)]"
+        >
+          {keyBlocks}
+
           {/* Data credits footer */}
-          {(isWeatherOn || isFoodOn || isTravelOn) && (
+          {creditsContent && (
             <div className="flex flex-col gap-1 border-t border-[var(--hud-border)] pt-2 text-[11px] leading-snug text-[var(--hud-text-muted)]">
-              {isWeatherOn && <p>{t('weather.credits', language)}</p>}
-              {isFoodOn && <p>{foodPinsStatus.attributionText || t('food.key.credits', language)}</p>}
-              {isTravelOn && (
-                <p>{travelPinsStatus.attributionText || t('travel.key.credits', language)}</p>
-              )}
+              {creditsContent}
             </div>
           )}
         </div>

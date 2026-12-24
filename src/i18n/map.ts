@@ -24,6 +24,8 @@ export const MAP_COPY = {
   'hud.turnOffLens': { en: 'Turn off {lens}', bn: '{lens} বন্ধ করুন' },
   'hud.filtersActive': { en: '{n} filters active', bn: '{n}টি ফিল্টার চালু' },
   'hud.legend': { en: 'Map key', bn: 'প্রতীক' },
+  'hud.foldLegend': { en: 'Collapse map key', bn: 'মানচিত্রের নির্দেশিকা ভাঁজ করুন' },
+  'hud.expandLegend': { en: 'Expand map key', bn: 'মানচিত্রের নির্দেশিকা খুলুন' },
   'hud.homeLink': { en: 'Aparajeyo Bangla — Home', bn: 'অপরাজেয় বাংলা — হোম' },
   'hud.switchLanguageTitle': { en: 'Switch language', bn: 'ভাষা পরিবর্তন করুন' },
   'hud.languageButton': { en: 'বাংলা', bn: 'EN' },
