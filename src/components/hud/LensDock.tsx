@@ -41,19 +41,19 @@ export interface LensDockProps {
 function renderRegistryIcon(icon: MapRegistryIcon, strokeWidth = 2): React.ReactNode {
   switch (icon) {
     case 'map':
-      return <Map size={19} strokeWidth={strokeWidth} className="shrink-0" aria-hidden="true" />;
+      return <Map size={19} strokeWidth={strokeWidth} className="shrink-0 md:size-4" aria-hidden="true" />;
     case 'utensils':
-      return <Utensils size={19} strokeWidth={strokeWidth} className="shrink-0" aria-hidden="true" />;
+      return <Utensils size={19} strokeWidth={strokeWidth} className="shrink-0 md:size-4" aria-hidden="true" />;
     case 'newspaper':
-      return <Newspaper size={19} strokeWidth={strokeWidth} className="shrink-0" aria-hidden="true" />;
+      return <Newspaper size={19} strokeWidth={strokeWidth} className="shrink-0 md:size-4" aria-hidden="true" />;
     case 'alert-triangle':
-      return <AlertTriangle size={19} strokeWidth={strokeWidth} className="shrink-0" aria-hidden="true" />;
+      return <AlertTriangle size={19} strokeWidth={strokeWidth} className="shrink-0 md:size-4" aria-hidden="true" />;
     case 'map-pin':
-      return <MapPin size={19} strokeWidth={strokeWidth} className="shrink-0" aria-hidden="true" />;
+      return <MapPin size={19} strokeWidth={strokeWidth} className="shrink-0 md:size-4" aria-hidden="true" />;
     case 'compass':
-      return <Compass size={19} strokeWidth={strokeWidth} className="shrink-0" aria-hidden="true" />;
+      return <Compass size={19} strokeWidth={strokeWidth} className="shrink-0 md:size-4" aria-hidden="true" />;
     case 'cloud-rain':
-      return <CloudRain size={19} strokeWidth={strokeWidth} className="shrink-0" aria-hidden="true" />;
+      return <CloudRain size={19} strokeWidth={strokeWidth} className="shrink-0 md:size-4" aria-hidden="true" />;
   }
 }
 
@@ -75,10 +75,10 @@ const ITEM_BASE = cn(
   'font-semibold transition-[background-color,color] duration-200 motion-reduce:transition-none',
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
 );
-const ITEM_COMPACT = 'h-11 rounded-full px-3 md:rounded-md';
+const ITEM_COMPACT = 'h-11 rounded-full px-3 md:h-9 md:rounded-md';
 const ITEM_LABELLED = cn(
   'h-12 min-w-[60px] flex-wrap content-center gap-x-0.5 gap-y-0.5 rounded-[18px] px-1 text-xs leading-4',
-  '@[560px]:h-11 @[560px]:flex-nowrap @[560px]:gap-1.5 @[560px]:rounded-full @[560px]:px-2.5 @[560px]:text-sm @[560px]:leading-5 md:rounded-md! md:font-medium'
+  '@[560px]:h-11 @[560px]:flex-nowrap @[560px]:gap-1.5 @[560px]:rounded-full @[560px]:px-2.5 @[560px]:text-sm @[560px]:leading-5 md:h-9! md:rounded-md! md:font-medium'
 );
 
 interface DockItemContentProps {

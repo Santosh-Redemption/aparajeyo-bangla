@@ -162,13 +162,13 @@ export default function AlertBell({
           tooltip={bellLabel}
           tooltipSide="bottom"
           active={open}
-          className="hud-island-button relative"
+          className="hud-island-button relative md:h-[38px] md:min-h-[38px] md:w-10 md:min-w-10"
         >
           {/* With a badge, the bell steps down and left so the two never touch */}
           <Bell
             size={18}
             aria-hidden="true"
-            className={cn(unseenCount > 0 && '-translate-x-1.5 translate-y-[3px]')}
+            className={cn('md:size-4', unseenCount > 0 && '-translate-x-1.5 translate-y-[3px]')}
           />
 
           {unseenCount > 0 && (

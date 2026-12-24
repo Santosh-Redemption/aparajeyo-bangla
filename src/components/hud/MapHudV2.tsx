@@ -184,9 +184,9 @@ export interface MapHudV2Props {
 }
 
 /** Height of the full map control column (layers, zoom in/out, reset, location). */
-const MAP_CONTROLS_FULL_HEIGHT = 244;
+const MAP_CONTROLS_FULL_HEIGHT = 204;
 /** Height of the same column with the zoom buttons hidden. */
-const MAP_CONTROLS_COMPACT_HEIGHT = 156;
+const MAP_CONTROLS_COMPACT_HEIGHT = 132;
 /** The same two columns on phones, where the rail is slimmer. */
 const PHONE_CONTROLS_FULL_HEIGHT = 198;
 const PHONE_CONTROLS_COMPACT_HEIGHT = 122;
@@ -897,6 +897,7 @@ export default function MapHudV2({
                 <>
                   <LanguagePillToggle
                     size="sm"
+                    className="md:h-9 md:min-h-9"
                     data-testid="language-toggle"
                     language={language}
                     isDark={isDark}
@@ -908,6 +909,7 @@ export default function MapHudV2({
 
                   <ThemePillToggle
                     size="sm"
+                    className="md:h-9 md:min-h-9"
                     data-testid="theme-toggle"
                     isDark={isDark}
                     onToggle={toggleTheme}

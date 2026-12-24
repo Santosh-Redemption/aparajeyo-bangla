@@ -301,11 +301,11 @@ export default function AlertsFilterStripV2({
       className="relative flex w-fit max-w-full min-w-0 flex-col gap-2 max-md:w-full"
     >
       <HudSurface
-        className="flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-0 max-md:w-full"
+        className="flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-0 max-md:w-full md:min-h-10"
         style={{ borderRadius: 'var(--radius-hud-control)' }}
       >
         {/* Alerts · {count} + quick close */}
-        <ScrollRail className="-my-px min-h-11 min-w-0 py-1 max-md:flex-1">
+        <ScrollRail className="-my-px min-h-11 min-w-0 py-1 max-md:flex-1 md:min-h-9 md:py-0.5">
         <div
           className="flex shrink-0 items-center gap-1.5 border-r pr-2 text-sm font-semibold"
           style={{
@@ -336,7 +336,7 @@ export default function AlertsFilterStripV2({
             onClick={() => setOverlay('alerts', false)}
             aria-label={isBn ? 'সতর্কতা স্তর বন্ধ করুন' : 'Turn off Alerts overlay'}
             title={isBn ? 'সতর্কতা বন্ধ করুন' : 'Turn off Alerts'}
-            className="relative ml-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--hud-text-muted)] hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer before:absolute before:-inset-[10px] before:content-[''] focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+            className="relative ml-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--hud-text-muted)] md:rounded-[4px] hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer before:absolute before:-inset-[10px] before:content-[''] focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
           >
             <X size={13} aria-hidden="true" />
           </button>

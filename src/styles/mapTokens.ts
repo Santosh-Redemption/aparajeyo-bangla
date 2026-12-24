@@ -45,7 +45,7 @@ export const MAP_TOKENS: Record<'light' | 'dark', MapThemeTokens> = {
     districtBorderAlpha: 0.8,
   },
   dark: {
-    basemapLand: '#262626',
+    basemapLand: '#1b2522',
     hudBgHex: '#0f172a',
     hudBgAlpha: 0.88,
     hudText: '#f8fafc',

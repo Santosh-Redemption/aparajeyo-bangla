@@ -255,6 +255,13 @@
     backdrop-filter: blur(var(--hud-blur));
   }
 
+  /* From 768px the islands are a notch shorter */
+  @media (min-width: 768px) {
+    .hud-island {
+      height: 40px;
+    }
+  }
+
   /* Icon button in an island: a full 44px target whose hover fill stays 4px inside the border */
   .hud-island-button {
     border: 4px solid transparent;

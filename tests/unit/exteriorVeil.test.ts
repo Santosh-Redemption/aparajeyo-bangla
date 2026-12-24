@@ -139,7 +139,7 @@ describe('exterior veil layer', () => {
       assert.ok(typeof opacity === 'number' && opacity > 0 && opacity < 1);
       return layer.paint?.['fill-color'];
     });
-    // Positron and Dark Matter `background-color`
-    assert.deepEqual([light, dark], ['#fafaf8', '#0e0e0e']);
+    // Positron's `background-color`, and the ground the dark canvas paints over Dark Matter's
+    assert.deepEqual([light, dark], ['#fafaf8', '#0f1715']);
   });
 });

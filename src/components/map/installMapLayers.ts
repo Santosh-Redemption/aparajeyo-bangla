@@ -1,5 +1,10 @@
 import type { GeoJSONSource, Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
 import {
+  DARK_WATER_LAYERS,
+  buildDarkBasemapLayers,
+  darkWaterColor,
+} from './layers/darkCanvas';
+import {
   ALERT_PIN_LAYER_IDS,
   ALERT_PIN_SOURCE_OPTIONS,
   DEVELOPING_EVENT_DISTRICT_LAYER_IDS,
@@ -196,7 +201,12 @@ export function buildTransformedStyle(
           data: data.developingEventTrajectory || EMPTY_GEOJSON,
         },
       },
-      layers: [...nextStyle.layers, ...buildAllMapLayers(ctx)],
+      layers: [
+        ...(ctx.theme === 'dark'
+          ? buildDarkBasemapLayers(nextStyle.layers, ctx)
+          : nextStyle.layers),
+        ...buildAllMapLayers(ctx),
+      ],
     } as StyleSpecification;
   } catch (err) {
     console.error('[Aparajeyo transformStyle error]', err);
@@ -225,6 +235,13 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
   }
   const showExplored =
     Boolean(ctx.showExploredLayer) && !showWeather && exploredSlugs.length > 0;
+
+  // Follows the Weather layer, which changes without a new style
+  if (ctx.theme === 'dark') {
+    for (const [id, property] of DARK_WATER_LAYERS) {
+      if (map.getLayer(id)) map.setPaintProperty(id, property, darkWaterColor(ctx));
+    }
+  }
 
   if (map.getLayer('districts-explored-fill')) {
     map.setLayoutProperty(

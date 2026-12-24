@@ -308,11 +308,11 @@ export default function SearchComboboxV2({
         title={t('hud.homeLink', language)}
         aria-label={t('hud.homeLink', language)}
         className={cn(
-          'hud-island flex w-11 shrink-0 cursor-pointer items-center justify-center transition-colors duration-[var(--motion-fast)]',
+          'hud-island flex w-11 shrink-0 md:w-10 cursor-pointer items-center justify-center transition-colors duration-[var(--motion-fast)]',
           'hover:text-[var(--map-brand)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
         )}
       >
-        <Home size={18} className="stroke-[2.2]" />
+        <Home size={18} className="stroke-[2.2] md:size-4" />
       </Link>
 
       <div className="relative min-w-0 flex-1 md:flex-none">
@@ -323,7 +323,7 @@ export default function SearchComboboxV2({
           <Search
             size={16}
             aria-hidden="true"
-            className={cn('shrink-0', isDark ? 'text-slate-400' : 'text-slate-500')}
+            className={cn('shrink-0 md:size-3.5', isDark ? 'text-slate-400' : 'text-slate-500')}
           />
           <input
             ref={inputRef}
@@ -348,7 +348,7 @@ export default function SearchComboboxV2({
             }}
             onKeyDown={handleKeyDown}
             className={cn(
-              'h-11 min-w-0 flex-1 bg-transparent text-sm outline-none',
+              'h-11 min-w-0 flex-1 bg-transparent text-sm outline-none md:h-[38px]',
               isDark
                 ? 'text-slate-100 placeholder:text-slate-400'
                 : 'text-slate-900 placeholder:text-slate-500'

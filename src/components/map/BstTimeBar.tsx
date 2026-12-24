@@ -49,7 +49,7 @@ export interface BstTimeBarProps {
  * Shared 24-hour BST Time-Bar primitive used by both `NewsTimeBar` and `WeatherTimeBar`.
  * `MapHudV2` places it in the measured bottom stack, above the dock (docs/map-ux/adr/0001).
  *
- * One solid surface with no inner boxes. Every width gets one 44px row: metadata, scrubber, action.
+ * One HUD surface (same tokens as the top bars) with no inner boxes. Every width gets one 44px row: metadata, scrubber, action.
  * On phones the labels shrink (reset pill and readout 11px) so nothing wraps to a second row.
  */
 export function BstTimeBar({
@@ -87,7 +87,7 @@ export function BstTimeBar({
     >
       <div
         data-hud-zone="time-bar"
-        className="pointer-events-auto flex w-full max-w-[660px] flex-col border border-[var(--hud-border)] bg-[var(--hud-solid)] px-1 text-[var(--hud-text)] shadow-[var(--hud-shadow)] md:px-1.5 md:py-1"
+        className="pointer-events-auto flex w-full max-w-[660px] flex-col border border-[var(--hud-border)] bg-[var(--hud-bg)] px-1 text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)] md:px-1.5 md:py-1"
         style={
           {
             borderRadius: 'var(--radius-hud-container)',

@@ -683,7 +683,7 @@ export function DistrictPanelV2({
           {/* Pastel-pop illustrated landscape banner (hidden at compact mobile peek) */}
           <div
             className={cn(
-              'relative h-[86px] w-full overflow-hidden border-b-2 border-[#111827] dark:border-slate-200/75',
+              'relative h-[60px] w-full overflow-hidden border-b-2 border-[#111827] dark:border-slate-200/75',
               isPeek && 'max-md:hidden'
             )}
           >
@@ -693,7 +693,7 @@ export function DistrictPanelV2({
             />
 
             {/* Floating neo-brutalist minimize & close buttons */}
-            <div className="absolute right-2.5 top-2.5 flex items-center gap-1.5">
+            <div className="absolute right-2.5 top-2 flex items-center gap-1.5">
               {!(isMobile && isPeek) && (
                 <button
                   type="button"
@@ -727,7 +727,7 @@ export function DistrictPanelV2({
             {/* Overlapping square badge sitting across the banner seam (hidden at peek) */}
             <div
               className={cn(
-                'mb-2 -mt-9 flex items-end justify-between',
+                'mb-1.5 -mt-7 flex',
                 isPeek && 'max-md:hidden'
               )}
             >
@@ -736,7 +736,7 @@ export function DistrictPanelV2({
                 onClick={() => setPassportOpen(true, 'passport')}
                 title={t('passport.title', language)}
                 className={cn(
-                  'flex h-[52px] w-[52px] items-center justify-center rounded-2xl border-2 border-[#111827] shadow-[3px_3px_0px_#111827] transition-transform duration-100 hover:-translate-y-0.5 cursor-pointer dark:border-slate-100 dark:shadow-[3px_3px_0px_#000000]',
+                  'relative flex h-11 w-11 items-center justify-center rounded-xl before:absolute before:-inset-0.5 before:content-[""] border-2 border-[#111827] shadow-[3px_3px_0px_#111827] transition-transform duration-100 hover:-translate-y-0.5 cursor-pointer dark:border-slate-100 dark:shadow-[3px_3px_0px_#000000]',
                   isStamped
                     ? 'bg-[#D9F93D] text-[#111827]'
                     : isDark
@@ -745,26 +745,15 @@ export function DistrictPanelV2({
                 )}
               >
                 {isStamped ? (
-                  <Stamp size={24} strokeWidth={2.2} aria-hidden="true" />
+                  <Stamp size={20} strokeWidth={2.2} aria-hidden="true" />
                 ) : (
-                  <MapPin size={24} strokeWidth={2.2} aria-hidden="true" />
+                  <MapPin size={20} strokeWidth={2.2} aria-hidden="true" />
                 )}
               </button>
-
-              {isPresentValue(divisionName) && (
-                <span
-                  className={cn(
-                    'inline-flex items-center rounded-full border-[1.5px] border-[#111827] bg-[#FEF9C3] px-2.5 py-0.5 text-[11px] font-bold text-[#111827] dark:border-slate-200/70 dark:bg-[#1E293B] dark:text-amber-200',
-                    DISPLAY_FONT
-                  )}
-                >
-                  {t('panel.divisionLine', language, { division: divisionName })}
-                </span>
-              )}
             </div>
 
             <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-2">
+              <div className="flex min-w-0 items-center gap-1.5">
                 <h2
                   id={headingId}
                   tabIndex={-1}
@@ -789,10 +778,23 @@ export function DistrictPanelV2({
                   <p
                     data-testid="district-panel-secondary-name"
                     translate="no"
-                    className="notranslate min-w-0 truncate text-xs font-semibold text-[#4B5563] dark:text-slate-400"
+                    className="notranslate min-w-0 shrink-[4] truncate text-xs font-semibold text-[#4B5563] dark:text-slate-400"
                   >
                     {secondaryName}
                   </p>
+                )}
+                {isPresentValue(divisionName) && (
+                  <span
+                    data-testid="district-panel-division"
+                    title={t('panel.divisionLine', language, { division: divisionName })}
+                    className={cn(
+                      'ml-auto max-w-[46%] shrink-0 truncate rounded-full border-[1.5px] border-[#111827] bg-[#FEF9C3] px-2 py-0.5 text-[10px] font-bold text-[#111827] dark:border-slate-200/70 dark:bg-[#1E293B] dark:text-amber-200',
+                      isPeek && 'max-md:hidden',
+                      DISPLAY_FONT
+                    )}
+                  >
+                    {t('panel.divisionLine', language, { division: divisionName })}
+                  </span>
                 )}
               </div>
             </div>

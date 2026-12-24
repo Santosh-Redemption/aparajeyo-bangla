@@ -37,7 +37,7 @@ export function PassportPillButton({ compact = false }: PassportPillButtonProps)
       aria-expanded={passportOpen}
       title={ariaLabel}
       className={cn(
-        'hud-island-button inline-flex h-10 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold tabular-nums transition-colors duration-150 cursor-pointer',
+        'hud-island-button inline-flex h-10 items-center gap-1.5 rounded-full px-2.5 md:h-9 text-xs font-semibold tabular-nums transition-colors duration-150 cursor-pointer',
         'text-[var(--hud-text)] hover:bg-slate-900/6 dark:hover:bg-white/10',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]',
         passportOpen && 'bg-emerald-700/12 text-[var(--map-brand)] dark:bg-emerald-500/15'
@@ -45,7 +45,7 @@ export function PassportPillButton({ compact = false }: PassportPillButtonProps)
     >
       <Stamp
         size={16}
-        className="shrink-0 text-[var(--map-brand)]"
+        className="shrink-0 text-[var(--map-brand)] md:size-3.5"
         aria-hidden="true"
       />
       <span>

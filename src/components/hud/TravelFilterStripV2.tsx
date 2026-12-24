@@ -319,7 +319,7 @@ export default function TravelFilterStripV2({
     districtLabel && (
             <div
               data-testid="travel-district-chip"
-              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border pl-3 pr-1.5 text-sm font-medium text-[var(--hud-text)]"
+              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border pl-3 pr-1.5 md:h-8 md:rounded-md text-sm font-medium text-[var(--hud-text)]"
               style={{
                 backgroundColor: 'var(--hud-bg)',
                 borderColor: 'var(--lens-travel)',
@@ -332,7 +332,7 @@ export default function TravelFilterStripV2({
                 data-testid="travel-district-clear"
                 onClick={() => setTravelDistrictPcode(null)}
                 aria-label={t('travel.clearDistrict', language)}
-                className="relative inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--hud-text-muted)] hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer before:absolute before:-inset-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+                className="relative inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--hud-text-muted)] md:h-6 md:w-6 md:rounded-[4px] hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-[var(--hud-text)] cursor-pointer before:absolute before:-inset-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
               >
                 <X size={13} aria-hidden="true" />
               </button>
@@ -434,11 +434,11 @@ export default function TravelFilterStripV2({
   return (
     <div data-testid="travel-filter-bar" className="relative flex w-full min-w-0 flex-col gap-2">
       <HudSurface
-        className="relative z-10 flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-0 max-md:w-full"
+        className="relative z-10 flex min-h-[44px] w-fit max-w-full min-w-0 items-center gap-1.5 px-2.5 py-0 max-md:w-full md:min-h-10"
         style={{ borderRadius: 'var(--radius-hud-control)' }}
       >
         {/* Shared ScrollRail: 24px fade only on sides with hidden chips */}
-        <ScrollRail className="-my-px min-w-0 gap-1.5 py-1 max-md:flex-1">
+        <ScrollRail className="-my-px min-w-0 gap-1.5 py-1 max-md:flex-1 md:py-0.5">
           {/* Travel · {count} */}
           <div
             className="flex shrink-0 items-center gap-1.5 border-r pr-2.5 text-sm font-semibold"

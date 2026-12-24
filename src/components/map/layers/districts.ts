@@ -2,6 +2,7 @@ import { LngLatBounds, type LayerSpecification } from 'maplibre-gl';
 import { formatAlertBadgeLabel } from '@/lib/alerts';
 import { formatNumber } from '@/i18n/map';
 import { MAP_TOKENS } from '@/styles/mapTokens';
+import { DARK_CANVAS } from './darkCanvas';
 import type { DistrictSummary } from '@/types';
 import type { MapLayerContext } from './types';
 
@@ -317,8 +318,8 @@ export function buildExteriorVeilLayer(ctx: MapLayerContext): LayerSpecification
     type: 'fill',
     source: EXTERIOR_VEIL_SOURCE_ID,
     paint: {
-      'fill-color': isDark ? '#0e0e0e' : '#fafaf8',
-      'fill-opacity': isDark ? 0.65 : 0.7,
+      'fill-color': isDark ? DARK_CANVAS.outside : '#fafaf8',
+      'fill-opacity': isDark ? 0.68 : 0.7,
       'fill-antialias': false,
     },
   };
@@ -428,8 +429,11 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
       type: 'line',
       source: 'bangladesh-districts',
       paint: {
-        'line-color': isDark ? 'rgba(148, 163, 184, 0.45)' : 'rgba(30, 41, 59, 0.48)',
+        'line-color': isDark ? DARK_CANVAS.border : 'rgba(30, 41, 59, 0.48)',
         'line-width': 1.1,
+        ...(isDark && {
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 5, 0.55, 7, 0.75, 9, 1],
+        }),
       },
     } as LayerSpecification,
 
@@ -443,7 +447,7 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
         'line-join': 'round',
       },
       paint: {
-        'line-color': isDark ? '#10b981' : '#005a43',
+        'line-color': isDark ? DARK_CANVAS.text : '#005a43',
         'line-width': ['interpolate', ['linear'], ['zoom'], 5.5, 1.75, 8, 2.0, 12, 2.2],
       },
     } as LayerSpecification,
@@ -455,7 +459,7 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
       source: 'bangladesh-districts',
       filter: ['==', ['get', 'district_code'], ctx.hoveredDistrictCode || ''],
       paint: {
-        'line-color': isDark ? '#38bdf8' : '#0284c7',
+        'line-color': isDark ? DARK_CANVAS.brand : '#0284c7',
         'line-width': 2.0,
       },
     } as LayerSpecification,
@@ -467,7 +471,7 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
       source: 'bangladesh-districts',
       filter: ['==', ['get', 'district_code'], ctx.selectedDistrictCode || ''],
       paint: {
-        'fill-color': MAP_TOKENS[ctx.theme].selectionRing,
+        'fill-color': isDark ? DARK_CANVAS.text : MAP_TOKENS.light.selectionRing,
         'fill-opacity': 0.1,
       },
     } as LayerSpecification,
@@ -479,7 +483,7 @@ export function buildDistrictBaseLayers(ctx: MapLayerContext): LayerSpecificatio
       source: 'bangladesh-districts',
       filter: ['==', ['get', 'district_code'], ctx.selectedDistrictCode || ''],
       paint: {
-        'line-color': MAP_TOKENS[ctx.theme].selectionRing,
+        'line-color': isDark ? DARK_CANVAS.text : MAP_TOKENS.light.selectionRing,
         'line-width': 2.5,
       },
     } as LayerSpecification,
