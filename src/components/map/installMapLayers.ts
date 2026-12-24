@@ -83,8 +83,8 @@ export { FOOD_LAYER_IDS };
 export const CUSTOM_MAP_LAYER_IDS = [
   EXTERIOR_VEIL_LAYER_ID,
   'districts-hit',
-  'districts-explored-fill',
   ...WEATHER_LAYER_IDS,
+  'districts-explored-fill',
   'districts-outline',
   'bangladesh-country-border',
   'districts-hover-outline',
@@ -219,6 +219,10 @@ export function syncMapLayerState(map: MapLibreMap, ctx: MapLayerContext): void 
   const showFood = ctx.lens === 'food';
   const showTravel = ctx.lens === 'travel';
   const exploredSlugs = ctx.exploredDistrictSlugs ?? [];
+
+  if (ctx.alertFeatures?.length) {
+    ensureAlertPinIconsForFeatures(map, ctx.alertFeatures, ctx.theme);
+  }
   const showExplored =
     Boolean(ctx.showExploredLayer) && !showWeather && exploredSlugs.length > 0;
 

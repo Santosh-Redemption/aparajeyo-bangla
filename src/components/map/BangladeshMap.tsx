@@ -25,6 +25,7 @@ import { getAllDistrictSummaries } from '@/services/dataService';
 import { getNewsService } from '@/services/newsClient';
 import { getDataStatus } from '@/config/dataStatus';
 import { DISTRICT_OFFICE_NAMES_BN } from '@/lib/districtOfficeCoords';
+import { districtPcodeToSlug } from '@/lib/districtPcodes';
 import { parseV2UrlState } from '@/lib/mapUrlState';
 import { useMapStore } from '@/store/useMapStore';
 import { useProgressionStore } from '@/store/useProgressionStore';
@@ -53,6 +54,7 @@ import {
   type TravelBloomGroup,
 } from './layers';
 import { buildTransformedStyle, installMapLayers, syncMapLayerState } from './installMapLayers';
+import { shouldDismissBloomOnZoom } from './bloomEventGuards';
 import NewsBloomOverlay from './NewsBloomOverlay';
 import PinBloomOverlay, {
   alertGroupToBloomModel,
@@ -114,6 +116,10 @@ export default function BangladeshMap() {
   );
   const alertGeoJsonRef = useRef<AlertOverlayFeatureCollection | null>(null);
   const alertBloomGroupsRef = useRef<Map<string, AlertBloomGroup>>(new Map());
+  const foodMemberRepMapRef = useRef<Map<string, string>>(new Map());
+  const travelMemberRepMapRef = useRef<Map<string, string>>(new Map());
+  const newsMemberRepMapRef = useRef<Map<string, string>>(new Map());
+  const alertMemberRepMapRef = useRef<Map<string, string>>(new Map());
   const [alertBloomGroups, setAlertBloomGroups] = useState<Map<string, AlertBloomGroup>>(
     () => new Map()
   );
@@ -185,6 +191,8 @@ export default function BangladeshMap() {
   const alertShowNational = useMapStore((s) => s.alertShowNational);
   const selectedAlertId = useMapStore((s) => s.selectedAlertId);
   const openAlertDetail = useMapStore((s) => s.openAlertDetail);
+  const selectDistrict = useMapStore((s) => s.selectDistrict);
+  const setOverlay = useMapStore((s) => s.setOverlay);
   const setAlertCategories = useMapStore((s) => s.setAlertCategories);
   const travelShowNewsAlerts = useMapStore((s) => s.travelShowNewsAlerts);
   const newsCategories = useMapStore((s) => s.newsCategories);
@@ -365,7 +373,13 @@ export default function BangladeshMap() {
   ]);
 
   const getLayerContext = useCallback(
-    (overrideTheme?: Theme): MapLayerContext => ({
+    (overrideTheme?: Theme): MapLayerContext => {
+      // Selected IDs may be co-located member IDs; feature-state lives on the representative ID.
+      const resolveRepId = (
+        repMapRef: React.MutableRefObject<Map<string, string>>,
+        id: string | null
+      ): string | null => (id ? (repMapRef.current.get(id) ?? id) : null);
+      return {
       theme: overrideTheme ?? currentThemeRef.current,
       language: currentLanguageRef.current,
       lens: lensRef.current,
@@ -375,13 +389,13 @@ export default function BangladeshMap() {
       hoveredDistrictCode: hoveredDistrictRef.current,
       selectedDistrictCode: selectedDistrictRef.current,
       hoveredFoodPinId: hoveredFoodIdRef.current,
-      selectedFoodPinId: selectedFoodIdRef.current,
+      selectedFoodPinId: resolveRepId(foodMemberRepMapRef, selectedFoodIdRef.current),
       foodBloomActiveId:
         activeOverlayBloomRef.current?.overlay === 'food'
           ? activeOverlayBloomRef.current.id
           : null,
       hoveredTravelPinId: hoveredTravelIdRef.current,
-      selectedTravelPinId: selectedTravelIdRef.current,
+      selectedTravelPinId: resolveRepId(travelMemberRepMapRef, selectedTravelIdRef.current),
       travelBloomActiveId:
         activeOverlayBloomRef.current?.overlay === 'travel'
           ? activeOverlayBloomRef.current.id
@@ -391,9 +405,9 @@ export default function BangladeshMap() {
       newsTimeWindow: newsTimeWindowRef.current,
       newsBloomActiveId: activeBloomIdRef.current,
       hoveredNewsPinId: hoveredNewsIdRef.current,
-      selectedNewsPinId: selectedNewsIdRef.current,
+      selectedNewsPinId: resolveRepId(newsMemberRepMapRef, selectedNewsIdRef.current),
       hoveredAlertPinId: hoveredAlertIdRef.current,
-      selectedAlertPinId: selectedAlertIdRef.current,
+      selectedAlertPinId: resolveRepId(alertMemberRepMapRef, selectedAlertIdRef.current),
       alertBloomActiveId:
         activeOverlayBloomRef.current?.overlay === 'alerts'
           ? activeOverlayBloomRef.current.id
@@ -408,7 +422,11 @@ export default function BangladeshMap() {
       selectedEventStepId: selectedEventStepRef.current,
       showExploredLayer: showExploredLayerRef.current,
       exploredDistrictSlugs: exploredDistrictSlugsRef.current,
-    }),
+      alertFeatures: alertGeoJsonRef.current?.features as unknown as
+        | MapLayerContext['alertFeatures']
+        | undefined,
+      };
+    },
     []
   );
 
@@ -553,6 +571,11 @@ export default function BangladeshMap() {
     onHoverOverlayBloom: handleHoverOverlayBloom,
     hoveredAlertIdRef,
     selectedAlertIdRef,
+    foodMemberRepMapRef,
+    travelMemberRepMapRef,
+    newsMemberRepMapRef,
+    alertMemberRepMapRef,
+    alertGeoJsonRef,
     hoveredEventStepIdRef,
     weatherSnapshotsRef,
   });
@@ -566,6 +589,7 @@ export default function BangladeshMap() {
     containerRef,
     foodGeoJsonRef,
     foodBloomGroupsRef,
+    foodMemberRepMapRef,
     onFoodBloomGroupsUpdated: handleFoodBloomGroupsUpdated,
     selectedFoodIdRef,
   });
@@ -575,6 +599,7 @@ export default function BangladeshMap() {
     containerRef,
     travelGeoJsonRef,
     travelBloomGroupsRef,
+    travelMemberRepMapRef,
     onTravelBloomGroupsUpdated: handleTravelBloomGroupsUpdated,
     selectedTravelIdRef,
   });
@@ -587,6 +612,7 @@ export default function BangladeshMap() {
     newsGeoJsonRef,
     newsBloomGroupsRef,
     onBloomGroupsUpdated: handleBloomGroupsUpdated,
+    newsMemberRepMapRef,
     selectedNewsIdRef,
     districtsReady,
   });
@@ -598,6 +624,7 @@ export default function BangladeshMap() {
     districtCentroidsGeoJsonRef,
     alertGeoJsonRef,
     alertBloomGroupsRef,
+    alertMemberRepMapRef,
     onAlertBloomGroupsUpdated: handleAlertBloomGroupsUpdated,
     selectedAlertIdRef,
     districtsReady,
@@ -627,16 +654,90 @@ export default function BangladeshMap() {
     syncMapLayerState(map, getLayerContext());
   }, [activeBloomId, activeOverlayBloomOverlay, activeOverlayBloomId, getLayerContext]);
 
-  // Auto-dismiss blooms when zooming out into Supercluster range
+  // Drop any bloom state from a previous scope so it cannot resurrect on a lens/filter round-trip
+  const [prevBloomScopeKey, setPrevBloomScopeKey] = useState(bloomScopeKey);
+  if (prevBloomScopeKey !== bloomScopeKey) {
+    setPrevBloomScopeKey(bloomScopeKey);
+    setActiveBloomState(null);
+    setHoveredBloomState(null);
+  }
+  const [prevOverlayBloomScopeKey, setPrevOverlayBloomScopeKey] = useState(overlayBloomScopeKey);
+  if (prevOverlayBloomScopeKey !== overlayBloomScopeKey) {
+    setPrevOverlayBloomScopeKey(overlayBloomScopeKey);
+    setActiveOverlayBloomState(null);
+    setHoveredOverlayBloomState(null);
+  }
+
+  // Close an open bloom when an unrelated item is selected externally (Search / List / AlertBell)
+  const prevExternalSelectionRef = useRef<{
+    food: string | null;
+    travel: string | null;
+    news: string | null;
+    alerts: string | null;
+  }>({ food: null, travel: null, news: null, alerts: null });
   useEffect(() => {
-    if (!mapInstance) return;
-    const handleZoom = () => {
-      const zoom = mapInstance.getZoom();
-      if (zoom <= 10.05) {
+    const prev = prevExternalSelectionRef.current;
+    const next = {
+      food: selectedFoodPinId,
+      travel: selectedTravelPinId,
+      news: selectedNewsPinId,
+      alerts: selectedAlertId,
+    };
+    prevExternalSelectionRef.current = next;
+    const changedTo = (key: keyof typeof next) =>
+      next[key] !== null && next[key] !== prev[key];
+    const anyChanged = changedTo('food') || changedTo('travel') || changedTo('news') || changedTo('alerts');
+    if (!anyChanged) return;
+
+    const newsBloomId = activeBloomIdRef.current;
+    if (newsBloomId) {
+      const members = newsBloomGroupsRef.current.get(newsBloomId)?.memberIds ?? [];
+      const keepOpen =
+        changedTo('news') &&
+        !changedTo('food') &&
+        !changedTo('travel') &&
+        !changedTo('alerts') &&
+        next.news !== null &&
+        members.includes(next.news);
+      if (!keepOpen) {
         setActiveBloomState(null);
         setHoveredBloomState(null);
       }
-      if (zoom <= 11.05) {
+    }
+
+    const overlayBloom = activeOverlayBloomRef.current;
+    if (overlayBloom) {
+      const groupsByOverlay = {
+        food: foodBloomGroupsRef,
+        travel: travelBloomGroupsRef,
+        alerts: alertBloomGroupsRef,
+      } as const;
+      const members =
+        groupsByOverlay[overlayBloom.overlay].current.get(overlayBloom.id)?.memberIds ?? [];
+      const own = next[overlayBloom.overlay];
+      const othersChanged = (['food', 'travel', 'news', 'alerts'] as const).some(
+        (key) => key !== overlayBloom.overlay && changedTo(key)
+      );
+      const keepOpen =
+        !othersChanged && changedTo(overlayBloom.overlay) && own !== null && members.includes(own);
+      if (!keepOpen) {
+        setActiveOverlayBloomState(null);
+        setHoveredOverlayBloomState(null);
+      }
+    }
+  }, [selectedFoodPinId, selectedTravelPinId, selectedNewsPinId, selectedAlertId]);
+
+  // Auto-dismiss blooms when zooming out into Supercluster range
+  useEffect(() => {
+    if (!mapInstance) return;
+    let prevZoom = mapInstance.getZoom();
+    const handleZoom = () => {
+      const zoom = mapInstance.getZoom();
+      if (shouldDismissBloomOnZoom(prevZoom, zoom, 10.05)) {
+        setActiveBloomState(null);
+        setHoveredBloomState(null);
+      }
+      if (shouldDismissBloomOnZoom(prevZoom, zoom, 11.05)) {
         setActiveOverlayBloomState((prev) =>
           prev && (prev.overlay === 'food' || prev.overlay === 'travel') ? null : prev
         );
@@ -644,7 +745,7 @@ export default function BangladeshMap() {
           prev && (prev.overlay === 'food' || prev.overlay === 'travel') ? null : prev
         );
       }
-      if (zoom <= 9.05) {
+      if (shouldDismissBloomOnZoom(prevZoom, zoom, 9.05)) {
         setActiveOverlayBloomState((prev) =>
           prev && prev.overlay === 'alerts' ? null : prev
         );
@@ -652,6 +753,7 @@ export default function BangladeshMap() {
           prev && prev.overlay === 'alerts' ? null : prev
         );
       }
+      prevZoom = zoom;
     };
     mapInstance.on('zoom', handleZoom);
     return () => {
@@ -724,11 +826,14 @@ export default function BangladeshMap() {
         openTravelPin(item.id, coords);
         return;
       }
+      const alertItem = alertBloomGroupsRef.current
+        .get(model.id)
+        ?.items.find((entry) => entry.id === item.id);
+      // National alerts have no meaningful point; never fly the camera to a placeholder.
       const coords =
-        alertBloomGroupsRef.current
-          .get(model.id)
-          ?.items.find((entry) => entry.id === item.id)?.coordinates ??
-        model.coordinates;
+        alertItem?.precision === 'National'
+          ? null
+          : (alertItem?.coordinates ?? model.coordinates);
       openAlertDetail(item.id, coords);
     },
     [openFoodPin, openTravelPin, openAlertDetail]
@@ -763,10 +868,18 @@ export default function BangladeshMap() {
         setIsFoodListOpen(true);
       } else if (model.overlay === 'travel') {
         setIsTravelListOpen(true);
+      } else {
+        const districtId = alertBloomGroupsRef.current.get(model.id)?.districtId;
+        const slug = districtId ? districtPcodeToSlug(districtId) : null;
+        if (slug) {
+          selectDistrict(slug, 'alert');
+        } else {
+          setOverlay('alerts', true);
+        }
       }
       handleCloseOverlayBloom();
     },
-    [setIsFoodListOpen, setIsTravelListOpen, handleCloseOverlayBloom]
+    [setIsFoodListOpen, setIsTravelListOpen, selectDistrict, setOverlay, handleCloseOverlayBloom]
   );
 
   const handleSelectBloomStory = useCallback(
@@ -803,7 +916,7 @@ export default function BangladeshMap() {
           : districtName
             ? `${districtName} · ${catLabel}`
             : catLabel;
-      openColocatedNews(slug, beat.memberIds, isTravel, {
+      openColocatedNews(slug, group.memberIds, isTravel, {
         initialCategory: beat.category,
         scopeLabel,
       });

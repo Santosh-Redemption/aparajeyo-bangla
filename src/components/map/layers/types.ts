@@ -86,6 +86,19 @@ export const ALERT_PIN_SOURCE_OPTIONS = {
   },
 };
 
+/**
+ * Replaces the contents of a shared member-ID -> representative-ID map in place so every
+ * consumer holding the same ref observes the update without reassigning `ref.current`.
+ */
+export function replaceMemberRepMap(
+  ref: { readonly current: Map<string, string> },
+  next: ReadonlyMap<string, string>
+): void {
+  const target = ref.current;
+  target.clear();
+  for (const [memberId, repId] of next) target.set(memberId, repId);
+}
+
 export interface MapLayerContext {
   theme: Theme;
   language: Language;
@@ -117,6 +130,11 @@ export interface MapLayerContext {
   selectedEventStepId?: string | null;
   showExploredLayer?: boolean;
   exploredDistrictSlugs?: string[];
+  /**
+   * Currently loaded alert pin features. When provided, `syncMapLayerState` lazily
+   * registers their sprites for the target theme (prevents `styleimagemissing` on theme swap).
+   */
+  alertFeatures?: readonly { properties?: Record<string, unknown> | null }[];
 }
 
 export interface MapDataSnapshot {

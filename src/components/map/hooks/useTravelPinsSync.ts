@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import type {
   TravelClientErrorCode,
@@ -18,8 +18,8 @@ import { t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import {
   buildMemberRepMap,
-  buildTravelBloomGroups,
-  prepareAdaptiveDensityTravelFeatures,
+  prepareTravelPinsAndBlooms,
+  replaceMemberRepMap,
   type TravelBloomGroup,
 } from '../layers';
 
@@ -29,6 +29,8 @@ export interface UseTravelPinsSyncParams {
   travelGeoJsonRef: React.MutableRefObject<TravelPinsFeatureCollection | null>;
   selectedTravelIdRef: React.MutableRefObject<string | null>;
   travelBloomGroupsRef?: React.MutableRefObject<Map<string, TravelBloomGroup>>;
+  /** Optional shared member-ID -> representative-ID map (defaults to an internal ref). */
+  travelMemberRepMapRef?: React.MutableRefObject<Map<string, string>>;
   onTravelBloomGroupsUpdated?: () => void;
 }
 
@@ -42,10 +44,13 @@ export function useTravelPinsSync({
   travelGeoJsonRef,
   selectedTravelIdRef,
   travelBloomGroupsRef,
+  travelMemberRepMapRef: externalMemberRepMapRef,
   onTravelBloomGroupsUpdated,
 }: UseTravelPinsSyncParams) {
   const travelFetchSeqRef = useRef(0);
-  const travelMemberRepMapRef = useRef<Map<string, string>>(new Map());
+  const internalMemberRepMapRef = useRef<Map<string, string>>(new Map());
+  const travelMemberRepMapRef = externalMemberRepMapRef ?? internalMemberRepMapRef;
+  const lastAppliedSelectedRepIdRef = useRef<string | null>(null);
 
   const language = useMapStore((s) => s.language);
   const panelDetent = useMapStore((s) => s.panel.detent);
@@ -75,35 +80,49 @@ export function useTravelPinsSync({
   const setTravelPinsStatus = useMapStore((s) => s.setTravelPinsStatus);
   const setFoodToastMessage = useMapStore((s) => s.setFoodToastMessage);
 
+  /**
+   * Clears `selected` on the previously applied representative (when it differs) and
+   * applies `selected` on the next one. Handles rep-ID churn after `setData`.
+   */
+  const applySelectedRepFeatureState = useCallback(
+    (targetMap: MapLibreMap, nextRepId: string | null) => {
+      if (!targetMap.getSource('travel-pois')) return;
+      const prevRepId = lastAppliedSelectedRepIdRef.current;
+      if (prevRepId && prevRepId !== nextRepId) {
+        try {
+          targetMap.setFeatureState(
+            { source: 'travel-pois', id: prevRepId },
+            { selected: false }
+          );
+        } catch {
+          // Ignore transient cluster/tile transitions
+        }
+      }
+      if (nextRepId) {
+        try {
+          targetMap.setFeatureState(
+            { source: 'travel-pois', id: nextRepId },
+            { selected: true }
+          );
+        } catch {
+          // Ignore if feature is currently inside a cluster
+        }
+      }
+      lastAppliedSelectedRepIdRef.current = nextRepId;
+    },
+    []
+  );
+
   // Sync selected Travel POI feature-state & camera fly-to
   useEffect(() => {
-    const prevId = selectedTravelIdRef.current;
     selectedTravelIdRef.current = selectedTravelPinId;
 
     if (!map) return;
 
-    const resolveRepId = (id: string) => travelMemberRepMapRef.current.get(id) ?? id;
-    const prevRepId = prevId ? resolveRepId(prevId) : null;
-    const nextRepId = selectedTravelPinId ? resolveRepId(selectedTravelPinId) : null;
-
-    if (prevRepId && prevRepId !== nextRepId && map.getSource('travel-pois')) {
-      try {
-        map.setFeatureState({ source: 'travel-pois', id: prevRepId }, { selected: false });
-      } catch {
-        // Ignore transient cluster/tile transitions
-      }
-    }
-
-    if (nextRepId && map.getSource('travel-pois')) {
-      try {
-        map.setFeatureState(
-          { source: 'travel-pois', id: nextRepId },
-          { selected: true }
-        );
-      } catch {
-        // Ignore if feature is currently inside a cluster
-      }
-    }
+    const nextRepId = selectedTravelPinId
+      ? (travelMemberRepMapRef.current.get(selectedTravelPinId) ?? selectedTravelPinId)
+      : null;
+    applySelectedRepFeatureState(map, nextRepId);
 
     if (selectedTravelPinId && travelFlyToCoordinates) {
       const containerWidth =
@@ -141,7 +160,15 @@ export function useTravelPinsSync({
         });
       }
     }
-  }, [map, containerRef, selectedTravelIdRef, selectedTravelPinId, travelFlyToCoordinates]);
+  }, [
+    map,
+    containerRef,
+    selectedTravelIdRef,
+    selectedTravelPinId,
+    travelFlyToCoordinates,
+    travelMemberRepMapRef,
+    applySelectedRepFeatureState,
+  ]);
 
   // Fetch Travel POIs whenever lens / filters / sort / district / viewport change
   const isTravelOverlayActive = effectiveLens === 'travel';
@@ -174,7 +201,7 @@ export function useTravelPinsSync({
           features: [],
         } as TravelPinsFeatureCollection;
         travelGeoJsonRef.current = emptyFc;
-        travelMemberRepMapRef.current = new Map();
+        replaceMemberRepMap(travelMemberRepMapRef, new Map());
         if (travelBloomGroupsRef) {
           travelBloomGroupsRef.current = new Map();
           onTravelBloomGroupsUpdated?.();
@@ -232,35 +259,30 @@ export function useTravelPinsSync({
             }
           : fc;
 
-        const displayFc = prepareAdaptiveDensityTravelFeatures(scopedFc);
-        travelMemberRepMapRef.current = buildMemberRepMap(
-          displayFc.features as unknown as readonly {
-            id?: string | number;
-            properties?: Record<string, unknown>;
-          }[]
+        const { collection: displayFc, bloomGroups } = prepareTravelPinsAndBlooms(scopedFc);
+        replaceMemberRepMap(
+          travelMemberRepMapRef,
+          buildMemberRepMap(
+            displayFc.features as unknown as readonly {
+              id?: string | number;
+              properties?: Record<string, unknown>;
+            }[]
+          )
         );
         travelGeoJsonRef.current = displayFc;
         setTravelPins(scopedFc.features);
         if (travelBloomGroupsRef) {
-          travelBloomGroupsRef.current = buildTravelBloomGroups(scopedFc);
+          travelBloomGroupsRef.current = bloomGroups;
           onTravelBloomGroupsUpdated?.();
         }
         const src = map.getSource('travel-pois') as GeoJSONSource | undefined;
         if (src) {
           src.setData(displayFc);
-          if (selectedTravelIdRef.current) {
-            const repId =
-              travelMemberRepMapRef.current.get(selectedTravelIdRef.current) ??
-              selectedTravelIdRef.current;
-            try {
-              map.setFeatureState(
-                { source: 'travel-pois', id: repId },
-                { selected: true }
-              );
-            } catch {
-              // Ignore if outside cluster range
-            }
-          }
+          const selectedId = selectedTravelIdRef.current;
+          applySelectedRepFeatureState(
+            map,
+            selectedId ? (travelMemberRepMapRef.current.get(selectedId) ?? selectedId) : null
+          );
         }
 
         setTravelPinsStatus({
@@ -276,12 +298,8 @@ export function useTravelPinsSync({
         unsubStale();
         if (cancelled || seq !== travelFetchSeqRef.current) return;
 
-        travelMemberRepMapRef.current = new Map();
-        if (travelBloomGroupsRef) {
-          travelBloomGroupsRef.current = new Map();
-          onTravelBloomGroupsUpdated?.();
-        }
-
+        // Transient failures keep the existing stacks (and their rep/bloom maps)
+        // interactive instead of wiping them into a phantom soft-dim state.
         const lang = languageRef.current;
 
         if (isTravelServiceError(err)) {
@@ -349,6 +367,8 @@ export function useTravelPinsSync({
     travelSort,
     travelDistrictPcode,
     travelReloadNonce,
+    travelMemberRepMapRef,
+    applySelectedRepFeatureState,
     setTravelPins,
     setTravelPinsStatus,
     setTravelDistrictPcode,

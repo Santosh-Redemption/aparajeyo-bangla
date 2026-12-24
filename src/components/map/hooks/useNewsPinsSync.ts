@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import {
   getNewsTimeWindow,
@@ -16,10 +16,11 @@ import {
   applyNewsCountsToCentroids,
   applyNewsCountsToDistricts,
   buildColocatedMemberRepMap,
-  buildNewsBloomGroups,
-  prepareAdaptiveDensityNewsFeatures,
+  prepareNewsPinsAndBlooms,
+  replaceMemberRepMap,
   type NewsBloomGroup,
 } from '../layers';
+import { resolveNewsCategory } from '../newsIcons';
 
 export interface UseNewsPinsSyncParams {
   map: MapLibreMap | null;
@@ -29,6 +30,8 @@ export interface UseNewsPinsSyncParams {
   newsGeoJsonRef: React.MutableRefObject<NewsDaySliceFeatureCollection | null>;
   newsBloomGroupsRef?: React.MutableRefObject<Map<string, NewsBloomGroup>>;
   onBloomGroupsUpdated?: () => void;
+  /** Optional shared member-ID -> representative-ID map (defaults to an internal ref). */
+  newsMemberRepMapRef?: React.MutableRefObject<Map<string, string>>;
   selectedNewsIdRef: React.MutableRefObject<string | null>;
   districtsReady: boolean;
 }
@@ -47,11 +50,15 @@ export function useNewsPinsSync({
   newsGeoJsonRef,
   newsBloomGroupsRef,
   onBloomGroupsUpdated,
+  newsMemberRepMapRef,
   selectedNewsIdRef,
   districtsReady,
 }: UseNewsPinsSyncParams) {
   const newsFetchSeqRef = useRef(0);
-  const colocatedMemberRepMapRef = useRef<Map<string, string>>(new Map());
+  const internalMemberRepMapRef = useRef<Map<string, string>>(new Map());
+  const colocatedMemberRepMapRef = newsMemberRepMapRef ?? internalMemberRepMapRef;
+  const lastAppliedSelectedRepIdRef = useRef<string | null>(null);
+  const lastFlyToCoordsRef = useRef<[number, number] | null>(null);
 
   const language = useMapStore((s) => s.language);
   const lens = useMapStore((s) => s.lens);
@@ -87,34 +94,65 @@ export function useNewsPinsSync({
     [newsDate, newsScrubberMinute]
   );
 
+  /**
+   * Clears `selected` on the previously applied representative (when it differs) and
+   * applies `selected` on the next one. Handles rep-ID churn after `setData`.
+   */
+  const applySelectedRepFeatureState = useCallback(
+    (targetMap: MapLibreMap, nextRepId: string | null) => {
+      if (!targetMap.getSource('news-pins')) return;
+      const prevRepId = lastAppliedSelectedRepIdRef.current;
+      if (prevRepId && prevRepId !== nextRepId) {
+        try {
+          targetMap.setFeatureState(
+            { source: 'news-pins', id: prevRepId },
+            { selected: false }
+          );
+        } catch {
+          // Ignore transient cluster transitions
+        }
+      }
+      if (nextRepId) {
+        try {
+          targetMap.setFeatureState(
+            { source: 'news-pins', id: nextRepId },
+            { selected: true }
+          );
+        } catch {
+          // Ignore if feature is currently inside a cluster
+        }
+      }
+      lastAppliedSelectedRepIdRef.current = nextRepId;
+    },
+    []
+  );
+
   // Sync Selected News Pin Feature State & Fly-To
   useEffect(() => {
-    const prevId = selectedNewsIdRef.current;
     selectedNewsIdRef.current = selectedNewsPinId;
+
+    if (!selectedNewsPinId) {
+      lastFlyToCoordsRef.current = null;
+    }
 
     if (!map) return;
 
-    const resolveRepId = (id: string) => colocatedMemberRepMapRef.current.get(id) ?? id;
-    const prevRepId = prevId ? resolveRepId(prevId) : null;
-    const nextRepId = selectedNewsPinId ? resolveRepId(selectedNewsPinId) : null;
-
-    if (prevRepId && prevRepId !== nextRepId && map.getSource('news-pins')) {
-      try {
-        map.setFeatureState({ source: 'news-pins', id: prevRepId }, { selected: false });
-      } catch {
-        // Ignore transient cluster transitions
-      }
-    }
-
-    if (nextRepId && map.getSource('news-pins')) {
-      try {
-        map.setFeatureState({ source: 'news-pins', id: nextRepId }, { selected: true });
-      } catch {
-        // Ignore if feature is currently inside a cluster
-      }
-    }
+    const nextRepId = selectedNewsPinId
+      ? (colocatedMemberRepMapRef.current.get(selectedNewsPinId) ?? selectedNewsPinId)
+      : null;
+    applySelectedRepFeatureState(map, nextRepId);
 
     if (selectedNewsPinId && newsFlyToCoordinates) {
+      const lastCoords = lastFlyToCoordsRef.current;
+      if (
+        lastCoords &&
+        Math.abs(lastCoords[0] - newsFlyToCoordinates[0]) < 1e-6 &&
+        Math.abs(lastCoords[1] - newsFlyToCoordinates[1]) < 1e-6
+      ) {
+        return;
+      }
+      lastFlyToCoordsRef.current = [newsFlyToCoordinates[0], newsFlyToCoordinates[1]];
+
       const containerWidth =
         containerRef.current?.clientWidth ||
         (typeof window !== 'undefined' ? window.innerWidth : 1000);
@@ -136,7 +174,15 @@ export function useNewsPinsSync({
         padding,
       });
     }
-  }, [map, containerRef, selectedNewsIdRef, selectedNewsPinId, newsFlyToCoordinates]);
+  }, [
+    map,
+    containerRef,
+    selectedNewsIdRef,
+    selectedNewsPinId,
+    newsFlyToCoordinates,
+    colocatedMemberRepMapRef,
+    applySelectedRepFeatureState,
+  ]);
 
   // Fetch Live News Day Slice & National Clusters when News lens or District News tab is active
   const isNewsOverlayActive = effectiveLens === 'news';
@@ -238,7 +284,7 @@ export function useNewsPinsSync({
 
     if (isTravelMode && !travelShowNewsAlerts) {
       newsGeoJsonRef.current = null;
-      colocatedMemberRepMapRef.current = new Map();
+      replaceMemberRepMap(colocatedMemberRepMapRef, new Map());
       if (newsBloomGroupsRef) {
         newsBloomGroupsRef.current = new Map();
         onBloomGroupsUpdated?.();
@@ -255,7 +301,7 @@ export function useNewsPinsSync({
 
     if (!activeBaseSlice) {
       newsGeoJsonRef.current = null;
-      colocatedMemberRepMapRef.current = new Map();
+      replaceMemberRepMap(colocatedMemberRepMapRef, new Map());
       if (newsBloomGroupsRef) {
         newsBloomGroupsRef.current = new Map();
         onBloomGroupsUpdated?.();
@@ -315,32 +361,27 @@ export function useNewsPinsSync({
         if (isTravelMode) {
           return Boolean(f.properties.is_travel_alert);
         }
-        if (categorySet && !categorySet.has(f.properties.category)) return false;
+        if (categorySet && !categorySet.has(resolveNewsCategory(f.properties.category))) return false;
         return isEpochInNewsWindow(f.properties.event_time_epoch, newsTimeWindow);
       }),
     };
 
-    const displaySlice = prepareAdaptiveDensityNewsFeatures(visibleSlice);
-    colocatedMemberRepMapRef.current = buildColocatedMemberRepMap(displaySlice);
+    const { collection: displaySlice, bloomGroups } = prepareNewsPinsAndBlooms(visibleSlice);
+    replaceMemberRepMap(colocatedMemberRepMapRef, buildColocatedMemberRepMap(displaySlice));
     newsGeoJsonRef.current = displaySlice;
     if (newsBloomGroupsRef) {
-      newsBloomGroupsRef.current = buildNewsBloomGroups(visibleSlice);
+      newsBloomGroupsRef.current = bloomGroups;
       onBloomGroupsUpdated?.();
     }
     if (map) {
       const newsSrc = map.getSource('news-pins') as GeoJSONSource | undefined;
       if (newsSrc) {
         newsSrc.setData(displaySlice);
-        if (selectedNewsIdRef.current) {
-          const repId =
-            colocatedMemberRepMapRef.current.get(selectedNewsIdRef.current) ??
-            selectedNewsIdRef.current;
-          try {
-            map.setFeatureState({ source: 'news-pins', id: repId }, { selected: true });
-          } catch {
-            // Ignore if inside cluster
-          }
-        }
+        const selectedId = selectedNewsIdRef.current;
+        applySelectedRepFeatureState(
+          map,
+          selectedId ? (colocatedMemberRepMapRef.current.get(selectedId) ?? selectedId) : null
+        );
       }
     }
 
@@ -387,5 +428,7 @@ export function useNewsPinsSync({
     onBloomGroupsUpdated,
     selectedNewsIdRef,
     districtsReady,
+    colocatedMemberRepMapRef,
+    applySelectedRepFeatureState,
   ]);
 }

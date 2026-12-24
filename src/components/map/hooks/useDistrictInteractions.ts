@@ -21,6 +21,7 @@ import {
   NEWS_OVERLAY_SPEC,
   getNewsTimeWindow,
   type AlertCategory,
+  type AlertOverlayFeatureCollection,
   type AlertLocationPrecision,
   type AlertSeverity,
   type LocationPrecision,
@@ -36,12 +37,14 @@ import { resolveV2PanelCamera } from '@/lib/mapPadding';
 import { parseV2UrlState } from '@/lib/mapUrlState';
 import { TRAVEL_CATEGORY_COLOR, getTravelCategoryLabel } from '@/lib/travelMeta';
 import { useMapStore } from '@/store/useMapStore';
+import { useProgressionStore } from '@/store/useProgressionStore';
 import { useRegisterFitDistrictBounds } from '../MapContext';
 import {
   DEVELOPING_EVENT_PINS_SOURCE_ID,
   computeFeatureBounds,
   getAffectedDistrictSlugs,
   getDevelopingEventAccentColor,
+  type MapLayerContext,
 } from '../layers';
 import { syncMapLayerState } from '../installMapLayers';
 import { ALERT_SEVERITY_META_V3, ALERT_SEVERITY_PIN_FILL } from '../alertIcons';
@@ -88,6 +91,12 @@ export interface UseDistrictInteractionsParams {
   onHoverOverlayBloom?: (overlay: PinBloomOverlayKind, id: string | null) => void;
   hoveredAlertIdRef: React.MutableRefObject<string | null>;
   selectedAlertIdRef: React.MutableRefObject<string | null>;
+  /** Member-ID -> representative-ID maps so selected IDs resolve to the plotted feature-state ID. */
+  foodMemberRepMapRef?: React.MutableRefObject<Map<string, string>>;
+  travelMemberRepMapRef?: React.MutableRefObject<Map<string, string>>;
+  newsMemberRepMapRef?: React.MutableRefObject<Map<string, string>>;
+  alertMemberRepMapRef?: React.MutableRefObject<Map<string, string>>;
+  alertGeoJsonRef?: React.MutableRefObject<AlertOverlayFeatureCollection | null>;
   hoveredEventStepIdRef: React.MutableRefObject<string | null>;
   weatherSnapshotsRef?: React.MutableRefObject<Map<string, ActiveDistrictWeatherSnapshot>>;
 }
@@ -119,6 +128,11 @@ export function useDistrictInteractions({
   onHoverOverlayBloom,
   hoveredAlertIdRef,
   selectedAlertIdRef,
+  foodMemberRepMapRef,
+  travelMemberRepMapRef,
+  newsMemberRepMapRef,
+  alertMemberRepMapRef,
+  alertGeoJsonRef,
   hoveredEventStepIdRef,
   weatherSnapshotsRef,
 }: UseDistrictInteractionsParams) {
@@ -138,6 +152,12 @@ export function useDistrictInteractions({
   const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
   const activeDevelopingEventDetail = useMapStore((s) => s.activeDevelopingEventDetail);
   const selectedEventStepId = useMapStore((s) => s.selectedEventStepId);
+  const showExploredLayer = useProgressionStore((s) => s.showExploredLayer);
+  const visitedDistricts = useProgressionStore((s) => s.visitedDistricts);
+  const exploredDistrictSlugs = useMemo(
+    () => Object.keys(visitedDistricts),
+    [visitedDistricts]
+  );
   const registerFitDistrictBounds = useRegisterFitDistrictBounds();
 
   const newsTimeWindow = useMemo(
@@ -500,6 +520,163 @@ export function useDistrictInteractions({
       hideTooltip();
     };
 
+    /**
+     * News hit-test (clusters, DC Office, stacks, mini-hubs & pins). Returns `true` when the
+     * pointer is over a News feature and the event was fully handled.
+     */
+    const handleNewsMouseMove = (e: MapLayerMouseEvent): boolean => {
+      if (
+        (lensRef.current === 'news' ||
+          (lensRef.current === 'travel' && travelShowNewsAlertsRef.current)) &&
+        activeDevelopingEventIdRef.current === null
+      ) {
+        const newsLayers = [
+          'news-pins-dc-office-count',
+          'news-pins-dc-office',
+          'news-pins-mini-orbit-center-count',
+          'news-pins-mini-orbit-center',
+          'news-pins-street-stack-count',
+          'news-pins-street-stack',
+          'news-pins-alert-pip',
+          'news-pins-exact',
+          'news-pins-upazila',
+          'news-pins-district',
+          'news-clusters',
+        ].filter((id) => map.getLayer(id));
+
+        if (newsLayers.length > 0) {
+          let newsHits: ReturnType<MapLibreMap['queryRenderedFeatures']> = [];
+          try {
+            newsHits = map.queryRenderedFeatures(e.point, { layers: newsLayers });
+          } catch {
+            return true;
+          }
+          if (newsHits.length > 0) {
+            const hit = newsHits[0];
+            clearOverlayBloomHover();
+            clearDistrictHover();
+            canvas.style.cursor = 'pointer';
+
+            const layerId = hit.layer.id;
+            const isDcOfficeHit =
+              layerId === 'news-pins-dc-office' ||
+              layerId === 'news-pins-dc-office-count';
+            const isMiniOrbitCenterHit =
+              layerId === 'news-pins-mini-orbit-center' ||
+              layerId === 'news-pins-mini-orbit-center-count';
+            const isStreetStackHit =
+              layerId === 'news-pins-street-stack' ||
+              layerId === 'news-pins-street-stack-count';
+
+            if (
+              layerId === 'news-clusters' ||
+              isDcOfficeHit ||
+              isMiniOrbitCenterHit ||
+              isStreetStackHit
+            ) {
+              setNewsHoverState(null);
+              if (isDcOfficeHit || isMiniOrbitCenterHit || isStreetStackHit) {
+                const nodeId = String(hit.properties?.id ?? hit.id ?? '');
+                onHoverBloomRef.current?.(nodeId || null);
+              } else {
+                onHoverBloomRef.current?.(null);
+              }
+              if (tooltipRef.current) {
+                const currentLang = languageRef.current;
+                const isBn = currentLang === 'bn';
+                if (isDcOfficeHit) {
+                  const count = Number(
+                    hit.properties?.orbit_total_count ?? hit.properties?.colocated_count ?? 0
+                  );
+                  const title = isBn
+                    ? String(hit.properties?.dc_label_bn || 'জেলা প্রশাসকের কার্যালয়')
+                    : String(hit.properties?.dc_label_en || 'DC OFFICE');
+                  renderNewsClusterTooltip(tooltipRef.current, {
+                    count,
+                    language: currentLang,
+                    kind: 'dc_office',
+                    title,
+                  });
+                } else if (isStreetStackHit) {
+                  const count = Number(hit.properties?.colocated_count ?? 0);
+                  const slug = districtPcodeToSlug(String(hit.properties?.district_id ?? ''));
+                  const districtName =
+                    slug && Object.prototype.hasOwnProperty.call(DISTRICT_OFFICE_NAMES_BN, slug)
+                      ? isBn
+                        ? DISTRICT_OFFICE_NAMES_BN[slug].bn
+                        : DISTRICT_OFFICE_NAMES_BN[slug].en
+                      : '';
+                  renderNewsClusterTooltip(tooltipRef.current, {
+                    count,
+                    language: currentLang,
+                    kind: 'street_stack',
+                    title: districtName || undefined,
+                  });
+                } else if (isMiniOrbitCenterHit) {
+                  const count = Number(
+                    hit.properties?.orbit_total_count ?? hit.properties?.colocated_count ?? 0
+                  );
+                  renderNewsClusterTooltip(tooltipRef.current, {
+                    count,
+                    language: currentLang,
+                    kind: 'mini_orbit',
+                  });
+                } else {
+                  const count = Number(
+                    hit.properties?.sumCount ?? hit.properties?.point_count ?? 0
+                  );
+                  renderNewsClusterTooltip(tooltipRef.current, {
+                    count,
+                    language: currentLang,
+                    kind: 'cluster',
+                  });
+                }
+                showClampedTooltip(tooltipRef.current, e.point);
+              }
+              return true;
+            }
+
+            onHoverBloomRef.current?.(null);
+            const pinId = String(hit.properties?.id ?? hit.id ?? '');
+            setNewsHoverState(pinId || null);
+
+            if (tooltipRef.current) {
+              const currentLang = languageRef.current;
+              const headlineEn = (hit.properties?.headline_en as string | undefined) ?? '';
+              const headlineBn = (hit.properties?.headline_bn as string | undefined) ?? '';
+              const headline =
+                currentLang === 'bn' ? headlineBn || headlineEn : headlineEn || headlineBn;
+              const category =
+                (hit.properties?.category as ContractNewsCategory | undefined) ?? 'other';
+              const catMeta = NEWS_CATEGORY_STYLE[category] ?? NEWS_CATEGORY_STYLE.other;
+              const categoryLabel = currentLang === 'bn' ? catMeta.label_bn : catMeta.label_en;
+              const precision =
+                (hit.properties?.location_precision as LocationPrecision | undefined) ?? 'Exact';
+              const precMeta =
+                NEWS_LOCATION_PRECISION_META[precision] ?? NEWS_LOCATION_PRECISION_META.Exact;
+              const precisionLabel =
+                currentLang === 'bn' ? precMeta.label_bn : precMeta.label_en;
+              const rawScore = Number(hit.properties?.corroboration_index ?? 0);
+              const corroborationIndex = Number.isFinite(rawScore) ? Math.round(rawScore) : 0;
+              const isTravelAlert = Boolean(hit.properties?.is_travel_alert);
+
+              renderNewsPinTooltip(tooltipRef.current, {
+                headline,
+                categoryLabel,
+                precisionLabel,
+                corroborationIndex,
+                isTravelAlert,
+                language: currentLang,
+              });
+              showClampedTooltip(tooltipRef.current, e.point);
+            }
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+
     const handleMapMouseMove = (e: MapLayerMouseEvent) => {
       const origEvent = e.originalEvent as (MouseEvent & { pointerType?: string }) | undefined;
       if (lastPointerType === 'touch' || origEvent?.pointerType === 'touch') {
@@ -626,6 +803,17 @@ export function useDistrictInteractions({
       }
 
       setFoodHoverState(null);
+
+      // News hit-test takes priority over Travel when co-rendered (matches visual z-order)
+      const newsHitFirst =
+        lensRef.current === 'travel' &&
+        travelShowNewsAlertsRef.current &&
+        activeDevelopingEventIdRef.current === null;
+      if (newsHitFirst && handleNewsMouseMove(e)) {
+        setTravelHoverState(null);
+        setAlertHoverState(null);
+        return;
+      }
 
       // 1b. Check active Travel POI / stack / mini-orbit / cluster layers when Travel lens is active
       if (lensRef.current === 'travel') {
@@ -801,156 +989,7 @@ export function useDistrictInteractions({
 
       setEventStepHoverState(null);
 
-      // 2b. Check active News clusters, DC Office, Street Stacks, Mini-Hubs & individual pins (News lens or co-rendered Travel news alerts)
-      if (
-        (lensRef.current === 'news' ||
-          (lensRef.current === 'travel' && travelShowNewsAlertsRef.current)) &&
-        activeDevelopingEventIdRef.current === null
-      ) {
-        const newsLayers = [
-          'news-pins-dc-office-count',
-          'news-pins-dc-office',
-          'news-pins-mini-orbit-center-count',
-          'news-pins-mini-orbit-center',
-          'news-pins-street-stack-count',
-          'news-pins-street-stack',
-          'news-pins-alert-pip',
-          'news-pins-exact',
-          'news-pins-upazila',
-          'news-pins-district',
-          'news-clusters',
-        ].filter((id) => map.getLayer(id));
-
-        if (newsLayers.length > 0) {
-          let newsHits: ReturnType<MapLibreMap['queryRenderedFeatures']> = [];
-          try {
-            newsHits = map.queryRenderedFeatures(e.point, { layers: newsLayers });
-          } catch {
-            return;
-          }
-          if (newsHits.length > 0) {
-            const hit = newsHits[0];
-            clearOverlayBloomHover();
-            clearDistrictHover();
-            canvas.style.cursor = 'pointer';
-
-            const layerId = hit.layer.id;
-            const isDcOfficeHit =
-              layerId === 'news-pins-dc-office' ||
-              layerId === 'news-pins-dc-office-count';
-            const isMiniOrbitCenterHit =
-              layerId === 'news-pins-mini-orbit-center' ||
-              layerId === 'news-pins-mini-orbit-center-count';
-            const isStreetStackHit =
-              layerId === 'news-pins-street-stack' ||
-              layerId === 'news-pins-street-stack-count';
-
-            if (
-              layerId === 'news-clusters' ||
-              isDcOfficeHit ||
-              isMiniOrbitCenterHit ||
-              isStreetStackHit
-            ) {
-              setNewsHoverState(null);
-              if (isDcOfficeHit || isMiniOrbitCenterHit || isStreetStackHit) {
-                const nodeId = String(hit.properties?.id ?? hit.id ?? '');
-                onHoverBloomRef.current?.(nodeId || null);
-              } else {
-                onHoverBloomRef.current?.(null);
-              }
-              if (tooltipRef.current) {
-                const currentLang = languageRef.current;
-                const isBn = currentLang === 'bn';
-                if (isDcOfficeHit) {
-                  const count = Number(
-                    hit.properties?.orbit_total_count ?? hit.properties?.colocated_count ?? 0
-                  );
-                  const title = isBn
-                    ? String(hit.properties?.dc_label_bn || 'জেলা প্রশাসকের কার্যালয়')
-                    : String(hit.properties?.dc_label_en || 'DC OFFICE');
-                  renderNewsClusterTooltip(tooltipRef.current, {
-                    count,
-                    language: currentLang,
-                    kind: 'dc_office',
-                    title,
-                  });
-                } else if (isStreetStackHit) {
-                  const count = Number(hit.properties?.colocated_count ?? 0);
-                  const slug = districtPcodeToSlug(String(hit.properties?.district_id ?? ''));
-                  const districtName =
-                    slug && Object.prototype.hasOwnProperty.call(DISTRICT_OFFICE_NAMES_BN, slug)
-                      ? isBn
-                        ? DISTRICT_OFFICE_NAMES_BN[slug].bn
-                        : DISTRICT_OFFICE_NAMES_BN[slug].en
-                      : '';
-                  renderNewsClusterTooltip(tooltipRef.current, {
-                    count,
-                    language: currentLang,
-                    kind: 'street_stack',
-                    title: districtName || undefined,
-                  });
-                } else if (isMiniOrbitCenterHit) {
-                  const count = Number(
-                    hit.properties?.orbit_total_count ?? hit.properties?.colocated_count ?? 0
-                  );
-                  renderNewsClusterTooltip(tooltipRef.current, {
-                    count,
-                    language: currentLang,
-                    kind: 'dc_office',
-                  });
-                } else {
-                  const count = Number(
-                    hit.properties?.sumCount ?? hit.properties?.point_count ?? 0
-                  );
-                  renderNewsClusterTooltip(tooltipRef.current, {
-                    count,
-                    language: currentLang,
-                    kind: 'cluster',
-                  });
-                }
-                showClampedTooltip(tooltipRef.current, e.point);
-              }
-              return;
-            }
-
-            onHoverBloomRef.current?.(null);
-            const pinId = String(hit.properties?.id ?? hit.id ?? '');
-            setNewsHoverState(pinId || null);
-
-            if (tooltipRef.current) {
-              const currentLang = languageRef.current;
-              const headlineEn = (hit.properties?.headline_en as string | undefined) ?? '';
-              const headlineBn = (hit.properties?.headline_bn as string | undefined) ?? '';
-              const headline =
-                currentLang === 'bn' ? headlineBn || headlineEn : headlineEn || headlineBn;
-              const category =
-                (hit.properties?.category as ContractNewsCategory | undefined) ?? 'other';
-              const catMeta = NEWS_CATEGORY_STYLE[category] ?? NEWS_CATEGORY_STYLE.other;
-              const categoryLabel = currentLang === 'bn' ? catMeta.label_bn : catMeta.label_en;
-              const precision =
-                (hit.properties?.location_precision as LocationPrecision | undefined) ?? 'Exact';
-              const precMeta =
-                NEWS_LOCATION_PRECISION_META[precision] ?? NEWS_LOCATION_PRECISION_META.Exact;
-              const precisionLabel =
-                currentLang === 'bn' ? precMeta.label_bn : precMeta.label_en;
-              const rawScore = Number(hit.properties?.corroboration_index ?? 0);
-              const corroborationIndex = Number.isFinite(rawScore) ? Math.round(rawScore) : 0;
-              const isTravelAlert = Boolean(hit.properties?.is_travel_alert);
-
-              renderNewsPinTooltip(tooltipRef.current, {
-                headline,
-                categoryLabel,
-                precisionLabel,
-                corroborationIndex,
-                isTravelAlert,
-                language: currentLang,
-              });
-              showClampedTooltip(tooltipRef.current, e.point);
-            }
-            return;
-          }
-        }
-      }
+      if (!newsHitFirst && handleNewsMouseMove(e)) return;
 
       setNewsHoverState(null);
       onHoverBloomRef.current?.(null);
@@ -1191,7 +1230,116 @@ export function useDistrictInteractions({
       }
     };
 
+    /**
+     * News click routing (clusters, DC Office, stacks, mini-hubs & pins). Returns `true` when
+     * the click hit a News feature and was fully handled.
+     */
+    const handleNewsClick = (e: MapLayerMouseEvent): boolean => {
+      if (
+        (lensRef.current === 'news' ||
+          (lensRef.current === 'travel' && travelShowNewsAlertsRef.current)) &&
+        activeDevelopingEventIdRef.current === null
+      ) {
+        const newsInteractiveLayers = [
+          'news-pins-dc-office-count',
+          'news-pins-dc-office',
+          'news-pins-mini-orbit-center-count',
+          'news-pins-mini-orbit-center',
+          'news-pins-street-stack-count',
+          'news-pins-street-stack',
+          'news-pins-alert-pip',
+          'news-pins-exact',
+          'news-pins-upazila',
+          'news-pins-district',
+          'news-clusters',
+        ].filter((id) => map.getLayer(id));
+
+        if (newsInteractiveLayers.length > 0) {
+          let newsHits: ReturnType<MapLibreMap['queryRenderedFeatures']> = [];
+          try {
+            newsHits = map.queryRenderedFeatures(e.point, {
+              layers: newsInteractiveLayers,
+            });
+          } catch {
+            return true;
+          }
+          if (newsHits.length > 0) {
+            const hit = newsHits[0];
+            const layerId = hit.layer.id;
+            if (layerId === 'news-clusters') {
+              onCloseBloomRef.current?.();
+              onHoverBloomRef.current?.(null);
+              onCloseOverlayBloomRef.current?.();
+              clearOverlayBloomHover();
+              const clusterId = Number(hit.properties?.cluster_id);
+              const src = map.getSource('news-pins') as GeoJSONSource | undefined;
+              const geomCoords =
+                hit.geometry.type === 'Point'
+                  ? (hit.geometry.coordinates as [number, number])
+                  : ([e.lngLat.lng, e.lngLat.lat] as [number, number]);
+              if (src && !Number.isNaN(clusterId)) {
+                src
+                  .getClusterExpansionZoom(clusterId)
+                  .then((zoom) => {
+                    map.easeTo({ center: geomCoords, zoom: Math.min(zoom + 0.5, 16.5) }, USER_MOVE);
+                  })
+                  .catch(() => {});
+              }
+              return true;
+            }
+
+            const isDcOfficeHit =
+              layerId === 'news-pins-dc-office' ||
+              layerId === 'news-pins-dc-office-count';
+            const isMiniOrbitCenterHit =
+              layerId === 'news-pins-mini-orbit-center' ||
+              layerId === 'news-pins-mini-orbit-center-count';
+            const isStreetStackHit =
+              layerId === 'news-pins-street-stack' ||
+              layerId === 'news-pins-street-stack-count';
+
+            if (isDcOfficeHit || isMiniOrbitCenterHit || isStreetStackHit) {
+              const nodeId = String(hit.properties?.id ?? hit.id ?? '');
+              hideTooltip();
+              onHoverBloomRef.current?.(null);
+              if (nodeId) {
+                onOpenBloomRef.current?.(nodeId);
+              }
+              return true;
+            }
+
+            if (hit.properties?.pin_type === NEWS_OVERLAY_SPEC.pin_type) {
+              onCloseBloomRef.current?.();
+              onHoverBloomRef.current?.(null);
+              onCloseOverlayBloomRef.current?.();
+              clearOverlayBloomHover();
+              const pinId = String(hit.properties.id ?? hit.id ?? '');
+              if (!pinId) return true;
+              const coords: [number, number] =
+                hit.geometry.type === 'Point'
+                  ? (hit.geometry.coordinates as [number, number])
+                  : [e.lngLat.lng, e.lngLat.lat];
+              if (lensRef.current === 'travel') {
+                openCoRenderedTravelAlertPin(pinId, coords);
+              } else {
+                openNewsPin(pinId, coords);
+              }
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    };
+
     const handleMapClick = (e: MapLayerMouseEvent) => {
+      const newsClickFirst =
+        lensRef.current === 'travel' &&
+        travelShowNewsAlertsRef.current &&
+        activeDevelopingEventIdRef.current === null;
+      // News takes priority over Travel when co-rendered (matches visual z-order)
+      if (newsClickFirst && handleNewsClick(e)) return;
+
       // 1. Prioritize Food clusters, stacks, mini-orbits & Food POIs when Food lens is active
       if (lensRef.current === 'food') {
         const foodInteractiveLayers = [
@@ -1291,6 +1439,8 @@ export function useDistrictInteractions({
             const hit = travelHits[0];
             const layerId = hit.layer.id;
             if (layerId === 'travel-clusters') {
+              onCloseBloomRef.current?.();
+              onHoverBloomRef.current?.(null);
               onCloseOverlayBloomRef.current?.();
               clearOverlayBloomHover();
               const clusterId = Number(hit.properties?.cluster_id);
@@ -1327,6 +1477,8 @@ export function useDistrictInteractions({
             }
 
             if (hit.properties?.pin_type === TRAVEL_OVERLAY_SPEC.pinType) {
+              onCloseBloomRef.current?.();
+              onHoverBloomRef.current?.(null);
               onCloseOverlayBloomRef.current?.();
               clearOverlayBloomHover();
               const pinId = String(hit.properties.id ?? hit.id ?? '');
@@ -1368,99 +1520,7 @@ export function useDistrictInteractions({
         }
       }
 
-      // 2b. Check News clusters, DC Office, Street Stacks, Mini-Hubs & News pins (News lens or co-rendered Travel news alerts)
-      if (
-        (lensRef.current === 'news' ||
-          (lensRef.current === 'travel' && travelShowNewsAlertsRef.current)) &&
-        activeDevelopingEventIdRef.current === null
-      ) {
-        const newsInteractiveLayers = [
-          'news-pins-dc-office-count',
-          'news-pins-dc-office',
-          'news-pins-mini-orbit-center-count',
-          'news-pins-mini-orbit-center',
-          'news-pins-street-stack-count',
-          'news-pins-street-stack',
-          'news-pins-alert-pip',
-          'news-pins-exact',
-          'news-pins-upazila',
-          'news-pins-district',
-          'news-clusters',
-        ].filter((id) => map.getLayer(id));
-
-        if (newsInteractiveLayers.length > 0) {
-          let newsHits: ReturnType<MapLibreMap['queryRenderedFeatures']> = [];
-          try {
-            newsHits = map.queryRenderedFeatures(e.point, {
-              layers: newsInteractiveLayers,
-            });
-          } catch {
-            return;
-          }
-          if (newsHits.length > 0) {
-            const hit = newsHits[0];
-            const layerId = hit.layer.id;
-            if (layerId === 'news-clusters') {
-              onCloseBloomRef.current?.();
-              onHoverBloomRef.current?.(null);
-              const clusterId = Number(hit.properties?.cluster_id);
-              const src = map.getSource('news-pins') as GeoJSONSource | undefined;
-              const geomCoords =
-                hit.geometry.type === 'Point'
-                  ? (hit.geometry.coordinates as [number, number])
-                  : ([e.lngLat.lng, e.lngLat.lat] as [number, number]);
-              if (src && !Number.isNaN(clusterId)) {
-                src
-                  .getClusterExpansionZoom(clusterId)
-                  .then((zoom) => {
-                    map.easeTo({ center: geomCoords, zoom: Math.min(zoom + 0.5, 16.5) }, USER_MOVE);
-                  })
-                  .catch(() => {});
-              }
-              return;
-            }
-
-            const isDcOfficeHit =
-              layerId === 'news-pins-dc-office' ||
-              layerId === 'news-pins-dc-office-count';
-            const isMiniOrbitCenterHit =
-              layerId === 'news-pins-mini-orbit-center' ||
-              layerId === 'news-pins-mini-orbit-center-count';
-            const isStreetStackHit =
-              layerId === 'news-pins-street-stack' ||
-              layerId === 'news-pins-street-stack-count';
-
-            if (isDcOfficeHit || isMiniOrbitCenterHit || isStreetStackHit) {
-              const nodeId = String(hit.properties?.id ?? hit.id ?? '');
-              hideTooltip();
-              onHoverBloomRef.current?.(null);
-              if (nodeId) {
-                onOpenBloomRef.current?.(nodeId);
-              }
-              return;
-            }
-
-            if (hit.properties?.pin_type === NEWS_OVERLAY_SPEC.pin_type) {
-              onCloseBloomRef.current?.();
-              onHoverBloomRef.current?.(null);
-              onCloseOverlayBloomRef.current?.();
-              clearOverlayBloomHover();
-              const pinId = String(hit.properties.id ?? hit.id ?? '');
-              if (!pinId) return;
-              const coords: [number, number] =
-                hit.geometry.type === 'Point'
-                  ? (hit.geometry.coordinates as [number, number])
-                  : [e.lngLat.lng, e.lngLat.lat];
-              if (lensRef.current === 'travel') {
-                openCoRenderedTravelAlertPin(pinId, coords);
-              } else {
-                openNewsPin(pinId, coords);
-              }
-              return;
-            }
-          }
-        }
-      }
+      if (!newsClickFirst && handleNewsClick(e)) return;
 
       // Clicking outside an active news bloom collapses it first without selecting the district underneath
       if (activeBloomIdRef?.current) {
@@ -1703,6 +1763,10 @@ export function useDistrictInteractions({
       ? getAffectedDistrictSlugs(activeDevelopingEventDetail)
       : [];
     const activeOverlayBloom = activeOverlayBloomRef?.current ?? null;
+    const resolveRepId = (
+      repMapRef: React.MutableRefObject<Map<string, string>> | undefined,
+      id: string | null
+    ): string | null => (id ? (repMapRef?.current.get(id) ?? id) : null);
 
     syncMapLayerState(map, {
       theme,
@@ -1714,11 +1778,11 @@ export function useDistrictInteractions({
       hoveredDistrictCode: hoveredDistrictRef.current,
       selectedDistrictCode,
       hoveredFoodPinId: hoveredFoodIdRef.current,
-      selectedFoodPinId: selectedFoodIdRef.current,
+      selectedFoodPinId: resolveRepId(foodMemberRepMapRef, selectedFoodIdRef.current),
       foodBloomActiveId:
         activeOverlayBloom?.overlay === 'food' ? activeOverlayBloom.id : null,
       hoveredTravelPinId: hoveredTravelIdRef.current,
-      selectedTravelPinId: selectedTravelIdRef.current,
+      selectedTravelPinId: resolveRepId(travelMemberRepMapRef, selectedTravelIdRef.current),
       travelBloomActiveId:
         activeOverlayBloom?.overlay === 'travel' ? activeOverlayBloom.id : null,
       travelShowNewsAlerts,
@@ -1726,9 +1790,9 @@ export function useDistrictInteractions({
       newsTimeWindow,
       newsBloomActiveId: activeBloomIdRef?.current ?? null,
       hoveredNewsPinId: hoveredNewsIdRef.current,
-      selectedNewsPinId: selectedNewsIdRef.current,
+      selectedNewsPinId: resolveRepId(newsMemberRepMapRef, selectedNewsIdRef.current),
       hoveredAlertPinId: hoveredAlertIdRef.current,
-      selectedAlertPinId: selectedAlertIdRef.current,
+      selectedAlertPinId: resolveRepId(alertMemberRepMapRef, selectedAlertIdRef.current),
       alertBloomActiveId:
         activeOverlayBloom?.overlay === 'alerts' ? activeOverlayBloom.id : null,
       developingEventActive,
@@ -1736,21 +1800,56 @@ export function useDistrictInteractions({
       developingEventAffectedSlugs,
       hoveredEventStepId: hoveredEventStepIdRef.current,
       selectedEventStepId,
+      showExploredLayer,
+      exploredDistrictSlugs,
+      alertFeatures: alertGeoJsonRef?.current?.features as unknown as
+        | MapLayerContext['alertFeatures']
+        | undefined,
     });
 
     if (!overlays.alerts && tooltipRef.current && hoveredAlertIdRef.current !== null) {
+      if (map.getSource('alert-pins')) {
+        try {
+          map.setFeatureState(
+            { source: 'alert-pins', id: hoveredAlertIdRef.current },
+            { hover: false }
+          );
+        } catch {
+          // Ignore transient source transition
+        }
+      }
       hoveredAlertIdRef.current = null;
       setHoveredAlertPinId(null);
       tooltipRef.current.style.display = 'none';
     }
 
     if (effectiveLens !== 'food' && tooltipRef.current && hoveredFoodIdRef.current !== null) {
+      if (map.getSource('food-pois')) {
+        try {
+          map.setFeatureState(
+            { source: 'food-pois', id: hoveredFoodIdRef.current },
+            { hover: false }
+          );
+        } catch {
+          // Ignore transient source transition
+        }
+      }
       hoveredFoodIdRef.current = null;
       setHoveredFoodPinId(null);
       tooltipRef.current.style.display = 'none';
     }
 
     if (effectiveLens !== 'travel' && tooltipRef.current && hoveredTravelIdRef.current !== null) {
+      if (map.getSource('travel-pois')) {
+        try {
+          map.setFeatureState(
+            { source: 'travel-pois', id: hoveredTravelIdRef.current },
+            { hover: false }
+          );
+        } catch {
+          // Ignore transient source transition
+        }
+      }
       hoveredTravelIdRef.current = null;
       setHoveredTravelPinId(null);
       tooltipRef.current.style.display = 'none';
@@ -1792,6 +1891,8 @@ export function useDistrictInteractions({
     activeDevelopingEventId,
     activeDevelopingEventDetail,
     selectedEventStepId,
+    showExploredLayer,
+    exploredDistrictSlugs,
     hoveredDistrictRef,
     hoveredFoodIdRef,
     selectedFoodIdRef,
@@ -1803,6 +1904,11 @@ export function useDistrictInteractions({
     activeOverlayBloomRef,
     hoveredAlertIdRef,
     selectedAlertIdRef,
+    foodMemberRepMapRef,
+    travelMemberRepMapRef,
+    newsMemberRepMapRef,
+    alertMemberRepMapRef,
+    alertGeoJsonRef,
     hoveredEventStepIdRef,
     tooltipRef,
     setHoveredFoodPinId,

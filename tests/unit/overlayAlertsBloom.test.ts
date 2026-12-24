@@ -9,6 +9,7 @@ import {
   type AlertOverlayFeatureCollection,
   type AlertPinFeature,
   type AlertSeverity,
+  type NewsDaySliceFeatureCollection,
 } from '../../src/features/news';
 import {
   getAlertClusterPipImageId,
@@ -16,6 +17,16 @@ import {
   getAlertSeverityPipImageId,
   getAlertStreetStackImageId,
 } from '../../src/components/map/alertIcons';
+import { getDataStatus } from '../../src/config/dataStatus';
+import {
+  CUSTOM_MAP_LAYER_IDS,
+  syncMapLayerState,
+} from '../../src/components/map/installMapLayers';
+import { buildAllMapLayers } from '../../src/components/map/layers';
+import {
+  prepareNewsPinsAndBlooms,
+} from '../../src/components/map/layers/news';
+import { resolveNewsCategory } from '../../src/components/map/newsIcons';
 import {
   ALERT_PIN_FILTER,
   ALERT_PIN_LAYER_IDS,
@@ -554,5 +565,207 @@ describe('Alerts Direction 3 13-layer WebGL model', () => {
         `validateStyleMin (${theme}) errors: ${errors.map((e) => e.message).join('; ')}`
       );
     }
+  });
+});
+
+describe('Task 4 sync contracts', () => {
+  it('CUSTOM_MAP_LAYER_IDS matches exact layer ID order returned by buildAllMapLayers', () => {
+    const layers = buildAllMapLayers(makeCtx());
+    const expectedIds =
+      getDataStatus('alerts') === 'hidden'
+        ? CUSTOM_MAP_LAYER_IDS.filter(
+            (id) => id !== 'districts-alert-outline' && id !== 'districts-alert-badge'
+          )
+        : [...CUSTOM_MAP_LAYER_IDS];
+    assert.deepEqual(
+      expectedIds,
+      layers.map((l) => l.id)
+    );
+    const hitIdx = CUSTOM_MAP_LAYER_IDS.indexOf('districts-hit');
+    const exploredIdx = CUSTOM_MAP_LAYER_IDS.indexOf('districts-explored-fill');
+    const weatherFillIdx = CUSTOM_MAP_LAYER_IDS.indexOf('weather-districts-fill');
+    assert.ok(hitIdx >= 0 && weatherFillIdx > hitIdx && weatherFillIdx < exploredIdx);
+  });
+
+  it('syncMapLayerState sets selected feature-state on rep ID and lazily registers alertFeatures sprites', () => {
+    const featureStateCalls: Array<{
+      target: { source: string; id: string | number };
+      state: Record<string, unknown>;
+    }> = [];
+    const registeredImages = new Set<string>();
+
+    const makeMockCtx2d = () => ({
+      save() {},
+      restore() {},
+      translate() {},
+      scale() {},
+      rotate() {},
+      beginPath() {},
+      closePath() {},
+      moveTo() {},
+      lineTo() {},
+      arc() {},
+      ellipse() {},
+      roundRect() {},
+      quadraticCurveTo() {},
+      bezierCurveTo() {},
+      rect() {},
+      fill() {},
+      stroke() {},
+      clip() {},
+      clearRect() {},
+      fillRect() {},
+      strokeRect() {},
+      fillText() {},
+      drawImage() {},
+      setLineDash() {},
+      createLinearGradient() {
+        return { addColorStop() {} };
+      },
+      createRadialGradient() {
+        return { addColorStop() {} };
+      },
+      getImageData: (_x: number, _y: number, w: number, h: number) => ({
+        width: w,
+        height: h,
+        data: new Uint8ClampedArray(w * h * 4),
+      }),
+      measureText: () => ({ width: 8 }),
+      canvas: { width: 64, height: 64 },
+    });
+
+    const prevDocument = (globalThis as Record<string, unknown>).document;
+    const prevPath2D = (globalThis as Record<string, unknown>).Path2D;
+    (globalThis as Record<string, unknown>).document = {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => makeMockCtx2d(),
+      }),
+    };
+    (globalThis as Record<string, unknown>).Path2D = class MockPath2D {};
+
+    try {
+      const mockMap = {
+        getLayer: () => undefined,
+        getSource: (id: string) =>
+          id === 'food-pois' || id === 'alert-pins' ? {} : undefined,
+        setFeatureState: (
+          target: { source: string; id: string | number },
+          state: Record<string, unknown>
+        ) => {
+          featureStateCalls.push({ target, state });
+        },
+        hasImage: (id: string) => registeredImages.has(id),
+        addImage: (id: string) => {
+          registeredImages.add(id);
+        },
+      };
+
+      const alertFeature = makeAlertFeature('lazy-1', {
+        category: 'flood',
+        severity: 'severe',
+        precision: 'Exact',
+      });
+
+      syncMapLayerState(
+        mockMap as never,
+        makeCtx({
+          theme: 'dark',
+          selectedFoodPinId: 'street-stack:f1',
+          alertFeatures: [alertFeature as unknown as { properties?: Record<string, unknown> | null }],
+        })
+      );
+
+      assert.deepEqual(featureStateCalls, [
+        { target: { source: 'food-pois', id: 'street-stack:f1' }, state: { selected: true } },
+      ]);
+
+      assert.ok(
+        registeredImages.has(getAlertPinImageId('Exact', 'flood', 'severe', 'dark')),
+        'Expected lazy registration of dark-theme exact alert pin sprite'
+      );
+      assert.ok(
+        registeredImages.has(getAlertStreetStackImageId('flood', 'severe', 'dark')),
+        'Expected lazy registration of dark-theme alert street-stack sprite'
+      );
+    } finally {
+      if (prevDocument === undefined) {
+        delete (globalThis as Record<string, unknown>).document;
+      } else {
+        (globalThis as Record<string, unknown>).document = prevDocument;
+      }
+      if (prevPath2D === undefined) {
+        delete (globalThis as Record<string, unknown>).Path2D;
+      } else {
+        (globalThis as Record<string, unknown>).Path2D = prevPath2D;
+      }
+    }
+  });
+
+  it('prepareNewsPinsAndBlooms + other category filter includes unknown raw categories via resolveNewsCategory', () => {
+    const fc = {
+      type: 'FeatureCollection' as const,
+      metadata: {
+        date: '2026-12-08',
+        timezone: 'Asia/Dhaka',
+        total_count: 2,
+      },
+      features: [
+        {
+          type: 'Feature' as const,
+          id: 'n-unknown',
+          geometry: { type: 'Point' as const, coordinates: [90.4125, 23.8103] as [number, number] },
+          properties: {
+            id: 'n-unknown',
+            pin_type: 'news',
+            headline_en: 'Unknown topic story',
+            headline_bn: 'অজানা বিষয়ের খবর',
+            category: 'unknown_topic',
+            location_precision: 'Exact',
+            district_id: 'BD3026',
+            event_time_epoch: 1796702400,
+            corroboration_index: 50,
+            is_travel_alert: false,
+          },
+        },
+        {
+          type: 'Feature' as const,
+          id: 'n-unknown-2',
+          geometry: { type: 'Point' as const, coordinates: [90.41255, 23.81035] as [number, number] },
+          properties: {
+            id: 'n-unknown-2',
+            pin_type: 'news',
+            headline_en: 'Second unknown topic story',
+            headline_bn: 'দ্বিতীয় অজানা বিষয়ের খবর',
+            category: 'unknown_topic',
+            location_precision: 'Exact',
+            district_id: 'BD3026',
+            event_time_epoch: 1796702500,
+            corroboration_index: 60,
+            is_travel_alert: false,
+          },
+        },
+      ],
+    } as unknown as NewsDaySliceFeatureCollection;
+
+    const categorySet = new Set(['other']);
+    const filtered: NewsDaySliceFeatureCollection = {
+      ...fc,
+      features: fc.features.filter((f) =>
+        categorySet.has(resolveNewsCategory(f.properties.category))
+      ),
+    };
+    assert.equal(filtered.features.length, 2);
+
+    const { collection, bloomGroups } = prepareNewsPinsAndBlooms(filtered);
+    assert.equal(collection.features.length, 1);
+    assert.equal(bloomGroups.size, 1);
+    const group = [...bloomGroups.values()][0];
+    assert.equal(group.totalCount, 2);
+    assert.deepEqual(
+      new Set(group.memberIds),
+      new Set(['n-unknown', 'n-unknown-2'])
+    );
   });
 });

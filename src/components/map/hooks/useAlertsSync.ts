@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import type {
   AlertDetail,
@@ -25,9 +25,9 @@ import type { SeverityLevel } from '@/types';
 import { ensureAlertPinIconsForFeatures } from '../alertIcons';
 import {
   EMPTY_GEOJSON,
-  buildAlertBloomGroups,
   buildMemberRepMap,
-  prepareAdaptiveDensityAlertFeatures,
+  prepareAlertPinsAndBlooms,
+  replaceMemberRepMap,
   type AlertBloomGroup,
 } from '../layers';
 
@@ -40,6 +40,8 @@ export interface UseAlertsSyncParams {
   selectedAlertIdRef: React.MutableRefObject<string | null>;
   districtsReady: boolean;
   alertBloomGroupsRef?: React.MutableRefObject<Map<string, AlertBloomGroup>>;
+  /** Optional shared member-ID -> representative-ID map (defaults to an internal ref). */
+  alertMemberRepMapRef?: React.MutableRefObject<Map<string, string>>;
   onAlertBloomGroupsUpdated?: () => void;
 }
 
@@ -130,10 +132,13 @@ export function useAlertsSync({
   selectedAlertIdRef,
   districtsReady,
   alertBloomGroupsRef,
+  alertMemberRepMapRef: externalMemberRepMapRef,
   onAlertBloomGroupsUpdated,
 }: UseAlertsSyncParams) {
   const fetchSeqRef = useRef(0);
-  const alertMemberRepMapRef = useRef<Map<string, string>>(new Map());
+  const internalMemberRepMapRef = useRef<Map<string, string>>(new Map());
+  const alertMemberRepMapRef = externalMemberRepMapRef ?? internalMemberRepMapRef;
+  const lastAppliedSelectedRepIdRef = useRef<string | null>(null);
   const [sseReady, setSseReady] = useState(false);
 
   const theme = useMapStore((s) => s.theme);
@@ -200,12 +205,18 @@ export function useAlertsSync({
       })
       .catch((err: unknown) => {
         if (cancelled || seq !== fetchSeqRef.current) return;
-        alertMemberRepMapRef.current = new Map();
-        if (alertBloomGroupsRef) {
-          alertBloomGroupsRef.current = new Map();
-          onAlertBloomGroupsUpdated?.();
-        }
         if (isAlertsUnsupportedError(err)) {
+          // Only an unsupported upstream clears the plotted stacks; transient
+          // failures keep existing alert stacks interactive.
+          alertGeoJsonRef.current = null;
+          replaceMemberRepMap(alertMemberRepMapRef, new Map());
+          if (alertBloomGroupsRef) {
+            alertBloomGroupsRef.current = new Map();
+            onAlertBloomGroupsUpdated?.();
+          }
+          (map?.getSource('alert-pins') as GeoJSONSource | undefined)?.setData(
+            EMPTY_GEOJSON
+          );
           setAlertsOverlay(null);
           setAlertsList([]);
           setAlertsStatus({
@@ -230,7 +241,10 @@ export function useAlertsSync({
       cancelled = true;
     };
   }, [
+    map,
     liveAlertsStatus,
+    alertGeoJsonRef,
+    alertMemberRepMapRef,
     alertBloomGroupsRef,
     onAlertBloomGroupsUpdated,
     setAlertsList,
@@ -255,32 +269,49 @@ export function useAlertsSync({
     });
   }, [hasLiveNewsApi, sseReady, alertsStatus.unsupported, upsertAlert, expireAlert, setAlertsStatus]);
 
+  /**
+   * Clears `selected` on the previously applied representative (when it differs) and
+   * applies `selected` on the next one. Handles rep-ID churn after `setData`.
+   */
+  const applySelectedRepFeatureState = useCallback(
+    (targetMap: MapLibreMap, nextRepId: string | null) => {
+      if (!targetMap.getSource('alert-pins')) return;
+      const prevRepId = lastAppliedSelectedRepIdRef.current;
+      if (prevRepId && prevRepId !== nextRepId) {
+        try {
+          targetMap.setFeatureState(
+            { source: 'alert-pins', id: prevRepId },
+            { selected: false }
+          );
+        } catch {
+          // Ignore transient source transitions
+        }
+      }
+      if (nextRepId) {
+        try {
+          targetMap.setFeatureState(
+            { source: 'alert-pins', id: nextRepId },
+            { selected: true }
+          );
+        } catch {
+          // Ignore if alert is National (not in alert-pins)
+        }
+      }
+      lastAppliedSelectedRepIdRef.current = nextRepId;
+    },
+    []
+  );
+
   // Sync Selected Alert Pin Feature State & Fly-To (never fly for National alerts with null coords)
   useEffect(() => {
-    const prevId = selectedAlertIdRef.current;
     selectedAlertIdRef.current = selectedAlertId;
 
     if (!map) return;
 
-    const resolveRepId = (id: string) => alertMemberRepMapRef.current.get(id) ?? id;
-    const prevRepId = prevId ? resolveRepId(prevId) : null;
-    const nextRepId = selectedAlertId ? resolveRepId(selectedAlertId) : null;
-
-    if (prevRepId && prevRepId !== nextRepId && map.getSource('alert-pins')) {
-      try {
-        map.setFeatureState({ source: 'alert-pins', id: prevRepId }, { selected: false });
-      } catch {
-        // Ignore transient source transitions
-      }
-    }
-
-    if (nextRepId && map.getSource('alert-pins')) {
-      try {
-        map.setFeatureState({ source: 'alert-pins', id: nextRepId }, { selected: true });
-      } catch {
-        // Ignore if alert is National (not in alert-pins)
-      }
-    }
+    const nextRepId = selectedAlertId
+      ? (alertMemberRepMapRef.current.get(selectedAlertId) ?? selectedAlertId)
+      : null;
+    applySelectedRepFeatureState(map, nextRepId);
 
     if (selectedAlertId && alertFlyToCoordinates) {
       const containerWidth =
@@ -304,7 +335,15 @@ export function useAlertsSync({
         padding,
       });
     }
-  }, [map, containerRef, selectedAlertIdRef, selectedAlertId, alertFlyToCoordinates]);
+  }, [
+    map,
+    containerRef,
+    selectedAlertIdRef,
+    selectedAlertId,
+    alertFlyToCoordinates,
+    alertMemberRepMapRef,
+    applySelectedRepFeatureState,
+  ]);
 
   // Sync alertsOverlay + National alertsList items -> MapLibre 'alert-pins' source
   useEffect(() => {
@@ -313,7 +352,7 @@ export function useAlertsSync({
 
     if (!filtered || filtered.features.length === 0) {
       alertGeoJsonRef.current = null;
-      alertMemberRepMapRef.current = new Map();
+      replaceMemberRepMap(alertMemberRepMapRef, new Map());
       if (alertBloomGroupsRef) {
         alertBloomGroupsRef.current = new Map();
         onAlertBloomGroupsUpdated?.();
@@ -324,16 +363,19 @@ export function useAlertsSync({
       return;
     }
 
-    const displayFc = prepareAdaptiveDensityAlertFeatures(filtered);
-    alertMemberRepMapRef.current = buildMemberRepMap(
+    const { collection: displayFc, bloomGroups } = prepareAlertPinsAndBlooms(filtered);
+    replaceMemberRepMap(
+      alertMemberRepMapRef,
+      buildMemberRepMap(
       displayFc.features as unknown as readonly {
         id?: string | number;
         properties?: Record<string, unknown>;
       }[]
+      )
     );
     alertGeoJsonRef.current = displayFc;
     if (alertBloomGroupsRef) {
-      alertBloomGroupsRef.current = buildAlertBloomGroups(filtered);
+      alertBloomGroupsRef.current = bloomGroups;
       onAlertBloomGroupsUpdated?.();
     }
 
@@ -349,43 +391,23 @@ export function useAlertsSync({
     if (!src) return;
 
     src.setData(displayFc);
-    if (selectedAlertIdRef.current) {
-      const repId =
-        alertMemberRepMapRef.current.get(selectedAlertIdRef.current) ??
-        selectedAlertIdRef.current;
-      try {
-        map.setFeatureState(
-          { source: 'alert-pins', id: repId },
-          { selected: true }
-        );
-      } catch {
-        // Ignore if alert is not plotted
-      }
-    }
+    const selectedId = selectedAlertIdRef.current;
+    applySelectedRepFeatureState(
+      map,
+      selectedId ? (alertMemberRepMapRef.current.get(selectedId) ?? selectedId) : null
+    );
   }, [
     map,
     alertsOverlay,
     alertsList,
     alertFilters,
     alertGeoJsonRef,
+    alertMemberRepMapRef,
+    applySelectedRepFeatureState,
     selectedAlertIdRef,
     alertBloomGroupsRef,
     onAlertBloomGroupsUpdated,
   ]);
-
-  // Ensure lazy Alert pin sprites are registered whenever theme changes
-  useEffect(() => {
-    if (!map) return;
-    const features = alertGeoJsonRef.current?.features;
-    if (!features || features.length === 0) return;
-    ensureAlertPinIconsForFeatures(
-      map,
-      features as unknown as readonly {
-        properties?: Record<string, unknown> | null;
-      }[],
-      theme
-    );
-  }, [map, theme, alertGeoJsonRef]);
 
   // Sync live alertsList -> district outlines & centroid alert badges (when live API is active)
   useEffect(() => {

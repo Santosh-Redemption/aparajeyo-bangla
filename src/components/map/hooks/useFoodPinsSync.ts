@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import type { FoodClientErrorCode, FoodPinsFeatureCollection } from '@/features/food';
 import { getFoodService, isFoodApiError, subscribeFoodStale } from '@/services/foodClient';
@@ -9,9 +9,9 @@ import { computeV2MapPadding } from '@/components/map/sheetPadding';
 import { t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import {
-  buildFoodBloomGroups,
   buildMemberRepMap,
-  prepareAdaptiveDensityFoodFeatures,
+  prepareFoodPinsAndBlooms,
+  replaceMemberRepMap,
   type FoodBloomGroup,
 } from '../layers';
 
@@ -21,6 +21,8 @@ export interface UseFoodPinsSyncParams {
   foodGeoJsonRef: React.MutableRefObject<FoodPinsFeatureCollection | null>;
   selectedFoodIdRef: React.MutableRefObject<string | null>;
   foodBloomGroupsRef?: React.MutableRefObject<Map<string, FoodBloomGroup>>;
+  /** Optional shared member-ID -> representative-ID map (defaults to an internal ref). */
+  foodMemberRepMapRef?: React.MutableRefObject<Map<string, string>>;
   onFoodBloomGroupsUpdated?: () => void;
 }
 
@@ -34,10 +36,13 @@ export function useFoodPinsSync({
   foodGeoJsonRef,
   selectedFoodIdRef,
   foodBloomGroupsRef,
+  foodMemberRepMapRef: externalMemberRepMapRef,
   onFoodBloomGroupsUpdated,
 }: UseFoodPinsSyncParams) {
   const foodFetchSeqRef = useRef(0);
-  const foodMemberRepMapRef = useRef<Map<string, string>>(new Map());
+  const internalMemberRepMapRef = useRef<Map<string, string>>(new Map());
+  const foodMemberRepMapRef = externalMemberRepMapRef ?? internalMemberRepMapRef;
+  const lastAppliedSelectedRepIdRef = useRef<string | null>(null);
 
   const language = useMapStore((s) => s.language);
   const panelDetent = useMapStore((s) => s.panel.detent);
@@ -65,35 +70,49 @@ export function useFoodPinsSync({
   const setFoodPinsStatus = useMapStore((s) => s.setFoodPinsStatus);
   const setFoodToastMessage = useMapStore((s) => s.setFoodToastMessage);
 
+  /**
+   * Clears `selected` on the previously applied representative (when it differs) and
+   * applies `selected` on the next one. Handles rep-ID churn after `setData`.
+   */
+  const applySelectedRepFeatureState = useCallback(
+    (targetMap: MapLibreMap, nextRepId: string | null) => {
+      if (!targetMap.getSource('food-pois')) return;
+      const prevRepId = lastAppliedSelectedRepIdRef.current;
+      if (prevRepId && prevRepId !== nextRepId) {
+        try {
+          targetMap.setFeatureState(
+            { source: 'food-pois', id: prevRepId },
+            { selected: false }
+          );
+        } catch {
+          // Ignore transient cluster/tile transitions
+        }
+      }
+      if (nextRepId) {
+        try {
+          targetMap.setFeatureState(
+            { source: 'food-pois', id: nextRepId },
+            { selected: true }
+          );
+        } catch {
+          // Ignore if feature is currently inside a cluster
+        }
+      }
+      lastAppliedSelectedRepIdRef.current = nextRepId;
+    },
+    []
+  );
+
   // Sync selected Food POI feature-state & camera fly-to
   useEffect(() => {
-    const prevId = selectedFoodIdRef.current;
     selectedFoodIdRef.current = selectedFoodPinId;
 
     if (!map) return;
 
-    const resolveRepId = (id: string) => foodMemberRepMapRef.current.get(id) ?? id;
-    const prevRepId = prevId ? resolveRepId(prevId) : null;
-    const nextRepId = selectedFoodPinId ? resolveRepId(selectedFoodPinId) : null;
-
-    if (prevRepId && prevRepId !== nextRepId && map.getSource('food-pois')) {
-      try {
-        map.setFeatureState({ source: 'food-pois', id: prevRepId }, { selected: false });
-      } catch {
-        // Ignore transient cluster/tile transitions
-      }
-    }
-
-    if (nextRepId && map.getSource('food-pois')) {
-      try {
-        map.setFeatureState(
-          { source: 'food-pois', id: nextRepId },
-          { selected: true }
-        );
-      } catch {
-        // Ignore if feature is currently inside a cluster
-      }
-    }
+    const nextRepId = selectedFoodPinId
+      ? (foodMemberRepMapRef.current.get(selectedFoodPinId) ?? selectedFoodPinId)
+      : null;
+    applySelectedRepFeatureState(map, nextRepId);
 
     if (selectedFoodPinId && foodFlyToCoordinates) {
       const containerWidth =
@@ -118,7 +137,15 @@ export function useFoodPinsSync({
         padding,
       });
     }
-  }, [map, containerRef, selectedFoodIdRef, selectedFoodPinId, foodFlyToCoordinates]);
+  }, [
+    map,
+    containerRef,
+    selectedFoodIdRef,
+    selectedFoodPinId,
+    foodFlyToCoordinates,
+    foodMemberRepMapRef,
+    applySelectedRepFeatureState,
+  ]);
 
   // Fetch Food POIs whenever overlay / filters / sort / district / viewport change
   const isFoodOverlayActive = effectiveLens === 'food';
@@ -151,7 +178,7 @@ export function useFoodPinsSync({
           features: [],
         } as FoodPinsFeatureCollection;
         foodGeoJsonRef.current = emptyFc;
-        foodMemberRepMapRef.current = new Map();
+        replaceMemberRepMap(foodMemberRepMapRef, new Map());
         if (foodBloomGroupsRef) {
           foodBloomGroupsRef.current = new Map();
           onFoodBloomGroupsUpdated?.();
@@ -207,35 +234,30 @@ export function useFoodPinsSync({
             }
           : fc;
 
-        const displayFc = prepareAdaptiveDensityFoodFeatures(scopedFc);
-        foodMemberRepMapRef.current = buildMemberRepMap(
-          displayFc.features as unknown as readonly {
-            id?: string | number;
-            properties?: Record<string, unknown>;
-          }[]
+        const { collection: displayFc, bloomGroups } = prepareFoodPinsAndBlooms(scopedFc);
+        replaceMemberRepMap(
+          foodMemberRepMapRef,
+          buildMemberRepMap(
+            displayFc.features as unknown as readonly {
+              id?: string | number;
+              properties?: Record<string, unknown>;
+            }[]
+          )
         );
         foodGeoJsonRef.current = displayFc;
         setFoodPins(scopedFc.features);
         if (foodBloomGroupsRef) {
-          foodBloomGroupsRef.current = buildFoodBloomGroups(scopedFc);
+          foodBloomGroupsRef.current = bloomGroups;
           onFoodBloomGroupsUpdated?.();
         }
         const src = map.getSource('food-pois') as GeoJSONSource | undefined;
         if (src) {
           src.setData(displayFc);
-          if (selectedFoodIdRef.current) {
-            const repId =
-              foodMemberRepMapRef.current.get(selectedFoodIdRef.current) ??
-              selectedFoodIdRef.current;
-            try {
-              map.setFeatureState(
-                { source: 'food-pois', id: repId },
-                { selected: true }
-              );
-            } catch {
-              // Ignore if outside cluster range
-            }
-          }
+          const selectedId = selectedFoodIdRef.current;
+          applySelectedRepFeatureState(
+            map,
+            selectedId ? (foodMemberRepMapRef.current.get(selectedId) ?? selectedId) : null
+          );
         }
 
         setFoodPinsStatus({
@@ -251,12 +273,8 @@ export function useFoodPinsSync({
         unsubStale();
         if (cancelled || seq !== foodFetchSeqRef.current) return;
 
-        foodMemberRepMapRef.current = new Map();
-        if (foodBloomGroupsRef) {
-          foodBloomGroupsRef.current = new Map();
-          onFoodBloomGroupsUpdated?.();
-        }
-
+        // Transient failures keep the existing stacks (and their rep/bloom maps)
+        // interactive instead of wiping them into a phantom soft-dim state.
         const lang = languageRef.current;
 
         if (isFoodApiError(err)) {
@@ -317,6 +335,8 @@ export function useFoodPinsSync({
     foodSort,
     foodDistrictPcode,
     foodReloadNonce,
+    foodMemberRepMapRef,
+    applySelectedRepFeatureState,
     setFoodPins,
     setFoodPinsStatus,
     setFoodDistrictPcode,
