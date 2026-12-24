@@ -401,7 +401,7 @@ export function createPgTravelRepository(
       const { minLng, minLat, maxLng, maxLat } = scope.snapped;
       return sql`AND ST_Intersects(p.eff_geom, ST_MakeEnvelope(${minLng}, ${minLat}, ${maxLng}, ${maxLat}, 4326))`;
     }
-    return sql`AND (p.is_featured OR cardinality(p.youtube_video_ids) > 0)`;
+    return sql``;
   }
 
   async function getDatasetVersion(): Promise<string> {

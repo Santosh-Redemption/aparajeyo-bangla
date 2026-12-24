@@ -858,8 +858,8 @@ test.describe('Map UX bottom stack and companion (slice 3)', () => {
         for (const [state, zones] of [
           ['plain', ['hint']],
           ['food', []],
-          ['news', ['time-bar']],
-          ['weather', ['time-bar']],
+          ['news', isPhone ? [] : ['time-bar']],
+          ['weather', isPhone ? [] : ['time-bar']],
         ] as [StackState, string[]][]) {
           await test.step(state, async () => {
             await openStack(page, state, { lang });
@@ -874,14 +874,11 @@ test.describe('Map UX bottom stack and companion (slice 3)', () => {
             await expectTouchTarget(page, 'chat-launcher');
             expect(box('companion').bottom).toBeLessThanOrEqual(box('dock').top);
             expect(vp.width - box('companion').right).toBeLessThanOrEqual(16);
+            if (isPhone && (state === 'news' || state === 'weather')) {
+              await expect(page.getByTestId('time-scrubber-mobile-toggle')).toBeVisible();
+            }
             if (zones.includes('time-bar')) {
-              if (isPhone) {
-                // Ora docks above the single-row bar, not beside it
-                expect(box('time-bar').top - box('companion').bottom).toBeGreaterThanOrEqual(8);
-                expect(box('time-bar').bottom - box('time-bar').top).toBeLessThanOrEqual(52);
-              } else {
-                expect(box('companion').left - box('time-bar').right).toBeGreaterThanOrEqual(8);
-              }
+              expect(box('companion').left - box('time-bar').right).toBeGreaterThanOrEqual(8);
               expect(box('dock').top - box('time-bar').bottom).toBeCloseTo(8, 0);
               expect(await timeBarSpill(page)).toBe(0);
             }
@@ -969,11 +966,16 @@ test.describe('Map UX bottom stack and companion (slice 3)', () => {
           await expectStackClear(page, ['map-controls', 'dock', 'companion']);
           await expect(page.getByTestId('map-controls').getByRole('button')).toHaveCount(5);
 
-          // The key for the active lens is in the Layers menu, inside the screen at every size
-          await openLayers(page);
-          await page.getByTestId('map-key-toggle').click();
-          await expect(page.getByTestId(`map-key-${state}`)).toBeVisible();
-          await expectPopoverUncovered(page, 'layers-menu-popover');
+          // On mobile the active key sits inside Layers; on desktop/tablet it is expanded in the Option C drawer
+          if (vp.width < 768) {
+            await openLayers(page);
+            await page.getByTestId('map-key-toggle').click();
+            await expect(page.getByTestId(`map-key-${state}`)).toBeVisible();
+            await expectPopoverUncovered(page, 'layers-menu-popover');
+          } else {
+            await expect(page.getByTestId('map-key-drawer')).toBeVisible();
+            await expect(page.getByTestId(`map-key-${state}`)).toBeVisible();
+          }
         });
       }
     });
@@ -1137,7 +1139,7 @@ test.describe('Map UX time bar (slice 4)', () => {
 
   for (const vp of PHONE_VIEWPORTS) {
     for (const lang of ['bn', 'en']) {
-      test(`time bar is two compact rows at ${vp.width}x${vp.height} (${lang})`, async ({
+      test(`mobile scrubber collapses to right-edge toggle and expands to vertical rail at ${vp.width}x${vp.height} (${lang})`, async ({
         page,
       }) => {
         test.setTimeout(90_000);
@@ -1146,22 +1148,16 @@ test.describe('Map UX time bar (slice 4)', () => {
         for (const state of ['news', 'weather'] as const) {
           await test.step(state, async () => {
             await openStack(page, state, { lang });
-            const bar = page.locator(TIME_BAR);
-            await expect(bar.locator('input[type="range"]')).toBeVisible();
-            const box = (await bar.boundingBox())!;
-            test.info().annotations.push({
-              type: `${state} bar height`,
-              description: `${vp.width}x${vp.height} ${lang}: ${box.height}px`,
-            });
-            console.log(`time bar ${state} ${vp.width}x${vp.height} ${lang}: ${box.height}px`);
-            // Two 44px rows and the border, with no inner boxes
-            expect(box.height).toBeGreaterThanOrEqual(88);
-            expect(box.height).toBeLessThanOrEqual(92);
+            const toggle = page.getByTestId('time-scrubber-mobile-toggle');
+            await expect(toggle).toBeVisible();
+            await expectTouchTarget(page, 'time-scrubber-mobile-toggle');
+            await toggle.click();
+            const rail = page.getByTestId('time-scrubber-mobile-rail');
+            await expect(rail).toBeVisible();
+            await expect(rail.locator('input[type="range"]')).toBeVisible();
             expect(await timeBarSpill(page)).toBe(0);
             expect(await timeBarOverflow(page)).toBe(0);
             expect(await smallTimeBarTargets(page)).toEqual([]);
-            const companion = (await launcher(page).boundingBox())!;
-            expect(companion.x - (box.x + box.width)).toBeGreaterThanOrEqual(14);
           });
         }
         expect(errors).toEqual([]);
@@ -1176,11 +1172,14 @@ test.describe('Map UX time bar (slice 4)', () => {
       const errors = collectConsoleErrors(page);
       await page.setViewportSize({ width: 360, height: 800 });
       await openStack(page, 'news', { lang });
-      const bar = page.locator(TIME_BAR);
-      await expect(bar).toContainText(lang === 'bn' ? 'লাইভ' : 'Live');
-      await expect(bar.getByTitle(/SSE|স্ট্যাটিক|Standby/)).toHaveText(lang === 'bn' ? '০' : '0');
+      const mobileToggle = page.getByTestId('time-scrubber-mobile-toggle');
+      await expect(mobileToggle).toBeVisible();
+      await mobileToggle.click();
+      await expect(page.getByTestId('time-scrubber-mobile-rail')).toBeVisible();
+      const rail = page.getByTestId('time-scrubber-mobile-rail');
+      await expect(rail).not.toContainText(lang === 'bn' ? 'লাইভ' : 'Live');
 
-      const date = page.getByLabel(lang === 'bn' ? 'সংবাদের তারিখ (BST)' : 'News date (BST)');
+      const date = rail.getByLabel(lang === 'bn' ? 'সংবাদের তারিখ (BST)' : 'News date (BST)');
       await expect(date).toHaveAttribute('max', /^\d{4}-\d{2}-\d{2}$/);
       // A tap anywhere on the localized label opens the native picker.
       await page.evaluate(() => {
@@ -1193,15 +1192,20 @@ test.describe('Map UX time bar (slice 4)', () => {
 
       await date.fill('2025-12-17');
       await expect(page).toHaveURL(/[?&]date=2025-12-17(&|$)/);
-      await expect(bar).toContainText(lang === 'bn' ? '১৭ ডিসেম্বর, ২০২৫' : '17 Dec 2025');
 
-      await bar.locator('input[type="range"]').fill('845');
+      await rail.locator('input[type="range"]').fill('845');
       await expect(page).toHaveURL(/[?&]time=14(%3A|:)05(&|$)/);
-      await expect(bar).toContainText(lang === 'bn' ? '১৪:০৫ BST' : '14:05 BST');
+      await expect(rail).toContainText(lang === 'bn' ? '১৪:০৫' : '14:05');
+      await mobileToggle.click();
+      await expect(mobileToggle).toContainText(lang === 'bn' ? '১৪:০৫' : '14:05');
 
       await openStack(page, 'weather', { lang });
-      await page.getByTestId('weather-time-slider').fill('6');
+      await expect(page.getByTestId('time-scrubber-mobile-toggle')).toBeVisible();
+      await page.getByTestId('time-scrubber-mobile-toggle').click();
+      await page.getByTestId('time-scrubber-mobile-rail').locator('input[type="range"]').fill('6');
       await expect(page).toHaveURL(/[?&]hour=\d{2}(&|$)/);
+      await page.getByTestId('time-scrubber-mobile-toggle').click();
+      await expect(page.getByTestId('time-scrubber-mobile-toggle')).toContainText(/\+6h|\+৬ ঘণ্টা/);
       expect(errors).toEqual([]);
     });
   }
@@ -1211,7 +1215,8 @@ test.describe('Map UX time bar (slice 4)', () => {
   }) => {
     await page.setViewportSize({ width: 360, height: 560 });
     await openStack(page, 'weather');
-    await expectStackClear(page, ['map-controls', 'time-bar', 'companion']);
+    await expect(page.getByTestId('time-scrubber-mobile-toggle')).toBeVisible();
+    await expectStackClear(page, ['map-controls', 'companion']);
     await openLayers(page);
     await page.getByTestId('layers-developing-toggle').click();
     await page.getByTestId('map-key-toggle').click();
@@ -1730,7 +1735,10 @@ async function openFilterState(
   );
   await page.goto(FILTER_STATES[state].url);
   await waitForMapReady(page);
-  await expect(page.getByTestId(FILTER_STATES[state].bar)).toBeVisible();
+  const isPhoneVp = (page.viewportSize()?.width ?? 1280) < 768;
+  if (!(isPhoneVp && (state === 'food' || state === 'travel' || state === 'alerts'))) {
+    await expect(page.getByTestId(FILTER_STATES[state].bar)).toBeVisible();
+  }
 }
 
 /**
@@ -1814,16 +1822,11 @@ test.describe('Map UX filters and touch targets (slice 7)', () => {
       ] as [FilterState, string, string][]) {
         await test.step(`${state} ${lang} ${theme}`, async () => {
           await openFilterState(page, state, { lang, theme });
-          const bar = `[data-testid="${FILTER_STATES[state].bar}"]`;
-          expect(await hitAreaFailures(page, bar, 'button, [role="radio"]')).toEqual([]);
-
-          const more = FILTER_STATES[state].more;
-          if (more) {
-            await page.getByTestId(more).click();
-            const popover = `[data-testid="${more.replace('-toggle', '-popover')}"]`;
-            await expect(page.locator(popover)).toBeVisible();
-            // Grid labels hold the checkbox: the label is the target, not the 16px box.
-            expect(await hitAreaFailures(page, popover, 'label, button')).toEqual([]);
+          if (state !== 'weather') {
+            await openLayers(page);
+            await expect(page.getByTestId('layers-lens-filters')).toBeVisible();
+            const bar = `[data-testid="layers-lens-filters"] [data-testid="${FILTER_STATES[state].bar}"]`;
+            expect(await hitAreaFailures(page, bar, 'button, [role="radio"]')).toEqual([]);
           }
         });
       }
@@ -1835,6 +1838,7 @@ test.describe('Map UX filters and touch targets (slice 7)', () => {
     await page.setViewportSize({ width: 360, height: 800 });
     for (const state of ['food', 'travel'] as const) {
       await openFilterState(page, state);
+      await openLayers(page);
       expect(
         await hitAreaFailures(page, `[data-testid="${state}-district-chip"]`, 'button')
       ).toEqual([]);
@@ -1909,9 +1913,12 @@ test.describe('Map UX filters and touch targets (slice 7)', () => {
   }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await openFilterState(page, 'travel', { lang: 'en' });
+    await openLayers(page);
+    await expect(page.getByTestId('layers-lens-filters')).toBeVisible();
+    await expect(page.getByTestId('travel-filter-bar')).toBeVisible();
     const clipped = await page.evaluate(() => {
       const rail = document.querySelector<HTMLElement>(
-        '[data-testid="travel-filter-bar"] [data-scroll-rail]'
+        '[data-testid="layers-lens-filters"] [data-testid="travel-filter-bar"] [data-scroll-rail]'
       )!;
       const rr = rail.getBoundingClientRect();
       return Array.from(rail.querySelectorAll<HTMLElement>('button')).flatMap((b) => {
@@ -4202,15 +4209,24 @@ test.describe('Map UX HUD refinement', () => {
       ]) {
         await page.goto(url);
         await waitForMapReady(page);
-        await openLayers(page);
-        await page.getByTestId('map-key-toggle').click();
-        const content = page.getByTestId('map-key-content');
-        await expect(content.locator('> [data-testid^="map-key-"]')).toHaveCount(1);
-        await page.getByTestId(`map-key-${key}`).scrollIntoViewIfNeeded();
-        await expect(page.getByTestId(`map-key-${key}`)).toBeInViewport();
-        await expectPopoverUncovered(page, 'layers-menu-popover');
-        const overflow = await page.getByTestId('layers-menu-popover').evaluate((el) => el.scrollWidth - el.clientWidth);
-        expect(overflow, key).toBe(0);
+        if (vp.width < 768) {
+          await openLayers(page);
+          await page.getByTestId('map-key-toggle').click();
+          const content = page.getByTestId('map-key-content');
+          await expect(content.locator('> [data-testid^="map-key-"]')).toHaveCount(1);
+          await page.getByTestId(`map-key-${key}`).scrollIntoViewIfNeeded();
+          await expect(page.getByTestId(`map-key-${key}`)).toBeInViewport();
+          await expectPopoverUncovered(page, 'layers-menu-popover');
+          const overflow = await page.getByTestId('layers-menu-popover').evaluate((el) => el.scrollWidth - el.clientWidth);
+          expect(overflow, key).toBe(0);
+        } else {
+          await expect(page.getByTestId('map-key-drawer')).toBeVisible();
+          const content = page.getByTestId('map-key-content');
+          await expect(content.locator('> [data-testid^="map-key-"]')).toHaveCount(1);
+          await expect(page.getByTestId(`map-key-${key}`)).toBeVisible();
+          await openLayers(page);
+          await expect(page.getByTestId('layers-menu-popover').getByTestId('map-legend')).toHaveCount(0);
+        }
       }
 
       // Switching to another event from the list
@@ -4373,56 +4389,33 @@ test.describe('Map UX UI polish pass 4', () => {
 
   for (const vp of PHONES) {
     for (const lang of ['bn', 'en']) {
-      test(`polish4 single-row time bar with Ora above at ${vp.width}x${vp.height} (${lang})`, async ({
+      test(`polish4 mobile scrubber toggle clears Ora and dock at ${vp.width}x${vp.height} (${lang})`, async ({
         page,
       }) => {
         test.setTimeout(90_000);
         await page.setViewportSize(vp);
         for (const state of ['news', 'weather'] as const) {
           await openStack(page, state, { lang });
-          const boxes = await expectStackClear(page, ['time-bar', 'companion', 'dock']);
-          const box = (zone: string) => boxes.find((b) => b.zone === zone)!;
-          const bar = box('time-bar');
-          const height = bar.bottom - bar.top;
-          expect(height, `${state} bar height`).toBeLessThanOrEqual(52);
-          expect(height, `${state} bar height`).toBeGreaterThanOrEqual(44);
-          const gap = bar.top - box('companion').bottom;
-          expect(gap, `${state} Ora clearance`).toBeGreaterThanOrEqual(10);
-          expect(gap, `${state} Ora clearance`).toBeLessThanOrEqual(14);
-          expect(await timeBarSpill(page)).toBe(0);
-          // Bar edges line up with the dock's
-          expect(Math.abs(bar.left - box('dock').left)).toBeLessThanOrEqual(1);
-          expect(Math.abs(bar.right - box('dock').right)).toBeLessThanOrEqual(1);
-          // Every control keeps a 44px target, and nothing sits on a second row
-          const rows = await page.locator('[data-hud-zone="time-bar"]').evaluate((card) => {
-            const tops = Array.from(
-              card.querySelectorAll('button, input'),
-              (el) => Math.round(el.getBoundingClientRect().top / 8)
-            );
-            const slider = card.querySelector('input[type="range"]')!.getBoundingClientRect();
-            return { distinctRows: new Set(tops).size, sliderWidth: slider.width };
-          });
-          expect(rows.distinctRows, `${state} rows`).toBe(1);
-          expect(rows.sliderWidth, `${state} slider width`).toBeGreaterThanOrEqual(60);
-          if (state === 'news') {
-            await expectTouchTarget(page, 'chat-launcher');
-            const dateBox = (await page.locator('[data-hud-zone="time-bar"] input[type="date"]').boundingBox())!;
-            expect(dateBox.width).toBeGreaterThanOrEqual(44);
-            expect(dateBox.height).toBeGreaterThanOrEqual(44);
-          }
-          console.log(`polish4 ${vp.width} ${lang} ${state}: bar ${Math.round(bar.right - bar.left)}x${Math.round(height)}, Ora clearance ${Math.round(gap)}`);
+          const toggle = page.getByTestId('time-scrubber-mobile-toggle');
+          await expect(toggle).toBeVisible();
+          const tBox = (await toggle.boundingBox())!;
+          const cBox = (await launcher(page).boundingBox())!;
+          expect(cBox.y - (tBox.y + tBox.height), `${state} Ora clearance`).toBeGreaterThanOrEqual(4);
+          await expectTouchTarget(page, 'time-scrubber-mobile-toggle');
         }
       });
     }
 
-    test(`polish4 the overflow menu stays on top of the Alerts filter bar at ${vp.width}x${vp.height}`, async ({
+    test(`polish4 the overflow menu stays on top of the Alerts Layers controls at ${vp.width}x${vp.height}`, async ({
       page,
     }) => {
       await page.setViewportSize(vp);
       await openStack(page, 'plain', { lang: 'en' });
       await page.goto('/?alertsStatus=live&overlay=alerts');
       await waitForMapReady(page);
+      await openLayers(page);
       await expect(page.getByTestId('alerts-filter-bar')).toBeVisible();
+      await page.keyboard.press('Escape');
       await page.getByTestId('app-overflow-toggle').click();
       const panel = page.getByRole('dialog', { name: /more options/i });
       await expect(panel).toBeVisible();
@@ -4440,19 +4433,14 @@ test.describe('Map UX UI polish pass 4', () => {
       expect(hits).toEqual([true, true, true, true, true]);
     });
 
-    test(`polish4 filter bars span Row 1 at ${vp.width}x${vp.height}`, async ({ page }) => {
+    test(`polish4 mobile lens filter strips render inside Layers at ${vp.width}x${vp.height}`, async ({ page }) => {
       test.setTimeout(90_000);
       await page.setViewportSize(vp);
-      for (const key of ['food', 'travel', 'alerts', 'weather'] as const) {
+      for (const key of ['food', 'travel', 'alerts'] as const) {
         await openFilterState(page, key, { lang: 'en' });
-        const bar = (await page.getByTestId(FILTER_STATES[key].bar).boundingBox())!;
-        const search = (await page.locator('[data-hud-zone="search"]').boundingBox())!;
-        const app = (await page.getByTestId('app-island').boundingBox())!;
-        const home = (await page.getByTestId('home-island').boundingBox())!;
-        expect(Math.abs(bar.x - home.x), `${key} left`).toBeLessThanOrEqual(1.5);
-        expect(Math.abs(bar.x + bar.width - (app.x + app.width)), `${key} right`).toBeLessThanOrEqual(1.5);
-        expect(search.y).toBeLessThan(bar.y);
-        console.log(`polish4 ${vp.width} ${key}: bar ${Math.round(bar.width)} vs row ${Math.round(app.x + app.width - home.x)}`);
+        await openLayers(page);
+        await expect(page.getByTestId('layers-lens-filters')).toBeVisible();
+        await expect(page.getByTestId(FILTER_STATES[key].bar)).toBeVisible();
       }
     });
   }

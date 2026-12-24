@@ -162,7 +162,7 @@ describe("createTravelService (Seam S9 wired to real Travel API)", () => {
     const national = await service.getTravelPins();
     assert.deepEqual(
       national.features.map((f) => f.id),
-      [LALBAGH_ID],
+      [LALBAGH_ID, RATARGUL_ID],
     );
 
     const sylhet = await service.getTravelPins({

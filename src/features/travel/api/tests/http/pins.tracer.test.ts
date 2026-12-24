@@ -223,7 +223,7 @@ describe("GET /api/v1/travel/health", () => {
 });
 
 describe("GET /api/v1/pins?overlay=travel", () => {
-  it("national featured view returns only is_featured || has_video and honors 2,000 cap + truncated", async () => {
+  it("national view returns all active non-hidden travel POIs ordered by featured/video and honors 2,000 cap + truncated", async () => {
     const { app } = buildTestApp();
     const res = await app.request("/api/v1/pins?overlay=travel");
     assert.equal(res.status, 200);
@@ -237,19 +237,50 @@ describe("GET /api/v1/pins?overlay=travel", () => {
         "7a7e1001-0000-4000-8000-000000000001", // featured + 1 video
         "7a7e1001-0000-4000-8000-000000000003", // featured + 0 videos
         "7a7e1001-0000-4000-8000-000000000002", // not featured + has_video
+        "7a7e1001-0000-4000-8000-000000000004", // not featured + no video (Ahsan Manzil)
+        "7a7e1001-0000-4000-8000-000000000005", // not featured + no video (null/শহীদ মিনার)
       ],
     );
 
-    // 2,005 featured rows trigger the 2,000 national cap with truncated: true.
-    const bulkRows: TravelPinRow[] = Array.from({ length: 2005 }, (_, i) => {
-      const hex = String(i + 1).padStart(12, "0");
-      return makePinRow({
-        id: `7a7e1001-0000-4000-8000-${hex}`,
-        name_en: `Pin ${String(i + 1).padStart(4, "0")}`,
+    // 2,005 unfeatured, non-video active Travel rows plus inactive/hidden/merged/food rows:
+    // national scope must still return 2,000 active Travel rows with truncated: true.
+    const bulkRows: TravelPinRow[] = [
+      ...Array.from({ length: 2005 }, (_, i) => {
+        const hex = String(i + 1).padStart(12, "0");
+        return makePinRow({
+          id: `7a7e1001-0000-4000-8000-${hex}`,
+          name_en: `Pin ${String(i + 1).padStart(4, "0")}`,
+          is_featured: false,
+          has_video: false,
+          video_count: 0,
+          thumbnail_s3_key: null,
+        });
+      }),
+      makePinRow({
+        id: "7a7e1001-0000-4000-8000-999999999901",
+        name_en: "AAA Inactive",
+        is_active: false,
         is_featured: true,
-        thumbnail_s3_key: null,
-      });
-    });
+      }),
+      makePinRow({
+        id: "7a7e1001-0000-4000-8000-999999999902",
+        name_en: "AAA Hidden",
+        is_hidden: true,
+        is_featured: true,
+      }),
+      makePinRow({
+        id: "7a7e1001-0000-4000-8000-999999999903",
+        name_en: "AAA Merged",
+        merged_into_id: "7a7e1001-0000-4000-8000-000000000001",
+        is_featured: true,
+      }),
+      makePinRow({
+        id: "7a7e1001-0000-4000-8000-999999999904",
+        name_en: "AAA Food Row",
+        overlay_type: "food",
+        is_featured: true,
+      }),
+    ];
     const { app: bulkApp } = buildTestApp(bulkRows);
     const bulkRes = await bulkApp.request("/api/v1/pins?overlay=travel");
     assert.equal(bulkRes.status, 200);
@@ -257,6 +288,10 @@ describe("GET /api/v1/pins?overlay=travel", () => {
     assert.equal(bulkBody.metadata.total_count, 2000);
     assert.equal(bulkBody.features.length, 2000);
     assert.equal(bulkBody.metadata.truncated, true);
+    assert.equal(
+      bulkBody.features.some((f) => f.properties.name_en?.startsWith("AAA ")),
+      false,
+    );
   });
 
   it("district_id view returns all active non-hidden pins in district ignoring is_featured and enforces 5,000 cap", async () => {
@@ -374,19 +409,23 @@ describe("GET /api/v1/pins?overlay=travel", () => {
       ],
     );
 
-    // has_video=false excludes video POIs and keeps non-video Ratargul
+    // has_video=false excludes video POIs and keeps non-video active travel POIs
     const vidFalseRes = await app.request("/api/v1/pins?overlay=travel&has_video=false");
     const vidFalseBody = await parsePinsJson(vidFalseRes);
     assert.deepEqual(
       vidFalseBody.features.map((f) => f.properties.id),
-      ["7a7e1001-0000-4000-8000-000000000003"],
+      [
+        "7a7e1001-0000-4000-8000-000000000003",
+        "7a7e1001-0000-4000-8000-000000000004",
+        "7a7e1001-0000-4000-8000-000000000005",
+      ],
     );
   });
 
   it("implements most_viewed, most_popular, top_rated, tie-breakers, and post-sort limit + truncated", async () => {
     const { app } = buildTestApp();
 
-    // most_viewed across all national featured pins
+    // most_viewed across all active national travel pins
     const viewedRes = await app.request("/api/v1/pins?overlay=travel&sort=most_viewed");
     const viewedBody = await parsePinsJson(viewedRes);
     assert.deepEqual(
@@ -395,10 +434,12 @@ describe("GET /api/v1/pins?overlay=travel", () => {
         "7a7e1001-0000-4000-8000-000000000002", // 1200
         "7a7e1001-0000-4000-8000-000000000003", // 900
         "7a7e1001-0000-4000-8000-000000000001", // 500
+        "7a7e1001-0000-4000-8000-000000000004", // 300
+        "7a7e1001-0000-4000-8000-000000000005", // 50
       ],
     );
 
-    // most_popular: Lalbagh (20 good reviews + 18k YT views) beats Ratargul (0 reviews, 0 YT)
+    // most_popular: Lalbagh (20 reviews + 18k YT) > Inani (2 reviews + 24k YT) > Ahsan Manzil (10 reviews) > Ratargul (0 reviews, 900 views) > Shaheed Minar (0 reviews, 50 views)
     const popRes = await app.request("/api/v1/pins?overlay=travel&sort=most_popular");
     const popBody = await parsePinsJson(popRes);
     assert.deepEqual(
@@ -406,20 +447,24 @@ describe("GET /api/v1/pins?overlay=travel", () => {
       [
         "7a7e1001-0000-4000-8000-000000000001",
         "7a7e1001-0000-4000-8000-000000000002",
+        "7a7e1001-0000-4000-8000-000000000004",
         "7a7e1001-0000-4000-8000-000000000003",
+        "7a7e1001-0000-4000-8000-000000000005",
       ],
     );
 
-    // top_rated: Bayesian shrinks Lalbagh (20 reviews, 4.5 -> ~4.30) above Inani (2 reviews, 4.9 -> ~3.90),
-    // and unreviewed places (Ratargul) sort last.
+    // top_rated: Bayesian shrinks Lalbagh (20 reviews, 4.5 -> ~4.30) above Inani & Ahsan Manzil,
+    // and unreviewed places (Ratargul, then Shaheed Minar) sort last.
     const ratedRes = await app.request("/api/v1/pins?overlay=travel&sort=top_rated");
     const ratedBody = await parsePinsJson(ratedRes);
     assert.deepEqual(
       ratedBody.features.map((f) => f.properties.id),
       [
         "7a7e1001-0000-4000-8000-000000000001",
+        "7a7e1001-0000-4000-8000-000000000004",
         "7a7e1001-0000-4000-8000-000000000002",
         "7a7e1001-0000-4000-8000-000000000003",
+        "7a7e1001-0000-4000-8000-000000000005",
       ],
     );
 

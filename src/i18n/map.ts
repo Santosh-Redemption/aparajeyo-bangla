@@ -24,6 +24,8 @@ export const MAP_COPY = {
   'hud.turnOffLens': { en: 'Turn off {lens}', bn: '{lens} বন্ধ করুন' },
   'hud.filtersActive': { en: '{n} filters active', bn: '{n}টি ফিল্টার চালু' },
   'hud.legend': { en: 'Map key', bn: 'প্রতীক' },
+  'hud.foldLegend': { en: 'Collapse map key', bn: 'মানচিত্রের নির্দেশিকা ভাঁজ করুন' },
+  'hud.expandLegend': { en: 'Expand map key', bn: 'মানচিত্রের নির্দেশিকা খুলুন' },
   'hud.homeLink': { en: 'Aparajeyo Bangla — Home', bn: 'অপরাজেয় বাংলা — হোম' },
   'hud.switchLanguageTitle': { en: 'Switch language', bn: 'ভাষা পরিবর্তন করুন' },
   'hud.languageButton': { en: 'বাংলা', bn: 'EN' },
@@ -435,6 +437,8 @@ export const MAP_COPY = {
   'weather.metricGroupLabel': { en: 'Weather metric', bn: 'আবহাওয়ার সূচক' },
   'weather.turnOff': { en: 'Turn off Weather overlay', bn: 'আবহাওয়া স্তর বন্ধ করুন' },
   'time.live': { en: 'Live', bn: 'লাইভ' },
+  'time.openScrubber': { en: 'Open time scrubber', bn: 'সময় স্লাইডার খুলুন' },
+  'time.hideScrubber': { en: 'Hide time scrubber', bn: 'সময় স্লাইডার লুকান' },
   'weather.now': { en: 'Now', bn: 'এখন' },
   'weather.timeScrubberAria': {
     en: '24-hour BST weather forecast scrubber',
