@@ -17,7 +17,9 @@ import type { WeatherOverlayResponse } from '@/features/weather';
 import type { WeatherUiMetric } from '@/lib/weatherUi';
 import {
   bstDateMinuteToEpoch,
+  getNewsTimeWindow,
   getTodayBstDate,
+  isEpochInNewsWindow,
   isoToBstDate,
   type AlertCategory,
   type AlertDetail,
@@ -41,8 +43,11 @@ import type { Theme, Language, NewsCategory } from '@/types';
 import {
   alertUpsertedToDetail,
   alertUpsertedToFeature,
+  matchesAlertFilters,
   sortOfficialAlerts,
+  type AlertOverlayFilters,
 } from '@/lib/alerts';
+import { resolveNewsCategory } from '@/components/map/newsIcons';
 import { track } from '@/lib/analytics';
 import { districtSlugToPcode } from '@/lib/districtPcodes';
 
@@ -208,6 +213,8 @@ export interface MapState {
   foodSort: FoodPinSort;
   foodPins: FoodPinFeature[];
   isFoodListOpen: boolean;
+  foodColocatedFilterIds: string[] | null;
+  foodColocatedLabel: string | null;
   foodPinsStatus: FoodPinsStatus;
   foodReloadNonce: number;
   foodToastMessage: string | null;
@@ -224,6 +231,8 @@ export interface MapState {
   travelSort: TravelPinSort;
   travelPins: TravelPinFeature[];
   isTravelListOpen: boolean;
+  travelColocatedFilterIds: string[] | null;
+  travelColocatedLabel: string | null;
   travelPinsStatus: TravelPinsStatus;
   travelReloadNonce: number;
   travelNewsAlertsSlice: NewsDaySliceFeatureCollection | null;
@@ -239,6 +248,7 @@ export interface MapState {
   newsColocatedTravelOnly: boolean;
   newsColocatedCategory: ContractNewsCategory | 'all';
   newsColocatedLabel: string | null;
+  newsColocatedScopeKind: 'dc_office' | 'mini_orbit' | 'street_stack' | null;
   newsDaySlice: NewsDaySliceFeatureCollection | null;
   newsNationalClusters: NewsPinDetail[];
   newsStatus: NewsStatus;
@@ -314,6 +324,8 @@ export interface MapState {
   setFoodSort: (sort: FoodPinSort) => void;
   setFoodPins: (pins: FoodPinFeature[]) => void;
   setIsFoodListOpen: (open: boolean) => void;
+  openColocatedFood: (memberIds: string[], scopeLabel?: string | null) => void;
+  clearFoodColocatedFilter: () => void;
   setFoodPinsStatus: (patch: Partial<FoodPinsStatus>) => void;
   triggerFoodReload: () => void;
   setFoodToastMessage: (msg: string | null) => void;
@@ -335,6 +347,8 @@ export interface MapState {
   setTravelSort: (sort: TravelPinSort) => void;
   setTravelPins: (pins: TravelPinFeature[]) => void;
   setIsTravelListOpen: (open: boolean) => void;
+  openColocatedTravel: (memberIds: string[], scopeLabel?: string | null) => void;
+  clearTravelColocatedFilter: () => void;
   setTravelPinsStatus: (patch: Partial<TravelPinsStatus>) => void;
   triggerTravelReload: () => void;
   setTravelNewsAlertsSlice: (fc: NewsDaySliceFeatureCollection | null) => void;
@@ -356,8 +370,10 @@ export interface MapState {
     opts?: {
       initialCategory?: ContractNewsCategory | 'all';
       scopeLabel?: string | null;
+      scopeKind?: 'dc_office' | 'mini_orbit' | 'street_stack' | null;
     }
   ) => void;
+  setNewsColocatedCategory: (cat: ContractNewsCategory | 'all') => void;
   clearNewsColocatedFilter: () => void;
   setNewsDaySlice: (fc: NewsDaySliceFeatureCollection | null) => void;
   upsertNewsFeature: (feature: NewsPinFeature) => void;
@@ -420,7 +436,86 @@ const CLEARED_NEWS_COLOCATED_STATE = {
   newsColocatedTravelOnly: false,
   newsColocatedCategory: 'all' as const,
   newsColocatedLabel: null,
+  newsColocatedScopeKind: null,
 } as const;
+
+const CLEARED_FOOD_COLOCATED_STATE = {
+  foodColocatedFilterIds: null,
+  foodColocatedLabel: null,
+} as const;
+
+const CLEARED_TRAVEL_COLOCATED_STATE = {
+  travelColocatedFilterIds: null,
+  travelColocatedLabel: null,
+} as const;
+
+function clearHiddenSelectedNews(
+  state: MapState,
+  nextCategories: readonly ContractNewsCategory[],
+  nextMinute: number | null
+): Partial<MapState> {
+  const id = state.selectedNewsPinId;
+  if (!id) return {};
+
+  const feature =
+    state.newsDaySlice?.features.find((f) => f.id === id) ??
+    state.travelNewsAlertsSlice?.features.find((f) => f.id === id);
+  const national = feature
+    ? undefined
+    : state.newsNationalClusters.find((n) => n.id === id);
+  const target = feature
+    ? {
+        category: feature.properties.category,
+        eventTimeEpoch: feature.properties.event_time_epoch,
+      }
+    : national
+      ? {
+          category: national.category,
+          eventTimeEpoch: national.event_time_epoch,
+        }
+      : null;
+
+  if (!target) return {};
+
+  const excludedByCategory =
+    nextCategories.length > 0 &&
+    !nextCategories.includes(resolveNewsCategory(target.category));
+  const timeWindow = getNewsTimeWindow(state.newsDate, nextMinute);
+  const excludedByTime = !isEpochInNewsWindow(target.eventTimeEpoch, timeWindow);
+
+  if (!excludedByCategory && !excludedByTime) return {};
+
+  return {
+    selectedNewsPinId: null,
+    newsFlyToCoordinates: null,
+    selection: state.selection?.kind === 'story' ? null : state.selection,
+    panel:
+      state.selection?.kind === 'story'
+        ? { ...state.panel, open: false, detent: 'peek' }
+        : state.panel,
+  };
+}
+
+function findAlertFilterTarget(state: MapState, alertId: string) {
+  return (
+    state.alertsList.find((a) => a.id === alertId) ??
+    state.alertsOverlay?.features.find((f) => f.id === alertId)?.properties ??
+    null
+  );
+}
+
+function clearHiddenSelectedAlert(
+  state: MapState,
+  nextFilters: AlertOverlayFilters
+): Partial<MapState> {
+  if (!state.selectedAlertId) return {};
+  const target = findAlertFilterTarget(state, state.selectedAlertId);
+  if (!target || matchesAlertFilters(target, nextFilters)) return {};
+  return {
+    selectedAlertId: null,
+    alertFlyToCoordinates: null,
+  };
+}
 
 function sortDevelopingEventSummaries(
   items: readonly DevelopingEventSummary[]
@@ -493,6 +588,8 @@ export const useMapStore = create<MapState>((set, get) => ({
   foodSort: 'default',
   foodPins: [],
   isFoodListOpen: false,
+  foodColocatedFilterIds: null,
+  foodColocatedLabel: null,
   foodPinsStatus: {
     loading: false,
     totalCount: 0,
@@ -516,6 +613,8 @@ export const useMapStore = create<MapState>((set, get) => ({
   travelSort: 'default',
   travelPins: [],
   isTravelListOpen: false,
+  travelColocatedFilterIds: null,
+  travelColocatedLabel: null,
   travelPinsStatus: {
     loading: false,
     totalCount: 0,
@@ -538,6 +637,7 @@ export const useMapStore = create<MapState>((set, get) => ({
   newsColocatedTravelOnly: false,
   newsColocatedCategory: 'all',
   newsColocatedLabel: null,
+  newsColocatedScopeKind: null,
   newsDaySlice: null,
   newsNationalClusters: [],
   newsStatus: {
@@ -601,6 +701,7 @@ export const useMapStore = create<MapState>((set, get) => ({
       if (leavingNews && state.activeDevelopingEventId !== null) {
         developingEventDetailSeq += 1;
       }
+      const keepNewsSse = nextLens === 'travel' && state.travelShowNewsAlerts;
       const newsCleanup =
         leavingNews || (leavingTravel && nextLens !== 'news')
           ? {
@@ -609,12 +710,27 @@ export const useMapStore = create<MapState>((set, get) => ({
               newsFlyToCoordinates: null,
               ...(leavingNews
                 ? {
-                    newsStatus: { ...state.newsStatus, sseConnected: false },
+                    ...(keepNewsSse
+                      ? {}
+                      : { newsStatus: { ...state.newsStatus, sseConnected: false } }),
                     ...CLEARED_DEVELOPING_EVENT_STATE,
                   }
                 : {}),
             }
           : {};
+      const enteringTravelCleanup =
+        nextLens === 'travel' && state.lens !== 'travel'
+          ? {
+              newsDate: getTodayBstDate(),
+              newsScrubberMinute: null,
+              travelNewsAlertsSlice: null,
+            }
+          : {};
+      const colocatedCleanup = {
+        ...CLEARED_NEWS_COLOCATED_STATE,
+        ...(leavingFood ? CLEARED_FOOD_COLOCATED_STATE : {}),
+        ...(leavingTravel ? CLEARED_TRAVEL_COLOCATED_STATE : {}),
+      };
 
       const nextOverlays =
         (nextLens === 'food' || nextLens === 'news' || nextLens === 'travel') &&
@@ -640,10 +756,8 @@ export const useMapStore = create<MapState>((set, get) => ({
           isTravelListOpen: leavingTravel ? false : state.isTravelListOpen,
           selectedAlertId: null,
           alertFlyToCoordinates: null,
-          newsColocatedFilterIds: null,
-          newsColocatedTravelOnly: false,
-          newsColocatedCategory: 'all',
-          newsColocatedLabel: null,
+          ...colocatedCleanup,
+          ...enteringTravelCleanup,
           ...newsCleanup,
         };
       }
@@ -670,10 +784,8 @@ export const useMapStore = create<MapState>((set, get) => ({
           isTravelListOpen: leavingTravel ? false : state.isTravelListOpen,
           selectedAlertId: null,
           alertFlyToCoordinates: null,
-          newsColocatedFilterIds: null,
-          newsColocatedTravelOnly: false,
-          newsColocatedCategory: 'all',
-          newsColocatedLabel: null,
+          ...colocatedCleanup,
+          ...enteringTravelCleanup,
           ...newsCleanup,
         };
       }
@@ -693,10 +805,8 @@ export const useMapStore = create<MapState>((set, get) => ({
         isTravelListOpen: leavingTravel ? false : state.isTravelListOpen,
         selectedAlertId: null,
         alertFlyToCoordinates: null,
-        newsColocatedFilterIds: null,
-        newsColocatedTravelOnly: false,
-        newsColocatedCategory: 'all',
-        newsColocatedLabel: null,
+        ...colocatedCleanup,
+        ...enteringTravelCleanup,
         ...newsCleanup,
       };
     });
@@ -754,6 +864,8 @@ export const useMapStore = create<MapState>((set, get) => ({
               ? { ...state.newsStatus, sseConnected: false }
               : state.newsStatus,
             ...CLEARED_NEWS_COLOCATED_STATE,
+            ...CLEARED_FOOD_COLOCATED_STATE,
+            ...CLEARED_TRAVEL_COLOCATED_STATE,
             ...CLEARED_DEVELOPING_EVENT_STATE,
           };
         }
@@ -762,9 +874,16 @@ export const useMapStore = create<MapState>((set, get) => ({
             overlays,
             panel: { ...state.panel, section: 'alerts', minimized: false },
             ...CLEARED_NEWS_COLOCATED_STATE,
+            ...CLEARED_FOOD_COLOCATED_STATE,
+            ...CLEARED_TRAVEL_COLOCATED_STATE,
           };
         }
-        return { overlays, ...CLEARED_NEWS_COLOCATED_STATE };
+        return {
+          overlays,
+          ...CLEARED_NEWS_COLOCATED_STATE,
+          ...CLEARED_FOOD_COLOCATED_STATE,
+          ...CLEARED_TRAVEL_COLOCATED_STATE,
+        };
       }
       if (key === 'weather' && value === true) {
         const wasNews = state.lens === 'news';
@@ -798,6 +917,8 @@ export const useMapStore = create<MapState>((set, get) => ({
               ? { ...state.newsStatus, sseConnected: false }
               : state.newsStatus,
             ...CLEARED_NEWS_COLOCATED_STATE,
+            ...CLEARED_FOOD_COLOCATED_STATE,
+            ...CLEARED_TRAVEL_COLOCATED_STATE,
             ...CLEARED_DEVELOPING_EVENT_STATE,
           };
         }
@@ -808,6 +929,8 @@ export const useMapStore = create<MapState>((set, get) => ({
             alertFlyToCoordinates: null,
             panel: { ...state.panel, section: 'weather', minimized: false },
             ...CLEARED_NEWS_COLOCATED_STATE,
+            ...CLEARED_FOOD_COLOCATED_STATE,
+            ...CLEARED_TRAVEL_COLOCATED_STATE,
           };
         }
         return {
@@ -815,6 +938,8 @@ export const useMapStore = create<MapState>((set, get) => ({
           selectedAlertId: null,
           alertFlyToCoordinates: null,
           ...CLEARED_NEWS_COLOCATED_STATE,
+          ...CLEARED_FOOD_COLOCATED_STATE,
+          ...CLEARED_TRAVEL_COLOCATED_STATE,
         };
       }
       return { overlays };
@@ -861,10 +986,7 @@ export const useMapStore = create<MapState>((set, get) => ({
         travelFlyToCoordinates: null,
         selectedNewsPinId: null,
         newsFlyToCoordinates: null,
-        newsColocatedFilterIds: null,
-        newsColocatedTravelOnly: false,
-        newsColocatedCategory: 'all',
-        newsColocatedLabel: null,
+        ...CLEARED_NEWS_COLOCATED_STATE,
         selectedAlertId: null,
         alertFlyToCoordinates: null,
         ...CLEARED_DEVELOPING_EVENT_STATE,
@@ -883,6 +1005,8 @@ export const useMapStore = create<MapState>((set, get) => ({
           : state.overlays,
       selection: { kind: 'place', id },
       panel: { ...state.panel, open: true, section: 'food', minimized: false, source },
+      selectedDistrictCode: null,
+      selectedDistrictPcode: null,
       selectedFoodPinId: id,
       foodFlyToCoordinates: coords,
       selectedTravelPinId: null,
@@ -891,10 +1015,7 @@ export const useMapStore = create<MapState>((set, get) => ({
       isTravelListOpen: false,
       selectedNewsPinId: null,
       newsFlyToCoordinates: null,
-      newsColocatedFilterIds: null,
-      newsColocatedTravelOnly: false,
-      newsColocatedCategory: 'all',
-      newsColocatedLabel: null,
+      ...CLEARED_NEWS_COLOCATED_STATE,
       selectedAlertId: null,
       alertFlyToCoordinates: null,
       ...CLEARED_DEVELOPING_EVENT_STATE,
@@ -912,6 +1033,8 @@ export const useMapStore = create<MapState>((set, get) => ({
           : state.overlays,
       selection: { kind: 'travel_place', id },
       panel: { ...state.panel, open: true, section: 'travel', minimized: false, source },
+      selectedDistrictCode: null,
+      selectedDistrictPcode: null,
       selectedTravelPinId: id,
       travelFlyToCoordinates: coords,
       selectedFoodPinId: null,
@@ -920,10 +1043,7 @@ export const useMapStore = create<MapState>((set, get) => ({
       isFoodListOpen: false,
       selectedNewsPinId: null,
       newsFlyToCoordinates: null,
-      newsColocatedFilterIds: null,
-      newsColocatedTravelOnly: false,
-      newsColocatedCategory: 'all',
-      newsColocatedLabel: null,
+      ...CLEARED_NEWS_COLOCATED_STATE,
       selectedAlertId: null,
       alertFlyToCoordinates: null,
       ...CLEARED_DEVELOPING_EVENT_STATE,
@@ -994,10 +1114,9 @@ export const useMapStore = create<MapState>((set, get) => ({
       travelFlyToCoordinates: null,
       selectedNewsPinId: null,
       newsFlyToCoordinates: null,
-      newsColocatedFilterIds: null,
-      newsColocatedTravelOnly: false,
-      newsColocatedCategory: 'all',
-      newsColocatedLabel: null,
+      ...CLEARED_NEWS_COLOCATED_STATE,
+      ...CLEARED_FOOD_COLOCATED_STATE,
+      ...CLEARED_TRAVEL_COLOCATED_STATE,
       selectedAlertId: null,
       alertFlyToCoordinates: null,
     })),
@@ -1084,16 +1203,41 @@ export const useMapStore = create<MapState>((set, get) => ({
       const next = exists
         ? state.foodCategories.filter((c) => c !== category)
         : [...state.foodCategories, category];
-      return { foodCategories: next };
+      return { foodCategories: next, ...CLEARED_FOOD_COLOCATED_STATE };
     }),
-  setFoodCategories: (foodCategories) => set({ foodCategories: [...foodCategories] }),
-  clearFoodCategories: () => set({ foodCategories: [] }),
+  setFoodCategories: (foodCategories) =>
+    set({ foodCategories: [...foodCategories], ...CLEARED_FOOD_COLOCATED_STATE }),
+  clearFoodCategories: () => set({ foodCategories: [], ...CLEARED_FOOD_COLOCATED_STATE }),
   setFoodDistrictPcode: (pcode) =>
-    set({ foodDistrictPcode: pcode ? pcode.toUpperCase() : null }),
-  setFoodHasVideoOnly: (foodHasVideoOnly) => set({ foodHasVideoOnly }),
-  setFoodSort: (foodSort) => set({ foodSort }),
+    set({
+      foodDistrictPcode: pcode ? pcode.toUpperCase() : null,
+      ...CLEARED_FOOD_COLOCATED_STATE,
+    }),
+  setFoodHasVideoOnly: (foodHasVideoOnly) =>
+    set({ foodHasVideoOnly, ...CLEARED_FOOD_COLOCATED_STATE }),
+  setFoodSort: (foodSort) => set({ foodSort, ...CLEARED_FOOD_COLOCATED_STATE }),
   setFoodPins: (foodPins) => set({ foodPins }),
-  setIsFoodListOpen: (isFoodListOpen) => set({ isFoodListOpen }),
+  setIsFoodListOpen: (isFoodListOpen) =>
+    set(isFoodListOpen ? { isFoodListOpen } : { isFoodListOpen, ...CLEARED_FOOD_COLOCATED_STATE }),
+  openColocatedFood: (memberIds, scopeLabel = null) =>
+    set((state) => ({
+      lens: 'food',
+      overlays:
+        state.overlays.alerts || state.overlays.weather
+          ? { ...state.overlays, alerts: false, weather: false }
+          : state.overlays,
+      isFoodListOpen: true,
+      foodColocatedFilterIds: [...memberIds],
+      foodColocatedLabel: scopeLabel ?? null,
+      selectedFoodPinId: null,
+      foodFlyToCoordinates: null,
+      selection: state.selection?.kind === 'place' ? null : state.selection,
+      panel:
+        state.selection?.kind === 'place'
+          ? { ...state.panel, open: false, detent: 'peek' }
+          : state.panel,
+    })),
+  clearFoodColocatedFilter: () => set(CLEARED_FOOD_COLOCATED_STATE),
   setFoodPinsStatus: (patch) =>
     set((state) => ({
       foodPinsStatus: { ...state.foodPinsStatus, ...patch },
@@ -1127,38 +1271,85 @@ export const useMapStore = create<MapState>((set, get) => ({
       const next = exists
         ? state.travelCategories.filter((c) => c !== category)
         : [...state.travelCategories, category];
-      return { travelCategories: next };
+      return { travelCategories: next, ...CLEARED_TRAVEL_COLOCATED_STATE };
     }),
-  setTravelCategories: (travelCategories) => set({ travelCategories: [...travelCategories] }),
-  clearTravelCategories: () => set({ travelCategories: [] }),
+  setTravelCategories: (travelCategories) =>
+    set({ travelCategories: [...travelCategories], ...CLEARED_TRAVEL_COLOCATED_STATE }),
+  clearTravelCategories: () =>
+    set({ travelCategories: [], ...CLEARED_TRAVEL_COLOCATED_STATE }),
   toggleTravelSeason: (season) =>
     set((state) => {
       const exists = state.travelSeasons.includes(season);
       const next = exists
         ? state.travelSeasons.filter((s) => s !== season)
         : [...state.travelSeasons, season];
-      return { travelSeasons: next };
+      return { travelSeasons: next, ...CLEARED_TRAVEL_COLOCATED_STATE };
     }),
-  setTravelSeasons: (travelSeasons) => set({ travelSeasons: [...travelSeasons] }),
-  clearTravelSeasons: () => set({ travelSeasons: [] }),
+  setTravelSeasons: (travelSeasons) =>
+    set({ travelSeasons: [...travelSeasons], ...CLEARED_TRAVEL_COLOCATED_STATE }),
+  clearTravelSeasons: () => set({ travelSeasons: [], ...CLEARED_TRAVEL_COLOCATED_STATE }),
   setTravelDistrictPcode: (pcode) =>
-    set({ travelDistrictPcode: pcode ? pcode.toUpperCase() : null }),
-  setTravelHasVideoOnly: (travelHasVideoOnly) => set({ travelHasVideoOnly }),
+    set({
+      travelDistrictPcode: pcode ? pcode.toUpperCase() : null,
+      ...CLEARED_TRAVEL_COLOCATED_STATE,
+    }),
+  setTravelHasVideoOnly: (travelHasVideoOnly) =>
+    set({ travelHasVideoOnly, ...CLEARED_TRAVEL_COLOCATED_STATE }),
   setTravelShowNewsAlerts: (travelShowNewsAlerts) =>
-    set((state) => ({
-      travelShowNewsAlerts,
-      ...(travelShowNewsAlerts === false && state.lens === 'travel'
-        ? {
-            selectedNewsPinId: null,
-            hoveredNewsPinId: null,
-            newsFlyToCoordinates: null,
-            selection: state.selection?.kind === 'story' ? null : state.selection,
-          }
-        : {}),
-    })),
-  setTravelSort: (travelSort) => set({ travelSort }),
+    set((state) => {
+      if (travelShowNewsAlerts !== false) {
+        return { travelShowNewsAlerts };
+      }
+      const closeColocatedTravelNewsPanel =
+        state.lens === 'travel' && state.newsColocatedTravelOnly;
+      return {
+        travelShowNewsAlerts,
+        travelNewsAlertsSlice: null,
+        ...CLEARED_NEWS_COLOCATED_STATE,
+        ...(state.lens === 'travel'
+          ? {
+              selectedNewsPinId: null,
+              hoveredNewsPinId: null,
+              newsFlyToCoordinates: null,
+              selection:
+                state.selection?.kind === 'story' ||
+                (closeColocatedTravelNewsPanel && state.selection?.kind === 'district')
+                  ? null
+                  : state.selection,
+              ...(closeColocatedTravelNewsPanel
+                ? { panel: { ...state.panel, open: false } }
+                : {}),
+            }
+          : {}),
+      };
+    }),
+  setTravelSort: (travelSort) => set({ travelSort, ...CLEARED_TRAVEL_COLOCATED_STATE }),
   setTravelPins: (travelPins) => set({ travelPins }),
-  setIsTravelListOpen: (isTravelListOpen) => set({ isTravelListOpen }),
+  setIsTravelListOpen: (isTravelListOpen) =>
+    set(
+      isTravelListOpen
+        ? { isTravelListOpen }
+        : { isTravelListOpen, ...CLEARED_TRAVEL_COLOCATED_STATE }
+    ),
+  openColocatedTravel: (memberIds, scopeLabel = null) =>
+    set((state) => ({
+      lens: 'travel',
+      overlays:
+        state.overlays.alerts || state.overlays.weather
+          ? { ...state.overlays, alerts: false, weather: false }
+          : state.overlays,
+      isTravelListOpen: true,
+      travelColocatedFilterIds: [...memberIds],
+      travelColocatedLabel: scopeLabel ?? null,
+      selectedTravelPinId: null,
+      travelFlyToCoordinates: null,
+      selection: state.selection?.kind === 'travel_place' ? null : state.selection,
+      panel:
+        state.selection?.kind === 'travel_place'
+          ? { ...state.panel, open: false, detent: 'peek' }
+          : state.panel,
+    })),
+  clearTravelColocatedFilter: () => set(CLEARED_TRAVEL_COLOCATED_STATE),
   setTravelPinsStatus: (patch) =>
     set((state) => ({
       travelPinsStatus: { ...state.travelPinsStatus, ...patch },
@@ -1239,19 +1430,37 @@ export const useMapStore = create<MapState>((set, get) => ({
             newsDaySlice: null,
             travelNewsAlertsSlice: null,
             newsNationalClusters: [],
+            selectedNewsPinId: null,
+            newsFlyToCoordinates: null,
+            selection: state.selection?.kind === 'story' ? null : state.selection,
+            panel:
+              state.selection?.kind === 'story'
+                ? { ...state.panel, open: false, detent: 'peek' }
+                : state.panel,
             ...CLEARED_NEWS_COLOCATED_STATE,
           }
     ),
-  setNewsScrubberMinute: (newsScrubberMinute) => set({ newsScrubberMinute }),
+  setNewsScrubberMinute: (newsScrubberMinute) =>
+    set((state) => ({
+      newsScrubberMinute,
+      ...clearHiddenSelectedNews(state, state.newsCategories, newsScrubberMinute),
+    })),
   toggleNewsCategory: (category) =>
     set((state) => {
       const exists = state.newsCategories.includes(category);
       const next = exists
         ? state.newsCategories.filter((c) => c !== category)
         : [...state.newsCategories, category];
-      return { newsCategories: next };
+      return {
+        newsCategories: next,
+        ...clearHiddenSelectedNews(state, next, state.newsScrubberMinute),
+      };
     }),
-  clearNewsCategories: () => set({ newsCategories: [] }),
+  clearNewsCategories: () =>
+    set((state) => ({
+      newsCategories: [],
+      ...clearHiddenSelectedNews(state, [], state.newsScrubberMinute),
+    })),
   openColocatedNews: (slug, memberIds, travelOnly, opts) => {
     developingEventDetailSeq += 1;
     set((state) => {
@@ -1271,7 +1480,7 @@ export const useMapStore = create<MapState>((set, get) => ({
             }),
         panel: {
           ...state.panel,
-          open: true,
+          open: hasValidDistrict,
           section: 'news',
           minimized: false,
           source: 'news',
@@ -1280,6 +1489,7 @@ export const useMapStore = create<MapState>((set, get) => ({
         newsColocatedTravelOnly: travelOnly,
         newsColocatedCategory: opts?.initialCategory ?? 'all',
         newsColocatedLabel: opts?.scopeLabel ?? null,
+        newsColocatedScopeKind: opts?.scopeKind ?? null,
         selectedFoodPinId: null,
         foodFlyToCoordinates: null,
         selectedTravelPinId: null,
@@ -1292,13 +1502,8 @@ export const useMapStore = create<MapState>((set, get) => ({
       };
     });
   },
-  clearNewsColocatedFilter: () =>
-    set({
-      newsColocatedFilterIds: null,
-      newsColocatedTravelOnly: false,
-      newsColocatedCategory: 'all',
-      newsColocatedLabel: null,
-    }),
+  setNewsColocatedCategory: (newsColocatedCategory) => set({ newsColocatedCategory }),
+  clearNewsColocatedFilter: () => set(CLEARED_NEWS_COLOCATED_STATE),
   setNewsDaySlice: (newsDaySlice) => set({ newsDaySlice }),
   upsertNewsFeature: (feature) =>
     set((state) => {
@@ -1567,32 +1772,54 @@ export const useMapStore = create<MapState>((set, get) => ({
 
   openAlertDetail: (alertId, coords = null) => {
     developingEventDetailSeq += 1;
-    set((state) => ({
-      lens: 'map',
-      overlays:
-        state.overlays.alerts && !state.overlays.weather
-          ? state.overlays
-          : { ...state.overlays, alerts: true, weather: false },
-      selectedAlertId: alertId,
-      alertFlyToCoordinates: coords,
-      selectedFoodPinId: null,
-      foodFlyToCoordinates: null,
-      hoveredFoodPinId: null,
-      isFoodListOpen: false,
-      selectedTravelPinId: null,
-      travelFlyToCoordinates: null,
-      hoveredTravelPinId: null,
-      isTravelListOpen: false,
-      selectedNewsPinId: null,
-      hoveredNewsPinId: null,
-      newsFlyToCoordinates: null,
-      selectedDistrictCode: null,
-      selectedDistrictPcode: null,
-      selection: null,
-      panel: { ...state.panel, open: false, detent: 'peek' },
-      ...CLEARED_NEWS_COLOCATED_STATE,
-      ...CLEARED_DEVELOPING_EVENT_STATE,
-    }));
+    set((state) => {
+      const target = findAlertFilterTarget(state, alertId);
+      const relaxedFilters: Partial<MapState> = target
+        ? {
+            ...(state.alertCategories.length > 0 &&
+            !state.alertCategories.includes(target.alert_category)
+              ? { alertCategories: [] }
+              : {}),
+            ...(state.alertSeverities.length > 0 &&
+            !state.alertSeverities.includes(target.severity)
+              ? { alertSeverities: [] }
+              : {}),
+            ...(state.alertHighPriorityOnly && !target.is_high_priority
+              ? { alertHighPriorityOnly: false }
+              : {}),
+            ...(!state.alertShowNational && target.location_precision === 'National'
+              ? { alertShowNational: true }
+              : {}),
+          }
+        : {};
+      return {
+        lens: 'map',
+        overlays:
+          state.overlays.alerts && !state.overlays.weather
+            ? state.overlays
+            : { ...state.overlays, alerts: true, weather: false },
+        ...relaxedFilters,
+        selectedAlertId: alertId,
+        alertFlyToCoordinates: coords,
+        selectedFoodPinId: null,
+        foodFlyToCoordinates: null,
+        hoveredFoodPinId: null,
+        isFoodListOpen: false,
+        selectedTravelPinId: null,
+        travelFlyToCoordinates: null,
+        hoveredTravelPinId: null,
+        isTravelListOpen: false,
+        selectedNewsPinId: null,
+        hoveredNewsPinId: null,
+        newsFlyToCoordinates: null,
+        selectedDistrictCode: null,
+        selectedDistrictPcode: null,
+        selection: null,
+        panel: { ...state.panel, open: false, detent: 'peek' },
+        ...CLEARED_NEWS_COLOCATED_STATE,
+        ...CLEARED_DEVELOPING_EVENT_STATE,
+      };
+    });
   },
 
   closeAlertDetail: () =>
@@ -1611,24 +1838,69 @@ export const useMapStore = create<MapState>((set, get) => ({
     })),
 
   toggleAlertCategory: (category) =>
-    set((state) => ({
-      alertCategories: state.alertCategories.includes(category)
+    set((state) => {
+      const alertCategories = state.alertCategories.includes(category)
         ? state.alertCategories.filter((c) => c !== category)
-        : [...state.alertCategories, category],
-    })),
+        : [...state.alertCategories, category];
+      return {
+        alertCategories,
+        ...clearHiddenSelectedAlert(state, {
+          categories: alertCategories,
+          severities: state.alertSeverities,
+          highPriorityOnly: state.alertHighPriorityOnly,
+          showNational: state.alertShowNational,
+        }),
+      };
+    }),
 
-  setAlertCategories: (alertCategories) => set({ alertCategories }),
+  setAlertCategories: (alertCategories) =>
+    set((state) => ({
+      alertCategories,
+      ...clearHiddenSelectedAlert(state, {
+        categories: alertCategories,
+        severities: state.alertSeverities,
+        highPriorityOnly: state.alertHighPriorityOnly,
+        showNational: state.alertShowNational,
+      }),
+    })),
 
   toggleAlertSeverity: (severity) =>
-    set((state) => ({
-      alertSeverities: state.alertSeverities.includes(severity)
+    set((state) => {
+      const alertSeverities = state.alertSeverities.includes(severity)
         ? state.alertSeverities.filter((s) => s !== severity)
-        : [...state.alertSeverities, severity],
+        : [...state.alertSeverities, severity];
+      return {
+        alertSeverities,
+        ...clearHiddenSelectedAlert(state, {
+          categories: state.alertCategories,
+          severities: alertSeverities,
+          highPriorityOnly: state.alertHighPriorityOnly,
+          showNational: state.alertShowNational,
+        }),
+      };
+    }),
+
+  setAlertHighPriorityOnly: (alertHighPriorityOnly) =>
+    set((state) => ({
+      alertHighPriorityOnly,
+      ...clearHiddenSelectedAlert(state, {
+        categories: state.alertCategories,
+        severities: state.alertSeverities,
+        highPriorityOnly: alertHighPriorityOnly,
+        showNational: state.alertShowNational,
+      }),
     })),
 
-  setAlertHighPriorityOnly: (alertHighPriorityOnly) => set({ alertHighPriorityOnly }),
-
-  setAlertShowNational: (alertShowNational) => set({ alertShowNational }),
+  setAlertShowNational: (alertShowNational) =>
+    set((state) => ({
+      alertShowNational,
+      ...clearHiddenSelectedAlert(state, {
+        categories: state.alertCategories,
+        severities: state.alertSeverities,
+        highPriorityOnly: state.alertHighPriorityOnly,
+        showNational: alertShowNational,
+      }),
+    })),
 
   resetAlertFilters: () =>
     set({
@@ -1743,6 +2015,9 @@ export const useMapStore = create<MapState>((set, get) => ({
       activeDevelopingEventDetail: sameEvent ? state.activeDevelopingEventDetail : null,
       selectedEventBstDate: bstDate ?? null,
       selectedEventStepId: sameEvent ? state.selectedEventStepId : null,
+      ...CLEARED_NEWS_COLOCATED_STATE,
+      ...CLEARED_FOOD_COLOCATED_STATE,
+      ...CLEARED_TRAVEL_COLOCATED_STATE,
     }));
 
     const newsService = getNewsService();
