@@ -12,12 +12,16 @@ import {
 import { useMapStore } from '@/store/useMapStore';
 import { BstTimeBar } from './BstTimeBar';
 
+export interface WeatherTimeBarProps {
+  isMobile?: boolean;
+}
+
 /**
  * 24-hour BST Weather Time-Bar built on `BstTimeBar`.
  * Scrubs all 64 district polygons strictly in memory via `useWeatherSync` -> `map.setFeatureState()`
  * with zero extra network calls.
  */
-export function WeatherTimeBar() {
+export function WeatherTimeBar({ isMobile = false }: WeatherTimeBarProps) {
   const weatherOn = useMapStore((s) => Boolean(s.overlays.weather));
   const weatherHour = useMapStore((s) => s.weatherHour);
   const weatherOverlay = useMapStore((s) => s.weatherOverlay);
@@ -25,6 +29,7 @@ export function WeatherTimeBar() {
   const panelOpen = useMapStore((s) => s.panel.open);
   const panelMinimized = useMapStore((s) => Boolean(s.panel.minimized));
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
+  const selectedTravelPinId = useMapStore((s) => s.selectedTravelPinId);
   const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
   const selectedAlertId = useMapStore((s) => s.selectedAlertId);
   const language = useMapStore((s) => s.language);
@@ -40,6 +45,7 @@ export function WeatherTimeBar() {
   const anyRightDrawerOpen =
     (panelOpen && !panelMinimized) ||
     selectedFoodPinId !== null ||
+    selectedTravelPinId !== null ||
     selectedNewsPinId !== null ||
     selectedAlertId !== null;
 
@@ -61,12 +67,23 @@ export function WeatherTimeBar() {
   return (
     <BstTimeBar
       testId="weather-time-bar"
+      isMobile={isMobile}
       maxWidthClass="max-w-[320px]"
       showReadoutWhenDefault={false}
       anyRightDrawerOpen={anyRightDrawerOpen}
       openLabel={t('time.openScrubber', language)}
       hideLabel={t('time.hideScrubber', language)}
       mobileCollapsedLabel={!isNow ? offsetLabel : null}
+      mobileMetaSlot={
+        !isNow ? (
+          <span
+            data-testid="weather-time-offset"
+            className="px-0.5 text-center text-[10px] leading-tight font-semibold text-[var(--map-brand)] tabular-nums"
+          >
+            {offsetLabel}
+          </span>
+        ) : undefined
+      }
       leftSlot={
         !isNow ? (
           <span

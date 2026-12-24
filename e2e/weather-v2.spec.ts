@@ -119,8 +119,7 @@ test.describe('Phase 3 Weather Overlay, 60fps BST Time-Bar & District WeatherTab
     // 7. Mobile viewport verification (390x844)
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByTestId('weather-filter-bar')).toBeVisible();
-    await expect(page.getByTestId('weather-time-bar')).toBeVisible();
+    await expect(page.getByTestId('time-scrubber-mobile-toggle')).toBeVisible();
 
     expect(openMeteoCalls).toEqual([]);
     expect(consoleErrors).toEqual([]);

@@ -36,11 +36,15 @@ function formatDateLabel(date: string, today: string, isBn: boolean): string {
   }).format(new Date(`${date}T00:00:00Z`));
 }
 
+export interface NewsTimeBarProps {
+  isMobile?: boolean;
+}
+
 /**
  * Compact floating BST Date + 24h Time-Bar Scrubber + 9-category filter strip
  * displayed when the News overlay is active, built on shared `BstTimeBar`.
  */
-export function NewsTimeBar() {
+export function NewsTimeBar({ isMobile = false }: NewsTimeBarProps) {
   const lens = useMapStore((s) => s.lens);
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
@@ -48,6 +52,7 @@ export function NewsTimeBar() {
   const newsStatus = useMapStore((s) => s.newsStatus);
   const panelOpen = useMapStore((s) => s.panel.open);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
+  const selectedTravelPinId = useMapStore((s) => s.selectedTravelPinId);
   const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
   const selectedAlertId = useMapStore((s) => s.selectedAlertId);
   const language = useMapStore((s) => s.language);
@@ -65,6 +70,7 @@ export function NewsTimeBar() {
   const anyRightDrawerOpen =
     panelOpen ||
     selectedFoodPinId !== null ||
+    selectedTravelPinId !== null ||
     selectedNewsPinId !== null ||
     selectedAlertId !== null;
   const isScrubbing = newsScrubberMinute !== null;
@@ -100,12 +106,15 @@ export function NewsTimeBar() {
   return (
     <BstTimeBar
       accent="var(--lens-news)"
-      maxWidthClass="max-w-[400px]"
+      isMobile={isMobile}
+      maxWidthClass="max-w-[460px]"
       anyRightDrawerOpen={anyRightDrawerOpen}
       openLabel={t('time.openScrubber', language)}
       hideLabel={t('time.hideScrubber', language)}
       mobileCollapsedLabel={isScrubbing ? formattedMinute : null}
-      mobileBadgeCount={newsCategories.length}
+      mobileBadgeLabel={
+        newsCategories.length > 0 ? formatNumber(newsCategories.length, language) : undefined
+      }
       onMobileOpenChange={(open) => {
         if (!open) setShowFilters(false);
       }}

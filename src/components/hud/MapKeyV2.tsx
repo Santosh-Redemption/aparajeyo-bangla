@@ -887,8 +887,8 @@ export default function MapKeyV2({
             type="button"
             data-testid="map-key-toggle"
             aria-expanded={false}
-            aria-controls="map-key-content"
-            aria-label={t('hud.expandLegend', language)}
+            aria-controls={isOpen ? 'map-key-content' : undefined}
+            aria-label={`${t('hud.expandLegend', language)} (${pill})`}
             onClick={() => setOpen(true)}
             className={cn(
               'flex min-h-11 cursor-pointer items-center gap-2 rounded-[var(--radius-hud-container)] border border-[var(--hud-border)] bg-[var(--hud-bg)] px-3 text-sm font-medium text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]',
@@ -929,7 +929,7 @@ export default function MapKeyV2({
             aria-label={t('hud.foldLegend', language)}
             onClick={() => setOpen(false)}
             className={cn(
-              'inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-hud-control)] text-[var(--hud-text-muted)]',
+              'inline-flex h-11 w-11 lg:h-9 lg:w-9 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-hud-control)] text-[var(--hud-text-muted)]',
               'transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 hover:text-[var(--hud-text)] dark:hover:bg-white/10',
               'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)]'
             )}
@@ -962,7 +962,7 @@ export default function MapKeyV2({
           type="button"
           data-testid="map-key-toggle"
           aria-expanded={isOpen}
-          aria-controls="map-key-content"
+          aria-controls={isOpen ? 'map-key-content' : undefined}
           onClick={() => setOpen(!isOpen)}
           className={cn(
             'flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-[var(--radius-hud-control)] px-1 text-left text-sm font-medium text-[var(--hud-text)]',

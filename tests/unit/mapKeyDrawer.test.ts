@@ -138,10 +138,21 @@ describe('MapKeyV2 Option C drawer helpers and layout contracts', () => {
       'utf8'
     );
 
+    const keySrc = readFileSync(
+      new URL('../../src/components/hud/MapKeyV2.tsx', import.meta.url),
+      'utf8'
+    );
+
     assert.match(layersSrc, /\{isMobile\s*&&\s*<MapKeyV2\s*\/>\}/);
     assert.equal(hudSrc.includes('data-testid="map-key-drawer"'), true);
     assert.equal(hudSrc.includes('--hud-left-rail-left'), true);
+    assert.equal(hudSrc.includes('hasDesktopMapKey && !(isTablet && isAnyDrawerOpen)'), true);
+    assert.equal(hudSrc.includes('--hud-bottom-stack-top'), true);
     assert.equal(foodListSrc.includes('var(--hud-left-rail-left'), true);
     assert.equal(travelListSrc.includes('var(--hud-left-rail-left'), true);
+    assert.equal(keySrc.includes('h-11 w-11'), true);
+    assert.equal(keySrc.includes('lg:h-9 lg:w-9'), true);
+    assert.equal(keySrc.includes("aria-controls={isOpen ? 'map-key-content' : undefined}"), true);
+    assert.equal(keySrc.includes("`${t('hud.expandLegend', language)} (${pill})`"), true);
   });
 });

@@ -5,12 +5,15 @@ import { readFileSync } from 'node:fs';
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
 describe('Compact desktop time bars and mobile right-edge vertical scrubber', () => {
-  it('removes SSE live dot, pin count, and time.live from NewsTimeBar and sets max-w-[400px]', () => {
+  it('removes SSE live dot, pin count, and time.live from NewsTimeBar and sets max-w-[460px]', () => {
     const newsSrc = read('../../src/components/map/NewsTimeBar.tsx');
     assert.equal(newsSrc.includes('sseConnected'), false);
     assert.equal(newsSrc.includes('totalPins'), false);
     assert.equal(newsSrc.includes('time.live'), false);
-    assert.equal(newsSrc.includes('maxWidthClass="max-w-[400px]"'), true);
+    assert.equal(newsSrc.includes('maxWidthClass="max-w-[460px]"'), true);
+    assert.equal(newsSrc.includes('selectedTravelPinId !== null'), true);
+    assert.equal(newsSrc.includes('isMobile={isMobile}'), true);
+    assert.equal(newsSrc.includes('mobileBadgeLabel='), true);
     assert.equal(newsSrc.includes('export function isSelectableNewsDate'), true);
   });
 
@@ -19,9 +22,11 @@ describe('Compact desktop time bars and mobile right-edge vertical scrubber', ()
     assert.equal(weatherSrc.includes('weather.metric.rain'), false);
     assert.equal(weatherSrc.includes('weather.metric.temp'), false);
     assert.equal(weatherSrc.includes('maxWidthClass="max-w-[320px]"'), true);
+    assert.equal(weatherSrc.includes('selectedTravelPinId !== null'), true);
+    assert.equal(weatherSrc.includes('isMobile={isMobile}'), true);
   });
 
-  it('adds mobile right-edge collapsible vertical rail to BstTimeBar with 44px targets and drawer hiding', () => {
+  it('adds single-layout mobile right-edge collapsible vertical rail to BstTimeBar with 44px targets, testids, errorText, and drawer hiding', () => {
     const barSrc = read('../../src/components/map/BstTimeBar.tsx');
     assert.equal(barSrc.includes('data-testid="time-scrubber-mobile-toggle"'), true);
     assert.equal(barSrc.includes('data-testid="time-scrubber-mobile-rail"'), true);
@@ -29,6 +34,16 @@ describe('Compact desktop time bars and mobile right-edge vertical scrubber', ()
     assert.equal(barSrc.includes('min-h-11') || barSrc.includes('h-11'), true);
     assert.equal(barSrc.includes('anyRightDrawerOpen'), true);
     assert.equal(barSrc.includes('hud-range-vertical'), true);
+    assert.equal(barSrc.includes('const showMobileLayout = isMobile && mobileCollapsible;'), true);
+    assert.equal(barSrc.includes('aria-label={resetLabel}'), true);
+    assert.equal(barSrc.includes('mobileBadgeLabel'), true);
+    // Single-layout branch ensures testids and errorText exist in the active mobile rail without duplicate DOM nodes
+    const mobileBranch = barSrc.slice(barSrc.indexOf('if (showMobileLayout)'));
+    assert.ok(mobileBranch.length > 0 && barSrc.includes('if (showMobileLayout)'));
+    assert.equal(mobileBranch.includes('data-testid={resetTestId}'), true);
+    assert.equal(mobileBranch.includes('data-testid={sliderTestId}'), true);
+    assert.equal(mobileBranch.includes('data-testid={readoutTestId}'), true);
+    assert.equal(mobileBranch.includes('errorText'), true);
   });
 
   it('defines .hud-range-vertical with separate WebKit/Firefox pseudo-elements and focus-visible outlines', () => {

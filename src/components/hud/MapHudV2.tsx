@@ -1114,8 +1114,8 @@ export default function MapHudV2({
         )}
       </div>
 
-      {/* Option C full editorial left Map Key drawer (>=768px only; mobile keeps it inside LayersMenu) */}
-      {hasDesktopMapKey && (
+      {/* Option C full editorial left Map Key drawer (>=768px only; auto-hidden on tablet when a right drawer opens) */}
+      {hasDesktopMapKey && !(isTablet && isAnyDrawerOpen) && (
         <div
           data-testid="map-key-drawer"
           data-hud-zone="map-key"
@@ -1123,7 +1123,9 @@ export default function MapHudV2({
           style={{
             left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
             top: effectiveMapKeyOpen ? `${topColumnBottomPx + 8}px` : 'auto',
-            bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))',
+            bottom: isTablet
+              ? 'calc(var(--hud-bottom-stack-top, 0px) + 8px)'
+              : 'calc(16px + env(safe-area-inset-bottom, 0px))',
           }}
         >
           <MapKeyV2
@@ -1208,7 +1210,10 @@ export default function MapHudV2({
           ref={timeBarRef}
           className="pointer-events-none fixed z-30 transition-[right] duration-[var(--motion-base)] ease-out"
           style={{
-            left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
+            left:
+              isDesktopWide && hasDesktopMapKey && effectiveMapKeyOpen
+                ? `max(${leftRailLeftPx}px, env(safe-area-inset-left, 0px))`
+                : `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
             // Phones: full width, aligned with the dock; Ora docks above the bar, not beside it
             right: isMobile
               ? 'max(12px, env(safe-area-inset-right, 0px))'
@@ -1219,11 +1224,11 @@ export default function MapHudV2({
           }}
         >
           {showWeatherTimeBar ? (
-            <WeatherTimeBar />
+            <WeatherTimeBar isMobile={isMobile} />
           ) : showBottomEventStepper ? (
             <DevelopingEventStepper />
           ) : (
-            <NewsTimeBar />
+            <NewsTimeBar isMobile={isMobile} />
           )}
         </div>
       )}
