@@ -478,8 +478,13 @@ export default function MapHudV2({
     !isNewsOpen &&
     !isAlertOpen &&
     !isDevelopingEventOpen;
-  const isPanelOpen = isDistrictOpen || isPlaceOpen;
-  const isAnyDrawerOpen = isPanelOpen || isNewsOpen || isAlertOpen || isDevelopingEventOpen;
+  const isPanelOpen =
+    isDistrictOpen ||
+    isPlaceOpen ||
+    isNewsOpen ||
+    isAlertOpen ||
+    isDevelopingEventOpen;
+  const isAnyDrawerOpen = isPanelOpen;
   const effectiveDetent = effectiveSheetDetent(panelDetent, isShortViewport);
   const hasFilters = lens === 'food' || lens === 'travel';
   const showAlertsFilters = overlays.alerts && alertsStatus !== 'hidden';
@@ -628,7 +633,6 @@ export default function MapHudV2({
   const {
     panelOpen: effectiveDrawerOpen,
     detent: cameraDetent,
-    drawer: cameraDrawer,
     districtOpen: cameraDistrictOpen,
   } = resolveV2PanelCamera({
     panel: { open: panelOpen, detent: panelDetent, minimized: panelMinimized },
@@ -673,7 +677,6 @@ export default function MapHudV2({
       viewportHeight: viewport.height,
       detent: cameraDetent,
       districtOpen: cameraDistrictOpen,
-      drawer: cameraDrawer,
     });
 
     const closingOrDetentShift =
@@ -688,7 +691,6 @@ export default function MapHudV2({
     effectiveDrawerOpen,
     cameraDetent,
     cameraDistrictOpen,
-    cameraDrawer,
     panelDetent,
     viewport.width,
     viewport.height,
@@ -823,20 +825,45 @@ export default function MapHudV2({
   );
   const showMobileControls = !(
     isMobile &&
-    (isNewsOpen ||
-      isAlertOpen ||
-      isDevelopingEventOpen ||
-      (isPanelOpen && !panelMinimized && effectiveDetent === 'full') ||
+    ((isPanelOpen && !isSheetMinimized && effectiveDetent === 'full') ||
       // No room even for the short rail, as on a half-open sheet in landscape
       (isPanelOpen && controlsFloorPx - topColumnBottomPx - 8 < controlsCompactHeight))
   );
-  const selectionKey = isTravelPlaceOpen
-    ? `travel:${selectedTravelPinId}`
-    : isFoodPlaceOpen
-      ? `place:${selectedFoodPinId}`
-      : isDistrictOpen && selectedDistrictCode
-        ? `district:${selectedDistrictCode}`
-        : null;
+  const selectionKey = isDevelopingEventOpen
+    ? `event:${activeDevelopingEventId}`
+    : isAlertOpen
+      ? `alert:${selectedAlertId}`
+      : isNewsOpen
+        ? `news:${selectedNewsPinId}`
+        : isTravelPlaceOpen
+          ? `travel:${selectedTravelPinId}`
+          : isFoodPlaceOpen
+            ? `place:${selectedFoodPinId}`
+            : isDistrictOpen && selectedDistrictCode
+              ? `district:${selectedDistrictCode}`
+              : null;
+  const panelTestId = isDevelopingEventOpen
+    ? 'developing-event-drawer'
+    : isAlertOpen
+      ? 'alert-detail-drawer'
+      : isNewsOpen
+        ? 'news-pin-drawer'
+        : isPlaceOpen
+          ? 'place-panel'
+          : 'district-drawer';
+  const panelAriaLabel = isDevelopingEventOpen
+    ? language === 'bn'
+      ? 'চলমান ঘটনার সময়রেখা'
+      : 'Developing event timeline'
+    : isAlertOpen
+      ? language === 'bn'
+        ? 'সরকারি সতর্কতার বিস্তারিত'
+        : 'Official alert details'
+      : isNewsOpen
+        ? language === 'bn'
+          ? 'সংবাদের বিস্তারিত'
+          : 'News cluster details'
+        : undefined;
 
   return (
     <div
@@ -1317,13 +1344,6 @@ export default function MapHudV2({
       {/* Lazy-loaded 64-District Explorer Passport, Daily Quests & Shareable Card */}
       {(hasMountedPassport || passportOpen) && <ExplorerPassportModal />}
 
-      {/* News Rich Pin Drawer, Developing Event Story Drawer & Official Alert Drawer */}
-      {isNewsOpen && <NewsPinDrawer onRequestClose={handleCloseActiveDrawer} />}
-      {isAlertOpen && <AlertDetailDrawer onRequestClose={handleCloseActiveDrawer} />}
-      {isDevelopingEventOpen && (
-        <DevelopingEventDrawer onRequestClose={handleCloseActiveDrawer} />
-      )}
-
       {/* Responsive Panel / Mobile Sheet Container (Chunk 12). Full-screen mobile chat hides the sheet,
           which sits above it in z-order. It stays mounted, so the district, its tab and its detent
           are unchanged when the chat closes. */}
@@ -1335,7 +1355,8 @@ export default function MapHudV2({
           open={isPanelOpen}
           selectionKey={selectionKey}
           headingId="map-panel-heading"
-          onClose={handleClosePanel}
+          ariaLabel={panelAriaLabel}
+          onClose={handleCloseActiveDrawer}
           isMobile={isMobile}
           isDesktopWide={isDesktopWide}
           isShortViewport={isShortViewport}
@@ -1344,9 +1365,27 @@ export default function MapHudV2({
           topOffsetPx={panelTopPx}
           minimizedWidthPx={appWidthPx}
           onModalChange={setIsSheetFullModal}
-          data-testid={isPlaceOpen ? 'place-panel' : 'district-drawer'}
+          data-testid={panelTestId}
         >
-          {isTravelPlaceOpen ? (
+          {isDevelopingEventOpen ? (
+            <DevelopingEventDrawer
+              key={activeDevelopingEventId}
+              headingId="map-panel-heading"
+              onRequestClose={handleCloseActiveDrawer}
+            />
+          ) : isAlertOpen ? (
+            <AlertDetailDrawer
+              key={selectedAlertId}
+              headingId="map-panel-heading"
+              onRequestClose={handleCloseActiveDrawer}
+            />
+          ) : isNewsOpen ? (
+            <NewsPinDrawer
+              key={selectedNewsPinId}
+              headingId="map-panel-heading"
+              onRequestClose={handleCloseActiveDrawer}
+            />
+          ) : isTravelPlaceOpen ? (
             <TravelPlacePanelV2
               key={selectedTravelPinId}
               headingId="map-panel-heading"

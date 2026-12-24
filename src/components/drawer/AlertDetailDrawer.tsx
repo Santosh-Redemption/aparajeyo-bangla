@@ -34,12 +34,9 @@ import { getDistrictName } from '@/lib/geo/districtCodes';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 import {
-  DRAWER_BACKDROP_CLASS,
   DRAWER_HEADER_ACTIONS_CLASS,
   drawerCloseButtonClass,
   drawerHeaderClass,
-  drawerShellClass,
-  useDrawerLifecycle,
 } from './drawerShell';
 
 function safeHttpUrl(raw: string | null | undefined): string | null {
@@ -101,15 +98,19 @@ export function shouldFetchAlertDetail(
 }
 
 export interface AlertDetailDrawerProps {
+  headingId?: string;
   onRequestClose?: () => void;
 }
 
 /**
  * Contract v2.2 Official Public-Safety Alert Detail Drawer.
- * Hydrates `GET /api/v1/alerts/:id` with immediate fallback to the cached `alertsList` item.
- * Escape key handling is delegated to `MapHudV2` -> `useMapKeyboard`.
+ * Rendered inside `MapPanel`; hydrates `GET /api/v1/alerts/:id` with immediate fallback to
+ * the cached `alertsList` item. Escape key handling is delegated to `MapHudV2` -> `useMapKeyboard`.
  */
-export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
+export function AlertDetailDrawer({
+  headingId = 'map-panel-heading',
+  onRequestClose,
+}: AlertDetailDrawerProps) {
   const selectedAlertId = useMapStore((s) => s.selectedAlertId);
   const alertsList = useMapStore((s) => s.alertsList);
   const closeAlertDetail = useMapStore((s) => s.closeAlertDetail);
@@ -121,9 +122,15 @@ export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
   const isDark = theme === 'dark';
   const isBangla = language === 'bn';
   const isOpen = shouldFetchAlertDetail(selectedAlertId, alertsDataStatus);
-  const drawerRef = useRef<HTMLElement>(null);
-  const backdropRef = useRef<HTMLDivElement>(null);
-  useDrawerLifecycle('alert', drawerRef, backdropRef, isOpen);
+
+  // Ensure heading receives focus when AlertDetailDrawer finishes lazy-mounting
+  useEffect(() => {
+    if (!selectedAlertId) return;
+    const raf = window.requestAnimationFrame(() => {
+      document.getElementById(headingId)?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [headingId, selectedAlertId]);
 
   const [fetchState, setFetchState] = useState<{
     alertId: string;
@@ -354,149 +361,144 @@ export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
     : [];
 
   return (
-    <>
-      {/* Mobile Backdrop */}
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Header */}
       <div
-        ref={backdropRef}
-        data-exit-backdrop=""
-        data-testid="drawer-backdrop"
-        className={cn('pointer-events-auto', DRAWER_BACKDROP_CLASS)}
-        onClick={handleClose}
-        aria-hidden="true"
-      />
-
-      <aside
-        ref={drawerRef}
-        tabIndex={-1}
-        data-testid="alert-detail-drawer"
-        aria-label={isBangla ? 'সরকারি সতর্কতার বিস্তারিত' : 'Official alert details'}
-        className={cn(
-          drawerShellClass({ isDark, mobileHeight: 'tall' }),
-          'pointer-events-auto'
-        )}
+        data-sheet-drag
+        className={cn('flex items-start justify-between gap-3', drawerHeaderClass(isDark))}
       >
-        {/* Header */}
-        <div className={cn('flex items-start justify-between gap-3', drawerHeaderClass(isDark))}>
-          <div className="min-w-0 flex-1">
-            {loading && (
-              <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                {isBangla ? 'সতর্কতার তথ্য লোড হচ্ছে…' : 'Loading alert details…'}
-              </h2>
-            )}
-
-            {!loading && error && !detail && (
-              <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                {error.kind === 'not_found'
-                  ? isBangla
-                    ? 'সতর্কতাটি পাওয়া যায়নি'
-                    : 'Alert not found'
-                  : isBangla
-                    ? 'সরকারি সতর্কতা অনুপলব্ধ'
-                    : 'Official alert unavailable'}
-              </h2>
-            )}
-
-            {detail && (
-              <>
-                <div className="flex items-center gap-1.5 flex-wrap mb-2">
-                  {sevMeta && (
-                    <span
-                      className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white"
-                      style={{ backgroundColor: sevMeta.color }}
-                    >
-                      <span aria-hidden="true">{sevMeta.glyph}</span>
-                      <span>{isBangla ? sevMeta.label_bn : sevMeta.label_en}</span>
-                    </span>
-                  )}
-
-                  {catMeta && (
-                    <span
-                      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold border border-black/10 dark:border-white/15"
-                      style={{ backgroundColor: `${catMeta.color}18`, color: catMeta.color }}
-                    >
-                      <span
-                        className="h-1.5 w-1.5 rounded-full shrink-0"
-                        style={{ backgroundColor: catMeta.color }}
-                      />
-                      <span>{isBangla ? catMeta.label_bn : catMeta.label_en}</span>
-                    </span>
-                  )}
-
-                  <span
-                    className={cn(
-                      'px-2 py-0.5 rounded-full text-[10px] font-semibold border',
-                      isDark
-                        ? 'bg-slate-900 border-slate-700 text-slate-300'
-                        : 'bg-slate-100 border-slate-200 text-slate-700'
-                    )}
-                  >
-                    {detail.location_precision === 'National'
-                      ? isBangla
-                        ? 'জাতীয়'
-                        : 'National'
-                      : detail.location_precision === 'Exact'
-                        ? isBangla
-                          ? 'সুনির্দিষ্ট স্থান'
-                          : 'Exact'
-                        : isBangla
-                          ? 'জেলা-ব্যাপী'
-                          : 'District-wide'}
-                  </span>
-                </div>
-
-                <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-snug">
-                  {primaryHeadline}
-                </h2>
-
-                {secondaryHeadline && (
-                  <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400 leading-snug">
-                    {secondaryHeadline}
-                  </p>
-                )}
-
-                <div className="mt-2.5 flex items-center gap-2 flex-wrap text-xs text-slate-600 dark:text-slate-400">
-                  <span className="inline-flex items-center gap-1 font-medium">
-                    <Building2 size={12} className="shrink-0 text-amber-500" />
-                    <span>{agency}</span>
-                  </span>
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className={DRAWER_HEADER_ACTIONS_CLASS}>
-            {detail && (
-              <button
-                type="button"
-                onClick={handleCopyDeepLink}
-                title={isBangla ? 'লিংক কপি করুন' : 'Copy alert link'}
-                aria-label={isBangla ? 'লিংক কপি করুন' : 'Copy alert link'}
-                className={cn(
-                  'flex h-11 min-w-11 px-3 items-center justify-center gap-1 rounded-xl text-xs font-medium transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
-                  isDark
-                    ? 'text-slate-300 hover:text-white hover:bg-slate-800'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                )}
-              >
-                {copiedLink ? <Check size={14} className="text-emerald-500" /> : <Share2 size={14} />}
-                <span>{copiedLink ? (isBangla ? 'কপি হয়েছে' : 'Copied') : ''}</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              data-drawer-close
-              onClick={handleClose}
-              className={drawerCloseButtonClass(isDark)}
-              aria-label={isBangla ? 'সতর্কতা ড্রয়ার বন্ধ করুন' : 'Close alert drawer'}
+        <div className="min-w-0 flex-1">
+          {loading && (
+            <h2
+              id={headingId}
+              tabIndex={-1}
+              className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 focus:outline-none"
             >
-              <X size={18} aria-hidden="true" />
-            </button>
-          </div>
+              {isBangla ? 'সতর্কতার তথ্য লোড হচ্ছে…' : 'Loading alert details…'}
+            </h2>
+          )}
+
+          {!loading && error && !detail && (
+            <h2
+              id={headingId}
+              tabIndex={-1}
+              className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 focus:outline-none"
+            >
+              {error.kind === 'not_found'
+                ? isBangla
+                  ? 'সতর্কতাটি পাওয়া যায়নি'
+                  : 'Alert not found'
+                : isBangla
+                  ? 'সরকারি সতর্কতা অনুপলব্ধ'
+                  : 'Official alert unavailable'}
+            </h2>
+          )}
+
+          {detail && (
+            <>
+              <div className="flex items-center gap-1.5 flex-wrap mb-2">
+                {sevMeta && (
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white"
+                    style={{ backgroundColor: sevMeta.color }}
+                  >
+                    <span aria-hidden="true">{sevMeta.glyph}</span>
+                    <span>{isBangla ? sevMeta.label_bn : sevMeta.label_en}</span>
+                  </span>
+                )}
+
+                {catMeta && (
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold border border-black/10 dark:border-white/15"
+                    style={{ backgroundColor: `${catMeta.color}18`, color: catMeta.color }}
+                  >
+                    <span
+                      className="h-1.5 w-1.5 rounded-full shrink-0"
+                      style={{ backgroundColor: catMeta.color }}
+                    />
+                    <span>{isBangla ? catMeta.label_bn : catMeta.label_en}</span>
+                  </span>
+                )}
+
+                <span
+                  className={cn(
+                    'px-2 py-0.5 rounded-full text-[10px] font-semibold border',
+                    isDark
+                      ? 'bg-slate-900 border-slate-700 text-slate-300'
+                      : 'bg-slate-100 border-slate-200 text-slate-700'
+                  )}
+                >
+                  {detail.location_precision === 'National'
+                    ? isBangla
+                      ? 'জাতীয়'
+                      : 'National'
+                    : detail.location_precision === 'Exact'
+                      ? isBangla
+                        ? 'সুনির্দিষ্ট স্থান'
+                        : 'Exact'
+                      : isBangla
+                        ? 'জেলা-ব্যাপী'
+                        : 'District-wide'}
+                </span>
+              </div>
+
+              <h2
+                id={headingId}
+                tabIndex={-1}
+                className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-snug focus:outline-none"
+              >
+                {primaryHeadline}
+              </h2>
+
+              {secondaryHeadline && (
+                <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400 leading-snug">
+                  {secondaryHeadline}
+                </p>
+              )}
+
+              <div className="mt-2.5 flex items-center gap-2 flex-wrap text-xs text-slate-600 dark:text-slate-400">
+                <span className="inline-flex items-center gap-1 font-medium">
+                  <Building2 size={12} className="shrink-0 text-amber-500" />
+                  <span>{agency}</span>
+                </span>
+              </div>
+            </>
+          )}
         </div>
 
-        {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar px-5 py-4 space-y-5">
+        <div className={DRAWER_HEADER_ACTIONS_CLASS}>
+          {detail && (
+            <button
+              type="button"
+              onClick={handleCopyDeepLink}
+              title={isBangla ? 'লিংক কপি করুন' : 'Copy alert link'}
+              aria-label={isBangla ? 'লিংক কপি করুন' : 'Copy alert link'}
+              className={cn(
+                'flex h-11 min-w-11 px-3 items-center justify-center gap-1 rounded-xl text-xs font-medium transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                isDark
+                  ? 'text-slate-300 hover:text-white hover:bg-slate-800'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              )}
+            >
+              {copiedLink ? <Check size={14} className="text-emerald-500" /> : <Share2 size={14} />}
+              <span>{copiedLink ? (isBangla ? 'কপি হয়েছে' : 'Copied') : ''}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            data-drawer-close
+            onClick={handleClose}
+            className={drawerCloseButtonClass(isDark)}
+            aria-label={isBangla ? 'সতর্কতা ড্রয়ার বন্ধ করুন' : 'Close alert drawer'}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {/* Scrollable Content */}
+      <div className="flex-1 overflow-y-auto scroll-py-4 custom-scrollbar px-5 py-4 space-y-5">
           {loading && (
             <div className="flex flex-col items-center justify-center py-24 gap-3">
               <div className="h-8 w-8 animate-spin motion-reduce:animate-none rounded-full border-2 border-slate-300 border-t-amber-500 dark:border-slate-700 dark:border-t-amber-400" />
@@ -694,8 +696,7 @@ export function AlertDetailDrawer({ onRequestClose }: AlertDetailDrawerProps) {
               </div>
             </>
           )}
-        </div>
-      </aside>
-    </>
+      </div>
+    </div>
   );
 }

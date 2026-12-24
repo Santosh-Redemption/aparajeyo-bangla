@@ -1748,3 +1748,230 @@ describe('useMapStore Task 2 state integrity & scoped colocated state', () => {
     assert.equal(store.getState().newsStatus.sseConnected, false);
   });
 });
+
+describe('useMapStore sheet detent and minimized reset for News, Alerts & Developing Events', () => {
+  beforeEach(() => {
+    resetStore();
+  });
+
+  it('resets detent to peek and minimized to false across News open/close paths including minimized district transitions', () => {
+    const store = useMapStore;
+    const crimeEpoch = bstDateMinuteToEpoch('2026-12-08', 600);
+    const crimeFeature: NewsPinFeature = {
+      type: 'Feature',
+      id: 'news-detent-1',
+      geometry: { type: 'Point', coordinates: [90.41, 23.81] },
+      properties: {
+        id: 'news-detent-1',
+        pin_type: 'news',
+        district_id: 'BD3026',
+        upazila_id: null,
+        location_precision: 'Exact',
+        corroboration_index: 80,
+        category: 'crime',
+        is_travel_alert: true,
+        event_time: '2026-12-08T10:00:00+06:00',
+        event_time_epoch: crimeEpoch,
+        headline_en: 'Crime story',
+        headline_bn: 'অপরাধের খবর',
+      },
+    };
+    store.getState().setNewsDaySlice({
+      type: 'FeatureCollection',
+      metadata: {
+        overlay: 'news',
+        date: '2026-12-08',
+        timezone: 'Asia/Dhaka',
+        window_default_minutes: 60,
+        decay_tail_minutes: 60,
+        lookback_start_epoch: bstDateMinuteToEpoch('2026-12-08', 0) - 7200,
+      },
+      features: [crimeFeature],
+    });
+
+    // Minimized district -> openNewsPin resets minimized & detent, keeps panel.open false
+    store.getState().selectDistrict('dhaka', 'map');
+    store.getState().setPanelDetent('full');
+    store.getState().setPanelMinimized(true);
+    store.getState().openNewsPin('news-detent-1');
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().panel.detent, 'peek');
+    assert.equal(store.getState().panel.minimized, false);
+
+    // Drag to full -> closeNewsPin resets detent & minimized
+    store.getState().setPanelDetent('full');
+    store.getState().setPanelMinimized(true);
+    store.getState().closeNewsPin();
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().panel.detent, 'peek');
+    assert.equal(store.getState().panel.minimized, false);
+
+    // Minimized district -> openCoRenderedTravelAlertPin clears minimized & sets peek
+    store.getState().selectDistrict('dhaka', 'map');
+    store.getState().setPanelDetent('full');
+    store.getState().setPanelMinimized(true);
+    store.getState().openCoRenderedTravelAlertPin('news-detent-2');
+    assert.equal(store.getState().lens, 'travel');
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().panel.detent, 'peek');
+    assert.equal(store.getState().panel.minimized, false);
+
+    // Drag to full -> setTravelShowNewsAlerts(false) resets detent & minimized
+    store.getState().setPanelDetent('full');
+    store.getState().setPanelMinimized(true);
+    store.getState().setTravelShowNewsAlerts(false);
+    assert.equal(store.getState().selectedNewsPinId, null);
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().panel.detent, 'peek');
+    assert.equal(store.getState().panel.minimized, false);
+
+    // clearHiddenSelectedNews (via toggleNewsCategory) resets detent & minimized
+    store.getState().openNewsPin('news-detent-1');
+    store.getState().setPanelDetent('full');
+    store.getState().setPanelMinimized(true);
+    store.getState().toggleNewsCategory('transport');
+    assert.equal(store.getState().selectedNewsPinId, null);
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().panel.detent, 'peek');
+    assert.equal(store.getState().panel.minimized, false);
+
+    // setNewsDate resets detent & minimized when clearing an open news pin
+    store.getState().clearNewsCategories();
+    store.getState().openNewsPin('news-detent-1');
+    store.getState().setPanelDetent('full');
+    store.getState().setPanelMinimized(true);
+    store.getState().setNewsDate('2026-12-09');
+    assert.equal(store.getState().selectedNewsPinId, null);
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().panel.detent, 'peek');
+    assert.equal(store.getState().panel.minimized, false);
+  });
+
+  it('resets detent to peek and minimized to false across Alert open/close paths', () => {
+    const store = useMapStore;
+    const alertItem: AlertDetail = {
+      id: 'alert-detent-1',
+      pin_type: 'alert',
+      source_id: 'bmd-cap',
+      external_id: 'ext-detent-1',
+      source_name_en: 'BMD',
+      source_name_bn: 'বিএমডি',
+      agency_en: 'BMD',
+      agency_bn: 'বিএমডি',
+      domain: 'bmd.gov.bd',
+      priority_tier: 1,
+      alert_category: 'weather_cyclone',
+      severity: 'severe',
+      urgency: 'immediate',
+      certainty: 'observed',
+      is_high_priority: false,
+      headline_en: 'Cyclone warning',
+      headline_bn: 'ঘূর্ণিঝড় সতর্কতা',
+      summary_en: 'Summary',
+      summary_bn: 'সারাংশ',
+      instruction_en: null,
+      instruction_bn: null,
+      source_url: 'https://bmd.gov.bd/detent-1',
+      primary_district_id: 'BD3026',
+      affected_district_ids: ['BD3026'],
+      location_precision: 'District-wide',
+      coordinates: [90.41, 23.81],
+      issued_at: '2026-12-08T10:00:00+06:00',
+      issued_at_epoch: 1796702400,
+      expires_at: null,
+      is_active: true,
+      updated_at: '2026-12-08T10:00:00+06:00',
+    };
+    store.getState().setAlertsList([alertItem]);
+
+    // Minimized district -> openAlertDetail clears minimized & sets peek, keeps panel.open false
+    store.getState().selectDistrict('dhaka', 'map');
+    store.getState().setPanelDetent('full');
+    store.getState().setPanelMinimized(true);
+    store.getState().openAlertDetail('alert-detent-1');
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().panel.detent, 'peek');
+    assert.equal(store.getState().panel.minimized, false);
+
+    // Drag to full -> closeAlertDetail resets detent & minimized
+    store.getState().setPanelDetent('full');
+    store.getState().setPanelMinimized(true);
+    store.getState().closeAlertDetail();
+    assert.equal(store.getState().selectedAlertId, null);
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().panel.detent, 'peek');
+    assert.equal(store.getState().panel.minimized, false);
+
+    // Closing via setOverlay('alerts', false) resets detent & minimized
+    store.getState().openAlertDetail('alert-detent-1');
+    store.getState().setPanelDetent('full');
+    store.getState().setPanelMinimized(true);
+    store.getState().setOverlay('alerts', false);
+    assert.equal(store.getState().selectedAlertId, null);
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().panel.detent, 'peek');
+    assert.equal(store.getState().panel.minimized, false);
+
+    // Closing via clearHiddenSelectedAlert (setAlertHighPriorityOnly) resets detent & minimized
+    store.getState().openAlertDetail('alert-detent-1');
+    store.getState().setPanelDetent('full');
+    store.getState().setPanelMinimized(true);
+    store.getState().setAlertHighPriorityOnly(true);
+    assert.equal(store.getState().selectedAlertId, null);
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().panel.detent, 'peek');
+    assert.equal(store.getState().panel.minimized, false);
+
+    // Closing via expireAlert resets detent & minimized
+    store.getState().openAlertDetail('alert-detent-1');
+    store.getState().setPanelDetent('full');
+    store.getState().setPanelMinimized(true);
+    store.getState().expireAlert('alert-detent-1');
+    assert.equal(store.getState().selectedAlertId, null);
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().panel.detent, 'peek');
+    assert.equal(store.getState().panel.minimized, false);
+
+    // Does not unminimize an unrelated district when no alert is selected
+    store.getState().selectDistrict('dhaka', 'map');
+    store.getState().setOverlay('alerts', true);
+    store.getState().setPanelDetent('half');
+    store.getState().setPanelMinimized(true);
+    store.getState().setOverlay('alerts', false);
+    assert.equal(store.getState().panel.open, true);
+    assert.equal(store.getState().panel.detent, 'half');
+    assert.equal(store.getState().panel.minimized, true);
+  });
+
+  it('resets detent to peek and minimized to false across Developing Event open/close paths', () => {
+    const store = useMapStore;
+
+    // Minimized district -> enterDevelopingEvent clears minimized & sets peek, keeps panel.open false
+    store.getState().selectDistrict('dhaka', 'map');
+    store.getState().setPanelDetent('full');
+    store.getState().setPanelMinimized(true);
+    store.getState().enterDevelopingEvent('ev-detent-1');
+    assert.equal(store.getState().activeDevelopingEventId, 'ev-detent-1');
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().panel.detent, 'peek');
+    assert.equal(store.getState().panel.minimized, false);
+
+    // Drag to full -> exitDevelopingEvent resets detent & minimized
+    store.getState().setPanelDetent('full');
+    store.getState().setPanelMinimized(true);
+    store.getState().exitDevelopingEvent();
+    assert.equal(store.getState().activeDevelopingEventId, null);
+    assert.equal(store.getState().panel.open, false);
+    assert.equal(store.getState().panel.detent, 'peek');
+    assert.equal(store.getState().panel.minimized, false);
+
+    // Does not unminimize an unrelated district when no developing event is active
+    store.getState().selectDistrict('dhaka', 'map');
+    store.getState().setPanelDetent('half');
+    store.getState().setPanelMinimized(true);
+    store.getState().exitDevelopingEvent();
+    assert.equal(store.getState().panel.open, true);
+    assert.equal(store.getState().panel.detent, 'half');
+    assert.equal(store.getState().panel.minimized, true);
+  });
+});

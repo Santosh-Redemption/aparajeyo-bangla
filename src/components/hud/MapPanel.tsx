@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import {
   effectiveSheetDetent,
   isSheetExpandAction,
@@ -45,6 +45,8 @@ export interface MapPanelProps {
   minimizedWidthPx: number;
   /** Notifies parent when the mobile sheet enters/exits full-height modal mode (`inert` bg). */
   onModalChange?: (isModal: boolean) => void;
+  /** Optional explicit accessible name (overrides `aria-labelledby={headingId}`). */
+  ariaLabel?: string;
   'data-testid'?: string;
   children: React.ReactNode;
 }
@@ -69,6 +71,7 @@ export default function MapPanel({
   topOffsetPx,
   minimizedWidthPx,
   onModalChange,
+  ariaLabel,
   'data-testid': testId,
   children,
 }: MapPanelProps) {
@@ -78,17 +81,16 @@ export default function MapPanel({
   const isDark = theme === 'dark';
 
   const panelRef = useRef<HTMLElement>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
-  const wasOpenRef = useRef(false);
 
   const effectiveDetent = effectiveSheetDetent(detent, isShortViewport);
   const isDistrictCard = testId === 'district-drawer';
+  const isMinimized = isDistrictCard && panelMinimized;
   const sheetHeight = sheetSnapCss(
-    panelMinimized ? 'minimized' : detent,
+    isMinimized ? 'minimized' : detent,
     isShortViewport,
     isDistrictCard
   );
-  const isFullModal = open && isMobile && !panelMinimized && effectiveDetent === 'full';
+  const isFullModal = open && isMobile && !isMinimized && effectiveDetent === 'full';
   const expandAction = isSheetExpandAction(detent, isShortViewport);
 
   useSheetDrag(panelRef, {
@@ -112,48 +114,52 @@ export default function MapPanel({
   // Slide out on close (inert copy, so reopening never waits on it); skipped under reduced motion
   useExitGhost('panel', [panelRef], open, drawerExitDirection);
 
-  // Focus heading on open / selection change; restore focus to opener (or search) on close
-  useEffect(() => {
-    if (open) {
-      if (!wasOpenRef.current) {
-        const active = document.activeElement as HTMLElement | null;
-        if (
-          active &&
-          active !== document.body &&
-          !active.classList.contains('maplibregl-canvas')
-        ) {
-          openerRef.current = active;
-        } else {
-          openerRef.current = null;
-        }
-        wasOpenRef.current = true;
-      }
-
-      const raf = window.requestAnimationFrame(() => {
-        const heading = document.getElementById(headingId);
-        if (heading) {
-          heading.focus({ preventScroll: true });
-        } else {
-          panelRef.current?.focus({ preventScroll: true });
-        }
-      });
-      return () => window.cancelAnimationFrame(raf);
-    }
-
-    if (wasOpenRef.current) {
-      wasOpenRef.current = false;
-      const opener = openerRef.current;
-      openerRef.current = null;
-
-      if (opener && opener.isConnected && opener.offsetParent !== null) {
+  // Capture the real opener before the heading focus effect runs; restore on close if focus is free.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const active = document.activeElement as HTMLElement | null;
+    const panel = panelRef.current;
+    const opener =
+      active &&
+      active !== document.body &&
+      !active.classList.contains('maplibregl-canvas') &&
+      !panel?.contains(active)
+        ? active
+        : null;
+    return () => {
+      const now = document.activeElement;
+      const focusIsFree = !now || now === document.body || Boolean(panel?.contains(now));
+      if (!focusIsFree) return;
+      if (
+        opener &&
+        opener.isConnected &&
+        !panel?.contains(opener) &&
+        opener.offsetParent !== null
+      ) {
         opener.focus({ preventScroll: true });
-      } else {
-        const searchInput = document.querySelector<HTMLElement>(
-          '[data-testid="search-input"]'
-        );
-        searchInput?.focus({ preventScroll: true });
+        return;
       }
-    }
+      document
+        .querySelector<HTMLElement>('[data-testid="search-input"]')
+        ?.focus({ preventScroll: true });
+    };
+  }, [open]);
+
+  // Focus heading on open / selection change (leaving focus already inside the panel alone)
+  useEffect(() => {
+    if (!open) return;
+
+    const raf = window.requestAnimationFrame(() => {
+      const container = panelRef.current;
+      if (container && container.contains(document.activeElement)) return;
+      const heading = document.getElementById(headingId);
+      if (heading) {
+        heading.focus({ preventScroll: true });
+      } else {
+        container?.focus({ preventScroll: true });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
   }, [open, selectionKey, headingId]);
 
   // Focus trap when mobile sheet is at full-height modal detent
@@ -200,14 +206,14 @@ export default function MapPanel({
 
   if (!open) return null;
 
-  const desktopWidth = panelMinimized
+  const desktopWidth = isMinimized
     ? Math.max(MINIMIZED_MIN_WIDTH_PX, minimizedWidthPx)
     : isDesktopWide
       ? 400
       : 360;
 
   // Minimized and peek read as one card: no rule under the handle
-  const isCompactSheet = panelMinimized || effectiveDetent === 'peek';
+  const isCompactSheet = isMinimized || effectiveDetent === 'peek';
 
   return (
     <>
@@ -227,15 +233,16 @@ export default function MapPanel({
         data-testid={testId}
         data-panel-mode={isMobile ? 'sheet' : 'column'}
         data-detent={isMobile ? effectiveDetent : 'column'}
-        data-minimized={panelMinimized ? 'true' : 'false'}
+        data-minimized={isMinimized ? 'true' : 'false'}
         role={isFullModal ? 'dialog' : 'complementary'}
         aria-modal={isFullModal ? 'true' : undefined}
-        aria-labelledby={headingId}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabel ? undefined : headingId}
         tabIndex={-1}
         className={cn(
           'pointer-events-auto fixed z-40 flex flex-col focus:outline-none',
           // The minimized bar's buttons respond past its edges, so nothing may clip them
-          isMobile || !panelMinimized ? 'overflow-hidden' : 'overflow-visible',
+          isMobile || !isMinimized ? 'overflow-hidden' : 'overflow-visible',
           // Neo-brutalist collector-card frame for District Cards; calm editorial shell for Place Cards
           isDistrictCard
             ? isDark
@@ -248,15 +255,17 @@ export default function MapPanel({
           isMobile
             ? cn(
                 'inset-x-0 bottom-0 rounded-t-[22px] border-b-0',
-                'transition-[height,transform] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+                'transition-[height,transform,translate] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+                'starting:translate-y-full',
                 'data-[sheet-dragging]:!h-[var(--sheet-drag-h)] data-[sheet-dragging]:transition-none',
                 'max-h-[calc(100dvh-env(safe-area-inset-top,0px)-8px)]',
                 // Header zones drag the sheet; the tab strip still pans sideways
                 '[&_[data-sheet-drag]]:touch-none [&_[data-sheet-drag]_[role=tablist]]:touch-pan-x'
               )
-            : panelMinimized
-              ? 'rounded-xl md:rounded-[10px]'
-              : 'rounded-[20px]'
+            : cn(
+                'transition-transform duration-[var(--motion-base)] ease-[var(--motion-ease)] starting:translate-x-[calc(100%+1rem)] motion-reduce:transition-none',
+                isMinimized ? 'rounded-xl md:rounded-[10px]' : 'rounded-[20px]'
+              )
         )}
         style={{
           ...(!isDistrictCard
@@ -273,7 +282,7 @@ export default function MapPanel({
             : {
                 right: 'max(16px, env(safe-area-inset-right, 0px))',
                 top: `${topOffsetPx}px`,
-                ...(panelMinimized
+                ...(isMinimized
                   ? {}
                   : { bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))' }),
                 width: `${desktopWidth}px`,
@@ -291,13 +300,13 @@ export default function MapPanel({
               type="button"
               data-testid="sheet-detent-handle"
               aria-label={
-                expandAction || panelMinimized
+                expandAction || isMinimized
                   ? t('panel.sheet.expand', language)
                   : t('panel.sheet.collapse', language)
               }
               onClick={() => {
                 // From the name-only strip the first step up is the normal peek
-                if (panelMinimized) {
+                if (isMinimized) {
                   onDetentChange('peek');
                   useMapStore.getState().setPanelMinimized(false);
                   return;

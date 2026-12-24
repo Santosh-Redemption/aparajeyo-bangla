@@ -87,24 +87,58 @@ describe('Map panel insets and map padding', () => {
     assert.ok((padMobile.bottom ?? 0) <= Math.floor(812 * 0.65));
   });
 
-  it('keeps a pin in the strip a phone drawer leaves above it', () => {
-    for (const [viewportWidth, viewportHeight] of [[320, 640], [360, 740], [390, 844]]) {
-      for (const [drawer, share] of [['tall', 0.78], ['short', 0.68]] as const) {
-        const { top = 0, bottom = 0 } = computeV2MapPadding({
-          panelOpen: true,
-          detent: 'full',
-          drawer,
-          viewportWidth,
-          viewportHeight,
-        });
-        const drawerTop = viewportHeight * (1 - share);
-        const pinY = (top + viewportHeight - bottom) / 2;
-        assert.ok(pinY + 16 <= drawerTop, `${drawer} at ${viewportHeight}: pin ${pinY}`);
-      }
+  it('pads News, Alert, and Developing Event sheets by state.panel.detent on mobile', () => {
+    const phone = { viewportWidth: 390, viewportHeight: 844 };
+    const closed: V2PanelCameraState = {
+      panel: { open: false, detent: 'peek', minimized: false },
+      selectedDistrictCode: null,
+      selectedFoodPinId: null,
+      selectedTravelPinId: null,
+      selectedNewsPinId: null,
+      selectedAlertId: null,
+      activeDevelopingEventId: null,
+    };
+
+    const selections: Array<Partial<V2PanelCameraState>> = [
+      { selectedNewsPinId: 'n1' },
+      { selectedAlertId: 'a1' },
+      { activeDevelopingEventId: 'e1' },
+    ];
+
+    for (const sel of selections) {
+      const peekCam = resolveV2PanelCamera({
+        ...closed,
+        ...sel,
+        panel: { open: false, detent: 'peek', minimized: false },
+      });
+      assert.equal(
+        computeV2MapPadding({ ...phone, ...peekCam }).bottom,
+        Math.round(844 * 0.3) + 16
+      );
+
+      const halfCam = resolveV2PanelCamera({
+        ...closed,
+        ...sel,
+        panel: { open: false, detent: 'half', minimized: false },
+      });
+      assert.equal(
+        computeV2MapPadding({ ...phone, ...halfCam }).bottom,
+        Math.round(844 * 0.5) + 16
+      );
+
+      const fullCam = resolveV2PanelCamera({
+        ...closed,
+        ...sel,
+        panel: { open: false, detent: 'full', minimized: false },
+      });
+      assert.equal(
+        computeV2MapPadding({ ...phone, ...fullCam }).bottom,
+        Math.floor(844 * 0.65)
+      );
     }
   });
 
-  it('leaves the desktop, the closed phone map and the district sheet as they were', () => {
+  it('leaves the desktop and the closed phone map padding intact', () => {
     const phone = { viewportWidth: 390, viewportHeight: 844 };
     assert.deepEqual(computeV2MapPadding({ ...phone, panelOpen: false, detent: 'peek' }), {
       top: 72,
@@ -113,10 +147,12 @@ describe('Map panel insets and map padding', () => {
       right: 68,
     });
     const desktop = { viewportWidth: 1440, viewportHeight: 900, panelOpen: true, detent: 'full' } as const;
-    assert.deepEqual(
-      computeV2MapPadding({ ...desktop, drawer: 'tall' }),
-      computeV2MapPadding(desktop)
-    );
+    assert.deepEqual(computeV2MapPadding(desktop), {
+      top: 76,
+      bottom: 76,
+      left: 40,
+      right: 440,
+    });
   });
 });
 
@@ -158,35 +194,51 @@ describe('resolveV2PanelCamera', () => {
       districtOpen: false,
       panelOpen: false,
       detent: 'peek',
-      drawer: null,
     });
     assert.deepEqual(resolveV2PanelCamera(district), {
       districtOpen: true,
       panelOpen: true,
       detent: 'half',
-      drawer: null,
     });
     assert.deepEqual(
       resolveV2PanelCamera({ ...district, panel: { ...district.panel, minimized: true } }),
-      { districtOpen: true, panelOpen: false, detent: 'half', drawer: null }
+      { districtOpen: true, panelOpen: false, detent: 'half' }
     );
   });
 
-  it('gives a place or drawer over a selected district the camera', () => {
+  it('gives a place, news, alert, or developing event sheet over a selected district the camera using state.panel.detent', () => {
     assert.deepEqual(resolveV2PanelCamera({ ...district, selectedFoodPinId: 'p1' }), {
       districtOpen: false,
       panelOpen: true,
       detent: 'half',
-      drawer: null,
+    });
+    assert.deepEqual(resolveV2PanelCamera({ ...district, selectedTravelPinId: 't1' }), {
+      districtOpen: false,
+      panelOpen: true,
+      detent: 'half',
     });
     assert.deepEqual(resolveV2PanelCamera({ ...district, selectedNewsPinId: 'n1' }), {
       districtOpen: false,
       panelOpen: true,
-      detent: 'full',
-      drawer: 'tall',
+      detent: 'half',
     });
-    assert.equal(resolveV2PanelCamera({ ...closed, selectedAlertId: 'a1' }).drawer, 'tall');
-    assert.equal(resolveV2PanelCamera({ ...closed, activeDevelopingEventId: 'e1' }).drawer, 'short');
+    assert.deepEqual(resolveV2PanelCamera({ ...closed, selectedAlertId: 'a1' }), {
+      districtOpen: false,
+      panelOpen: true,
+      detent: 'peek',
+    });
+    assert.deepEqual(
+      resolveV2PanelCamera({
+        ...closed,
+        activeDevelopingEventId: 'e1',
+        panel: { open: false, detent: 'full', minimized: false },
+      }),
+      {
+        districtOpen: false,
+        panelOpen: true,
+        detent: 'full',
+      }
+    );
   });
 });
 

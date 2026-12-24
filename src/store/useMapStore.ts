@@ -449,6 +449,10 @@ const CLEARED_TRAVEL_COLOCATED_STATE = {
   travelColocatedLabel: null,
 } as const;
 
+function resetSheetPanel(panel: MapPanelState): MapPanelState {
+  return { ...panel, detent: 'peek', minimized: false };
+}
+
 function clearHiddenSelectedNews(
   state: MapState,
   nextCategories: readonly ContractNewsCategory[],
@@ -491,8 +495,8 @@ function clearHiddenSelectedNews(
     selection: state.selection?.kind === 'story' ? null : state.selection,
     panel:
       state.selection?.kind === 'story'
-        ? { ...state.panel, open: false, detent: 'peek' }
-        : state.panel,
+        ? { ...resetSheetPanel(state.panel), open: false }
+        : resetSheetPanel(state.panel),
   };
 }
 
@@ -514,6 +518,7 @@ function clearHiddenSelectedAlert(
   return {
     selectedAlertId: null,
     alertFlyToCoordinates: null,
+    panel: resetSheetPanel(state.panel),
   };
 }
 
@@ -554,6 +559,7 @@ function removeAlertFromState(state: MapState, alertId: string): Partial<MapStat
     selectedAlertId: clearedSelection ? null : state.selectedAlertId,
     alertFlyToCoordinates: clearedSelection ? null : state.alertFlyToCoordinates,
     hoveredAlertPinId: state.hoveredAlertPinId === alertId ? null : state.hoveredAlertPinId,
+    panel: clearedSelection ? resetSheetPanel(state.panel) : state.panel,
   };
 }
 
@@ -832,6 +838,8 @@ export const useMapStore = create<MapState>((set, get) => ({
           overlays,
           selectedAlertId: null,
           alertFlyToCoordinates: null,
+          panel:
+            state.selectedAlertId !== null ? resetSheetPanel(state.panel) : state.panel,
         };
       }
       if (key === 'alerts' && value === true) {
@@ -1346,11 +1354,13 @@ export const useMapStore = create<MapState>((set, get) => ({
                   : state.selection,
               ...(closeColocatedTravelNewsPanel
                 ? {
-                    panel: { ...state.panel, open: false },
+                    panel: { ...resetSheetPanel(state.panel), open: false },
                     selectedDistrictCode: null,
                     selectedDistrictPcode: null,
                   }
-                : {}),
+                : state.selectedNewsPinId !== null
+                  ? { panel: resetSheetPanel(state.panel) }
+                  : {}),
             }
           : {}),
       };
@@ -1432,7 +1442,7 @@ export const useMapStore = create<MapState>((set, get) => ({
           ? { ...state.overlays, alerts: false, weather: false }
           : state.overlays,
       selection: { kind: 'story', id: pinId },
-      panel: { ...state.panel, open: false, detent: 'peek' },
+      panel: { ...resetSheetPanel(state.panel), open: false },
       selectedDistrictCode: null,
       selectedDistrictPcode: null,
       selectedNewsPinId: pinId,
@@ -1457,7 +1467,7 @@ export const useMapStore = create<MapState>((set, get) => ({
           ? { ...state.overlays, alerts: false, weather: false }
           : state.overlays,
       selection: { kind: 'story', id: pinId },
-      panel: { ...state.panel, open: false, detent: 'peek' },
+      panel: { ...resetSheetPanel(state.panel), open: false },
       selectedDistrictCode: null,
       selectedDistrictPcode: null,
       selectedNewsPinId: pinId,
@@ -1484,8 +1494,10 @@ export const useMapStore = create<MapState>((set, get) => ({
       selection: state.selection?.kind === 'story' ? null : state.selection,
       panel:
         state.selection?.kind === 'story'
-          ? { ...state.panel, open: false, detent: 'peek' }
-          : state.panel,
+          ? { ...resetSheetPanel(state.panel), open: false }
+          : state.selectedNewsPinId !== null
+            ? resetSheetPanel(state.panel)
+            : state.panel,
     })),
   setHoveredNewsPinId: (hoveredNewsPinId) => set({ hoveredNewsPinId }),
   setNewsFlyToCoordinates: (newsFlyToCoordinates) => set({ newsFlyToCoordinates }),
@@ -1503,8 +1515,10 @@ export const useMapStore = create<MapState>((set, get) => ({
             selection: state.selection?.kind === 'story' ? null : state.selection,
             panel:
               state.selection?.kind === 'story'
-                ? { ...state.panel, open: false, detent: 'peek' }
-                : state.panel,
+                ? { ...resetSheetPanel(state.panel), open: false }
+                : state.selectedNewsPinId !== null
+                  ? resetSheetPanel(state.panel)
+                  : state.panel,
             ...CLEARED_NEWS_COLOCATED_STATE,
           }
     ),
@@ -1885,7 +1899,7 @@ export const useMapStore = create<MapState>((set, get) => ({
         selectedDistrictCode: null,
         selectedDistrictPcode: null,
         selection: null,
-        panel: { ...state.panel, open: false, detent: 'peek' },
+        panel: { ...resetSheetPanel(state.panel), open: false },
         ...CLEARED_NEWS_COLOCATED_STATE,
         ...CLEARED_DEVELOPING_EVENT_STATE,
       };
@@ -1893,10 +1907,12 @@ export const useMapStore = create<MapState>((set, get) => ({
   },
 
   closeAlertDetail: () =>
-    set({
+    set((state) => ({
       selectedAlertId: null,
       alertFlyToCoordinates: null,
-    }),
+      panel:
+        state.selectedAlertId !== null ? resetSheetPanel(state.panel) : state.panel,
+    })),
 
   setHoveredAlertPinId: (hoveredAlertPinId) => set({ hoveredAlertPinId }),
 
@@ -2067,7 +2083,7 @@ export const useMapStore = create<MapState>((set, get) => ({
           : state.overlays,
       previewLens: null,
       selection: null,
-      panel: { ...state.panel, open: false, detent: 'peek' },
+      panel: { ...resetSheetPanel(state.panel), open: false },
       selectedDistrictCode: null,
       selectedDistrictPcode: null,
       selectedFoodPinId: null,
@@ -2142,7 +2158,13 @@ export const useMapStore = create<MapState>((set, get) => ({
 
   exitDevelopingEvent: () => {
     developingEventDetailSeq += 1;
-    set(CLEARED_DEVELOPING_EVENT_STATE);
+    set((state) => ({
+      ...CLEARED_DEVELOPING_EVENT_STATE,
+      panel:
+        state.activeDevelopingEventId !== null
+          ? resetSheetPanel(state.panel)
+          : state.panel,
+    }));
   },
 
   setEventDayFilter: (bstDate) =>

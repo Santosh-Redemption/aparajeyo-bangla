@@ -32,12 +32,9 @@ import { useMapStore } from '@/store/useMapStore';
 import { formatStoryTime } from '@/components/map/banglaTime';
 import { cn } from '@/lib/utils';
 import {
-  DRAWER_BACKDROP_CLASS,
   DRAWER_HEADER_ACTIONS_CLASS,
   drawerCloseButtonClass,
   drawerHeaderClass,
-  drawerShellClass,
-  useDrawerLifecycle,
 } from './drawerShell';
 
 export function stripStoryQueryParams(href: string): string | null {
@@ -106,10 +103,14 @@ interface DetailErrorState {
 }
 
 export interface NewsPinDrawerProps {
+  headingId?: string;
   onRequestClose?: () => void;
 }
 
-export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
+export function NewsPinDrawer({
+  headingId = 'map-panel-heading',
+  onRequestClose,
+}: NewsPinDrawerProps = {}) {
   const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
   const closeNewsPin = useMapStore((s) => s.closeNewsPin);
   const setNewsFlyToCoordinates = useMapStore((s) => s.setNewsFlyToCoordinates);
@@ -123,9 +124,15 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
   const isDark = theme === 'dark';
   const isBangla = language === 'bn';
   const isOpen = selectedNewsPinId !== null;
-  const drawerRef = useRef<HTMLElement>(null);
-  const backdropRef = useRef<HTMLDivElement>(null);
-  useDrawerLifecycle('news', drawerRef, backdropRef, isOpen);
+
+  // Ensure heading receives focus when NewsPinDrawer finishes lazy-mounting
+  useEffect(() => {
+    if (!selectedNewsPinId) return;
+    const raf = window.requestAnimationFrame(() => {
+      document.getElementById(headingId)?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [headingId, selectedNewsPinId]);
 
   const [fetchState, setFetchState] = useState<{
     pinId: string;
@@ -355,163 +362,156 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
     ? getCorroborationMeta(detail.corroboration_index)
     : null;
 
+  if (!isOpen) return null;
+
   return (
-    <>
-      {/* Mobile Backdrop */}
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Header */}
       <div
-        ref={backdropRef}
-        data-exit-backdrop=""
-        data-testid="drawer-backdrop"
-        className={cn(
-          DRAWER_BACKDROP_CLASS,
-          isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-        )}
-        onClick={handleClose}
-        aria-hidden="true"
-      />
-
-      <aside
-        ref={drawerRef}
-        tabIndex={-1}
-        aria-label={isBangla ? 'সংবাদের বিস্তারিত' : 'News cluster details'}
-        className={cn(
-          drawerShellClass({ isDark, mobileHeight: 'tall' }),
-          isOpen ? 'pointer-events-auto' : 'pointer-events-none',
-          isOpen ? 'md:translate-x-0' : 'md:translate-x-[calc(100%+1rem)]',
-          isOpen ? 'max-md:translate-y-0' : 'max-md:translate-y-full'
-        )}
+        data-sheet-drag
+        className={cn('flex items-start justify-between gap-3', drawerHeaderClass(isDark))}
       >
-        {/* Header */}
-        <div className={cn('flex items-start justify-between gap-3', drawerHeaderClass(isDark))}>
-          <div className="min-w-0 flex-1">
-            {loading && (
-              <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                {isBangla ? 'সংবাদ লোড হচ্ছে…' : 'Loading news cluster…'}
-              </h2>
-            )}
-
-            {!loading && error && !detail && (
-              <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                {error.kind === 'not_found'
-                  ? isBangla
-                    ? 'সংবাদটি পাওয়া যায়নি'
-                    : 'Story not found'
-                  : isBangla
-                  ? 'সংবাদ সার্ভিস অনুপলব্ধ'
-                  : 'News service unavailable'}
-              </h2>
-            )}
-
-            {detail && (
-              <>
-                <div className="flex items-center gap-2 flex-wrap mb-2 text-[11px]">
-                  {catStyle && (
-                    <span className="inline-flex items-center gap-1.5 font-bold text-[var(--hud-text)]">
-                      <NewsCategoryIcon
-                        category={detail.category}
-                        size={14}
-                        className="shrink-0 text-[var(--hud-text)]"
-                      />
-                      <span className={latinCaps(language, 'tracking-wider')}>
-                        {isBangla ? catStyle.label_bn : catStyle.label_en}
-                      </span>
-                    </span>
-                  )}
-
-                  {detail.subcategory && (
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--hud-text-muted)]">
-                      <span aria-hidden="true">·</span>
-                      <span className={latinCaps(language, 'tracking-wider')}>
-                        {detail.subcategory}
-                      </span>
-                    </span>
-                  )}
-
-                  {detail.is_travel_alert && (
-                    <span className="inline-flex items-center gap-1 font-bold text-[#b43222] dark:text-[#f87171]">
-                      <span
-                        aria-hidden="true"
-                        className="h-1.5 w-1.5 rounded-full bg-[#b43222] dark:bg-[#f87171]"
-                      />
-                      <span className={latinCaps(language, 'tracking-wider')}>
-                        {isBangla ? 'ভ্রমণ সতর্কতা' : 'Travel Alert'}
-                      </span>
-                    </span>
-                  )}
-                </div>
-
-                <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-snug">
-                  {primaryHeadline}
-                </h2>
-
-                {secondaryHeadline && (
-                  <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400 leading-snug">
-                    {secondaryHeadline}
-                  </p>
-                )}
-
-                <div className="mt-2.5 flex items-center gap-2 flex-wrap text-xs text-slate-600 dark:text-slate-400">
-                  <span className="inline-flex items-center gap-1 font-medium">
-                    <MapPin size={12} className="shrink-0 text-[var(--hud-text-muted)]" />
-                    <span>{locationLabel || (isBangla ? 'বাংলাদেশ' : 'Bangladesh')}</span>
-                  </span>
-                  {precMeta && (
-                    <span
-                      title={isBangla ? precMeta.hint_bn : precMeta.hint_en}
-                      className={cn(
-                        'px-2 py-0.5 rounded-md text-[10px] font-semibold border',
-                        isDark
-                          ? 'bg-slate-900 border-slate-700 text-slate-300'
-                          : 'bg-slate-100 border-slate-200 text-slate-700'
-                      )}
-                    >
-                      {isBangla ? precMeta.label_bn : precMeta.label_en}
-                    </span>
-                  )}
-                </div>
-
-                {detail.resolved_landmark && (
-                  <p className="mt-1 text-[11px] font-medium text-[var(--hud-text-muted)]">
-                    {detail.resolved_landmark}
-                  </p>
-                )}
-              </>
-            )}
-          </div>
-
-          <div className={DRAWER_HEADER_ACTIONS_CLASS}>
-            {detail && (
-              <button
-                type="button"
-                onClick={handleCopyDeepLink}
-                title={isBangla ? 'লিংক কপি করুন' : 'Copy share link'}
-                aria-label={isBangla ? 'লিংক কপি করুন' : 'Copy share link'}
-                className={cn(
-                  'flex h-11 min-w-11 px-3 items-center justify-center gap-1 rounded-xl text-xs font-medium transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
-                  isDark
-                    ? 'text-slate-300 hover:text-white hover:bg-slate-800'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                )}
-              >
-                {copiedLink ? <Check size={14} className="text-emerald-500" /> : <Share2 size={14} />}
-                <span>{copiedLink ? (isBangla ? 'কপি হয়েছে' : 'Copied') : ''}</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              data-drawer-close
-              onClick={handleClose}
-              className={drawerCloseButtonClass(isDark)}
-              aria-label="Close news drawer"
+        <div className="min-w-0 flex-1">
+          {loading && (
+            <h2
+              id={headingId}
+              tabIndex={-1}
+              className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 focus:outline-none"
             >
-              <X size={18} aria-hidden="true" />
-            </button>
-          </div>
+              {isBangla ? 'সংবাদ লোড হচ্ছে…' : 'Loading news cluster…'}
+            </h2>
+          )}
+
+          {!loading && error && !detail && (
+            <h2
+              id={headingId}
+              tabIndex={-1}
+              className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 focus:outline-none"
+            >
+              {error.kind === 'not_found'
+                ? isBangla
+                  ? 'সংবাদটি পাওয়া যায়নি'
+                  : 'Story not found'
+                : isBangla
+                ? 'সংবাদ সার্ভিস অনুপলব্ধ'
+                : 'News service unavailable'}
+            </h2>
+          )}
+
+          {detail && (
+            <>
+              <div className="flex items-center gap-2 flex-wrap mb-2 text-[11px]">
+                {catStyle && (
+                  <span className="inline-flex items-center gap-1.5 font-bold text-[var(--hud-text)]">
+                    <NewsCategoryIcon
+                      category={detail.category}
+                      size={14}
+                      className="shrink-0 text-[var(--hud-text)]"
+                    />
+                    <span className={latinCaps(language, 'tracking-wider')}>
+                      {isBangla ? catStyle.label_bn : catStyle.label_en}
+                    </span>
+                  </span>
+                )}
+
+                {detail.subcategory && (
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--hud-text-muted)]">
+                    <span aria-hidden="true">·</span>
+                    <span className={latinCaps(language, 'tracking-wider')}>
+                      {detail.subcategory}
+                    </span>
+                  </span>
+                )}
+
+                {detail.is_travel_alert && (
+                  <span className="inline-flex items-center gap-1 font-bold text-[#b43222] dark:text-[#f87171]">
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 rounded-full bg-[#b43222] dark:bg-[#f87171]"
+                    />
+                    <span className={latinCaps(language, 'tracking-wider')}>
+                      {isBangla ? 'ভ্রমণ সতর্কতা' : 'Travel Alert'}
+                    </span>
+                  </span>
+                )}
+              </div>
+
+              <h2
+                id={headingId}
+                tabIndex={-1}
+                className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-snug focus:outline-none"
+              >
+                {primaryHeadline}
+              </h2>
+
+              {secondaryHeadline && (
+                <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400 leading-snug">
+                  {secondaryHeadline}
+                </p>
+              )}
+
+              <div className="mt-2.5 flex items-center gap-2 flex-wrap text-xs text-slate-600 dark:text-slate-400">
+                <span className="inline-flex items-center gap-1 font-medium">
+                  <MapPin size={12} className="shrink-0 text-[var(--hud-text-muted)]" />
+                  <span>{locationLabel || (isBangla ? 'বাংলাদেশ' : 'Bangladesh')}</span>
+                </span>
+                {precMeta && (
+                  <span
+                    title={isBangla ? precMeta.hint_bn : precMeta.hint_en}
+                    className={cn(
+                      'px-2 py-0.5 rounded-md text-[10px] font-semibold border',
+                      isDark
+                        ? 'bg-slate-900 border-slate-700 text-slate-300'
+                        : 'bg-slate-100 border-slate-200 text-slate-700'
+                    )}
+                  >
+                    {isBangla ? precMeta.label_bn : precMeta.label_en}
+                  </span>
+                )}
+              </div>
+
+              {detail.resolved_landmark && (
+                <p className="mt-1 text-[11px] font-medium text-[var(--hud-text-muted)]">
+                  {detail.resolved_landmark}
+                </p>
+              )}
+            </>
+          )}
         </div>
 
-        {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar px-5 py-4 space-y-5">
+        <div className={DRAWER_HEADER_ACTIONS_CLASS}>
+          {detail && (
+            <button
+              type="button"
+              onClick={handleCopyDeepLink}
+              title={isBangla ? 'লিংক কপি করুন' : 'Copy share link'}
+              aria-label={isBangla ? 'লিংক কপি করুন' : 'Copy share link'}
+              className={cn(
+                'flex h-11 min-w-11 px-3 items-center justify-center gap-1 rounded-xl text-xs font-medium transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                isDark
+                  ? 'text-slate-300 hover:text-white hover:bg-slate-800'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              )}
+            >
+              {copiedLink ? <Check size={14} className="text-emerald-500" /> : <Share2 size={14} />}
+              <span>{copiedLink ? (isBangla ? 'কপি হয়েছে' : 'Copied') : ''}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            data-drawer-close
+            onClick={handleClose}
+            className={drawerCloseButtonClass(isDark)}
+            aria-label="Close news drawer"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {/* Scrollable Content */}
+      <div className="flex-1 overflow-y-auto scroll-py-4 custom-scrollbar px-5 py-4 space-y-5">
           {loading && (
             <div className="flex flex-col items-center justify-center py-24 gap-3">
               <div className="h-8 w-8 animate-spin motion-reduce:animate-none rounded-full border-2 border-slate-300 border-t-[var(--lens-news)] dark:border-slate-700 dark:border-t-[var(--lens-news)]" />
@@ -817,8 +817,7 @@ export function NewsPinDrawer({ onRequestClose }: NewsPinDrawerProps = {}) {
               )}
             </>
           )}
-        </div>
-      </aside>
-    </>
+      </div>
+    </div>
   );
 }

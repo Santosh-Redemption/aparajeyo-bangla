@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -29,14 +29,10 @@ import { formatNumber } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { formatStoryTime } from '@/components/map/banglaTime';
 import { cn } from '@/lib/utils';
-import {
-  drawerCloseButtonClass,
-  drawerHeaderClass,
-  drawerShellClass,
-  useDrawerLifecycle,
-} from './drawerShell';
+import { drawerCloseButtonClass, drawerHeaderClass } from './drawerShell';
 
 export interface DevelopingEventDrawerProps {
+  headingId?: string;
   onRequestClose?: () => void;
 }
 
@@ -238,7 +234,10 @@ function StepInlineEvidence({
  * Contract v2.5 Event Story Mode chronological timeline drawer.
  * Step inspection happens strictly inline inside this drawer — never opens `NewsPinDrawer`.
  */
-export function DevelopingEventDrawer({ onRequestClose }: DevelopingEventDrawerProps) {
+export function DevelopingEventDrawer({
+  headingId = 'map-panel-heading',
+  onRequestClose,
+}: DevelopingEventDrawerProps) {
   const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
   const detail = useMapStore((s) => s.activeDevelopingEventDetail);
   const developingEvents = useMapStore((s) => s.developingEvents);
@@ -253,9 +252,16 @@ export function DevelopingEventDrawer({ onRequestClose }: DevelopingEventDrawerP
 
   const isOpen = activeDevelopingEventId !== null;
   const isDark = theme === 'dark';
-  const drawerRef = useRef<HTMLElement>(null);
-  useDrawerLifecycle('event', drawerRef, null, isOpen);
   const isBn = language === 'bn';
+
+  // Ensure heading receives focus when DevelopingEventDrawer finishes lazy-mounting
+  useEffect(() => {
+    if (!activeDevelopingEventId) return;
+    const raf = window.requestAnimationFrame(() => {
+      document.getElementById(headingId)?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [headingId, activeDevelopingEventId]);
 
   const handleClose = useCallback(() => {
     if (onRequestClose) {
@@ -310,19 +316,12 @@ export function DevelopingEventDrawer({ onRequestClose }: DevelopingEventDrawerP
     : null;
 
   return (
-    <aside
-      ref={drawerRef}
-      tabIndex={-1}
-      data-testid="developing-event-drawer"
-      aria-label={isBn ? 'চলমান ঘটনার সময়রেখা' : 'Developing event timeline'}
-      className={cn(
-        // 68dvh on mobile, so the event stepper stays visible above it (ADR 0004)
-        drawerShellClass({ isDark, mobileHeight: 'short' }),
-        'pointer-events-auto'
-      )}
-    >
+    <div className="flex min-h-0 flex-1 flex-col">
       {/* Header */}
-      <div className={cn('space-y-2.5', drawerHeaderClass(isDark))}>
+      <div
+        data-sheet-drag
+        className={cn('space-y-2.5', drawerHeaderClass(isDark))}
+      >
         <div className="flex items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             {headerData && (
@@ -365,7 +364,11 @@ export function DevelopingEventDrawer({ onRequestClose }: DevelopingEventDrawerP
           </button>
         </div>
 
-        <h2 className="text-base font-bold leading-snug tracking-tight text-[var(--hud-text)]">
+        <h2
+          id={headingId}
+          tabIndex={-1}
+          className="text-base font-bold leading-snug tracking-tight text-[var(--hud-text)] focus:outline-none"
+        >
           {title}
         </h2>
 
@@ -412,7 +415,7 @@ export function DevelopingEventDrawer({ onRequestClose }: DevelopingEventDrawerP
       </div>
 
       {/* Scrollable Body: Situation So Far + Chronological Step List */}
-      <div className="custom-scrollbar flex-1 overflow-y-auto px-4 py-3.5 space-y-4">
+      <div className="custom-scrollbar flex-1 overflow-y-auto scroll-py-4 px-4 py-3.5 space-y-4">
         {situationSummary && (
           <section
             aria-label={isBn ? 'সর্বশেষ পরিস্থিতি' : 'Situation so far'}
@@ -643,6 +646,6 @@ export function DevelopingEventDrawer({ onRequestClose }: DevelopingEventDrawerP
           </section>
         )}
       </div>
-    </aside>
+    </div>
   );
 }

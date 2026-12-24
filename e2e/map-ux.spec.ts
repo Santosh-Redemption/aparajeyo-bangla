@@ -2333,7 +2333,6 @@ const SLICE_9_PHONES = [
 ];
 const alertDrawer = (page: Page) => page.getByTestId('alert-detail-drawer');
 const eventDrawer = (page: Page) => page.getByTestId('developing-event-drawer');
-const drawerBackdrops = (page: Page) => page.locator('[data-testid="drawer-backdrop"]');
 
 /** Opens an alert's drawer from the bell, the only list of alerts while the Alerts lens is on. */
 async function openFirstAlertFromBell(page: Page) {
@@ -2495,27 +2494,44 @@ test.describe('Map UX drawers, blur and viewport (slice 9)', () => {
           .toBe(true);
 
         expect(await backdropFilters(drawer), `${kind} drawer`).toEqual(['none']);
-        if (mobile && kind !== 'event') {
-          expect(await backdropFilters(drawerBackdrops(page)), `${kind} backdrop`).toEqual(['none']);
-        }
         expect(await lowContrastText(drawer), `${kind} contrast`).toEqual([]);
 
         const close = drawer.locator('[data-drawer-close]');
         const closeBox = (await close.boundingBox())!;
         expect(closeBox.width, `${kind} close width`).toBeGreaterThanOrEqual(44);
         expect(closeBox.height, `${kind} close height`).toBeGreaterThanOrEqual(44);
-        await expect(drawer.locator('[data-testid="sheet-detent-handle"]')).toHaveCount(0);
 
-        const box = (await drawer.boundingBox())!;
         if (mobile) {
-          const expected = (kind === 'event' ? 0.68 : 0.78) * vp.height;
-          expect(Math.abs(box.height - expected), `${kind} height`).toBeLessThanOrEqual(1);
-          expect(box.y + box.height).toBeCloseTo(vp.height, 0);
+          await expect(drawer.locator('[data-testid="sheet-detent-handle"]')).toHaveCount(1);
+          await expect(drawer).toHaveAttribute('data-detent', 'peek');
+          await sheetSettled(page);
+          const peekBox = (await drawer.boundingBox())!;
+          expect(Math.abs(peekBox.height - 0.3 * vp.height), `${kind} peek height`).toBeLessThanOrEqual(2);
+          expect(peekBox.y + peekBox.height).toBeCloseTo(vp.height, 0);
+
           if (kind === 'event') {
-            const stepper = (await page.getByTestId('developing-event-stepper').boundingBox())!;
-            expect(stepper.y + stepper.height, 'stepper above the event drawer').toBeLessThanOrEqual(box.y);
-            expect(stepper.y).toBeGreaterThanOrEqual(0);
+            const stepperPeek = (await page.getByTestId('developing-event-stepper').boundingBox())!;
+            expect(stepperPeek.y + stepperPeek.height, 'stepper above peek event sheet').toBeLessThanOrEqual(peekBox.y);
+            expect(stepperPeek.y).toBeGreaterThanOrEqual(0);
+
+            await setDetent(page, 'half');
+            await sheetSettled(page);
+            const halfBox = (await drawer.boundingBox())!;
+            expect(Math.abs(halfBox.height - 0.5 * vp.height), 'event half height').toBeLessThanOrEqual(2);
+            const stepperHalf = (await page.getByTestId('developing-event-stepper').boundingBox())!;
+            expect(stepperHalf.y + stepperHalf.height, 'stepper above half event sheet').toBeLessThanOrEqual(halfBox.y);
+            expect(stepperHalf.y).toBeGreaterThanOrEqual(0);
           }
+
+          if (vp.height >= 500) {
+            await setDetent(page, 'full');
+            await sheetSettled(page);
+            const modalBackdrop = page.getByTestId('sheet-modal-backdrop');
+            await expect(modalBackdrop).toBeVisible();
+            expect(await backdropFilters(modalBackdrop), `${kind} full modal backdrop`).toEqual(['none']);
+          }
+        } else {
+          await expect(drawer.locator('[data-testid="sheet-detent-handle"]')).toHaveCount(0);
         }
         shells.push(
           await drawer.evaluate((el) => {
@@ -2995,8 +3011,15 @@ test.describe('Map UX motion (slice 10)', () => {
           });
           expect(style.property).toContain('transform');
           expect(style.property).not.toContain('all');
-          expect(style.ease).toBe('cubic-bezier(0.16, 1, 0.3, 1)');
-          expect(parseFloat(style.duration)).toBe(reducedMotion === 'reduce' ? 0 : 0.2);
+          if (vp.width < 768) {
+            expect(style.ease).toBe(
+              reducedMotion === 'reduce' ? 'ease' : 'cubic-bezier(0.22, 1, 0.36, 1)'
+            );
+            expect(parseFloat(style.duration)).toBe(reducedMotion === 'reduce' ? 0 : 0.32);
+          } else {
+            expect(style.ease).toBe('cubic-bezier(0.16, 1, 0.3, 1)');
+            expect(parseFloat(style.duration)).toBe(reducedMotion === 'reduce' ? 0 : 0.2);
+          }
           const transitions = await recordedTransitions(page);
           if (reducedMotion === 'reduce') expect(transitions).toEqual([]);
           else expect(transitions).toContain('ASIDE translate');
@@ -3011,6 +3034,128 @@ test.describe('Map UX motion (slice 10)', () => {
         expect(errors).toEqual([]);
       });
     }
+  }
+
+  for (const kind of ['news', 'alert', 'event'] as const) {
+    test(`mobile ${kind} sheet drags through peek, half, full, header down, close, and resets to peek`, async ({
+      page,
+    }) => {
+      test.setTimeout(90_000);
+      const errors = collectConsoleErrors(page);
+      const vp = { width: 390, height: 844 };
+      const shotDir = process.env.SHEET_SHOT_DIR;
+      await page.setViewportSize(vp);
+
+      const reopenInPage = async () => {
+        if (kind === 'news') {
+          await page.getByTestId('national-news-toggle').click();
+          await page.getByTestId('national-news-list').getByRole('button').first().click();
+        } else if (kind === 'alert') {
+          await openFirstAlertFromBell(page);
+        } else {
+          await openSpotlightEvent(page);
+        }
+      };
+
+      if (kind === 'news') await openNewsDrawer(page);
+      if (kind === 'alert') await openAlertDrawer(page);
+      if (kind === 'event') await openEventDrawer(page);
+      const drawer =
+        kind === 'news' ? newsDrawer(page) : kind === 'alert' ? alertDrawer(page) : eventDrawer(page);
+
+      // Pause briefly before lifting so drag tests resolve by position, not flick speed
+      const releaseAfterPause = async () => {
+        await page.waitForTimeout(120);
+        await page.mouse.up();
+      };
+
+      // Opens at peek (~30dvh) with no modal backdrop
+      await expect(drawer).toHaveAttribute('data-detent', 'peek');
+      await sheetSettled(page);
+      expect(Math.abs((await drawer.boundingBox())!.height - 0.3 * vp.height)).toBeLessThanOrEqual(2);
+      await expect(page.getByTestId('sheet-modal-backdrop')).toHaveCount(0);
+      if (shotDir) {
+        await page.screenshot({ path: `${shotDir}/${kind}-peek-390x844-light.png` });
+      }
+
+      // Drag handle up from peek -> half (~50dvh)
+      let handle = await grabHandle(page);
+      await page.mouse.move(handle.x, handle.y - 160, { steps: 8 });
+      await releaseAfterPause();
+      await expect(drawer).toHaveAttribute('data-detent', 'half');
+      await sheetSettled(page);
+      expect(Math.abs((await drawer.boundingBox())!.height - 0.5 * vp.height)).toBeLessThanOrEqual(2);
+      await expect(page.getByTestId('sheet-modal-backdrop')).toHaveCount(0);
+      if (shotDir) {
+        await page.screenshot({ path: `${shotDir}/${kind}-half-390x844-light.png` });
+      }
+
+      // Drag handle up from half -> full (~92dvh) + modal backdrop
+      handle = await grabHandle(page);
+      await page.mouse.move(handle.x, handle.y - 340, { steps: 10 });
+      await releaseAfterPause();
+      await expect(drawer).toHaveAttribute('data-detent', 'full');
+      await sheetSettled(page);
+      expect(Math.abs((await drawer.boundingBox())!.height - 0.92 * vp.height)).toBeLessThanOrEqual(2);
+      const modalBackdrop = page.getByTestId('sheet-modal-backdrop');
+      await expect(modalBackdrop).toBeVisible();
+      expect(await backdropFilters(modalBackdrop)).toEqual(['none']);
+
+      // Drag header [data-sheet-drag] down from full -> half
+      const headingBox = (await drawer.locator('#map-panel-heading').boundingBox())!;
+      const hx = headingBox.x + Math.min(headingBox.width / 2, 120);
+      const hy = headingBox.y + headingBox.height / 2;
+      await page.mouse.move(hx, hy);
+      await page.mouse.down();
+      await page.mouse.move(hx, hy + 350, { steps: 10 });
+      await releaseAfterPause();
+      await expect(drawer).toHaveAttribute('data-detent', 'half');
+      await sheetSettled(page);
+      await expect(page.getByTestId('sheet-modal-backdrop')).toHaveCount(0);
+
+      // Drag handle down from half -> peek
+      handle = await grabHandle(page);
+      await page.mouse.move(handle.x, handle.y + 170, { steps: 8 });
+      await releaseAfterPause();
+      await expect(drawer).toHaveAttribute('data-detent', 'peek');
+      await sheetSettled(page);
+
+      // Drag handle down from peek -> close
+      handle = await grabHandle(page);
+      await page.mouse.move(handle.x, handle.y + 140, { steps: 8 });
+      await releaseAfterPause();
+      await expect(drawer).toHaveCount(0);
+
+      // Reopen in-page -> must reset to peek (~30dvh)
+      await reopenInPage();
+      await expect(drawer).toBeVisible();
+      await expect(drawer).toHaveAttribute('data-detent', 'peek');
+      await sheetSettled(page);
+      expect(Math.abs((await drawer.boundingBox())!.height - 0.3 * vp.height)).toBeLessThanOrEqual(2);
+
+      // Expand to full, close via header close tap (no accidental drag), reopen resets to peek
+      await setDetent(page, 'full');
+      await sheetSettled(page);
+      if (kind === 'event') {
+        const switcher = drawer.getByTestId('developing-event-switcher');
+        if ((await switcher.count()) > 0) {
+          await switcher.click();
+          await expect(drawer).not.toHaveAttribute('data-sheet-dragging');
+        }
+      }
+      await drawer.locator('[data-drawer-close]').click();
+      await expect(drawer).toHaveCount(0);
+
+      await reopenInPage();
+      await expect(drawer).toBeVisible();
+      await expect(drawer).toHaveAttribute('data-detent', 'peek');
+      await sheetSettled(page);
+      expect(Math.abs((await drawer.boundingBox())!.height - 0.3 * vp.height)).toBeLessThanOrEqual(2);
+      await drawer.locator('[data-drawer-close]').click();
+      await expect(drawer).toHaveCount(0);
+
+      expect(errors).toEqual([]);
+    });
   }
 
   for (const reducedMotion of ['no-preference', 'reduce'] as const) {
