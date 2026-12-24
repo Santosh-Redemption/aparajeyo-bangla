@@ -17,7 +17,7 @@ const TravelEnumsJsonSchema = z.object({
   seasons: z.array(z.string()),
 });
 
-describe("Travel PostGIS migrations 0001 and 0002", () => {
+describe("Travel PostGIS migrations 0001 through 0003", () => {
   it("matches contract/travel_enums.json 1-to-1 in SQL category and season checks", async () => {
     const enumsJson = TravelEnumsJsonSchema.parse(
       JSON.parse(readFileSync(join(TRAVEL_ROOT, "contract", "travel_enums.json"), "utf8")),
@@ -94,7 +94,7 @@ describe("Travel PostGIS migrations 0001 and 0002", () => {
     });
   });
 
-  it("creates all 5 places_travel_* partial indexes and travel_import_rejects", async () => {
+  it("creates all 6 places_travel_* partial indexes and travel_import_rejects", async () => {
     await withTempTravelDb(async (sql) => {
       const indexRows = await sql<{ readonly indexname: string }[]>`
         SELECT indexname
@@ -110,6 +110,7 @@ describe("Travel PostGIS migrations 0001 and 0002", () => {
           "places_travel_district_ix",
           "places_travel_eff_geom_gix",
           "places_travel_featured_ix",
+          "places_travel_national_ix",
           "places_travel_photo_sync_ix",
           "places_travel_seasons_gin",
         ],
