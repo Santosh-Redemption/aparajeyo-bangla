@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { districts, getCivicInfo } from '../../src/data/mockData';
 import {
   buildGeoDirectionsUri,
@@ -13,6 +14,10 @@ import {
 } from '../../src/lib/panelHelpers';
 import { buildDistrictBaseLayers } from '../../src/components/map/layers';
 import { MAP_TOKENS } from '../../src/styles/mapTokens';
+import {
+  buildRankedListResetKey,
+  filterRankedListPins,
+} from '../../src/components/map/FoodRankedList';
 
 function createMemStorage(): SimpleStorageLike {
   const map = new Map<string, string>();
@@ -106,5 +111,94 @@ describe('Panel data sanitization and formatting (Chunk 11)', () => {
     assert.equal(fill?.paint?.['fill-color'], MAP_TOKENS.light.selectionRing);
     assert.equal(outline?.paint?.['line-width'], 2.5);
     assert.equal(outline?.paint?.['line-color'], MAP_TOKENS.light.selectionRing);
+  });
+});
+
+describe('Ranked list interactions & scoping (LIVE-1, FOOD-2, FOOD-3, FOOD-5/TRAVEL-5, TRAVEL-8)', () => {
+  const foodSrc = readFileSync(
+    new URL('../../src/components/map/FoodRankedList.tsx', import.meta.url),
+    'utf8'
+  );
+  const travelSrc = readFileSync(
+    new URL('../../src/components/map/TravelRankedList.tsx', import.meta.url),
+    'utf8'
+  );
+
+  it('LIVE-1: FoodRankedList and TravelRankedList enable pointer-events-auto and sit below top bar', () => {
+    assert.equal(foodSrc.includes('data-testid="food-ranked-list"'), true);
+    assert.equal(travelSrc.includes('data-testid="travel-ranked-list"'), true);
+
+    for (const [name, src] of [
+      ['FoodRankedList', foodSrc],
+      ['TravelRankedList', travelSrc],
+    ] as const) {
+      const sectionMatch = src.match(/<section[\s\S]*?>/);
+      assert.ok(sectionMatch, `${name} must render a <section>`);
+      const sectionTag = sectionMatch[0];
+      assert.ok(
+        sectionTag.includes('pointer-events-auto'),
+        `${name} <section> must include pointer-events-auto`
+      );
+      assert.ok(sectionTag.includes('z-20'), `${name} <section> must include z-20`);
+      assert.equal(
+        sectionTag.includes('z-30'),
+        false,
+        `${name} <section> must not include z-30`
+      );
+    }
+  });
+
+  it('FOOD-2: FoodRankedList does not clobber history state with legacy deep links', () => {
+    assert.equal(foodSrc.includes('history.replaceState'), false);
+    assert.equal(foodSrc.includes('getFoodDeepLink'), false);
+  });
+
+  it('FOOD-3: FoodRankedList header badge reads foodDistrictPcode, not selectedDistrictPcode', () => {
+    assert.equal(foodSrc.includes('foodDistrictPcode'), true);
+    assert.equal(foodSrc.includes('selectedDistrictPcode'), false);
+  });
+
+  it('FOOD-5/TRAVEL-5: filterRankedListPins scopes to bloom memberIds without re-sorting', () => {
+    const a = { id: 'a', rank: 1 };
+    const b = { id: 'b', rank: 2 };
+    const c = { id: 'c', rank: 3 };
+    const d = { id: 'd', rank: 4 };
+    const pins = [a, b, c, d];
+
+    assert.deepEqual(filterRankedListPins(pins, ['d', 'b']), [b, d]);
+    assert.deepEqual(filterRankedListPins(pins, null), [a, b, c, d]);
+    assert.deepEqual(filterRankedListPins(pins, []), []);
+  });
+
+  it('TRAVEL-8: buildRankedListResetKey changes on sort, district, category, season, video, or scope change', () => {
+    const base = {
+      sort: 'default',
+      districtPcode: null as string | null,
+      categories: ['nature_hills'],
+      hasVideoOnly: false,
+      seasons: ['winter'],
+      scopedIds: null as readonly string[] | null,
+    };
+
+    const baseKey = buildRankedListResetKey(base);
+    assert.equal(baseKey, buildRankedListResetKey({ ...base }));
+    assert.notEqual(buildRankedListResetKey({ ...base, sort: 'views' }), baseKey);
+    assert.notEqual(
+      buildRankedListResetKey({ ...base, districtPcode: 'BD3026' }),
+      baseKey
+    );
+    assert.notEqual(
+      buildRankedListResetKey({ ...base, categories: ['coast_water'] }),
+      baseKey
+    );
+    assert.notEqual(
+      buildRankedListResetKey({ ...base, seasons: ['monsoon'] }),
+      baseKey
+    );
+    assert.notEqual(buildRankedListResetKey({ ...base, hasVideoOnly: true }), baseKey);
+    assert.notEqual(
+      buildRankedListResetKey({ ...base, scopedIds: ['a', 'b'] }),
+      baseKey
+    );
   });
 });

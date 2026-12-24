@@ -92,7 +92,7 @@ export default function FoodFilterStripV2({
               className={cn(
                 'flex flex-col gap-3',
                 !embedded &&
-                  'max-h-[calc(100dvh-19rem)] overflow-y-auto overscroll-contain md:max-h-none md:overflow-visible'
+                  'max-h-[calc(100dvh-19rem)] overflow-y-auto overscroll-contain md:max-h-[calc(100dvh-9rem)] md:overflow-y-auto md:overscroll-contain'
               )}
             >
               {/* All 9 backend categories grouped cleanly, synced live with chips */}
@@ -116,11 +116,11 @@ export default function FoodFilterStripV2({
                   </button>
                 </div>
 
-                <div className="flex md:max-h-[260px] flex-col gap-2 overflow-y-auto pr-1">
+                <div className="flex flex-col gap-2 pr-1">
                   {FOOD_GROUPS.map((group) => {
                     const groupSelected = isGroupSelected(group.id, foodCategories);
                     return (
-                      <div key={group.id} className="flex flex-col gap-1">
+                      <div key={group.id} className="flex shrink-0 flex-col gap-1">
                         <button
                           type="button"
                           data-testid={`food-more-group-${group.id}`}
@@ -144,7 +144,7 @@ export default function FoodFilterStripV2({
                               <label
                                 key={cat}
                                 className={cn(
-                                  'flex min-h-11 items-center gap-2 rounded-[var(--radius-hud-control)] px-2 py-1 text-xs font-medium cursor-pointer select-none transition-colors',
+                                  'flex min-h-11 md:min-h-8 items-center gap-2 rounded-[var(--radius-hud-control)] px-2 py-1 text-xs font-medium cursor-pointer select-none transition-colors',
                                   checked
                                     ? 'bg-emerald-500/12 text-[var(--hud-text)]'
                                     : 'text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8'
