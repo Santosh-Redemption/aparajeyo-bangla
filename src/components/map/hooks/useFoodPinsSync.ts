@@ -156,6 +156,7 @@ export function useFoodPinsSync({
         viewportWidth: containerWidth,
         viewportHeight: containerHeight,
         detent: panelDetentRef.current,
+        placeOpen: true,
       });
 
       map.flyTo({

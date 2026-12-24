@@ -173,6 +173,8 @@ export interface DistrictPanelV2Props {
   onRequestClose?: () => void;
   entries?: readonly MapRegistryEntry[];
   isMobile?: boolean;
+  /** Under 500px tall: a phone held sideways, where the full header leaves no room to read. */
+  isShortViewport?: boolean;
 }
 
 export function shouldRenderLiveNewsTab({
@@ -200,6 +202,7 @@ export function DistrictPanelV2({
   onRequestClose,
   entries = MAP_REGISTRY,
   isMobile = false,
+  isShortViewport = false,
 }: DistrictPanelV2Props) {
   const selectedDistrictCode = useMapStore((s) => s.selectedDistrictCode);
   const isPanelOpen = useMapStore(
@@ -217,6 +220,9 @@ export function DistrictPanelV2({
   const setPanelDetent = useMapStore((s) => s.setPanelDetent);
   const setPanelMinimized = useMapStore((s) => s.setPanelMinimized);
   const isFull = useMapStore((s) => s.panel.detent === 'full');
+  const isShortPhone = isMobile && isShortViewport;
+  // One row for the name and its buttons: no banner, emblem or division pill
+  const compactHeader = isPeek || isShortPhone;
   const closePanel = useMapStore((s) => s.closePanel);
   const setLens = useMapStore((s) => s.setLens);
   const setFoodDistrictPcode = useMapStore((s) => s.setFoodDistrictPcode);
@@ -580,7 +586,6 @@ export function DistrictPanelV2({
   };
 
   const isPhone = () => window.matchMedia('(max-width: 767px)').matches;
-  const isShort = () => window.innerHeight < 500;
 
   // The header chevron. On phones it steps up one detent (and back down from the tallest); on
   // wider screens it collapses the column to its title bar.
@@ -590,7 +595,6 @@ export function DistrictPanelV2({
       return;
     }
     if (isPeek) setPanelDetent('half');
-    else if (isShort()) setPanelDetent('peek');
     else setPanelDetent(isFull ? 'half' : 'full');
   };
 
@@ -680,11 +684,11 @@ export function DistrictPanelV2({
       ) : (
         /* Neo-Brutalist Illustrated Hero Header + Overlapping Stamp Emblem */
         <div data-sheet-drag className="shrink-0">
-          {/* Pastel-pop illustrated landscape banner (hidden at compact mobile peek) */}
+          {/* Pastel-pop illustrated landscape banner (hidden at phone peek and on short phone screens) */}
           <div
             className={cn(
               'relative h-[60px] w-full overflow-hidden border-b-2 border-[#111827] dark:border-slate-200/75',
-              isPeek && 'max-md:hidden'
+              compactHeader && 'max-md:hidden'
             )}
           >
             <DistrictBannerArt
@@ -694,7 +698,7 @@ export function DistrictPanelV2({
 
             {/* Floating neo-brutalist minimize & close buttons */}
             <div className="absolute right-2.5 top-2 flex items-center gap-1.5">
-              {!(isMobile && isPeek) && (
+              {!(isMobile && compactHeader) && (
                 <button
                   type="button"
                   data-testid="district-panel-minimize"
@@ -721,14 +725,15 @@ export function DistrictPanelV2({
           <div
             className={cn(
               'relative px-4 pt-2.5 pb-2',
-              isPeek && 'max-md:flex max-md:items-center max-md:justify-between max-md:gap-2 max-md:pt-0 max-md:pb-2'
+              compactHeader && 'max-md:flex max-md:items-center max-md:justify-between max-md:gap-2 max-md:pt-0 max-md:pb-2',
+              isShortPhone && !isPeek && 'max-md:pb-1'
             )}
           >
-            {/* Overlapping square badge sitting across the banner seam (hidden at peek) */}
+            {/* Overlapping square badge sitting across the banner seam (hidden with the banner) */}
             <div
               className={cn(
                 'mb-1.5 -mt-7 flex',
-                isPeek && 'max-md:hidden'
+                compactHeader && 'max-md:hidden'
               )}
             >
               <button
@@ -789,7 +794,7 @@ export function DistrictPanelV2({
                     title={t('panel.divisionLine', language, { division: divisionName })}
                     className={cn(
                       'ml-auto max-w-[46%] shrink-0 truncate rounded-full border-[1.5px] border-[#111827] bg-[#FEF9C3] px-2 py-0.5 text-[10px] font-bold text-[#111827] dark:border-slate-200/70 dark:bg-[#1E293B] dark:text-amber-200',
-                      isPeek && 'max-md:hidden',
+                      compactHeader && 'max-md:hidden',
                       DISPLAY_FONT
                     )}
                   >
@@ -799,8 +804,8 @@ export function DistrictPanelV2({
               </div>
             </div>
 
-            {/* Mobile peek fallback action buttons (since banner is hidden at peek) */}
-            {isMobile && isPeek && (
+            {/* Mobile fallback action buttons (the banner that holds them is hidden) */}
+            {isMobile && compactHeader && (
               <div className="hidden max-md:flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
@@ -833,7 +838,8 @@ export function DistrictPanelV2({
             data-sheet-drag
             className={cn(
               'shrink-0 border-y-2 border-[#111827]/12 dark:border-slate-200/15 px-3 py-1.5',
-              isPeek && 'max-md:border-y-0 max-md:pt-1 max-md:pb-3'
+              isPeek && 'max-md:border-y-0 max-md:pt-1 max-md:pb-3',
+              isShortPhone && !isPeek && 'py-1'
             )}
           >
             <div className="@container">

@@ -2914,7 +2914,7 @@ test.describe('Map UX motion (slice 10)', () => {
             `${from} ${delta}`
           ).toBeLessThanOrEqual(2);
         }
-        const expected = snapDetentFromDrag(from, path[path.length - 1], false);
+        const expected = snapDetentFromDrag(from, path[path.length - 1]);
         await page.mouse.up();
         await expect(sheet(page)).toHaveAttribute('data-detent', expected);
         await sheetSettled(page);

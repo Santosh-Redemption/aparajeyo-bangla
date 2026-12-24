@@ -197,6 +197,7 @@ export function useTravelPinsSync({
         viewportWidth: containerWidth,
         viewportHeight: containerHeight,
         detent: panelDetentRef.current,
+        placeOpen: true,
       });
 
       const reducedMotion =

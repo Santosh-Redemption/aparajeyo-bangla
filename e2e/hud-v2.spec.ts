@@ -801,12 +801,14 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await expect(panel).toHaveAttribute('data-detent', 'peek');
     await expect(page.getByTestId('map-controls')).toBeVisible();
 
-    // 5. Short landscape viewport (667x375): sheet caps at half and cycles peek <-> half
+    // 5. Short landscape viewport (667x375): the sheet still reaches full (AUD-162)
     await page.setViewportSize({ width: 667, height: 375 });
     await page.waitForTimeout(150);
     await handle.click();
     await expect(panel).toHaveAttribute('data-detent', 'half');
-    await expect(handle).toHaveAttribute('aria-label', 'Collapse');
+    await expect(handle).toHaveAttribute('aria-label', 'Expand');
+    await handle.click();
+    await expect(panel).toHaveAttribute('data-detent', 'full');
     await handle.click();
     await expect(panel).toHaveAttribute('data-detent', 'peek');
   });

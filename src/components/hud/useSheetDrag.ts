@@ -5,6 +5,7 @@ import {
   resolveSheetRelease,
   sheetSnapCss,
   sheetSnapHeights,
+  type SheetKind,
   type DragSample,
   type SheetHeights,
   type SheetSnap,
@@ -34,10 +35,9 @@ interface SheetDrag {
 interface SheetDragOptions {
   open: boolean;
   isMobile: boolean;
-  isShortViewport: boolean;
   detent: PanelDetent;
-  /** The district sheet: it has a minimized step and content-fitted low detents. */
-  compact: boolean;
+  /** Only the district sheet has a minimized step. */
+  kind: SheetKind;
   onDetentChange: (detent: PanelDetent) => void;
   onClose: () => void;
 }
@@ -93,16 +93,15 @@ export function useSheetDrag(
     window.addEventListener('resize', onResize);
 
     const begin = (startY: number, t: number) => {
-      const { detent, isShortViewport, compact } = optionsRef.current;
+      const { detent, kind } = optionsRef.current;
       // What shows now, which is between two detents when the sheet is caught while it settles
       const translateY = new DOMMatrixReadOnly(getComputedStyle(sheet).transform).m42;
       const visible = sheet.getBoundingClientRect().height - translateY;
       const heights = sheetSnapHeights(
         window.innerHeight,
-        isShortViewport,
         cachedSafeTop,
         cachedSafeBottom,
-        compact
+        kind
       );
       const fromBar = Boolean(useMapStore.getState().panel.minimized);
       drag = {
@@ -112,7 +111,7 @@ export function useSheetDrag(
           visible > heights.full ? heights.full + (visible - heights.full) / OVERPULL : visible,
         minHeight: fromBar ? visible : heights.peek,
         heights,
-        start: fromBar ? 'minimized' : isShortViewport && detent === 'full' ? 'half' : detent,
+        start: fromBar ? 'minimized' : detent,
         fromBar,
         unminimized: false,
         visible,
@@ -145,12 +144,12 @@ export function useSheetDrag(
 
     /** Hands the sheet back to CSS, which settles it on `target` from wherever it is now. */
     const settle = (target: SheetSnap, bar: boolean) => {
-      const { isShortViewport, compact } = optionsRef.current;
+      const { kind } = optionsRef.current;
       sheet.removeAttribute('data-sheet-dragging');
       sheet.style.removeProperty('--sheet-drag-h');
       sheet.style.transition = '';
       sheet.style.transform = '';
-      sheet.style.height = sheetSnapCss(bar ? 'minimized' : target, isShortViewport, compact);
+      sheet.style.height = sheetSnapCss(bar ? 'minimized' : target, kind);
     };
 
     const cancel = () => {
@@ -168,14 +167,13 @@ export function useSheetDrag(
         return;
       }
       drag = null;
-      const { isShortViewport, compact, onDetentChange, onClose } = optionsRef.current;
+      const { kind, onDetentChange, onClose } = optionsRef.current;
       const target = resolveSheetRelease({
         start: current.start,
         visible: current.visible,
         velocity: releaseVelocity(current.samples, t),
         heights: current.heights,
-        isShort: isShortViewport,
-        canMinimize: compact,
+        canMinimize: kind === 'district',
       });
       if (target === 'close') {
         // Left where the finger let go, so the exit slide starts from there

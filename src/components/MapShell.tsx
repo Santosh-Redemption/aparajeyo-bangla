@@ -7,6 +7,8 @@ import { findContainingFeature } from '@/lib/pointInPolygon';
 import { hydrateV2FromLocation } from '@/lib/mapHistory';
 import { parseV2UrlState } from '@/lib/mapUrlState';
 import { getDataStatus } from '@/config/dataStatus';
+import { hasGeolocationGrant } from '@/lib/geolocationConsent';
+import { syncThemeColorMeta } from '@/lib/themeColor';
 import { applyV2NewsAndAlertsUrlState } from '@/hooks/useMapUrlSync';
 import { MapProvider } from '@/components/map/MapContext';
 import { cn } from '@/lib/utils';
@@ -56,6 +58,7 @@ export default function MapShell() {
     }
     root.classList.toggle('dark', theme === 'dark');
     root.setAttribute('data-theme', theme);
+    syncThemeColorMeta(theme, document);
     return () => {
       if (timer) clearTimeout(timer);
     };
@@ -66,8 +69,9 @@ export default function MapShell() {
     document.documentElement.lang = language;
   }, [language]);
 
-  // Optional one-shot geolocation on initial load. Skipped for shared deep links
-  // (?district / ?pin / ?d / ?place / ?story / ?ll). Never watches position; failures are silent.
+  // One-shot centring on load, only for people who already granted location: asking is left to the
+  // Locate button. Skipped for shared deep links (?district / ?pin / ?d / ?place / ?story / ?ll).
+  // Never watches position; failures are silent.
   useEffect(() => {
     if (geolocationAttemptedRef.current) return;
     geolocationAttemptedRef.current = true;
@@ -117,19 +121,22 @@ export default function MapShell() {
       }
     };
 
-    try {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          void handleSuccess(pos);
-        },
-        () => {
-          // Denied / unavailable / timeout: stay on default national view
-        },
-        { enableHighAccuracy: false, timeout: 8000, maximumAge: 5 * 60 * 1000 }
-      );
-    } catch {
-      // Silent
-    }
+    void hasGeolocationGrant(navigator.permissions).then((granted) => {
+      if (!granted) return;
+      try {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            void handleSuccess(pos);
+          },
+          () => {
+            // Unavailable / timeout: stay on default national view
+          },
+          { enableHighAccuracy: false, timeout: 8000, maximumAge: 5 * 60 * 1000 }
+        );
+      } catch {
+        // Silent
+      }
+    });
   }, []);
 
   // Auto-dismiss transient Food toast notices
@@ -142,6 +149,8 @@ export default function MapShell() {
   return (
     <MapProvider>
       <div
+        // Styles scoped to the map page key off this (see globals.css)
+        data-map-page
         data-theme={theme}
         className={cn(
           'fixed inset-0 h-[100dvh] w-screen overflow-hidden select-none transition-colors duration-350 ease-out',

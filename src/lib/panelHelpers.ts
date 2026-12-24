@@ -76,10 +76,13 @@ export function formatPlaceBreadcrumb(
   return parts.join(' · ');
 }
 
-/** Builds a standards-compliant `geo:` URI (never Google Maps links). */
-export function buildGeoDirectionsUri(lat: number, lng: number): string | null {
+/**
+ * A route link that works on iPhone, Android and desktop, opening the maps app where one is
+ * installed. `geo:` URIs do nothing in Safari.
+ */
+export function buildDirectionsUrl(lat: number, lng: number): string | null {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  return `geo:${lat.toFixed(6)},${lng.toFixed(6)}`;
+  return `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}`;
 }
 
 /** Formats coordinates for clipboard copy. */

@@ -43,7 +43,7 @@ import {
 } from '@/lib/travelMeta';
 import { TRAVEL_GLYPH_SVG_PATHS } from '@/components/map/icons';
 import {
-  buildGeoDirectionsUri,
+  buildDirectionsUrl,
   formatCoordinates,
   formatPlaceBreadcrumb,
   isPresentValue,
@@ -75,13 +75,6 @@ function formatDuration(seconds: number): string {
   const mins = Math.floor(seconds / 60);
   const secs = Math.floor(seconds % 60);
   return `${mins}:${secs.toString().padStart(2, '0')}`;
-}
-
-function isTouchPointerDevice(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return false;
-  }
-  return window.matchMedia('(pointer: coarse)').matches;
 }
 
 function TravelPhotoFigure({
@@ -430,7 +423,8 @@ export function TravelPlacePanelV2({
 
   const hasAccordionDetails = Boolean(
     detail &&
-      (isPresentValue(address) ||
+      (detail.coordinates ||
+        isPresentValue(address) ||
         isPresentValue(detail.opening_hours) ||
         isPresentValue(detail.phone) ||
         websiteHref)
@@ -439,8 +433,7 @@ export function TravelPlacePanelV2({
   const lng = detail?.coordinates?.[0];
   const lat = detail?.coordinates?.[1];
   const hasCoords = typeof lat === 'number' && typeof lng === 'number';
-  const touchDevice = isTouchPointerDevice();
-  const geoHref = hasCoords ? buildGeoDirectionsUri(lat, lng) : null;
+  const directionsHref = hasCoords ? buildDirectionsUrl(lat, lng) : null;
 
   const handleShare = async () => {
     if (!detail || typeof window === 'undefined') return;
@@ -707,7 +700,7 @@ export function TravelPlacePanelV2({
               )
             )}
 
-            {/* Action Row: Share | Directions / Copy coordinates | More nearby */}
+            {/* Action Row: Share | Directions | More nearby */}
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
@@ -728,9 +721,11 @@ export function TravelPlacePanelV2({
                 </span>
               </button>
 
-              {touchDevice && geoHref ? (
+              {directionsHref ? (
                 <a
-                  href={geoHref}
+                  href={directionsHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   data-testid="place-action-directions"
                   className="flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-[var(--radius-hud-control)] border px-2 py-2 text-xs font-semibold text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
                   style={{ borderColor: 'var(--hud-border)' }}
@@ -739,25 +734,15 @@ export function TravelPlacePanelV2({
                   <span className="truncate">{t('place.action.directions', language)}</span>
                 </a>
               ) : (
-                <button
-                  type="button"
+                <span
+                  aria-disabled="true"
                   data-testid="place-action-directions"
-                  onClick={handleCopyCoords}
-                  disabled={!hasCoords}
-                  className="flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-[var(--radius-hud-control)] border px-2 py-2 text-xs font-semibold text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8 disabled:opacity-40 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+                  className="flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-[var(--radius-hud-control)] border px-2 py-2 text-xs font-semibold text-[var(--hud-text)] opacity-40"
                   style={{ borderColor: 'var(--hud-border)' }}
                 >
-                  {copiedAction === 'coords' ? (
-                    <Check size={16} className="text-[var(--lens-travel)]" aria-hidden="true" />
-                  ) : (
-                    <Copy size={16} aria-hidden="true" />
-                  )}
-                  <span className="truncate">
-                    {copiedAction === 'coords'
-                      ? t('place.action.copied', language)
-                      : t('place.action.copyCoords', language)}
-                  </span>
-                </button>
+                  <Navigation size={16} aria-hidden="true" />
+                  <span className="truncate">{t('place.action.directions', language)}</span>
+                </span>
               )}
 
               <button
@@ -900,6 +885,25 @@ export function TravelPlacePanelV2({
                           {websiteHref}
                         </a>
                       </div>
+                    )}
+                    {hasCoords && (
+                      <button
+                        type="button"
+                        data-testid="place-action-copy-coords"
+                        onClick={handleCopyCoords}
+                        className="flex min-h-[44px] items-center gap-2 font-medium text-[var(--map-brand)] cursor-pointer hover:underline focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+                      >
+                        {copiedAction === 'coords' ? (
+                          <Check size={15} className="shrink-0" aria-hidden="true" />
+                        ) : (
+                          <Copy size={15} className="shrink-0" aria-hidden="true" />
+                        )}
+                        <span>
+                          {copiedAction === 'coords'
+                            ? t('place.action.copied', language)
+                            : t('place.action.copyCoords', language)}
+                        </span>
+                      </button>
                     )}
                   </div>
                 )}

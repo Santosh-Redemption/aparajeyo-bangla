@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { districts, getCivicInfo } from '../../src/data/mockData';
 import {
-  buildGeoDirectionsUri,
+  buildDirectionsUrl,
   filterPresentAdminFacts,
   formatCoordinates,
   formatPlaceBreadcrumb,
@@ -81,10 +81,12 @@ describe('Panel data sanitization and formatting (Chunk 11)', () => {
     );
   });
 
-  it('builds standards-compliant geo: URIs (never Google Maps links) and persists first-run hint dismissal', () => {
-    const uri = buildGeoDirectionsUri(23.8103, 90.4125);
-    assert.equal(uri, 'geo:23.810300,90.412500');
-    assert.equal(uri?.includes('google'), false);
+  it('builds directions links that iPhones can open (AUD-057) and persists first-run hint dismissal', () => {
+    assert.equal(
+      buildDirectionsUrl(23.8103, 90.4125),
+      'https://www.google.com/maps/dir/?api=1&destination=23.810300,90.412500'
+    );
+    assert.equal(buildDirectionsUrl(Number.NaN, 90.4125), null);
     assert.equal(formatCoordinates(23.8103, 90.4125), '23.81030, 90.41250');
 
     const storage = createMemStorage();

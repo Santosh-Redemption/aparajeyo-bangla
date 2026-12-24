@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -30,6 +30,7 @@ import { useMapStore } from '@/store/useMapStore';
 import { formatStoryTime } from '@/components/map/banglaTime';
 import { cn } from '@/lib/utils';
 import { drawerCloseButtonClass, drawerHeaderClass } from './drawerShell';
+import { EVENT_PAGE_SIZE, paginateEventSteps } from '@/lib/eventPagination';
 
 export interface DevelopingEventDrawerProps {
   headingId?: string;
@@ -295,6 +296,15 @@ export function DevelopingEventDrawer({
       .sort((a, b) => a.step_no - b.step_no);
   }, [detail, selectedEventBstDate]);
 
+  // How far back the timeline reaches, kept per event and day so switching starts over
+  const pageKey = `${activeDevelopingEventId}|${selectedEventBstDate}`;
+  const [page, setPage] = useState({ key: pageKey, count: EVENT_PAGE_SIZE });
+  const { shown: shownSteps, hiddenCount } = paginateEventSteps(
+    visibleSteps,
+    page.key === pageKey ? page.count : EVENT_PAGE_SIZE,
+    selectedEventStepId
+  );
+
   if (!isOpen) return null;
 
   const isCrisis = headerData?.sensitivity_tier === 'crisis';
@@ -475,9 +485,27 @@ export function DevelopingEventDrawer({
             </p>
           )}
 
+          {detail && hiddenCount > 0 && (
+            <button
+              type="button"
+              data-testid="event-show-earlier"
+              onClick={() =>
+                setPage({ key: pageKey, count: shownSteps.length + EVENT_PAGE_SIZE })
+              }
+              className={cn(
+                'mb-2.5 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-xl border px-3 text-xs font-semibold text-[var(--hud-text)] tabular-nums focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                isDark ? 'border-slate-800 bg-slate-900/60' : 'border-slate-200 bg-slate-50'
+              )}
+            >
+              {isBn
+                ? `আগের আপডেট দেখুন (${formatNumber(hiddenCount, 'bn')}টি বাকি)`
+                : `Show earlier updates (${hiddenCount} left)`}
+            </button>
+          )}
+
           {detail && visibleSteps.length > 0 && (
             <ol className="space-y-2.5">
-              {visibleSteps.map((step) => {
+              {shownSteps.map((step) => {
                 const { cluster } = step;
                 const isSelected = selectedEventStepId === cluster.id;
                 const isNational = cluster.location_precision === 'National';
@@ -511,6 +539,8 @@ export function DevelopingEventDrawer({
                     data-testid={`event-step-row-${cluster.id}`}
                     className={cn(
                       'rounded-xl border p-3 transition-colors duration-[var(--motion-fast)]',
+                      // Rows off screen skip layout and paint; the size is a collapsed row's
+                      '[content-visibility:auto] [contain-intrinsic-size:auto_96px]',
                       isSelected
                         ? isDark
                           ? 'border-amber-400/70 bg-slate-900'

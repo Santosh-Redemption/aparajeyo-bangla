@@ -387,7 +387,7 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
               maxLength={MAX_NAME}
               placeholder={t('reviews.namePlaceholder', lang)}
               aria-label={t('reviews.nameLabel', lang)}
-              className="min-h-11 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+              className="min-h-11 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-base md:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
             />
             <div className="mt-0.5 text-right text-[10px] tabular-nums text-slate-400">
               {formatNumber(authorName.length, lang)}/{formatNumber(MAX_NAME, lang)}
@@ -402,7 +402,7 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
               rows={3}
               placeholder={t('reviews.commentPlaceholder', lang)}
               aria-label={t('reviews.commentLabel', lang)}
-              className="w-full resize-none rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-xs leading-relaxed text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+              className="w-full resize-none rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-base md:text-sm leading-relaxed text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
             />
             <div className="mt-0.5 text-right text-[10px] tabular-nums text-slate-400">
               {formatNumber(comment.length, lang)}/{formatNumber(MAX_COMMENT, lang)}
@@ -432,9 +432,10 @@ export function FoodReviewsSection({ placeId, isBangla, onAggregatesChange }: Fo
             type="submit"
             disabled={!canSubmit}
             className={cn(
-              'inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors',
+              'inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-colors',
               canSubmit
-                ? 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer'
+                // White needs a darker green than the dark theme's brand token
+                ? 'bg-[var(--map-brand)] dark:bg-[#047857] text-white hover:brightness-110 cursor-pointer'
                 : 'bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-500 cursor-not-allowed'
             )}
           >

@@ -1,6 +1,7 @@
 import type { Viewport } from 'next';
 import MapPageClient from './MapPageClient';
 import { NEWS_PORTAL_URL, SiteJsonLd, pageMetadata } from './seo';
+import { MAP_THEME_COLOR } from '@/lib/themeColor';
 
 export const metadata = pageMetadata(
   '/',
@@ -10,7 +11,14 @@ export const metadata = pageMetadata(
 
 // Only the full-screen map draws under the notch and home indicator; its HUD pads with
 // `env(safe-area-inset-*)`. Other routes keep the default viewport tag.
-export const viewport: Viewport = { viewportFit: 'cover' };
+// `themeColor` follows the OS until MapShell rewrites it to the app's own theme.
+export const viewport: Viewport = {
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: MAP_THEME_COLOR.light },
+    { media: '(prefers-color-scheme: dark)', color: MAP_THEME_COLOR.dark },
+  ],
+};
 
 export default function Page() {
   return (

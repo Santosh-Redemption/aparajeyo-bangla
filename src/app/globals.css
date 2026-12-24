@@ -193,6 +193,17 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
+  /* Map page only: a downward drag on a sheet must not pull-to-refresh, and two quick taps on a
+     control must not zoom the page. /home keeps both browser behaviours. */
+  html:has([data-map-page]),
+  html:has([data-map-page]) body {
+    overscroll-behavior: none;
+  }
+
+  html:has([data-map-page]) :where(button, a, [role="button"]) {
+    touch-action: manipulation;
+  }
+
   html[lang="bn"],
   html[lang="bn"] body {
     font-family: var(--font-bn-sans), var(--font-display), system-ui, -apple-system, sans-serif;

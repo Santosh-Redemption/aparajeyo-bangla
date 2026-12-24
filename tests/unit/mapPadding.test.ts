@@ -52,7 +52,7 @@ describe('Map panel insets and map padding', () => {
     assert.ok((padDesktop.right ?? 0) >= 416);
   });
 
-  it('uses dvh sheet detents on <768px and caps full at half when height < 500px', () => {
+  it('uses dvh sheet detents on <768px, full included on short screens', () => {
     const peek = computeV2PanelInsets({
       panelOpen: true,
       viewportWidth: 375,
@@ -76,7 +76,7 @@ describe('Map panel insets and map padding', () => {
       viewportHeight: 460,
       detent: 'full',
     });
-    assert.equal(shortFull.sheetInsetBottomCss, '50dvh');
+    assert.equal(shortFull.sheetInsetBottomCss, '92dvh');
 
     const padMobile = computeV2MapPadding({
       panelOpen: true,
@@ -85,6 +85,24 @@ describe('Map panel insets and map padding', () => {
       detent: 'full',
     });
     assert.ok((padMobile.bottom ?? 0) <= Math.floor(812 * 0.65));
+  });
+
+  it('marks a food or travel place as the sheet on show, unless a story covers it', () => {
+    const none: V2PanelCameraState = {
+      panel: { open: false, detent: 'peek', minimized: false },
+      selectedDistrictCode: null,
+      selectedFoodPinId: null,
+      selectedTravelPinId: null,
+      selectedNewsPinId: null,
+      selectedAlertId: null,
+      activeDevelopingEventId: null,
+    };
+    const placeOpen = (patch: Partial<V2PanelCameraState>) =>
+      resolveV2PanelCamera({ ...none, ...patch }).placeOpen;
+    assert.equal(placeOpen({ selectedFoodPinId: 'f1' }), true);
+    assert.equal(placeOpen({ selectedTravelPinId: 't1' }), true);
+    assert.equal(placeOpen({ selectedFoodPinId: 'f1', selectedAlertId: 'a1' }), false);
+    assert.equal(placeOpen({}), false);
   });
 
   it('pads News, Alert, and Developing Event sheets by state.panel.detent on mobile', () => {
@@ -159,11 +177,14 @@ describe('Map panel insets and map padding', () => {
 describe('Phone sheet detent padding', () => {
   const phone = { panelOpen: true, viewportWidth: 390, viewportHeight: 844 } as const;
 
-  it('pads the district peek by its fixed height, a place peek by 30dvh, half by 50dvh', () => {
+  it('pads the district peek by its fixed height, a place peek by its floored 30dvh, other peeks by 30dvh, half by 50dvh', () => {
     const district = { ...phone, detent: 'peek', districtOpen: true } as const;
     assert.equal(computeV2PanelInsets(district).sheetInsetBottomCss, '132px');
     assert.equal(computeV2MapPadding(district).bottom, 148);
     assert.equal(computeV2PanelInsets({ ...phone, detent: 'peek' }).sheetInsetBottomCss, '30dvh');
+    const place = { ...phone, detent: 'peek', placeOpen: true } as const;
+    assert.equal(computeV2PanelInsets(place).sheetInsetBottomCss, 'max(30dvh, min(284px, 45dvh))');
+    assert.equal(computeV2MapPadding(place).bottom, 300);
     assert.equal(computeV2MapPadding({ ...phone, detent: 'half' }).bottom, 438);
   });
 
@@ -192,38 +213,44 @@ describe('resolveV2PanelCamera', () => {
   it('treats a minimized district panel as uncovered, but still open', () => {
     assert.deepEqual(resolveV2PanelCamera(closed), {
       districtOpen: false,
+      placeOpen: false,
       panelOpen: false,
       detent: 'peek',
     });
     assert.deepEqual(resolveV2PanelCamera(district), {
       districtOpen: true,
+      placeOpen: false,
       panelOpen: true,
       detent: 'half',
     });
     assert.deepEqual(
       resolveV2PanelCamera({ ...district, panel: { ...district.panel, minimized: true } }),
-      { districtOpen: true, panelOpen: false, detent: 'half' }
+      { districtOpen: true, placeOpen: false, panelOpen: false, detent: 'half' }
     );
   });
 
   it('gives a place, news, alert, or developing event sheet over a selected district the camera using state.panel.detent', () => {
     assert.deepEqual(resolveV2PanelCamera({ ...district, selectedFoodPinId: 'p1' }), {
       districtOpen: false,
+      placeOpen: true,
       panelOpen: true,
       detent: 'half',
     });
     assert.deepEqual(resolveV2PanelCamera({ ...district, selectedTravelPinId: 't1' }), {
       districtOpen: false,
+      placeOpen: true,
       panelOpen: true,
       detent: 'half',
     });
     assert.deepEqual(resolveV2PanelCamera({ ...district, selectedNewsPinId: 'n1' }), {
       districtOpen: false,
+      placeOpen: false,
       panelOpen: true,
       detent: 'half',
     });
     assert.deepEqual(resolveV2PanelCamera({ ...closed, selectedAlertId: 'a1' }), {
       districtOpen: false,
+      placeOpen: false,
       panelOpen: true,
       detent: 'peek',
     });
@@ -235,6 +262,7 @@ describe('resolveV2PanelCamera', () => {
       }),
       {
         districtOpen: false,
+        placeOpen: false,
         panelOpen: true,
         detent: 'full',
       }

@@ -12,10 +12,10 @@ import { getDataStatus } from '@/config/dataStatus';
 import { getNationalPriorityIssues } from '@/services/dataService';
 import { useMapKeyboard } from '@/hooks/useMapKeyboard';
 import { useMapUrlSync } from '@/hooks/useMapUrlSync';
+import { useOverlayHistory } from '@/hooks/useOverlayHistory';
 import { applyChatDeepLink } from '@/lib/chatNavigation';
 import { hasPushedPanelHistoryEntry, requestCloseV2Panel } from '@/lib/mapHistory';
 import { track } from '@/lib/analytics';
-import { effectiveSheetDetent } from '@/lib/mapSheet';
 import { IconButton, Popover } from '@/components/hud/primitives';
 import AlertBell from '@/components/hud/AlertBell';
 import CriticalAlertBanner from '@/components/hud/CriticalAlertBanner';
@@ -485,7 +485,6 @@ export default function MapHudV2({
     isAlertOpen ||
     isDevelopingEventOpen;
   const isAnyDrawerOpen = isPanelOpen;
-  const effectiveDetent = effectiveSheetDetent(panelDetent, isShortViewport);
   const hasFilters = lens === 'food' || lens === 'travel';
   const showAlertsFilters = overlays.alerts && alertsStatus !== 'hidden';
   const showWeatherFilters = Boolean(overlays.weather) && weatherStatus !== 'hidden';
@@ -513,6 +512,16 @@ export default function MapHudV2({
     chatFocusReturnRef.current = 'close';
     setChatOpen(false);
   }, []);
+
+  // Phones: Back closes the top one of these instead of leaving the site
+  useOverlayHistory(isMobile, {
+    ora: { open: chatOpen, close: closeChat },
+    passport: {
+      open: passportOpen,
+      close: () => useProgressionStore.getState().setPassportOpen(false),
+    },
+    layers: { open: layersOpen, close: () => setLayersOpen(false) },
+  });
 
   const navigateFromChat: Navigate = useCallback(
     (url: string) => {
@@ -634,6 +643,7 @@ export default function MapHudV2({
     panelOpen: effectiveDrawerOpen,
     detent: cameraDetent,
     districtOpen: cameraDistrictOpen,
+    placeOpen: cameraPlaceOpen,
   } = resolveV2PanelCamera({
     panel: { open: panelOpen, detent: panelDetent, minimized: panelMinimized },
     selectedDistrictCode,
@@ -650,6 +660,7 @@ export default function MapHudV2({
     viewportHeight: viewport.height,
     detent: cameraDetent,
     districtOpen: cameraDistrictOpen,
+    placeOpen: cameraPlaceOpen,
   });
 
   // Keep MapLibre padding on the visible canvas when a panel/drawer opens, closes, changes detent, or
@@ -677,6 +688,7 @@ export default function MapHudV2({
       viewportHeight: viewport.height,
       detent: cameraDetent,
       districtOpen: cameraDistrictOpen,
+      placeOpen: cameraPlaceOpen,
     });
 
     const closingOrDetentShift =
@@ -691,6 +703,7 @@ export default function MapHudV2({
     effectiveDrawerOpen,
     cameraDetent,
     cameraDistrictOpen,
+    cameraPlaceOpen,
     panelDetent,
     viewport.width,
     viewport.height,
@@ -825,7 +838,7 @@ export default function MapHudV2({
   );
   const showMobileControls = !(
     isMobile &&
-    ((isPanelOpen && !isSheetMinimized && effectiveDetent === 'full') ||
+    ((isPanelOpen && !isSheetMinimized && panelDetent === 'full') ||
       // No room even for the short rail, as on a half-open sheet in landscape
       (isPanelOpen && controlsFloorPx - topColumnBottomPx - 8 < controlsCompactHeight))
   );
@@ -1297,7 +1310,7 @@ export default function MapHudV2({
             (onboardingStatus === 'new' || onboardingStatus === 'in_progress')) ||
           (isMobile &&
             (isRankedListOpen ||
-              (effectiveDrawerOpen && !(isPanelOpen && effectiveDetent === 'peek'))))
+              (effectiveDrawerOpen && !(isPanelOpen && panelDetent === 'peek'))))
         }
       />
       </div>
@@ -1359,7 +1372,6 @@ export default function MapHudV2({
           onClose={handleCloseActiveDrawer}
           isMobile={isMobile}
           isDesktopWide={isDesktopWide}
-          isShortViewport={isShortViewport}
           detent={panelDetent}
           onDetentChange={setPanelDetent}
           topOffsetPx={panelTopPx}
@@ -1402,6 +1414,7 @@ export default function MapHudV2({
               headingId="map-panel-heading"
               onRequestClose={handleClosePanel}
               isMobile={isMobile}
+              isShortViewport={isShortViewport}
             />
           )}
         </MapPanel>

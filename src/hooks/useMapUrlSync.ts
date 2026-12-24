@@ -10,9 +10,8 @@ import {
   isApplyingV2Popstate,
   runWithPopstateLock,
   setV2TrackedCamera,
-  AB_PANEL_HISTORY_KEY,
-  AB_PANEL_HISTORY_VALUE,
 } from '@/lib/mapHistory';
+import { overlayHistory, pushPanelEntry, settleHistoryAfterOverlayPop } from '@/lib/overlayHistory';
 import {
   parseV2UrlState,
   serializeV2UrlSearch,
@@ -225,15 +224,7 @@ export function useMapUrlSync(enabled: boolean): void {
       if (nextUrl === currentUrl && !openingSelection) return;
 
       if (openingSelection) {
-        const existingState =
-          window.history.state && typeof window.history.state === 'object'
-            ? (window.history.state as Record<string, unknown>)
-            : {};
-        window.history.pushState(
-          { ...existingState, [AB_PANEL_HISTORY_KEY]: AB_PANEL_HISTORY_VALUE },
-          '',
-          nextUrl
-        );
+        pushPanelEntry(overlayHistory, window.history, nextUrl);
       } else {
         window.history.replaceState(window.history.state, '', nextUrl);
       }
@@ -247,6 +238,21 @@ export function useMapUrlSync(enabled: boolean): void {
     const handlePopstate = () => {
       const alertsStatus = getDataStatus('alerts', undefined, window.location.search);
       const parsed = parseV2UrlState(window.location.search, { alertsStatus });
+      // Back for Ora, the Passport or Layers: the store is newer than this entry's URL
+      if (overlayHistory.handlePopstate()) {
+        settleHistoryAfterOverlayPop(overlayHistory, {
+          history: window.history,
+          url: buildFullV2RelativeUrl(),
+          hasSelection: getDrawerSelectionKey(useMapStore.getState()) !== null,
+          urlHadSelection: Boolean(
+            parsed.panelOpen ||
+              parsed.developingEventId ||
+              parsed.selectedAlertId ||
+              parsed.selectedNewsPinId
+          ),
+        });
+        return;
+      }
       runWithPopstateLock(() => {
         applyParsedV2UrlToStore(parsed);
         applyV2NewsAndAlertsUrlState(parsed, { alertsStatus });

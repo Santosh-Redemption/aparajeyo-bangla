@@ -7,28 +7,58 @@ import {
   sheetSnapHeights,
 } from '../../src/components/hud/sheetPhysics';
 
-const heights = sheetSnapHeights(844, false);
+const heights = sheetSnapHeights(844);
 
 const release = (
   start: 'minimized' | 'peek' | 'half' | 'full',
   visible: number,
-  velocity: number,
-  isShort = false
-) => resolveSheetRelease({ start, visible, velocity, heights, isShort });
+  velocity: number
+) => resolveSheetRelease({ start, visible, velocity, heights });
 
 describe('Mobile sheet snap heights', () => {
-  it('fits the low detents to their content and caps full at half when short', () => {
+  it('fits the low detents to their content', () => {
     assert.deepEqual(heights, { minimized: 70, peek: 132, half: 422, full: 776 });
-    assert.equal(sheetSnapHeights(400, true).full, sheetSnapHeights(400, true).half);
-    assert.equal(sheetSnapHeights(844, false, 0, 34).peek, 166);
-    assert.equal(sheetSnapHeights(844, false, 0, 0, false).peek, 253);
-    assert.equal(sheetSnapCss('peek', false), 'calc(132px + env(safe-area-inset-bottom, 0px))');
-    assert.equal(sheetSnapCss('peek', false, false), '30dvh');
-    assert.equal(sheetSnapCss('full', true), '50dvh');
+    assert.equal(sheetSnapHeights(844, 0, 34).peek, 166);
+    assert.equal(sheetSnapHeights(844, 0, 0, 'place').peek, 284);
+    assert.equal(sheetSnapHeights(844, 0, 0, 'story').peek, 253);
+    assert.equal(sheetSnapCss('peek'), 'calc(132px + env(safe-area-inset-bottom, 0px))');
+    assert.equal(
+      sheetSnapCss('peek', 'place'),
+      'calc(max(30dvh, min(284px, 45dvh)) + env(safe-area-inset-bottom, 0px))'
+    );
+    assert.equal(sheetSnapCss('peek', 'story'), '30dvh');
+  });
+
+  // A place header plus its action row is up to 281px; 30dvh of a 667px phone is only 200
+  it('keeps the place action row above the fold at peek on small phones', () => {
+    const peek = (height: number, safeBottom = 0) => sheetSnapHeights(height, 0, safeBottom, 'place').peek;
+    assert.equal(peek(667), 284);
+    assert.equal(peek(640), 284);
+    assert.equal(peek(667, 34), 318);
+    assert.equal(peek(1000), 300);
+    // Very short screens: capped, so half stays above peek
+    assert.equal(peek(568), 256);
+    assert.ok(peek(320) < sheetSnapHeights(320, 0, 0, 'place').half);
   });
 
   it('keeps full clear of the top safe area', () => {
-    assert.equal(sheetSnapHeights(844, false, 90).full, 746);
+    assert.equal(sheetSnapHeights(844, 90).full, 746);
+  });
+
+  it('lets a short landscape screen expand to 92dvh, not stop at half (AUD-162)', () => {
+    const short = sheetSnapHeights(375);
+    assert.equal(sheetSnapCss('full'), '92dvh');
+    assert.equal(short.full, 345);
+    // Handle 24px + compact name row 48px + tab bar 52px leaves at least 150px of content
+    assert.ok(short.full - (24 + 48 + 52) >= 150);
+    assert.equal(
+      resolveSheetRelease({ start: 'half', visible: 260, velocity: -0.8, heights: short }),
+      'full'
+    );
+    assert.equal(
+      resolveSheetRelease({ start: 'half', visible: 320, velocity: 0, heights: short }),
+      'full'
+    );
   });
 });
 
@@ -61,7 +91,6 @@ describe('Release snapping', () => {
     assert.equal(release('minimized', 120, -0.8), 'full');
     assert.equal(release('peek', 300, -1.4), 'full');
     assert.equal(release('half', 450, -0.8), 'full');
-    assert.equal(release('peek', 300, -1.4, true), 'half');
   });
 
   it('peek: gentle swipe down minimizes', () => {
@@ -99,14 +128,13 @@ describe('Release snapping', () => {
   });
 
   it('place sheets have no minimized step', () => {
-    const place = sheetSnapHeights(844, false, 0, 0, false);
+    const place = sheetSnapHeights(844, 0, 0, 'place');
     const let_go = (visible: number, velocity: number) =>
       resolveSheetRelease({
         start: 'peek',
         visible,
         velocity,
         heights: place,
-        isShort: false,
         canMinimize: false,
       });
     assert.equal(let_go(230, 0.7), 'close');

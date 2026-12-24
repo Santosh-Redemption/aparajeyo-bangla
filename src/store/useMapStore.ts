@@ -257,6 +257,8 @@ export interface MapState {
   alertsOverlay: AlertOverlayFeatureCollection | null;
   alertsList: AlertDetail[];
   selectedAlertId: string | null;
+  /** District open when the alert drawer was entered; listed first among its areas. */
+  alertReaderDistrictPcode: string | null;
   hoveredAlertPinId: string | null;
   alertFlyToCoordinates: LngLat | null;
   alertsStatus: AlertsStatus;
@@ -658,6 +660,7 @@ export const useMapStore = create<MapState>((set, get) => ({
   alertsOverlay: null,
   alertsList: [],
   selectedAlertId: null,
+  alertReaderDistrictPcode: null,
   hoveredAlertPinId: null,
   alertFlyToCoordinates: null,
   alertsStatus: {
@@ -1887,6 +1890,10 @@ export const useMapStore = create<MapState>((set, get) => ({
         ...relaxedFilters,
         selectedAlertId: alertId,
         alertFlyToCoordinates: coords,
+        // Opening an alert clears the district, so keep the one the reader had for the drawer
+        alertReaderDistrictPcode:
+          state.selectedDistrictPcode ??
+          (state.selectedAlertId !== null ? state.alertReaderDistrictPcode : null),
         selectedFoodPinId: null,
         foodFlyToCoordinates: null,
         hoveredFoodPinId: null,

@@ -30,6 +30,10 @@ import {
 } from '@/services/newsClient';
 import { districtPcodeToSlug } from '@/lib/districtPcodes';
 import { formatStoryTime } from '@/components/map/banglaTime';
+import { formatNumber } from '@/i18n/map';
+import { visibleAlertDistricts } from '@/lib/alertDetail';
+import { alertPillStyle, severityBadgeStyle } from '@/lib/contrast';
+import type { Language } from '@/types';
 import { getDistrictName } from '@/lib/geo/districtCodes';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
@@ -97,6 +101,219 @@ export function shouldFetchAlertDetail(
   return Boolean(alertId) && alertsDataStatus !== 'hidden';
 }
 
+export interface AlertDetailBodyProps {
+  detail: AlertDetail;
+  language: Language;
+  isDark: boolean;
+  /** The reader's own district, listed first when the alert covers it. */
+  selectedDistrictPcode: string | null;
+  sourceHref: string | null;
+  portalAlertsHref: string | null;
+}
+
+/** What to do and what happened first, then when, then where. */
+export function AlertDetailBody({
+  detail,
+  language,
+  isDark,
+  selectedDistrictPcode,
+  sourceHref,
+  portalAlertsHref,
+}: AlertDetailBodyProps) {
+  const [allDistricts, setAllDistricts] = useState(false);
+  const isBangla = language === 'bn';
+
+  const summary = isBangla
+    ? detail.summary_bn || detail.summary_en
+    : detail.summary_en || detail.summary_bn;
+  const instruction = isBangla
+    ? detail.instruction_bn || detail.instruction_en
+    : detail.instruction_en || detail.instruction_bn;
+  const urgencyLabel = URGENCY_LABELS[detail.urgency];
+  const certaintyLabel = CERTAINTY_LABELS[detail.certainty];
+
+  const affectedDistricts = Array.from(
+    new Set(
+      [detail.primary_district_id, ...detail.affected_district_ids].filter(
+        (id): id is string => Boolean(id)
+      )
+    )
+  ).map((pcode) => {
+    const slug = districtPcodeToSlug(pcode);
+    return { pcode, label: (slug ? getDistrictName(slug, language) : null) ?? pcode };
+  });
+  const shownDistricts = visibleAlertDistricts(
+    affectedDistricts,
+    selectedDistrictPcode,
+    allDistricts
+  );
+  const canToggle =
+    visibleAlertDistricts(affectedDistricts, selectedDistrictPcode, false).length <
+    affectedDistricts.length;
+
+  return (
+    <>
+      {/* Safety Instructions */}
+      {instruction && (
+        <div
+          className={cn(
+            'rounded-xl border p-4 space-y-1.5',
+            isDark
+              ? 'bg-amber-950/30 border-amber-500/35 text-amber-100'
+              : 'bg-amber-50 border-amber-300 text-amber-950'
+          )}
+        >
+          <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+            <ShieldAlert size={14} />
+            <span>{isBangla ? 'নিরাপত্তা নির্দেশনা' : 'Recommended Instructions'}</span>
+          </h3>
+          <p className="text-sm leading-relaxed whitespace-pre-line">{instruction}</p>
+        </div>
+      )}
+
+      {/* Summary */}
+      {summary && (
+        <div className="space-y-1.5">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            {isBangla ? 'সতর্কবার্তা সারসংক্ষেপ' : 'Summary'}
+          </h3>
+          <p className="text-sm leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-line">
+            {summary}
+          </p>
+        </div>
+      )}
+
+      {/* Urgency / Certainty / Issued & Expiry Metadata */}
+      <div
+        className={cn(
+          'rounded-xl border p-3.5 space-y-2.5',
+          isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50 border-slate-200'
+        )}
+      >
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          {urgencyLabel && (
+            <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold">
+              {isBangla ? 'জরুরিতা:' : 'Urgency:'}{' '}
+              {isBangla ? urgencyLabel.bn : urgencyLabel.en}
+            </span>
+          )}
+          {certaintyLabel && (
+            <span className="px-2 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 font-semibold">
+              {isBangla ? 'নিশ্চয়তা:' : 'Certainty:'}{' '}
+              {isBangla ? certaintyLabel.bn : certaintyLabel.en}
+            </span>
+          )}
+        </div>
+
+        <div className="space-y-1 text-[11px] text-slate-600 dark:text-slate-400 pt-1 border-t border-slate-200/70 dark:border-slate-800/70">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1">
+              <Clock size={12} className="shrink-0" />
+              <span>{isBangla ? 'প্রকাশিত:' : 'Issued:'}</span>
+            </span>
+            <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums">
+              {formatStoryTime(detail.issued_at, language)}
+            </span>
+          </div>
+          {detail.expires_at && (
+            <div className="flex items-center justify-between gap-2">
+              <span>{isBangla ? 'মেয়াদ:' : 'Expires:'}</span>
+              <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums">
+                {formatStoryTime(detail.expires_at, language)}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Affected Districts */}
+      <div className="space-y-2">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+          <MapPin size={12} className="text-amber-500" />
+          <span>{isBangla ? 'আওতাভুক্ত এলাকা' : 'Affected Areas'}</span>
+        </h3>
+        {affectedDistricts.length > 0 ? (
+          <>
+            <div className="flex flex-wrap gap-1.5">
+              {shownDistricts.map((d) => (
+                <span
+                  key={d.pcode}
+                  data-alert-district={d.pcode}
+                  className={cn(
+                    'px-2.5 py-1 rounded-full text-xs font-semibold border',
+                    isDark
+                      ? 'bg-slate-900 border-slate-700 text-slate-200'
+                      : 'bg-slate-100 border-slate-200 text-slate-800'
+                  )}
+                >
+                  {d.label}
+                </span>
+              ))}
+            </div>
+            {canToggle && (
+              <button
+                type="button"
+                data-testid="alert-districts-toggle"
+                aria-expanded={allDistricts}
+                onClick={() => setAllDistricts((open) => !open)}
+                className="inline-flex min-h-11 cursor-pointer items-center text-xs font-semibold text-[var(--hud-text)] underline decoration-slate-400/70 underline-offset-2 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+              >
+                {allDistricts
+                  ? isBangla
+                    ? 'কম দেখুন'
+                    : 'Show fewer'
+                  : isBangla
+                    ? `সব ${formatNumber(affectedDistricts.length, 'bn')}টি জেলা দেখুন`
+                    : `Show all ${affectedDistricts.length} districts`}
+              </button>
+            )}
+          </>
+        ) : (
+          <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+            {isBangla ? 'সারা দেশ (জাতীয় পর্যায়ের সতর্কতা)' : 'Nationwide (all districts)'}
+          </p>
+        )}
+      </div>
+
+      {/* Outbound Agency Source & News Portal Alerts Links */}
+      <div className="space-y-2.5 pt-2">
+        {sourceHref && (
+          <a
+            href={sourceHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={cn(
+              'flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition-colors duration-[var(--motion-fast)]',
+              isDark
+                ? 'bg-slate-900 border-slate-700 text-slate-100 hover:bg-slate-800'
+                : 'bg-slate-100 border-slate-300 text-slate-900 hover:bg-slate-200'
+            )}
+          >
+            <AlertTriangle size={14} className="text-amber-500" />
+            <span>
+              {isBangla ? 'মূল সরকারি বিজ্ঞপ্তি দেখুন' : 'Official Agency Source'}
+            </span>
+            <ExternalLink size={13} />
+          </a>
+        )}
+
+        {portalAlertsHref && (
+          <a
+            href={portalAlertsHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-500 px-4 py-2.5 text-xs font-bold text-white shadow-lg transition-colors duration-[var(--motion-fast)]"
+          >
+            <ShieldAlert size={14} />
+            <span>{isBangla ? 'সকল সরকারি সতর্কতা দেখুন' : 'All Official Alerts'}</span>
+            <ExternalLink size={13} />
+          </a>
+        )}
+      </div>
+    </>
+  );
+}
+
 export interface AlertDetailDrawerProps {
   headingId?: string;
   onRequestClose?: () => void;
@@ -117,6 +334,9 @@ export function AlertDetailDrawer({
   const setAlertFlyToCoordinates = useMapStore((s) => s.setAlertFlyToCoordinates);
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
+  const selectedDistrictPcode = useMapStore((s) => s.selectedDistrictPcode);
+  const alertReaderDistrictPcode = useMapStore((s) => s.alertReaderDistrictPcode);
+  const readerDistrictPcode = selectedDistrictPcode ?? alertReaderDistrictPcode;
 
   const alertsDataStatus = getDataStatus('alerts');
   const isDark = theme === 'dark';
@@ -307,8 +527,6 @@ export function AlertDetailDrawer({
 
   const sevMeta = detail ? ALERT_SEVERITY_STYLE[detail.severity] : null;
   const catMeta = detail ? ALERT_CATEGORY_STYLE[detail.alert_category] : null;
-  const urgencyLabel = detail ? URGENCY_LABELS[detail.urgency] : null;
-  const certaintyLabel = detail ? CERTAINTY_LABELS[detail.certainty] : null;
 
   const primaryHeadline = detail
     ? isBangla
@@ -325,16 +543,6 @@ export function AlertDetailDrawer({
         : null
     : null;
 
-  const summary = detail
-    ? isBangla
-      ? detail.summary_bn || detail.summary_en
-      : detail.summary_en || detail.summary_bn
-    : null;
-  const instruction = detail
-    ? isBangla
-      ? detail.instruction_bn || detail.instruction_en
-      : detail.instruction_en || detail.instruction_bn
-    : null;
   const agency = detail
     ? isBangla
       ? detail.agency_bn || detail.agency_en
@@ -343,22 +551,6 @@ export function AlertDetailDrawer({
 
   const sourceHref = safeHttpUrl(detail?.source_url);
   const portalAlertsHref = safeHttpUrl(getPortalAlertsUrl());
-
-  const affectedDistrictNames = detail
-    ? Array.from(
-        new Set(
-          [detail.primary_district_id, ...detail.affected_district_ids].filter(
-            (id): id is string => Boolean(id)
-          )
-        )
-      ).map((pcode) => {
-        const slug = districtPcodeToSlug(pcode);
-        return {
-          pcode,
-          label: (slug ? getDistrictName(slug, language) : null) ?? pcode,
-        };
-      })
-    : [];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -399,8 +591,9 @@ export function AlertDetailDrawer({
               <div className="flex items-center gap-1.5 flex-wrap mb-2">
                 {sevMeta && (
                   <span
-                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white"
-                    style={{ backgroundColor: sevMeta.color }}
+                    data-testid="alert-severity-badge"
+                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold"
+                    style={severityBadgeStyle(sevMeta.color)}
                   >
                     <span aria-hidden="true">{sevMeta.glyph}</span>
                     <span>{isBangla ? sevMeta.label_bn : sevMeta.label_en}</span>
@@ -409,8 +602,9 @@ export function AlertDetailDrawer({
 
                 {catMeta && (
                   <span
-                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold border border-black/10 dark:border-white/15"
-                    style={{ backgroundColor: `${catMeta.color}18`, color: catMeta.color }}
+                    data-testid="alert-type-pill"
+                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold border border-black/10 dark:border-white/15"
+                    style={alertPillStyle(catMeta.color, isDark)}
                   >
                     <span
                       className="h-1.5 w-1.5 rounded-full shrink-0"
@@ -554,147 +748,14 @@ export function AlertDetailDrawer({
           )}
 
           {detail && (
-            <>
-              {/* Urgency / Certainty / Issued & Expiry Metadata */}
-              <div
-                className={cn(
-                  'rounded-xl border p-3.5 space-y-2.5',
-                  isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50 border-slate-200'
-                )}
-              >
-                <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                  {urgencyLabel && (
-                    <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold">
-                      {isBangla ? 'জরুরিতা:' : 'Urgency:'}{' '}
-                      {isBangla ? urgencyLabel.bn : urgencyLabel.en}
-                    </span>
-                  )}
-                  {certaintyLabel && (
-                    <span className="px-2 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 font-semibold">
-                      {isBangla ? 'নিশ্চয়তা:' : 'Certainty:'}{' '}
-                      {isBangla ? certaintyLabel.bn : certaintyLabel.en}
-                    </span>
-                  )}
-                </div>
-
-                <div className="space-y-1 text-[11px] text-slate-600 dark:text-slate-400 pt-1 border-t border-slate-200/70 dark:border-slate-800/70">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1">
-                      <Clock size={12} className="shrink-0" />
-                      <span>{isBangla ? 'প্রকাশিত:' : 'Issued:'}</span>
-                    </span>
-                    <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums">
-                      {formatStoryTime(detail.issued_at, language)}
-                    </span>
-                  </div>
-                  {detail.expires_at && (
-                    <div className="flex items-center justify-between gap-2">
-                      <span>{isBangla ? 'মেয়াদ:' : 'Expires:'}</span>
-                      <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums">
-                        {formatStoryTime(detail.expires_at, language)}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Affected Districts */}
-              <div className="space-y-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                  <MapPin size={12} className="text-amber-500" />
-                  <span>{isBangla ? 'আওতাভুক্ত এলাকা' : 'Affected Areas'}</span>
-                </h3>
-                {affectedDistrictNames.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {affectedDistrictNames.map((d) => (
-                      <span
-                        key={d.pcode}
-                        className={cn(
-                          'px-2.5 py-1 rounded-full text-xs font-semibold border',
-                          isDark
-                            ? 'bg-slate-900 border-slate-700 text-slate-200'
-                            : 'bg-slate-100 border-slate-200 text-slate-800'
-                        )}
-                      >
-                        {d.label}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                    {isBangla
-                      ? 'সারা দেশ (জাতীয় পর্যায়ের সতর্কতা)'
-                      : 'Nationwide (all districts)'}
-                  </p>
-                )}
-              </div>
-
-              {/* Summary */}
-              {summary && (
-                <div className="space-y-1.5">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    {isBangla ? 'সতর্কবার্তা সারসংক্ষেপ' : 'Summary'}
-                  </h3>
-                  <p className="text-sm leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-line">
-                    {summary}
-                  </p>
-                </div>
-              )}
-
-              {/* Safety Instructions */}
-              {instruction && (
-                <div
-                  className={cn(
-                    'rounded-xl border p-4 space-y-1.5',
-                    isDark
-                      ? 'bg-amber-950/30 border-amber-500/35 text-amber-100'
-                      : 'bg-amber-50 border-amber-300 text-amber-950'
-                  )}
-                >
-                  <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-                    <ShieldAlert size={14} />
-                    <span>{isBangla ? 'নিরাপত্তা নির্দেশনা' : 'Recommended Instructions'}</span>
-                  </h3>
-                  <p className="text-sm leading-relaxed whitespace-pre-line">{instruction}</p>
-                </div>
-              )}
-
-              {/* Outbound Agency Source & News Portal Alerts Links */}
-              <div className="space-y-2.5 pt-2">
-                {sourceHref && (
-                  <a
-                    href={sourceHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={cn(
-                      'flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition-colors duration-[var(--motion-fast)]',
-                      isDark
-                        ? 'bg-slate-900 border-slate-700 text-slate-100 hover:bg-slate-800'
-                        : 'bg-slate-100 border-slate-300 text-slate-900 hover:bg-slate-200'
-                    )}
-                  >
-                    <AlertTriangle size={14} className="text-amber-500" />
-                    <span>
-                      {isBangla ? 'মূল সরকারি বিজ্ঞপ্তি দেখুন' : 'Official Agency Source'}
-                    </span>
-                    <ExternalLink size={13} />
-                  </a>
-                )}
-
-                {portalAlertsHref && (
-                  <a
-                    href={portalAlertsHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-500 px-4 py-2.5 text-xs font-bold text-white shadow-lg transition-colors duration-[var(--motion-fast)]"
-                  >
-                    <ShieldAlert size={14} />
-                    <span>{isBangla ? 'সকল সরকারি সতর্কতা দেখুন' : 'All Official Alerts'}</span>
-                    <ExternalLink size={13} />
-                  </a>
-                )}
-              </div>
-            </>
+            <AlertDetailBody
+              detail={detail}
+              language={language}
+              isDark={isDark}
+              selectedDistrictPcode={readerDistrictPcode}
+              sourceHref={sourceHref}
+              portalAlertsHref={portalAlertsHref}
+            />
           )}
       </div>
     </div>

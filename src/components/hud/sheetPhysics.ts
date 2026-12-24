@@ -7,8 +7,21 @@ export const SHEET_DVH = { half: 50, full: 92 } as const;
 /** District sheet: the name row alone, and with the tab bar under it. Content-fitted, in px. */
 export const MINIMIZED_PX = 70;
 export const PEEK_PX = 132;
-/** Place sheets have a taller header and no minimized step, so their peek stays proportional. */
-export const PLACE_PEEK_DVH = 30;
+/** Tall-header sheets have no minimized step, so their peek stays proportional. */
+export const TALL_PEEK_DVH = 30;
+/**
+ * A place peek is floored so its header and action row (281px with a two-line name) stay above the
+ * fold. The dvh cap holds that floor under `half` on very short screens.
+ */
+const PLACE_PEEK_MIN_PX = 284;
+const PLACE_PEEK_MAX_DVH = 45;
+export const PLACE_PEEK_CSS = `max(${TALL_PEEK_DVH}dvh, min(${PLACE_PEEK_MIN_PX}px, ${PLACE_PEEK_MAX_DVH}dvh))`;
+
+/** `PLACE_PEEK_CSS` in px, without the safe area. */
+export function placePeekPx(viewportHeight: number): number {
+  const share = (dvh: number) => Math.round((viewportHeight * dvh) / 100);
+  return Math.max(share(TALL_PEEK_DVH), Math.min(PLACE_PEEK_MIN_PX, share(PLACE_PEEK_MAX_DVH)));
+}
 
 /** Release speed (px/ms) from which a drag counts as a flick. */
 export const FLICK_VELOCITY = 0.5;
@@ -33,34 +46,38 @@ export interface DragSample {
 
 export type SheetHeights = Record<SheetSnap, number>;
 
-/** CSS height of a detent. `compact` is the district sheet, sized to its header. */
-export function sheetSnapCss(
-  detent: SheetSnap,
-  isShortViewport: boolean,
-  compact = true
-): string {
+/** `district` is sized to its header, `place` keeps its action row, `story` is every other sheet. */
+export type SheetKind = 'district' | 'place' | 'story';
+
+/** CSS height of a detent. */
+export function sheetSnapCss(detent: SheetSnap, kind: SheetKind = 'district'): string {
   const fixed = (px: number) => `calc(${px}px + env(safe-area-inset-bottom, 0px))`;
   if (detent === 'minimized') return fixed(MINIMIZED_PX);
-  if (detent === 'peek') return compact ? fixed(PEEK_PX) : `${PLACE_PEEK_DVH}dvh`;
-  return `${SHEET_DVH[isShortViewport ? 'half' : detent]}dvh`;
+  if (detent === 'peek') {
+    if (kind === 'district') return fixed(PEEK_PX);
+    if (kind === 'story') return `${TALL_PEEK_DVH}dvh`;
+    return `calc(${PLACE_PEEK_CSS} + env(safe-area-inset-bottom, 0px))`;
+  }
+  return `${SHEET_DVH[detent]}dvh`;
 }
 
 export function sheetSnapHeights(
   viewportHeight: number,
-  isShortViewport: boolean,
   safeTopPx = 0,
   safeBottomPx = 0,
-  compact = true
+  kind: SheetKind = 'district'
 ): SheetHeights {
   const share = (dvh: number) => Math.round((viewportHeight * dvh) / 100);
+  const peek = {
+    district: PEEK_PX + safeBottomPx,
+    place: placePeekPx(viewportHeight) + safeBottomPx,
+    story: share(TALL_PEEK_DVH),
+  }[kind];
   return {
     minimized: MINIMIZED_PX + safeBottomPx,
-    peek: compact ? PEEK_PX + safeBottomPx : share(PLACE_PEEK_DVH),
+    peek,
     half: share(SHEET_DVH.half),
-    full: Math.min(
-      share(SHEET_DVH[isShortViewport ? 'half' : 'full']),
-      viewportHeight - safeTopPx - FULL_TOP_GAP_PX
-    ),
+    full: Math.min(share(SHEET_DVH.full), viewportHeight - safeTopPx - FULL_TOP_GAP_PX),
   };
 }
 
@@ -81,7 +98,6 @@ export function resolveSheetRelease({
   visible,
   velocity,
   heights,
-  isShort,
   canMinimize = true,
 }: {
   /** Detent the drag began on. */
@@ -90,11 +106,10 @@ export function resolveSheetRelease({
   visible: number;
   velocity: number;
   heights: SheetHeights;
-  isShort: boolean;
   /** False for place sheets, whose lowest step is peek. */
   canMinimize?: boolean;
 }): SheetSnap | 'close' {
-  if (velocity <= -FLICK_VELOCITY) return isShort ? 'half' : 'full';
+  if (velocity <= -FLICK_VELOCITY) return 'full';
 
   const floor: SheetSnap = canMinimize ? 'minimized' : 'peek';
   const draggedPast = visible < heights[floor] * CLOSE_RATIO;
@@ -118,7 +133,7 @@ export function resolveSheetRelease({
       return 'close';
     }
     if (-lowered > SLOW_RAISE_PX) {
-      const nearFull = !isShort && visible > (heights.half + heights.full) / 2;
+      const nearFull = visible > (heights.half + heights.full) / 2;
       return nearFull ? 'full' : 'half';
     }
     return 'peek';
@@ -129,8 +144,7 @@ export function resolveSheetRelease({
     return strongDown && start === 'half' ? floor : 'peek';
   }
 
-  const targets: SheetSnap[] = [floor, 'peek', 'half'];
-  if (!isShort) targets.push('full');
+  const targets: SheetSnap[] = [floor, 'peek', 'half', 'full'];
   return targets.reduce((best, next) =>
     Math.abs(heights[next] - visible) < Math.abs(heights[best] - visible) ? next : best
   );

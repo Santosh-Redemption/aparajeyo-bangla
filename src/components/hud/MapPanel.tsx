@@ -1,12 +1,8 @@
 'use client';
 
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
-import {
-  effectiveSheetDetent,
-  isSheetExpandAction,
-  nextSheetDetent,
-} from '@/lib/mapSheet';
-import { sheetSnapCss } from './sheetPhysics';
+import { isSheetExpandAction, nextSheetDetent } from '@/lib/mapSheet';
+import { sheetSnapCss, type SheetKind } from './sheetPhysics';
 import { useSheetDrag } from './useSheetDrag';
 import { drawerExitDirection, useExitGhost } from '@/hooks/useExitGhost';
 import { t } from '@/i18n/map';
@@ -33,7 +29,6 @@ export interface MapPanelProps {
   onClose: () => void;
   isMobile: boolean;
   isDesktopWide: boolean;
-  isShortViewport: boolean;
   detent: PanelDetent;
   onDetentChange: (detent: PanelDetent) => void;
   /** Top offset in px on desktop so the panel docks cleanly below search/filters/banner. */
@@ -54,7 +49,7 @@ export interface MapPanelProps {
 /**
  * Responsive Map UI v2 panel container (Chunk 12 / SPEC.md §2.3, §2.10):
  * - Desktop (`>=768px`): non-modal column docked on the right, under search (`400px` at `>=1024px`, `360px` at `768–1023px`).
- * - Mobile (`<768px`): bottom sheet with `minimized` / `peek` (district: fixed px; place: 30dvh), `half` (50dvh), `full` (92dvh, capped at `half` when height `<500px`).
+ * - Mobile (`<768px`): bottom sheet with `minimized` / `peek` (district: fixed px; place: floored 30dvh), `half` (50dvh), `full` (92dvh).
  *   Handle is both draggable and a WCAG 2.5.7 button ("Expand"/"Collapse"). `full` is modal with focus trap and inert background.
  * - Moves focus to panel heading (`tabIndex=-1`) on open and restores focus to opener (or search input) on close.
  */
@@ -65,7 +60,6 @@ export default function MapPanel({
   onClose,
   isMobile,
   isDesktopWide,
-  isShortViewport,
   detent,
   onDetentChange,
   topOffsetPx,
@@ -87,23 +81,22 @@ export default function MapPanel({
     isMobileRef.current = isMobile;
   }, [isMobile]);
 
-  const effectiveDetent = effectiveSheetDetent(detent, isShortViewport);
   const isDistrictCard = testId === 'district-drawer';
   const isMinimized = isDistrictCard && panelMinimized;
-  const sheetHeight = sheetSnapCss(
-    isMinimized ? 'minimized' : detent,
-    isShortViewport,
-    isDistrictCard
-  );
-  const isFullModal = open && isMobile && !isMinimized && effectiveDetent === 'full';
-  const expandAction = isSheetExpandAction(detent, isShortViewport);
+  const sheetKind: SheetKind = isDistrictCard
+    ? 'district'
+    : testId === 'place-panel'
+      ? 'place'
+      : 'story';
+  const sheetHeight = sheetSnapCss(isMinimized ? 'minimized' : detent, sheetKind);
+  const isFullModal = open && isMobile && !isMinimized && detent === 'full';
+  const expandAction = isSheetExpandAction(detent);
 
   useSheetDrag(panelRef, {
     open,
     isMobile,
-    isShortViewport,
     detent,
-    compact: isDistrictCard,
+    kind: sheetKind,
     onDetentChange,
     onClose,
   });
@@ -260,7 +253,7 @@ export default function MapPanel({
       : 360;
 
   // Minimized and peek read as one card: no rule under the handle
-  const isCompactSheet = isMinimized || effectiveDetent === 'peek';
+  const isCompactSheet = isMinimized || detent === 'peek';
 
   return (
     <>
@@ -279,7 +272,7 @@ export default function MapPanel({
         data-hud-zone="panel"
         data-testid={testId}
         data-panel-mode={isMobile ? 'sheet' : 'column'}
-        data-detent={isMobile ? effectiveDetent : 'column'}
+        data-detent={isMobile ? detent : 'column'}
         data-minimized={isMinimized ? 'true' : 'false'}
         role={isFullModal ? 'dialog' : 'complementary'}
         aria-modal={isFullModal ? 'true' : undefined}
@@ -288,6 +281,8 @@ export default function MapPanel({
         tabIndex={-1}
         className={cn(
           'pointer-events-auto fixed z-40 flex flex-col focus:outline-none',
+          // Every drawer body inside: reaching its end must not scroll the page behind
+          '[&_.overflow-y-auto]:overscroll-contain',
           // The minimized bar's buttons respond past its edges, so nothing may clip them
           isMobile || !isMinimized ? 'overflow-hidden' : 'overflow-visible',
           // Neo-brutalist collector-card frame for District Cards; calm editorial shell for Place Cards
@@ -358,7 +353,7 @@ export default function MapPanel({
                   useMapStore.getState().setPanelMinimized(false);
                   return;
                 }
-                onDetentChange(nextSheetDetent(detent, isShortViewport));
+                onDetentChange(nextSheetDetent(detent));
               }}
               className="flex h-6 w-full items-center justify-center touch-none cursor-grab active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--map-brand)]"
             >

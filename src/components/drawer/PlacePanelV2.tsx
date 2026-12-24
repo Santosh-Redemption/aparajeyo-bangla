@@ -35,7 +35,7 @@ import { FOOD_GROUP_BY_ID, categoryToFoodGroup } from '@/lib/foodGroups';
 import { FOOD_GROUP_SVG_PATHS } from '@/components/map/icons';
 import { buildV2PlaceShareUrl } from '@/lib/mapUrlState';
 import {
-  buildGeoDirectionsUri,
+  buildDirectionsUrl,
   formatCoordinates,
   formatPlaceBreadcrumb,
   isPresentValue,
@@ -62,13 +62,6 @@ function formatDuration(seconds: number): string {
   const mins = Math.floor(seconds / 60);
   const secs = Math.floor(seconds % 60);
   return `${mins}:${secs.toString().padStart(2, '0')}`;
-}
-
-function isTouchPointerDevice(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return false;
-  }
-  return window.matchMedia('(pointer: coarse)').matches;
 }
 
 function stripPinQueryParam() {
@@ -411,7 +404,8 @@ export function PlacePanelV2({
 
   const hasAccordionDetails = Boolean(
     detail &&
-      (isPresentValue(address) ||
+      (detail.coordinates ||
+        isPresentValue(address) ||
         isPresentValue(detail.opening_hours) ||
         isPresentValue(detail.phone) ||
         websiteHref)
@@ -427,8 +421,7 @@ export function PlacePanelV2({
   const lng = detail?.coordinates?.[0];
   const lat = detail?.coordinates?.[1];
   const hasCoords = typeof lat === 'number' && typeof lng === 'number';
-  const touchDevice = isTouchPointerDevice();
-  const geoHref = hasCoords ? buildGeoDirectionsUri(lat, lng) : null;
+  const directionsHref = hasCoords ? buildDirectionsUrl(lat, lng) : null;
 
   const handleShare = async () => {
     if (!detail || typeof window === 'undefined') return;
@@ -595,12 +588,12 @@ export function PlacePanelV2({
           {loading && (
             <div role="status" className="space-y-4">
               <span className="sr-only">{t('place.loadingBody', language)}</span>
-              <div className="h-44 rounded-xl bg-slate-200/80 dark:bg-slate-800/80 animate-pulse motion-reduce:animate-none" />
               <div className="grid grid-cols-3 gap-2">
                 <div className="h-11 rounded-xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse motion-reduce:animate-none" />
                 <div className="h-11 rounded-xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse motion-reduce:animate-none" />
                 <div className="h-11 rounded-xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse motion-reduce:animate-none" />
               </div>
+              <div className="h-44 rounded-xl bg-slate-200/80 dark:bg-slate-800/80 animate-pulse motion-reduce:animate-none" />
               <div className="h-24 rounded-xl bg-slate-200/60 dark:bg-slate-800/60 animate-pulse motion-reduce:animate-none" />
             </div>
           )}
@@ -641,6 +634,63 @@ export function PlacePanelV2({
 
           {!loading && detail && (
             <>
+              {/* Action Row: Share | Directions | More nearby */}
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  data-testid="place-action-share"
+                  onClick={handleShare}
+                  className="flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-[var(--radius-hud-control)] border px-2 py-2 text-xs font-semibold text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+                  style={{ borderColor: 'var(--hud-border)' }}
+                >
+                  {copiedAction === 'share' ? (
+                    <Check size={16} className="text-[var(--lens-food)]" aria-hidden="true" />
+                  ) : (
+                    <Share2 size={16} aria-hidden="true" />
+                  )}
+                  <span className="truncate">
+                    {copiedAction === 'share'
+                      ? t('place.action.copied', language)
+                      : t('place.action.share', language)}
+                  </span>
+                </button>
+
+                {directionsHref ? (
+                  <a
+                    href={directionsHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="place-action-directions"
+                    className="flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-[var(--radius-hud-control)] border px-2 py-2 text-xs font-semibold text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+                    style={{ borderColor: 'var(--hud-border)' }}
+                  >
+                    <Navigation size={16} aria-hidden="true" />
+                    <span className="truncate">{t('place.action.directions', language)}</span>
+                  </a>
+                ) : (
+                  <span
+                    aria-disabled="true"
+                    data-testid="place-action-directions"
+                    className="flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-[var(--radius-hud-control)] border px-2 py-2 text-xs font-semibold text-[var(--hud-text)] opacity-40"
+                    style={{ borderColor: 'var(--hud-border)' }}
+                  >
+                    <Navigation size={16} aria-hidden="true" />
+                    <span className="truncate">{t('place.action.directions', language)}</span>
+                  </span>
+                )}
+
+                <button
+                  type="button"
+                  data-testid="place-action-more-nearby"
+                  onClick={handleMoreNearby}
+                  className="flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-[var(--radius-hud-control)] border px-2 py-2 text-xs font-semibold text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+                  style={{ borderColor: 'var(--hud-border)' }}
+                >
+                  <Compass size={16} aria-hidden="true" />
+                  <span className="truncate">{t('place.action.moreNearby', language)}</span>
+                </button>
+              </div>
+
               {/* Hero Photo or Group Placeholder */}
               {detail.photos.length > 0 ? (
                 <PhotoFigure
@@ -684,71 +734,6 @@ export function PlacePanelV2({
                   </div>
                 )
               )}
-
-              {/* Action Row: Share | Directions / Copy coordinates | More nearby */}
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  data-testid="place-action-share"
-                  onClick={handleShare}
-                  className="flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-[var(--radius-hud-control)] border px-2 py-2 text-xs font-semibold text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
-                  style={{ borderColor: 'var(--hud-border)' }}
-                >
-                  {copiedAction === 'share' ? (
-                    <Check size={16} className="text-[var(--lens-food)]" aria-hidden="true" />
-                  ) : (
-                    <Share2 size={16} aria-hidden="true" />
-                  )}
-                  <span className="truncate">
-                    {copiedAction === 'share'
-                      ? t('place.action.copied', language)
-                      : t('place.action.share', language)}
-                  </span>
-                </button>
-
-                {touchDevice && geoHref ? (
-                  <a
-                    href={geoHref}
-                    data-testid="place-action-directions"
-                    className="flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-[var(--radius-hud-control)] border px-2 py-2 text-xs font-semibold text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
-                    style={{ borderColor: 'var(--hud-border)' }}
-                  >
-                    <Navigation size={16} aria-hidden="true" />
-                    <span className="truncate">{t('place.action.directions', language)}</span>
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    data-testid="place-action-directions"
-                    onClick={handleCopyCoords}
-                    disabled={!hasCoords}
-                    className="flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-[var(--radius-hud-control)] border px-2 py-2 text-xs font-semibold text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8 disabled:opacity-40 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
-                    style={{ borderColor: 'var(--hud-border)' }}
-                  >
-                    {copiedAction === 'coords' ? (
-                      <Check size={16} className="text-[var(--lens-food)]" aria-hidden="true" />
-                    ) : (
-                      <Copy size={16} aria-hidden="true" />
-                    )}
-                    <span className="truncate">
-                      {copiedAction === 'coords'
-                        ? t('place.action.copied', language)
-                        : t('place.action.copyCoords', language)}
-                    </span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  data-testid="place-action-more-nearby"
-                  onClick={handleMoreNearby}
-                  className="flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-[var(--radius-hud-control)] border px-2 py-2 text-xs font-semibold text-[var(--hud-text)] hover:bg-slate-900/5 dark:hover:bg-white/8 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
-                  style={{ borderColor: 'var(--hud-border)' }}
-                >
-                  <Compass size={16} aria-hidden="true" />
-                  <span className="truncate">{t('place.action.moreNearby', language)}</span>
-                </button>
-              </div>
 
               {/* Description */}
               {isPresentValue(description) && (
@@ -855,6 +840,25 @@ export function PlacePanelV2({
                             {websiteHref}
                           </a>
                         </div>
+                      )}
+                      {hasCoords && (
+                        <button
+                          type="button"
+                          data-testid="place-action-copy-coords"
+                          onClick={handleCopyCoords}
+                          className="flex min-h-[44px] items-center gap-2 font-medium text-[var(--map-brand)] cursor-pointer hover:underline focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]"
+                        >
+                          {copiedAction === 'coords' ? (
+                            <Check size={15} className="shrink-0" aria-hidden="true" />
+                          ) : (
+                            <Copy size={15} className="shrink-0" aria-hidden="true" />
+                          )}
+                          <span>
+                            {copiedAction === 'coords'
+                              ? t('place.action.copied', language)
+                              : t('place.action.copyCoords', language)}
+                          </span>
+                        </button>
                       )}
                     </div>
                   )}

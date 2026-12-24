@@ -351,7 +351,7 @@ export default function SearchComboboxV2({
             }}
             onKeyDown={handleKeyDown}
             className={cn(
-              'h-11 min-w-0 flex-1 bg-transparent text-sm outline-none md:h-[38px]',
+              'h-11 min-w-0 flex-1 bg-transparent text-base outline-none md:h-[38px] md:text-sm',
               isDark
                 ? 'text-slate-100 placeholder:text-slate-400'
                 : 'text-slate-900 placeholder:text-slate-500'

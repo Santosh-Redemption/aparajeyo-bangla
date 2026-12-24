@@ -1,7 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  effectiveSheetDetent,
   isSheetExpandAction,
   nextSheetDetent,
   resolveEscapeAction,
@@ -10,38 +9,29 @@ import {
 } from '../../src/lib/mapSheet';
 
 describe('Mobile sheet detents and non-drag cycling (Chunk 12)', () => {
-  it('cycles peek -> half -> full -> peek on normal viewports and caps at half when height < 500px', () => {
-    assert.equal(nextSheetDetent('peek', false), 'half');
-    assert.equal(nextSheetDetent('half', false), 'full');
-    assert.equal(nextSheetDetent('full', false), 'peek');
+  it('cycles peek -> half -> full -> peek, on short screens too (AUD-162)', () => {
+    assert.equal(nextSheetDetent('peek'), 'half');
+    assert.equal(nextSheetDetent('half'), 'full');
+    assert.equal(nextSheetDetent('full'), 'peek');
 
-    assert.equal(nextSheetDetent('peek', true), 'half');
-    assert.equal(nextSheetDetent('half', true), 'peek');
-    assert.equal(effectiveSheetDetent('full', true), 'half');
-
-    assert.equal(sheetHeightDvh('peek', false), 30);
-    assert.equal(sheetHeightDvh('half', false), 50);
-    assert.equal(sheetHeightDvh('full', false), 92);
-    assert.equal(sheetHeightDvh('full', true), 50);
+    assert.equal(sheetHeightDvh('peek'), 30);
+    assert.equal(sheetHeightDvh('half'), 50);
+    assert.equal(sheetHeightDvh('full'), 92);
   });
 
   it('reports Expand vs Collapse accessible action accurately', () => {
-    assert.equal(isSheetExpandAction('peek', false), true);
-    assert.equal(isSheetExpandAction('half', false), true);
-    assert.equal(isSheetExpandAction('full', false), false);
-
-    assert.equal(isSheetExpandAction('peek', true), true);
-    assert.equal(isSheetExpandAction('half', true), false);
+    assert.equal(isSheetExpandAction('peek'), true);
+    assert.equal(isSheetExpandAction('half'), true);
+    assert.equal(isSheetExpandAction('full'), false);
   });
 
   it('snaps drag gestures cleanly and closes on strong downward drag from peek', () => {
-    assert.equal(snapDetentFromDrag('peek', -60, false), 'half');
-    assert.equal(snapDetentFromDrag('half', -60, false), 'full');
-    assert.equal(snapDetentFromDrag('half', -60, true), 'half');
-    assert.equal(snapDetentFromDrag('full', 50, false), 'half');
-    assert.equal(snapDetentFromDrag('half', 50, false), 'peek');
-    assert.equal(snapDetentFromDrag('peek', 80, false), 'close');
-    assert.equal(snapDetentFromDrag('half', 10, false), 'half');
+    assert.equal(snapDetentFromDrag('peek', -60), 'half');
+    assert.equal(snapDetentFromDrag('half', -60), 'full');
+    assert.equal(snapDetentFromDrag('full', 50), 'half');
+    assert.equal(snapDetentFromDrag('half', 50), 'peek');
+    assert.equal(snapDetentFromDrag('peek', 80), 'close');
+    assert.equal(snapDetentFromDrag('half', 10), 'half');
   });
 });
 

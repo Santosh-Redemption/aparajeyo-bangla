@@ -1,5 +1,11 @@
 import type { PaddingOptions } from 'maplibre-gl';
-import { PEEK_PX, PLACE_PEEK_DVH, SHEET_DVH } from '@/components/hud/sheetPhysics';
+import {
+  PEEK_PX,
+  PLACE_PEEK_CSS,
+  SHEET_DVH,
+  TALL_PEEK_DVH,
+  placePeekPx,
+} from '@/components/hud/sheetPhysics';
 import type { PanelDetent } from '@/store/useMapStore';
 
 export const V2_PANEL_WIDTH_DESKTOP = 400; // >= 1024px (SPEC.md §2.3)
@@ -13,6 +19,8 @@ export interface V2PanelInsetsInput {
   detent: PanelDetent;
   /** The panel on show is the district sheet, whose peek is a fixed height on phones. */
   districtOpen?: boolean;
+  /** The panel on show is a food or travel place, whose peek is floored to keep its actions in view. */
+  placeOpen?: boolean;
 }
 
 export interface V2PanelInsets {
@@ -36,6 +44,7 @@ export function computeV2PanelInsets({
   viewportHeight,
   detent,
   districtOpen,
+  placeOpen,
 }: V2PanelInsetsInput): V2PanelInsets {
   if (!panelOpen) {
     return {
@@ -58,18 +67,21 @@ export function computeV2PanelInsets({
     };
   }
 
-  // Mobile (<768px): bottom sheet detents (capped at half when height < 500px)
-  const effectiveDetent: PanelDetent =
-    viewportHeight < 500 && detent === 'full' ? 'half' : detent;
-  const fixed = effectiveDetent === 'peek' && districtOpen;
-  const dvh = effectiveDetent === 'peek' ? PLACE_PEEK_DVH : SHEET_DVH[effectiveDetent];
-  const sheetPx = fixed ? PEEK_PX : Math.round((viewportHeight * dvh) / 100);
+  // Mobile (<768px): bottom sheet detents
+  const [sheetPx, sheetCss] =
+    detent !== 'peek'
+      ? [Math.round((viewportHeight * SHEET_DVH[detent]) / 100), `${SHEET_DVH[detent]}dvh`]
+      : districtOpen
+        ? [PEEK_PX, `${PEEK_PX}px`]
+        : placeOpen
+          ? [placePeekPx(viewportHeight), PLACE_PEEK_CSS]
+          : [Math.round((viewportHeight * TALL_PEEK_DVH) / 100), `${TALL_PEEK_DVH}dvh`];
 
   return {
     panelInsetRightPx: 0,
     panelInsetRightCss: '0px',
     sheetInsetBottomPx: sheetPx,
-    sheetInsetBottomCss: fixed ? `${PEEK_PX}px` : `${dvh}dvh`,
+    sheetInsetBottomCss: sheetCss,
   };
 }
 
@@ -124,6 +136,8 @@ export interface V2PanelCameraState {
 export interface V2PanelCamera {
   /** The district panel is the one on show (minimized or not), not a place, story, alert or event. */
   districtOpen: boolean;
+  /** The food or travel place panel is the one on show. */
+  placeOpen: boolean;
   /** A panel or sheet covers part of the map. A minimized district panel does not count. */
   panelOpen: boolean;
   detent: PanelDetent;
@@ -134,16 +148,18 @@ export interface V2PanelCamera {
  * padding and the HUD has nothing left to correct after a fly or fit.
  */
 export function resolveV2PanelCamera(state: V2PanelCameraState): V2PanelCamera {
-  const sheetOpen =
-    state.selectedFoodPinId !== null ||
-    state.selectedTravelPinId !== null ||
+  // A story, alert or event panel is shown over a selected place
+  const storyOpen =
     state.selectedNewsPinId !== null ||
     state.selectedAlertId !== null ||
     state.activeDevelopingEventId !== null;
+  const placeSelected = state.selectedFoodPinId !== null || state.selectedTravelPinId !== null;
+  const sheetOpen = storyOpen || placeSelected;
   const districtOpen =
     state.panel.open && state.selectedDistrictCode !== null && !sheetOpen;
   return {
     districtOpen,
+    placeOpen: placeSelected && !storyOpen,
     panelOpen: sheetOpen || (districtOpen && !state.panel.minimized),
     detent: state.panel.detent,
   };

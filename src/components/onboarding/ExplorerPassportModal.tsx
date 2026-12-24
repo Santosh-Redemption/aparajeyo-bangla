@@ -548,7 +548,7 @@ export function ExplorerPassportModal() {
             </div>
 
             {/* Body */}
-            <div className="flex-1 overflow-y-auto px-4 py-3.5">
+            <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-3.5">
               {tab === 'passport' && (
                 <div className="flex flex-col gap-3.5">
                   <p className="text-xs text-[var(--hud-text-muted)]">
