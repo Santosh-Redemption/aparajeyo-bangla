@@ -9,7 +9,9 @@ import type { DevelopingEventMapView } from '@/store/useMapStore';
 import type { Language } from '@/types';
 
 /** Localized step count above which Crisis Mode replaces the classic numbered trail. */
-export const CRISIS_CLUSTER_THRESHOLD = 15;
+export const CRISIS_CLUSTER_THRESHOLD = 5;
+/** Coordinate proximity (degrees, ~1.5 km) that counts as overlapping pins in small events. */
+export const CRISIS_COLOCATED_EPS_DEG = 0.015;
 /** Minimum screen-space gap (px) enforced between every pair of circles/clusters. */
 export const CRISIS_MIN_GAP_PX = 14;
 /** MapLibre zoom at which the Heatmap auto-dissolves into Editorial Glass capsules. */
@@ -215,7 +217,8 @@ export function shouldUseCrisisClusterMode(
   void _selectedBstDate;
   void _eventMapView;
   if (!detail) return false;
-  let count = 0;
+  const seenCoords: Array<[number, number]> = [];
+  const epsSq = CRISIS_COLOCATED_EPS_DEG * CRISIS_COLOCATED_EPS_DEG;
   for (const item of detail.developments) {
     const { cluster } = item;
     if (
@@ -227,8 +230,13 @@ export function shouldUseCrisisClusterMode(
     }
     const [lng, lat] = cluster.coordinates;
     if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
-    count += 1;
-    if (count > CRISIS_CLUSTER_THRESHOLD) return true;
+    if (seenCoords.length >= CRISIS_CLUSTER_THRESHOLD) return true;
+    for (let i = 0; i < seenCoords.length; i++) {
+      const dx = seenCoords[i][0] - lng;
+      const dy = seenCoords[i][1] - lat;
+      if (dx * dx + dy * dy <= epsSq) return true;
+    }
+    seenCoords.push([lng, lat]);
   }
   return false;
 }

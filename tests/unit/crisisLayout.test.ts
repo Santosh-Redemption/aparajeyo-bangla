@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { DevelopingEventDetail, DevelopingEventDevelopmentItem } from '../../src/features/news';
 import {
   CRISIS_CLUSTER_THRESHOLD,
+  CRISIS_COLOCATED_EPS_DEG,
   computeCrisisCorridors,
   computeCrisisMilestones,
   computeZeroOverlapClusters,
@@ -89,6 +90,33 @@ function makeLargeCrisis(totalLocalized = 804): DevelopingEventDetail {
   };
 }
 
+function makeSpreadSmallEvent(totalLocalized: number): DevelopingEventDetail {
+  const developments: DevelopingEventDevelopmentItem[] = [];
+  for (let i = 0; i < totalLocalized; i++) {
+    const stepNo = i + 1;
+    developments.push({
+      step_no: stepNo,
+      day_number: 1,
+      bst_date: '2026-12-10',
+      cluster: {
+        ...MOCK_DEVELOPING_EVENT_DETAIL.developments[0].cluster,
+        id: `c-spread-${stepNo}`,
+        coordinates: [88.8 + i * 0.5, 22.5 + i * 0.35],
+        location_precision: 'Exact',
+        headline_en: `Spread update ${stepNo}`,
+        headline_bn: `বিচ্ছিন্ন আপডেট ${stepNo}`,
+      },
+    });
+  }
+  return {
+    ...MOCK_DEVELOPING_EVENT_DETAIL,
+    id: `e-spread-${totalLocalized}`,
+    cluster_count: developments.length,
+    distinct_bst_days: 1,
+    developments,
+  };
+}
+
 function makeProjector(zoom: number) {
   const scale = Math.pow(2, zoom) * 1.4;
   return (lng: number, lat: number): [number, number] => [
@@ -98,13 +126,46 @@ function makeProjector(zoom: number) {
 }
 
 describe('crisisLayout adaptive mode & zero-overlap engine', () => {
-  it('keeps small events in classic trail in both views and activates crisis mode above threshold', () => {
+  it('keeps small events in classic trail in both views and activates crisis mode above threshold or when pins overlap', () => {
     assert.equal(shouldUseCrisisClusterMode(MOCK_DEVELOPING_EVENT_DETAIL, null, 'editorial'), false);
     assert.equal(shouldUseCrisisClusterMode(MOCK_DEVELOPING_EVENT_DETAIL, null, 'heatmap'), false);
 
-    const large = makeLargeCrisis(CRISIS_CLUSTER_THRESHOLD + 1);
+    const spreadSmall = makeSpreadSmallEvent(CRISIS_CLUSTER_THRESHOLD);
+    assert.equal(shouldUseCrisisClusterMode(spreadSmall, null, 'editorial'), false);
+    assert.equal(shouldUseCrisisClusterMode(spreadSmall, null, 'heatmap'), false);
+
+    const large = makeSpreadSmallEvent(CRISIS_CLUSTER_THRESHOLD + 1);
     assert.equal(shouldUseCrisisClusterMode(large, null, 'editorial'), true);
     assert.equal(shouldUseCrisisClusterMode(large, null, 'heatmap'), true);
+
+    const colocated: DevelopingEventDetail = {
+      ...MOCK_DEVELOPING_EVENT_DETAIL,
+      id: 'e-colocated-2',
+      cluster_count: 2,
+      developments: [
+        {
+          ...MOCK_DEVELOPING_EVENT_DETAIL.developments[0],
+          cluster: {
+            ...MOCK_DEVELOPING_EVENT_DETAIL.developments[0].cluster,
+            id: 'c-coloc-1',
+            coordinates: [90.4111, 23.7115],
+            location_precision: 'Exact',
+          },
+        },
+        {
+          ...MOCK_DEVELOPING_EVENT_DETAIL.developments[0],
+          step_no: 2,
+          cluster: {
+            ...MOCK_DEVELOPING_EVENT_DETAIL.developments[0].cluster,
+            id: 'c-coloc-2',
+            coordinates: [90.4111 + CRISIS_COLOCATED_EPS_DEG * 0.5, 23.7115],
+            location_precision: 'Exact',
+          },
+        },
+      ],
+    };
+    assert.equal(shouldUseCrisisClusterMode(colocated, null, 'editorial'), true);
+    assert.equal(shouldUseCrisisClusterMode(colocated, null, 'heatmap'), true);
   });
 
   it('guarantees zero overlapping circles and zero overlapping capsules across zoom levels', () => {
@@ -418,7 +479,7 @@ describe('crisisLayout adaptive mode & zero-overlap engine', () => {
     assert.equal(shouldUseCrisisClusterMode(singleDay, '2026-12-28', 'editorial'), true);
     assert.equal(shouldUseCrisisClusterMode(singleDay, '2026-12-28', 'heatmap'), true);
 
-    const small = makeLargeCrisis(CRISIS_CLUSTER_THRESHOLD);
+    const small = makeSpreadSmallEvent(CRISIS_CLUSTER_THRESHOLD);
     assert.equal(shouldUseCrisisClusterMode(small, null, 'editorial'), false);
     assert.equal(shouldUseCrisisClusterMode(small, null, 'heatmap'), false);
   });

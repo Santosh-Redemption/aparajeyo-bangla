@@ -6,7 +6,7 @@ import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { ScrollRail } from '@/components/hud/primitives';
 import { cn } from '@/lib/utils';
-import { CRISIS_CLUSTER_THRESHOLD, getLocalizedEventSteps } from './crisisLayout';
+import { shouldUseCrisisClusterMode } from './crisisLayout';
 
 export function formatShortBstDate(bstDate: string, lang: 'en' | 'bn'): string {
   const parts = bstDate.split('-').map(Number);
@@ -143,7 +143,7 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
   }, [lens, activeDevelopingEventId, dayEntries.length, toggleReplay]);
 
   const showSparkbars = useMemo(
-    () => getLocalizedEventSteps(detail, null).length > CRISIS_CLUSTER_THRESHOLD,
+    () => shouldUseCrisisClusterMode(detail),
     [detail]
   );
 
