@@ -19,6 +19,8 @@ import { track } from '@/lib/analytics';
 import { IconButton, Popover } from '@/components/hud/primitives';
 import AlertBell from '@/components/hud/AlertBell';
 import CriticalAlertBanner from '@/components/hud/CriticalAlertBanner';
+import DevelopingMenu from '@/components/hud/DevelopingMenu';
+import { useActiveDevelopingEvents } from '@/components/hud/DevelopingEventsSection';
 import LensDock from '@/components/hud/LensDock';
 import LayersMenu from '@/components/hud/LayersMenu';
 import MapKeyV2, {
@@ -32,6 +34,7 @@ import {
   MAP_KEY_CONTROLS_GAP_PX,
   canShowBottomLeftMapKey,
   computeDesktopControlsTopPx,
+  computeLeftRailHeights,
   computeMapKeyMaxHeightPx,
   computeRankedListLeftPx,
   shouldAutoFoldDesktopScrubber,
@@ -163,13 +166,6 @@ export interface MapHudV2Props {
   dockSlot?: ReactNode;
 }
 
-/** Height of the full map control column (layers, zoom in/out, reset, location). */
-const MAP_CONTROLS_FULL_HEIGHT = 204;
-/** Height of the same column with the zoom buttons hidden. */
-const MAP_CONTROLS_COMPACT_HEIGHT = 132;
-/** The same two columns on phones, where the rail is slimmer. */
-const PHONE_CONTROLS_FULL_HEIGHT = 198;
-const PHONE_CONTROLS_COMPACT_HEIGHT = 122;
 /** Phones at least this tall lift the dock above the attribution toggle's 44px hit area. */
 const DOCK_LIFT_MIN_HEIGHT = 700;
 /** Vertical gap between neighbouring layers of the bottom stack. */
@@ -230,6 +226,7 @@ export default function MapHudV2({
 
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false);
+  const [developingOpen, setDevelopingOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [mapKeyOpen, setMapKeyOpen] = useState(true);
   const [mobileScrubberOpen, setMobileScrubberOpen] = useState(false);
@@ -371,6 +368,7 @@ export default function MapHudV2({
     setOverflowOpen(next);
     if (next) {
       setLayersOpen(false);
+      setDevelopingOpen(false);
       setBellOpen(false);
       setFoodMoreOpen(false);
       setTravelMoreOpen(false);
@@ -382,6 +380,19 @@ export default function MapHudV2({
     setLayersOpen(next);
     if (next) {
       setOverflowOpen(false);
+      setDevelopingOpen(false);
+      setBellOpen(false);
+      setFoodMoreOpen(false);
+      setTravelMoreOpen(false);
+      setAlertsMoreOpen(false);
+    }
+  };
+
+  const handleDevelopingChange = (next: boolean) => {
+    setDevelopingOpen(next);
+    if (next) {
+      setOverflowOpen(false);
+      setLayersOpen(false);
       setBellOpen(false);
       setFoodMoreOpen(false);
       setTravelMoreOpen(false);
@@ -394,6 +405,7 @@ export default function MapHudV2({
     if (next) {
       setOverflowOpen(false);
       setLayersOpen(false);
+      setDevelopingOpen(false);
       setFoodMoreOpen(false);
       setTravelMoreOpen(false);
       setAlertsMoreOpen(false);
@@ -405,6 +417,7 @@ export default function MapHudV2({
     if (next) {
       setOverflowOpen(false);
       setLayersOpen(false);
+      setDevelopingOpen(false);
       setBellOpen(false);
       setTravelMoreOpen(false);
       setAlertsMoreOpen(false);
@@ -416,6 +429,7 @@ export default function MapHudV2({
     if (next) {
       setOverflowOpen(false);
       setLayersOpen(false);
+      setDevelopingOpen(false);
       setBellOpen(false);
       setFoodMoreOpen(false);
       setAlertsMoreOpen(false);
@@ -427,6 +441,7 @@ export default function MapHudV2({
     if (next) {
       setOverflowOpen(false);
       setLayersOpen(false);
+      setDevelopingOpen(false);
       setBellOpen(false);
       setFoodMoreOpen(false);
       setTravelMoreOpen(false);
@@ -436,6 +451,7 @@ export default function MapHudV2({
   const handleLensSelect = () => {
     setOverflowOpen(false);
     setLayersOpen(false);
+    setDevelopingOpen(false);
     setBellOpen(false);
     setFoodMoreOpen(false);
     setTravelMoreOpen(false);
@@ -503,6 +519,7 @@ export default function MapHudV2({
       close: () => useProgressionStore.getState().setPassportOpen(false),
     },
     layers: { open: layersOpen, close: () => setLayersOpen(false) },
+    developing: { open: developingOpen, close: () => setDevelopingOpen(false) },
   });
 
   const navigateFromChat: Navigate = useCallback(
@@ -595,6 +612,7 @@ export default function MapHudV2({
   const hasOpenPopover =
     overflowOpen ||
     layersOpen ||
+    developingOpen ||
     bellOpen ||
     foodMoreOpen ||
     travelMoreOpen ||
@@ -609,6 +627,7 @@ export default function MapHudV2({
     onClosePopover: () => {
       setOverflowOpen(false);
       setLayersOpen(false);
+      setDevelopingOpen(false);
       setBellOpen(false);
       setFoodMoreOpen(false);
       setTravelMoreOpen(false);
@@ -823,11 +842,14 @@ export default function MapHudV2({
       setDesktopScrubberOverride(false);
     }
   };
+  const hasDevelopingEvents = useActiveDevelopingEvents().length > 0;
+  const { fullHeightPx: controlsFullHeight, compactHeightPx: controlsCompactHeight } =
+    computeLeftRailHeights({ isMobile, hasDevelopingEvents });
   const desktopKeyBottomPx = 16;
   const maxKeyRoomPx =
     viewport.height -
     (topColumnBottomPx + 8) -
-    MAP_CONTROLS_COMPACT_HEIGHT -
+    controlsCompactHeight -
     MAP_KEY_CONTROLS_GAP_PX -
     desktopKeyBottomPx;
   const mapKeyMaxHeightPx = computeMapKeyMaxHeightPx(viewport.height, maxKeyRoomPx);
@@ -896,10 +918,6 @@ export default function MapHudV2({
     BOTTOM_STACK_GAP -
     Math.max(bottomStackTopPx, isMobile && isPanelOpen ? insets.sheetInsetBottomPx : 0);
   const controlsFloorPx = Math.min(baseControlsFloorPx, desktopKeyFloorPx);
-  const controlsFullHeight = isMobile ? PHONE_CONTROLS_FULL_HEIGHT : MAP_CONTROLS_FULL_HEIGHT;
-  const controlsCompactHeight = isMobile
-    ? PHONE_CONTROLS_COMPACT_HEIGHT
-    : MAP_CONTROLS_COMPACT_HEIGHT;
   const controlsCentre = (height: number) =>
     Math.min(viewport.height / 2, controlsFloorPx - height / 2);
   const controlsOverlapColumn =
@@ -1260,23 +1278,27 @@ export default function MapHudV2({
         </div>
       )}
 
-      {/* Map controls zone (left edge: LayersMenu, +, −, reset, current location; nudges above expanded desktop key) */}
+      {/* Map controls zone (left edge: DevelopingMenu above MapControls; nudges above expanded desktop key) */}
       {showMobileControls && (
         <div
           data-hud-zone="map-controls"
-          className="pointer-events-auto fixed z-20 transition-[top,left] duration-[var(--motion-base)] ease-out"
+          className="pointer-events-auto fixed z-20 flex flex-col items-center gap-2 transition-[top,left] duration-[var(--motion-base)] ease-out max-md:gap-1.5"
           style={{
             left: 'max(var(--hud-left-rail-left), env(safe-area-inset-left, 0px))',
             top: `${controlsTopPx}px`,
           }}
         >
+          <DevelopingMenu
+            open={developingOpen}
+            onOpenChange={handleDevelopingChange}
+            isMobile={isMobile}
+          />
           <MapControls
             layersSlot={
               layersSlot ?? (
                 <LayersMenu
                   open={layersOpen}
                   onOpenChange={handleLayersChange}
-                  activeAlertCount={alertIssues.length}
                   alertsStatus={alertsStatus}
                   isMobile={isMobile}
                   showInlineMapKey={isMobile || !showDesktopMapKey}

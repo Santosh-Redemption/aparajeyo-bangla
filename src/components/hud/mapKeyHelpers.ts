@@ -15,6 +15,33 @@ export const MAP_KEY_COLLAPSED_HEIGHT_PX = 44;
 export const MAP_KEY_CONTROLS_GAP_PX = 12;
 export const MAP_KEY_BOTTOM_STACK_GAP_PX = 12;
 
+export const MAP_CONTROLS_FULL_HEIGHT_PX = 204;
+export const MAP_CONTROLS_COMPACT_HEIGHT_PX = 132;
+export const PHONE_CONTROLS_FULL_HEIGHT_PX = 198;
+export const PHONE_CONTROLS_COMPACT_HEIGHT_PX = 122;
+export const DEVELOPING_TRIGGER_SLOT_DESKTOP_PX = 52;
+export const DEVELOPING_TRIGGER_SLOT_MOBILE_PX = 44;
+
+export function computeLeftRailHeights({
+  isMobile,
+  hasDevelopingEvents,
+}: {
+  isMobile: boolean;
+  hasDevelopingEvents: boolean;
+}): { fullHeightPx: number; compactHeightPx: number } {
+  const baseFull = isMobile ? PHONE_CONTROLS_FULL_HEIGHT_PX : MAP_CONTROLS_FULL_HEIGHT_PX;
+  const baseCompact = isMobile ? PHONE_CONTROLS_COMPACT_HEIGHT_PX : MAP_CONTROLS_COMPACT_HEIGHT_PX;
+  const extra = hasDevelopingEvents
+    ? isMobile
+      ? DEVELOPING_TRIGGER_SLOT_MOBILE_PX
+      : DEVELOPING_TRIGGER_SLOT_DESKTOP_PX
+    : 0;
+  return {
+    fullHeightPx: baseFull + extra,
+    compactHeightPx: baseCompact + extra,
+  };
+}
+
 export interface ActiveMapKeyContext {
   lens: MapLens;
   overlays: MapOverlays;
