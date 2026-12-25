@@ -15,6 +15,7 @@ import {
   NEWS_CATEGORY_STYLE,
   NEWS_LOCATION_PRECISION_META,
   OUTLET_SCOPE_META,
+  getCorroborationMeta,
   type ArticleSource,
   type DevelopingEventDevelopmentItem,
   type DevelopingEventSummary,
@@ -27,6 +28,10 @@ import { useMapStore } from '@/store/useMapStore';
 import { formatStoryTime } from '@/components/map/banglaTime';
 import { cn } from '@/lib/utils';
 import { drawerCloseButtonClass, drawerHeaderClass } from './drawerShell';
+import {
+  formatCompactOutletCount,
+  normalizeCorroborationScore,
+} from './NewsPinDrawer';
 import { EVENT_PAGE_SIZE, paginateEventSteps } from '@/lib/eventPagination';
 
 export interface DevelopingEventDrawerProps {
@@ -608,9 +613,75 @@ export function DevelopingEventDrawer({
                             {isBn ? catMeta.label_bn : catMeta.label_en}
                           </span>
 
-                          <span className="font-medium tabular-nums">
-                            {reportedByLabel(cluster.sources, isBn ? 'bn' : 'en')}
-                          </span>
+                          {(() => {
+                            const lang = isBn ? 'bn' : 'en';
+                            const roundedScore = normalizeCorroborationScore(
+                              cluster.corroboration_index
+                            );
+                            const corrMeta = getCorroborationMeta(roundedScore);
+                            const isHighCorroboration =
+                              corrMeta.tone === 'emerald' || corrMeta.tone === 'deep_emerald';
+                            const scoreText = `${formatNumber(roundedScore, lang)}/${formatNumber(100, lang)}`;
+                            const baseTitle = isBn
+                              ? `সহ-প্রতিবেদন সূচক (CI): ${scoreText} (${corrMeta.label_bn})`
+                              : `Corroboration Index (CI): ${scoreText} (${corrMeta.label_en})`;
+                            const title =
+                              cluster.sources.length > 0
+                                ? `${baseTitle} — ${reportedByLabel(cluster.sources, lang)}`
+                                : baseTitle;
+                            const pillBorderClass = isHighCorroboration
+                              ? isDark
+                                ? 'border-emerald-400/35'
+                                : 'border-emerald-500/35'
+                              : isDark
+                              ? 'border-slate-700'
+                              : 'border-slate-300';
+                            const ciSegmentClass = isHighCorroboration
+                              ? isDark
+                                ? 'bg-emerald-500/18 text-emerald-300'
+                                : 'bg-emerald-500/12 text-emerald-700'
+                              : isDark
+                              ? 'bg-slate-800 text-slate-300'
+                              : 'bg-slate-100 text-slate-700';
+                            return (
+                              <span
+                                title={title}
+                                className={cn(
+                                  'inline-flex items-stretch rounded-full border overflow-hidden text-[10px] tabular-nums shrink-0',
+                                  pillBorderClass
+                                )}
+                              >
+                                <span
+                                  className={cn(
+                                    'inline-flex items-center gap-1 px-2 py-0.5 font-bold',
+                                    ciSegmentClass
+                                  )}
+                                >
+                                  <span className="sr-only">
+                                    {isBn ? 'সহ-প্রতিবেদন সূচক ' : 'Corroboration Index '}
+                                  </span>
+                                  <span aria-hidden="true" className="font-semibold tracking-wide opacity-80">
+                                    CI
+                                  </span>
+                                  <span>{scoreText}</span>
+                                </span>
+                                {cluster.sources.length > 0 && (
+                                  <span
+                                    className={cn(
+                                      'inline-flex items-center px-2 py-0.5 font-semibold border-l',
+                                      pillBorderClass,
+                                      isDark
+                                        ? 'bg-slate-900 text-slate-100'
+                                        : 'bg-white text-slate-800'
+                                    )}
+                                  >
+                                    <span className="sr-only">, </span>
+                                    {formatCompactOutletCount(cluster.sources, lang)}
+                                  </span>
+                                )}
+                              </span>
+                            );
+                          })()}
                         </div>
                       </div>
 

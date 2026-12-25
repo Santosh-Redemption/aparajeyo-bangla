@@ -16,7 +16,10 @@ import {
   NEWS_CATEGORY_STYLE,
   NEWS_LOCATION_PRECISION_META,
   OUTLET_SCOPE_META,
+  getCorroborationMeta,
   type ArticleSource,
+  type CoverageBreakdown,
+  type EventTimeConfidence,
   type NewsPinDetail,
 } from '@/features/news';
 import { getNewsService, getPortalClusterUrl, isNewsApiError } from '@/services/newsClient';
@@ -24,10 +27,11 @@ import { districtPcodeToSlug } from '@/lib/districtPcodes';
 import { serializeV2UrlSearch } from '@/lib/mapUrlState';
 import { renderSummaryWithCitations, safeHttpUrl } from '@/lib/newsCitations';
 import { NewsCategoryIcon } from '@/components/news/NewsCategoryIcon';
-import { latinCaps, reportedByLabel, t } from '@/i18n/map';
+import { formatNumber, latinCaps, reportedByLabel, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { formatStoryTime } from '@/components/map/banglaTime';
 import { cn } from '@/lib/utils';
+import type { Language } from '@/types';
 import {
   DRAWER_HEADER_ACTIONS_CLASS,
   drawerCloseButtonClass,
@@ -51,6 +55,89 @@ export function shouldFlyToNewsDetailCoords(
   detail: Pick<NewsPinDetail, 'coordinates' | 'location_precision'>
 ): boolean {
   return detail.location_precision !== 'National' && detail.coordinates !== null;
+}
+
+export function normalizeCorroborationScore(score: number): number {
+  if (!Number.isFinite(score)) return 0;
+  return Math.max(0, Math.min(100, Math.round(score)));
+}
+
+export function formatCompactOutletCount(
+  sources: readonly { outlet_id: string }[],
+  language: Language
+): string {
+  const count = new Set(sources.map((s) => s.outlet_id)).size;
+  if (language === 'bn') {
+    return `${formatNumber(count, 'bn')} সূত্র`;
+  }
+  return `${count} ${count === 1 ? 'outlet' : 'outlets'}`;
+}
+
+export function formatCoverageSummary(
+  breakdown: CoverageBreakdown,
+  language: Language
+): string {
+  const isBangla = language === 'bn';
+  const parts: string[] = [];
+  if (breakdown.international_count > 0) {
+    const label = isBangla
+      ? OUTLET_SCOPE_META.international.short_bn
+      : OUTLET_SCOPE_META.international.short_en;
+    parts.push(`${label}: ${formatNumber(breakdown.international_count, language)}`);
+  }
+  if (breakdown.national_count > 0) {
+    const label = isBangla
+      ? OUTLET_SCOPE_META.national.short_bn
+      : OUTLET_SCOPE_META.national.short_en;
+    parts.push(`${label}: ${formatNumber(breakdown.national_count, language)}`);
+  }
+  if (breakdown.local_count > 0) {
+    const label = isBangla
+      ? OUTLET_SCOPE_META.local.short_bn
+      : OUTLET_SCOPE_META.local.short_en;
+    parts.push(`${label}: ${formatNumber(breakdown.local_count, language)}`);
+  }
+  parts.push(
+    `${formatNumber(breakdown.unique_original_count, language)} ${isBangla ? 'মূল' : 'original'}`
+  );
+  if (breakdown.syndicated_duplicate_count > 0) {
+    parts.push(
+      `+${formatNumber(breakdown.syndicated_duplicate_count, language)} ${isBangla ? 'সিন্ডিকেটেড' : 'syndicated'}`
+    );
+  }
+  return parts.join(' · ');
+}
+
+export function getEventTimeConfidenceMeta(
+  confidence: EventTimeConfidence,
+  language: Language
+): { label: string; hint: string; isUncertain: boolean } {
+  const isBangla = language === 'bn';
+  if (confidence === 'high') {
+    return {
+      label: isBangla ? 'উচ্চ' : 'High',
+      hint: isBangla
+        ? 'প্রতিবেদনে ঘটনার নির্দিষ্ট সময় উল্লেখ রয়েছে।'
+        : 'Event time stated in source reporting.',
+      isUncertain: false,
+    };
+  }
+  if (confidence === 'medium') {
+    return {
+      label: isBangla ? 'মাঝারি' : 'Medium',
+      hint: isBangla
+        ? 'প্রতিবেদনে আনুমানিক সময়ের উল্লেখ রয়েছে।'
+        : 'Approximate event time mentioned in reporting.',
+      isUncertain: true,
+    };
+  }
+  return {
+    label: isBangla ? 'আনুমানিক' : 'Fallback',
+    hint: isBangla
+      ? 'ঘটনার নির্দিষ্ট সময় না থাকায় প্রকাশের সময় দেখানো হয়েছে।'
+      : 'Exact event time not stated; using publish time.',
+    isUncertain: true,
+  };
 }
 
 export function buildNewsPinShareUrl(
@@ -137,17 +224,51 @@ export function NewsPinDrawer({
     detail: NewsPinDetail | null;
     error: DetailErrorState | null;
   } | null>(null);
-  const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedLinkPinId, setCopiedLinkPinId] = useState<string | null>(null);
   const [retrySeq, setRetrySeq] = useState(0);
+  const [expandedTimePinId, setExpandedTimePinId] = useState<string | null>(null);
+  const [highlightedSourcesPinId, setHighlightedSourcesPinId] = useState<string | null>(null);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sourcesSectionRef = useRef<HTMLDivElement | null>(null);
+  const activePinIdRef = useRef<string | null>(selectedNewsPinId);
 
   useEffect(() => {
+    activePinIdRef.current = selectedNewsPinId;
     return () => {
+      activePinIdRef.current = null;
       if (copiedTimerRef.current !== null) {
         clearTimeout(copiedTimerRef.current);
         copiedTimerRef.current = null;
       }
+      if (highlightTimerRef.current !== null) {
+        clearTimeout(highlightTimerRef.current);
+        highlightTimerRef.current = null;
+      }
+      setCopiedLinkPinId(null);
+      setHighlightedSourcesPinId(null);
     };
+  }, [selectedNewsPinId]);
+
+  const handleJumpToSources = useCallback(() => {
+    const el = sourcesSectionRef.current;
+    if (!el || !selectedNewsPinId) return;
+    const pinId = selectedNewsPinId;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    el.scrollIntoView({
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      block: 'start',
+    });
+    setHighlightedSourcesPinId(pinId);
+    if (highlightTimerRef.current !== null) {
+      clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = setTimeout(() => {
+      highlightTimerRef.current = null;
+      setHighlightedSourcesPinId((cur) => (cur === pinId ? null : cur));
+    }, 900);
   }, [selectedNewsPinId]);
 
   const cachedNationalDetail = useMemo(
@@ -269,9 +390,11 @@ export function NewsPinDrawer({
 
   const handleCopyDeepLink = async () => {
     if (!detail || typeof window === 'undefined') return;
+    const pinId = detail.id;
+    const requestedPinId = selectedNewsPinId;
     const shareLens: 'news' | 'travel' = lens === 'travel' ? 'travel' : 'news';
     const absolute = buildNewsPinShareUrl(window.location.origin, {
-      pinId: detail.id,
+      pinId,
       lens: shareLens,
       date: newsDate,
       timeMinute: newsScrubberMinute,
@@ -279,15 +402,18 @@ export function NewsPinDrawer({
     });
     try {
       await navigator.clipboard.writeText(absolute);
-      setCopiedLink(true);
+      if (activePinIdRef.current !== requestedPinId) return;
+      setCopiedLinkPinId(pinId);
       if (copiedTimerRef.current !== null) {
         clearTimeout(copiedTimerRef.current);
       }
       copiedTimerRef.current = setTimeout(() => {
         copiedTimerRef.current = null;
-        setCopiedLink(false);
+        if (activePinIdRef.current !== requestedPinId) return;
+        setCopiedLinkPinId((cur) => (cur === pinId ? null : cur));
       }, 1800);
     } catch {
+      if (activePinIdRef.current !== requestedPinId) return;
       const parsedUrl = new URL(absolute);
       window.history.replaceState(
         window.history.state,
@@ -323,6 +449,24 @@ export function NewsPinDrawer({
     ? NEWS_CATEGORY_STYLE[detail.category] ?? NEWS_CATEGORY_STYLE.other
     : null;
   const precMeta = detail ? NEWS_LOCATION_PRECISION_META[detail.location_precision] : null;
+  const roundedCorrScore = detail
+    ? normalizeCorroborationScore(detail.corroboration_index)
+    : 0;
+  const corrMeta = detail ? getCorroborationMeta(roundedCorrScore) : null;
+  const isHighCorroboration =
+    corrMeta?.tone === 'emerald' || corrMeta?.tone === 'deep_emerald';
+  const timeConfMeta = detail
+    ? getEventTimeConfidenceMeta(detail.event_time_confidence, language)
+    : null;
+  const copiedLink = Boolean(detail && copiedLinkPinId === detail.id);
+  const sourcesHighlighted = Boolean(detail && highlightedSourcesPinId === detail.id);
+  const timeNoteOpen = Boolean(detail && expandedTimePinId === detail.id);
+  const corrScoreText = detail
+    ? `${formatNumber(roundedCorrScore, language)}/${formatNumber(100, language)}`
+    : '';
+  const coverageSummary = detail
+    ? formatCoverageSummary(detail.coverage_breakdown, language)
+    : '';
   const portalHref =
     safeHttpUrl(detail?.portal_url) ?? (detail ? safeHttpUrl(getPortalClusterUrl(detail.id)) : null);
 
@@ -362,40 +506,54 @@ export function NewsPinDrawer({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Header */}
-      <div
-        data-sheet-drag
-        className={cn('flex items-start justify-between gap-3', drawerHeaderClass(isDark))}
-      >
-        <div className="min-w-0 flex-1">
-          {loading && (
-            <h2
-              id={headingId}
-              tabIndex={-1}
-              className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 focus:outline-none"
-            >
-              {t('news.loadingStory', language)}
-            </h2>
-          )}
+      <div data-sheet-drag className={drawerHeaderClass(isDark)}>
+        {!detail ? (
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              {loading && (
+                <h2
+                  id={headingId}
+                  tabIndex={-1}
+                  className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 focus:outline-none"
+                >
+                  {t('news.loadingStory', language)}
+                </h2>
+              )}
 
-          {!loading && error && !detail && (
-            <h2
-              id={headingId}
-              tabIndex={-1}
-              className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 focus:outline-none"
-            >
-              {error.kind === 'not_found'
-                ? isBangla
-                  ? 'সংবাদটি পাওয়া যায়নি'
-                  : 'Story not found'
-                : isBangla
-                ? 'সংবাদ সার্ভিস অনুপলব্ধ'
-                : 'News service unavailable'}
-            </h2>
-          )}
+              {!loading && error && (
+                <h2
+                  id={headingId}
+                  tabIndex={-1}
+                  className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 focus:outline-none"
+                >
+                  {error.kind === 'not_found'
+                    ? isBangla
+                      ? 'সংবাদটি পাওয়া যায়নি'
+                      : 'Story not found'
+                    : isBangla
+                    ? 'সংবাদ সার্ভিস অনুপলব্ধ'
+                    : 'News service unavailable'}
+                </h2>
+              )}
+            </div>
 
-          {detail && (
-            <>
-              <div className="flex items-center gap-2 flex-wrap mb-2 text-[11px]">
+            <div className={DRAWER_HEADER_ACTIONS_CLASS}>
+              <button
+                type="button"
+                data-drawer-close
+                onClick={handleClose}
+                className={drawerCloseButtonClass(isDark)}
+                aria-label={t('drawer.close', language)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Row 1: Eyebrow + Actions */}
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-x-2 gap-y-1 flex-wrap min-w-0 text-[11px]">
                 {catStyle && (
                   <span className="inline-flex items-center gap-1.5 font-bold text-[var(--hud-text)]">
                     <NewsCategoryIcon
@@ -429,32 +587,117 @@ export function NewsPinDrawer({
                     </span>
                   </span>
                 )}
+
+                {timeConfMeta && (
+                  <>
+                    <span aria-hidden="true" className="text-slate-400 dark:text-slate-500">
+                      ·
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedTimePinId((cur) => (cur === detail.id ? null : detail.id))
+                      }
+                      aria-expanded={timeNoteOpen}
+                      aria-controls={timeNoteOpen ? 'news-time-confidence-note' : undefined}
+                      title={`${formatStoryTime(detail.event_time, language)} — ${isBangla ? 'সময়ের নিশ্চয়তা' : 'Time confidence'}: ${timeConfMeta.label}. ${timeConfMeta.hint}`}
+                      className={cn(
+                        'inline-flex items-center gap-1 text-[11px] font-medium tabular-nums text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors duration-[var(--motion-fast)] cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                        timeConfMeta.isUncertain && 'underline decoration-dotted underline-offset-2'
+                      )}
+                    >
+                      <Clock size={11} className="shrink-0" aria-hidden="true" />
+                      <span>{formatStoryTime(detail.event_time, language, { zone: false })}</span>
+                    </button>
+                  </>
+                )}
               </div>
 
-              <h2
-                id={headingId}
-                tabIndex={-1}
-                className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-snug focus:outline-none"
+              <div className={DRAWER_HEADER_ACTIONS_CLASS}>
+                <button
+                  type="button"
+                  onClick={handleCopyDeepLink}
+                  title={isBangla ? 'লিংক কপি করুন' : 'Copy share link'}
+                  aria-label={isBangla ? 'লিংক কপি করুন' : 'Copy share link'}
+                  className={cn(
+                    'flex h-11 min-w-11 px-3 items-center justify-center gap-1 rounded-xl text-xs font-medium transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                    isDark
+                      ? 'text-slate-300 hover:text-white hover:bg-slate-800'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  )}
+                >
+                  {copiedLink ? <Check size={14} className="text-emerald-500" /> : <Share2 size={14} />}
+                  <span>{copiedLink ? (isBangla ? 'কপি হয়েছে' : 'Copied') : ''}</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-drawer-close
+                  onClick={handleClose}
+                  className={drawerCloseButtonClass(isDark)}
+                  aria-label={t('drawer.close', language)}
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            {timeNoteOpen && timeConfMeta && (
+              <div
+                id="news-time-confidence-note"
+                className={cn(
+                  'mt-2 rounded-lg border px-2.5 py-1.5 text-[11px] leading-snug text-slate-600 dark:text-slate-300',
+                  isDark
+                    ? 'bg-slate-900/70 border-slate-800'
+                    : 'bg-slate-50 border-slate-200'
+                )}
               >
-                {primaryHeadline}
-              </h2>
+                <span className="font-semibold text-slate-800 dark:text-slate-100">
+                  {isBangla ? 'সময়ের নিশ্চয়তা:' : 'Time confidence:'} {timeConfMeta.label}
+                </span>
+                <span aria-hidden="true"> · </span>
+                {detail.event_time_evidence?.trim() ? (
+                  <span className="italic">&ldquo;{detail.event_time_evidence.trim()}&rdquo;</span>
+                ) : (
+                  <span>{timeConfMeta.hint}</span>
+                )}
+                <span aria-hidden="true"> · </span>
+                <span className="tabular-nums text-slate-500 dark:text-slate-400">
+                  {formatStoryTime(detail.event_time, language)}
+                </span>
+              </div>
+            )}
 
-              {secondaryHeadline && (
-                <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400 leading-snug">
-                  {secondaryHeadline}
-                </p>
-              )}
+            {/* Row 2: Full-width headline & secondary headline */}
+            <h2
+              id={headingId}
+              tabIndex={-1}
+              className="mt-2 text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-snug focus:outline-none"
+            >
+              {primaryHeadline}
+            </h2>
 
-              <div className="mt-2.5 flex items-center gap-2 flex-wrap text-xs text-slate-600 dark:text-slate-400">
-                <span className="inline-flex items-center gap-1 font-medium">
-                  <MapPin size={12} className="shrink-0 text-[var(--hud-text-muted)]" />
-                  <span>{locationLabel || (isBangla ? 'বাংলাদেশ' : 'Bangladesh')}</span>
+            {secondaryHeadline && (
+              <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400 leading-snug">
+                {secondaryHeadline}
+              </p>
+            )}
+
+            {/* Row 3: Single-row Location + Variant 3 CI Pill */}
+            <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                <MapPin size={12} className="shrink-0 text-[var(--hud-text-muted)]" />
+                <span
+                  className="truncate font-medium"
+                  title={locationLabel || (isBangla ? 'বাংলাদেশ' : 'Bangladesh')}
+                >
+                  {locationLabel || (isBangla ? 'বাংলাদেশ' : 'Bangladesh')}
                 </span>
                 {precMeta && (
                   <span
                     title={isBangla ? precMeta.hint_bn : precMeta.hint_en}
                     className={cn(
-                      'px-2 py-0.5 rounded-md text-[10px] font-semibold border',
+                      'px-1.5 py-0.5 rounded-md text-[10px] font-semibold border shrink-0 whitespace-nowrap',
                       isDark
                         ? 'bg-slate-900 border-slate-700 text-slate-300'
                         : 'bg-slate-100 border-slate-200 text-slate-700'
@@ -465,44 +708,107 @@ export function NewsPinDrawer({
                 )}
               </div>
 
-              {detail.resolved_landmark && (
-                <p className="mt-1 text-[11px] font-medium text-[var(--hud-text-muted)]">
-                  {detail.resolved_landmark}
-                </p>
-              )}
-            </>
-          )}
-        </div>
+              {corrMeta &&
+                (() => {
+                  const pillBorderClass = isHighCorroboration
+                    ? isDark
+                      ? 'border-emerald-400/35'
+                      : 'border-emerald-500/35'
+                    : isDark
+                    ? 'border-slate-700'
+                    : 'border-slate-300';
+                  const ciSegmentClass = isHighCorroboration
+                    ? isDark
+                      ? 'bg-emerald-500/18 text-emerald-300'
+                      : 'bg-emerald-500/12 text-emerald-700'
+                    : isDark
+                    ? 'bg-slate-800 text-slate-300'
+                    : 'bg-slate-100 text-slate-700';
+                  const rightSurfaceClass = isDark
+                    ? 'bg-slate-900 text-slate-100'
+                    : 'bg-white text-slate-800';
 
-        <div className={DRAWER_HEADER_ACTIONS_CLASS}>
-          {detail && (
-            <button
-              type="button"
-              onClick={handleCopyDeepLink}
-              title={isBangla ? 'লিংক কপি করুন' : 'Copy share link'}
-              aria-label={isBangla ? 'লিংক কপি করুন' : 'Copy share link'}
-              className={cn(
-                'flex h-11 min-w-11 px-3 items-center justify-center gap-1 rounded-xl text-xs font-medium transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
-                isDark
-                  ? 'text-slate-300 hover:text-white hover:bg-slate-800'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              )}
-            >
-              {copiedLink ? <Check size={14} className="text-emerald-500" /> : <Share2 size={14} />}
-              <span>{copiedLink ? (isBangla ? 'কপি হয়েছে' : 'Copied') : ''}</span>
-            </button>
-          )}
+                  if (detail.sources.length > 0) {
+                    return (
+                      <button
+                        type="button"
+                        onClick={handleJumpToSources}
+                        title={
+                          isBangla
+                            ? `সহ-প্রতিবেদন সূচক (CI): ${corrScoreText} (${corrMeta.label_bn}) — ${reportedByLabel(detail.sources, language)}। সংবাদ সূত্রসমূহে যান`
+                            : `Corroboration Index (CI): ${corrScoreText} (${corrMeta.label_en}) — ${reportedByLabel(detail.sources, language)}. Jump to Publisher Sources`
+                        }
+                        aria-label={
+                          isBangla
+                            ? `সহ-প্রতিবেদন সূচক (CI) ${corrScoreText} (${corrMeta.label_bn}), ${reportedByLabel(detail.sources, language)}। সংবাদ সূত্রসমূহে যান`
+                            : `Corroboration Index (CI) ${corrScoreText} (${corrMeta.label_en}), ${reportedByLabel(detail.sources, language)}. Jump to Publisher Sources`
+                        }
+                        className={cn(
+                          'group inline-flex items-stretch rounded-full border overflow-hidden text-[10px] tabular-nums transition-colors duration-[var(--motion-fast)] cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                          pillBorderClass
+                        )}
+                      >
+                        <span className={cn('inline-flex items-center gap-1 px-2 py-0.5 font-bold', ciSegmentClass)}>
+                          <span className="font-semibold tracking-wide opacity-80">CI</span>
+                          <span>{corrScoreText}</span>
+                        </span>
+                        <span
+                          className={cn(
+                            'inline-flex items-center px-2 py-0.5 font-semibold border-l transition-colors duration-[var(--motion-fast)] group-hover:underline underline-offset-2',
+                            pillBorderClass,
+                            rightSurfaceClass,
+                            isDark ? 'group-hover:bg-slate-800' : 'group-hover:bg-slate-100'
+                          )}
+                        >
+                          {formatCompactOutletCount(detail.sources, language)}
+                        </span>
+                      </button>
+                    );
+                  }
 
-          <button
-            type="button"
-            data-drawer-close
-            onClick={handleClose}
-            className={drawerCloseButtonClass(isDark)}
-            aria-label={t('drawer.close', language)}
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
+                  return (
+                    <span
+                      title={
+                        isBangla
+                          ? `সহ-প্রতিবেদন সূচক (CI): ${corrScoreText} (${corrMeta.label_bn})`
+                          : `Corroboration Index (CI): ${corrScoreText} (${corrMeta.label_en})`
+                      }
+                      className={cn(
+                        'inline-flex items-stretch rounded-full border overflow-hidden text-[10px] tabular-nums shrink-0 whitespace-nowrap',
+                        pillBorderClass
+                      )}
+                    >
+                      <span className={cn('inline-flex items-center gap-1 px-2 py-0.5 font-bold', ciSegmentClass)}>
+                        <span className="sr-only">
+                          {isBangla ? 'সহ-প্রতিবেদন সূচক ' : 'Corroboration Index '}
+                        </span>
+                        <span aria-hidden="true" className="font-semibold tracking-wide opacity-80">
+                          CI
+                        </span>
+                        <span>{corrScoreText}</span>
+                      </span>
+                      <span
+                        className={cn(
+                          'inline-flex items-center px-2 py-0.5 font-semibold border-l',
+                          pillBorderClass,
+                          rightSurfaceClass
+                        )}
+                      >
+                        <span className="sr-only">, </span>
+                        {isBangla ? corrMeta.label_bn : corrMeta.label_en}
+                      </span>
+                    </span>
+                  );
+                })()}
+            </div>
+
+            {detail.resolved_landmark && (
+              <p className="mt-1 text-[11px] font-medium text-[var(--hud-text-muted)]">
+                {detail.resolved_landmark}
+              </p>
+            )}
+          </>
+        )}
       </div>
 
       {/* Scrollable Content */}
@@ -543,81 +849,6 @@ export function NewsPinDrawer({
 
           {detail && (
             <>
-              {/* Who reported it & when */}
-              <div
-                className={cn(
-                  'rounded-xl border p-3.5 space-y-2.5',
-                  isDark
-                    ? 'bg-slate-900/70 border-slate-800'
-                    : 'bg-slate-50 border-slate-200'
-                )}
-              >
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="inline-flex items-center gap-2 text-xs font-bold tabular-nums">
-                    <Newspaper size={16} className="text-[var(--hud-text-muted)]" aria-hidden="true" />
-                    {reportedByLabel(detail.sources, language)}
-                  </span>
-
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    <Clock size={12} className="shrink-0" />
-                    <span>{formatStoryTime(detail.event_time, language)}</span>
-                  </div>
-                </div>
-
-                {/* Coverage Breakdown */}
-                <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
-                  {detail.coverage_breakdown.international_count > 0 && (
-                    <span className={cn('px-2 py-0.5 rounded', OUTLET_SCOPE_META.international.badgeClass)}>
-                      {isBangla
-                        ? OUTLET_SCOPE_META.international.short_bn
-                        : OUTLET_SCOPE_META.international.short_en}
-                      : {detail.coverage_breakdown.international_count}
-                    </span>
-                  )}
-                  {detail.coverage_breakdown.national_count > 0 && (
-                    <span className={cn('px-2 py-0.5 rounded', OUTLET_SCOPE_META.national.badgeClass)}>
-                      {isBangla
-                        ? OUTLET_SCOPE_META.national.short_bn
-                        : OUTLET_SCOPE_META.national.short_en}
-                      : {detail.coverage_breakdown.national_count}
-                    </span>
-                  )}
-                  {detail.coverage_breakdown.local_count > 0 && (
-                    <span className={cn('px-2 py-0.5 rounded', OUTLET_SCOPE_META.local.badgeClass)}>
-                      {isBangla
-                        ? OUTLET_SCOPE_META.local.short_bn
-                        : OUTLET_SCOPE_META.local.short_en}
-                      : {detail.coverage_breakdown.local_count}
-                    </span>
-                  )}
-                  <span className="px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                    {detail.coverage_breakdown.unique_original_count}{' '}
-                    {isBangla ? 'মূল প্রতিবেদন' : 'original'}
-                  </span>
-                  {detail.coverage_breakdown.syndicated_duplicate_count > 0 && (
-                    <span className="px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
-                      +{detail.coverage_breakdown.syndicated_duplicate_count}{' '}
-                      {isBangla ? 'সিন্ডিকেটেড' : 'syndicated'}
-                    </span>
-                  )}
-                </div>
-
-                {/* Event Time Confidence & v2.1 Verbatim Evidence */}
-                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 pt-0.5 border-t border-slate-200/70 dark:border-slate-800/70">
-                  <span>
-                    {isBangla ? 'সময়ের নিশ্চয়তা:' : 'Time confidence:'}{' '}
-                    <strong className="text-slate-700 dark:text-slate-200 capitalize">
-                      {detail.event_time_confidence}
-                    </strong>
-                  </span>
-                  {detail.event_time_evidence && (
-                    <span className="italic truncate max-w-[200px]" title={detail.event_time_evidence}>
-                      &ldquo;{detail.event_time_evidence}&rdquo;
-                    </span>
-                  )}
-                </div>
-              </div>
-
               {/* Bilingual Summary with Clickable [Outlet] Citations */}
               {summary && (
                 <div className="space-y-1.5">
@@ -695,13 +926,24 @@ export function NewsPinDrawer({
 
               {/* Outbound Publisher Sources */}
               {detail.sources.length > 0 && (
-                <div className="space-y-2.5">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    <Newspaper size={13} className="text-[var(--hud-text-muted)]" />
-                    <span>
-                      {isBangla
-                        ? `সংবাদ সূত্রসমূহ (${detail.sources.length})`
-                        : `Publisher Sources (${detail.sources.length})`}
+                <div
+                  ref={sourcesSectionRef}
+                  className={cn(
+                    'space-y-2.5 transition-shadow duration-300 motion-reduce:transition-none',
+                    sourcesHighlighted && 'ring-2 ring-[var(--map-brand)]/40 rounded-xl p-1.5 -m-1.5'
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <Newspaper size={13} className="text-[var(--hud-text-muted)]" />
+                      <span>
+                        {isBangla
+                          ? `সংবাদ সূত্রসমূহ (${formatNumber(detail.sources.length, 'bn')})`
+                          : `Publisher Sources (${detail.sources.length})`}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+                      {coverageSummary}
                     </span>
                   </div>
                   <div className="space-y-2">

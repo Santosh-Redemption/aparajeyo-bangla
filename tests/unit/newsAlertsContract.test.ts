@@ -27,6 +27,10 @@ import {
 } from '../../src/features/news';
 import {
   buildNewsPinShareUrl,
+  formatCompactOutletCount,
+  formatCoverageSummary,
+  getEventTimeConfidenceMeta,
+  normalizeCorroborationScore,
   shouldFlyToNewsDetailCoords,
   stripStoryQueryParams,
 } from '../../src/components/drawer/NewsPinDrawer';
@@ -559,5 +563,85 @@ describe('NewsPinDrawer URL and fly-to helpers', () => {
       }),
       true
     );
+  });
+
+  it('formatCompactOutletCount deduplicates outlets and formats en/bn counts', () => {
+    const one = [{ outlet_id: 'dhaka-post' }];
+    const deduped = [
+      { outlet_id: 'prothom-alo' },
+      { outlet_id: 'daily-star' },
+      { outlet_id: 'prothom-alo' },
+    ];
+    assert.equal(formatCompactOutletCount(one, 'en'), '1 outlet');
+    assert.equal(formatCompactOutletCount(deduped, 'en'), '2 outlets');
+    assert.equal(formatCompactOutletCount(one, 'bn'), '১ সূত্র');
+    assert.equal(formatCompactOutletCount(deduped, 'bn'), '২ সূত্র');
+  });
+
+  it('formatCoverageSummary formats single-scope, multi-scope with wire duplicates, and bn digits', () => {
+    assert.equal(
+      formatCoverageSummary(
+        {
+          international_count: 0,
+          national_count: 1,
+          local_count: 0,
+          unique_original_count: 1,
+          syndicated_duplicate_count: 0,
+        },
+        'en'
+      ),
+      'National: 1 · 1 original'
+    );
+    assert.equal(
+      formatCoverageSummary(
+        {
+          international_count: 1,
+          national_count: 3,
+          local_count: 2,
+          unique_original_count: 5,
+          syndicated_duplicate_count: 1,
+        },
+        'en'
+      ),
+      'Intl: 1 · National: 3 · Local: 2 · 5 original · +1 syndicated'
+    );
+    assert.equal(
+      formatCoverageSummary(
+        {
+          international_count: 0,
+          national_count: 2,
+          local_count: 1,
+          unique_original_count: 3,
+          syndicated_duplicate_count: 1,
+        },
+        'bn'
+      ),
+      'জাতীয়: ২ · স্থানীয়: ১ · ৩ মূল · +১ সিন্ডিকেটেড'
+    );
+  });
+
+  it('getEventTimeConfidenceMeta flags medium and fallback as uncertain with bilingual labels', () => {
+    const highEn = getEventTimeConfidenceMeta('high', 'en');
+    const medEn = getEventTimeConfidenceMeta('medium', 'en');
+    const fbEn = getEventTimeConfidenceMeta('fallback', 'en');
+    const fbBn = getEventTimeConfidenceMeta('fallback', 'bn');
+
+    assert.equal(highEn.isUncertain, false);
+    assert.equal(highEn.label, 'High');
+    assert.equal(medEn.isUncertain, true);
+    assert.equal(medEn.label, 'Medium');
+    assert.equal(fbEn.isUncertain, true);
+    assert.equal(fbEn.label, 'Fallback');
+    assert.equal(fbBn.isUncertain, true);
+    assert.equal(fbBn.label, 'আনুমানিক');
+  });
+
+  it('normalizeCorroborationScore rounds, clamps, and guards non-finite values', () => {
+    assert.equal(normalizeCorroborationScore(49.6), 50);
+    assert.equal(normalizeCorroborationScore(69.5), 70);
+    assert.equal(normalizeCorroborationScore(84.5), 85);
+    assert.equal(normalizeCorroborationScore(-12), 0);
+    assert.equal(normalizeCorroborationScore(130), 100);
+    assert.equal(normalizeCorroborationScore(Number.NaN), 0);
   });
 });
