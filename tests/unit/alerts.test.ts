@@ -167,7 +167,7 @@ describe('Alert severity ordering, glyphs, and escalation (Chunk 9)', () => {
 });
 
 describe('Map alert layer specs', () => {
-  it('emits alert outlines and badges without v1 districts-fill or priority-beacons layers', () => {
+  it('emits alert outlines without v1 districts-fill, priority-beacons, or district alert badge layers', () => {
     const baseCtx = {
       theme: 'light' as const,
       language: 'en' as const,

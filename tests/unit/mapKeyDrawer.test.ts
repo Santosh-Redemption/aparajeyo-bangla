@@ -5,7 +5,9 @@ import {
   computeDesktopControlsTopPx,
   computeLeftRailOffsetPx,
   computeMapKeyMaxHeightPx,
+  computeRankedListLeftPx,
   hasActiveMapKey,
+  shouldLiftMapKeyAboveBottomStack,
 } from '../../src/components/hud/mapKeyHelpers';
 
 describe('MapKeyV2 lower-left 1/4 drawer helpers and layout contracts', () => {
@@ -122,11 +124,112 @@ describe('MapKeyV2 lower-left 1/4 drawer helpers and layout contracts', () => {
     );
   });
 
-  it('caps expanded desktop Map Key at ~25% viewport height with a 160px floor', () => {
+  it('caps expanded desktop Map Key at ~25% viewport height with 160px floor and short-screen clamp', () => {
     assert.equal(computeMapKeyMaxHeightPx(900), 225);
     assert.equal(computeMapKeyMaxHeightPx(768), 192);
     assert.equal(computeMapKeyMaxHeightPx(640), 160);
     assert.equal(computeMapKeyMaxHeightPx(500), 160);
+    // Clamps below 160px on short tablet viewports so controls never overlap the key
+    assert.equal(computeMapKeyMaxHeightPx(560, 130), 130);
+    // Preserves compact minimum floor (88px) for extreme heights
+    assert.equal(computeMapKeyMaxHeightPx(400, 40), 88);
+  });
+
+  it('shifts ranked Food/Travel lists past the expanded lower-left Map Key', () => {
+    assert.equal(
+      computeRankedListLeftPx({
+        isMobile: false,
+        hasKey: true,
+        drawerExpanded: true,
+        gutterPx: 16,
+      }),
+      268
+    );
+    assert.equal(
+      computeRankedListLeftPx({
+        isMobile: false,
+        hasKey: true,
+        drawerExpanded: false,
+        gutterPx: 16,
+      }),
+      72
+    );
+    assert.equal(
+      computeRankedListLeftPx({
+        isMobile: false,
+        hasKey: false,
+        drawerExpanded: true,
+        gutterPx: 16,
+      }),
+      72
+    );
+    assert.equal(
+      computeRankedListLeftPx({
+        isMobile: true,
+        hasKey: true,
+        drawerExpanded: true,
+        gutterPx: 12,
+      }),
+      68
+    );
+  });
+
+  it('lifts desktop Map Key above the bottom stack whenever centered dock/bar would collide', () => {
+    // 1440px desktop News, no panel: bar starts at (1440-560)/2 = 440 >= 268 -> stays at bottom:16
+    assert.equal(
+      shouldLiftMapKeyAboveBottomStack({
+        isTablet: false,
+        viewportWidth: 1440,
+        panelInsetRightPx: 0,
+        gutterPx: 16,
+        bottomCenterWidthPx: 560,
+      }),
+      false
+    );
+    // 1024px desktop News, no panel: bar starts at (1024-560)/2 = 232 < 268 -> lifts above stack
+    assert.equal(
+      shouldLiftMapKeyAboveBottomStack({
+        isTablet: false,
+        viewportWidth: 1024,
+        panelInsetRightPx: 0,
+        gutterPx: 16,
+        bottomCenterWidthPx: 560,
+      }),
+      true
+    );
+    // 1280px desktop News with 416px right panel: canvas 864, bar starts at 152 < 268 -> lifts
+    assert.equal(
+      shouldLiftMapKeyAboveBottomStack({
+        isTablet: false,
+        viewportWidth: 1280,
+        panelInsetRightPx: 416,
+        gutterPx: 16,
+        bottomCenterWidthPx: 560,
+      }),
+      true
+    );
+    // Tablet always lifts
+    assert.equal(
+      shouldLiftMapKeyAboveBottomStack({
+        isTablet: true,
+        viewportWidth: 900,
+        panelInsetRightPx: 0,
+        gutterPx: 16,
+        bottomCenterWidthPx: 320,
+      }),
+      true
+    );
+    // 1024px desktop Weather, no panel: bar starts at (1024-320)/2 = 352 >= 268 -> stays at bottom:16
+    assert.equal(
+      shouldLiftMapKeyAboveBottomStack({
+        isTablet: false,
+        viewportWidth: 1024,
+        panelInsetRightPx: 0,
+        gutterPx: 16,
+        bottomCenterWidthPx: 320,
+      }),
+      false
+    );
   });
 
   it('nudges desktop MapControls cleanly above the expanded key and clamps to topClearancePx', () => {
@@ -180,9 +283,14 @@ describe('MapKeyV2 lower-left 1/4 drawer helpers and layout contracts', () => {
     assert.equal(hudSrc.includes('hasDesktopMapKey && !(isTablet && isAnyDrawerOpen)'), true);
     assert.equal(hudSrc.includes('computeMapKeyMaxHeightPx'), true);
     assert.equal(hudSrc.includes('computeDesktopControlsTopPx'), true);
+    assert.equal(hudSrc.includes('computeRankedListLeftPx'), true);
+    assert.equal(hudSrc.includes('shouldLiftMapKeyAboveBottomStack'), true);
+    assert.equal(hudSrc.includes('--hud-ranked-list-left'), true);
     assert.equal(hudSrc.includes('--hud-bottom-stack-top'), true);
-    assert.equal(foodListSrc.includes('var(--hud-left-rail-left'), true);
-    assert.equal(travelListSrc.includes('var(--hud-left-rail-left'), true);
+    assert.equal(foodListSrc.includes('var(--hud-ranked-list-left'), true);
+    assert.equal(travelListSrc.includes('var(--hud-ranked-list-left'), true);
+    assert.equal(hudSrc.includes('-translate-y-1/2'), false);
+    assert.equal(hudSrc.includes('setMapKeyHeightPx(0)'), true);
     assert.equal(keySrc.includes('h-11 w-11'), true);
     assert.equal(keySrc.includes('lg:h-9 lg:w-9'), true);
     assert.equal(keySrc.includes('maxHeightPx'), true);

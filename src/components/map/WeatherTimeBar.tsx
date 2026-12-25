@@ -194,8 +194,8 @@ export function WeatherTimeBar({
 
   const miniScaleStops =
     weatherMetric === 'temp'
-      ? WEATHER_TEMP_SCALE[theme].slice(0, 5)
-      : WEATHER_RAIN_SCALE[theme].filter((stop) => stop.value !== 0.2).slice(0, 5);
+      ? WEATHER_TEMP_SCALE[theme]
+      : WEATHER_RAIN_SCALE[theme].filter((stop) => stop.value !== 0.2);
 
   return (
     <BstTimeBar
@@ -229,27 +229,45 @@ export function WeatherTimeBar({
       sliderAriaLabel={t('weather.timeScrubberAria', language)}
       sliderTestId="weather-time-slider"
       readoutText={zonedTimeLabel}
+      mobileCollapsedNotice={
+        !unavailable && dryNotice ? (
+          <div className="rounded-[var(--radius-hud-container)] border border-[var(--hud-border)] bg-[var(--hud-bg)] py-0.5 shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]">
+            {dryNotice}
+          </div>
+        ) : undefined
+      }
       mobileCollapsedSummary={
-        <>
+        unavailable ? (
           <span
             data-testid="weather-time-offset"
-            className={cn(
-              'truncate tabular-nums',
-              !isNow ? 'text-[var(--map-brand)]' : 'text-[var(--hud-text)]'
-            )}
+            className="truncate text-amber-700 dark:text-amber-300"
           >
-            {zonedTimeLabel}
+            {t('weather.forecastUnavailable', language)}
           </span>
-          <span aria-hidden="true" className="ml-auto flex shrink-0 items-center gap-0.5">
-            {miniScaleStops.map((stop) => (
-              <span
-                key={stop.value}
-                className="h-2 w-2 rounded-full ring-1 ring-slate-900/15 ring-inset dark:ring-white/20"
-                style={{ backgroundColor: stop.color }}
-              />
-            ))}
-          </span>
-        </>
+        ) : (
+          <>
+            <span
+              data-testid="weather-time-offset"
+              className={cn(
+                'truncate tabular-nums',
+                !isNow ? 'text-[var(--map-brand)]' : 'text-[var(--hud-text-muted)]'
+              )}
+            >
+              {isNow
+                ? t(weatherMetric === 'temp' ? 'weather.keyTemp' : 'weather.keyRain', language)
+                : zonedTimeLabel}
+            </span>
+            <span aria-hidden="true" className="ml-auto flex shrink-0 items-center gap-0.5">
+              {miniScaleStops.map((stop) => (
+                <span
+                  key={stop.value}
+                  className="h-2 w-2 rounded-full ring-1 ring-slate-900/15 ring-inset dark:ring-white/20"
+                  style={{ backgroundColor: stop.color }}
+                />
+              ))}
+            </span>
+          </>
+        )
       }
       // Phones have no filter strip to say this; never pass the raw load error through.
       errorText={isMobile && unavailable ? t('weather.forecastUnavailable', language) : null}

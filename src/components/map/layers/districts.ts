@@ -1,6 +1,4 @@
 import { LngLatBounds, type LayerSpecification } from 'maplibre-gl';
-import { formatAlertBadgeLabel } from '@/lib/alerts';
-import { formatNumber } from '@/i18n/map';
 import { DARK_CANVAS } from './darkCanvas';
 import { LIGHT_CANVAS } from './lightCanvas';
 import type { DistrictSummary } from '@/types';
@@ -350,10 +348,6 @@ export function buildCentroidsCollection(
         district_name_bn: f.properties?.district_name_bn ?? '',
         division: f.properties?.division ?? '',
         alertCount,
-        alertCountEn: alertCount > 0 ? formatNumber(alertCount, 'en') : '',
-        alertCountBn: alertCount > 0 ? formatNumber(alertCount, 'bn') : '',
-        alertBadgeEn: formatAlertBadgeLabel(sev, alertCount, 'en'),
-        alertBadgeBn: formatAlertBadgeLabel(sev, alertCount, 'bn'),
         newsCount,
         highestSeverity: sev,
       },

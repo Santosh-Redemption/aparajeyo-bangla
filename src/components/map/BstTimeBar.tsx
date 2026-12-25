@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -68,6 +68,8 @@ export interface BstTimeBarProps {
   mobileCollapsedLabel?: string | null;
   /** Compact summary node rendered inside the collapsed mobile horizontal bar. */
   mobileCollapsedSummary?: React.ReactNode;
+  /** Optional compact notice strip rendered above the collapsed mobile pill (e.g. DryDayNotice). */
+  mobileCollapsedNotice?: React.ReactNode;
   /** Optional localized active count badge label on the collapsed mobile bar. */
   mobileBadgeLabel?: string;
   /** Optional bottom strip inside the expanded mobile horizontal card (e.g. scrollable Topic chips). */
@@ -119,6 +121,7 @@ export function BstTimeBar({
   mobileCollapsible = true,
   mobileCollapsedLabel,
   mobileCollapsedSummary,
+  mobileCollapsedNotice,
   mobileBadgeLabel,
   mobileBottomSlot,
   openLabel = 'Open time scrubber',
@@ -126,13 +129,28 @@ export function BstTimeBar({
   onMobileOpenChange,
 }: BstTimeBarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const onMobileOpenChangeRef = useRef(onMobileOpenChange);
+  useEffect(() => {
+    onMobileOpenChangeRef.current = onMobileOpenChange;
+  }, [onMobileOpenChange]);
+
   const fill = max > min ? ((value - min) / (max - min)) * 100 : 0;
   const showReadout = !hideReadout && (!isDefaultMode || showReadoutWhenDefault);
   const showMobileLayout = isMobile && mobileCollapsible;
+  const effectiveMobileOpen = showMobileLayout && !anyRightDrawerOpen && mobileOpen;
+
+  useEffect(() => {
+    onMobileOpenChangeRef.current?.(effectiveMobileOpen);
+  }, [effectiveMobileOpen]);
+
+  useEffect(() => {
+    return () => {
+      onMobileOpenChangeRef.current?.(false);
+    };
+  }, []);
 
   const setExpanded = (next: boolean) => {
     setMobileOpen(next);
-    onMobileOpenChange?.(next);
   };
 
   const surfaceVars = {
@@ -189,42 +207,45 @@ export function BstTimeBar({
         className="pointer-events-auto fixed z-30"
         style={{
           left: 'max(12px, env(safe-area-inset-left, 0px))',
-          right: mobileOpen
+          right: effectiveMobileOpen
             ? 'max(12px, env(safe-area-inset-right, 0px))'
             : 'max(68px, calc(env(safe-area-inset-right, 0px) + 68px))',
           bottom: 'calc(var(--hud-dock-top) + 8px)',
           ...surfaceVars,
         }}
       >
-        {!mobileOpen ? (
-          <div
-            data-hud-zone="time-bar"
-            className="flex h-11 min-w-0 items-center gap-0.5 rounded-full border border-[var(--hud-border)] bg-[var(--hud-bg)] px-1 text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]"
-          >
-            {renderResetPill()}
-            <button
-              type="button"
-              data-testid="time-scrubber-mobile-toggle"
-              aria-expanded={false}
-              aria-label={collapsedAriaLabel}
-              onClick={() => setExpanded(true)}
-              className="relative flex h-11 min-h-11 min-w-11 flex-1 cursor-pointer items-center justify-between gap-1.5 rounded-full pr-2 pl-1 text-left transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)] dark:hover:bg-white/10"
+        {!effectiveMobileOpen ? (
+          <>
+            {mobileCollapsedNotice && <div className="mb-1.5">{mobileCollapsedNotice}</div>}
+            <div
+              data-hud-zone="time-bar"
+              className="flex h-11 min-w-0 items-center gap-0.5 rounded-full border border-[var(--hud-border)] bg-[var(--hud-bg)] px-1 text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]"
             >
-              <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-xs font-semibold tabular-nums">
-                {mobileCollapsedSummary ?? mobileCollapsedLabel ?? readoutText}
-              </span>
-              {mobileBadgeLabel && (
-                <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--bar-accent)] px-1.5 text-[10px] leading-none font-bold text-white tabular-nums">
-                  {mobileBadgeLabel}
+              {renderResetPill()}
+              <button
+                type="button"
+                data-testid="time-scrubber-mobile-toggle"
+                aria-expanded={false}
+                aria-label={collapsedAriaLabel}
+                onClick={() => setExpanded(true)}
+                className="relative flex h-11 min-h-11 min-w-11 flex-1 cursor-pointer items-center justify-between gap-1.5 rounded-full pr-2 pl-1 text-left transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)] dark:hover:bg-white/10"
+              >
+                <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-xs font-semibold tabular-nums">
+                  {mobileCollapsedSummary ?? mobileCollapsedLabel ?? readoutText}
                 </span>
-              )}
-              <ChevronUp
-                size={16}
-                aria-hidden="true"
-                className="shrink-0 text-[var(--hud-text-muted)]"
-              />
-            </button>
-          </div>
+                {mobileBadgeLabel && (
+                  <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--bar-accent)] px-1.5 text-[10px] leading-none font-bold text-white tabular-nums">
+                    {mobileBadgeLabel}
+                  </span>
+                )}
+                <ChevronUp
+                  size={16}
+                  aria-hidden="true"
+                  className="shrink-0 text-[var(--hud-text-muted)]"
+                />
+              </button>
+            </div>
+          </>
         ) : (
           <div
             data-testid="time-scrubber-mobile-rail"
@@ -235,7 +256,7 @@ export function BstTimeBar({
             {topSlot}
 
             <div className="flex min-w-0 items-center gap-1">
-              {leftSlot && <div className="flex min-w-0 shrink-0 items-center">{leftSlot}</div>}
+              {leftSlot && <div className="flex min-w-0 flex-1 items-center">{leftSlot}</div>}
               {renderResetPill()}
               {metaSlot && <div className="flex min-w-0 shrink-0 items-center">{metaSlot}</div>}
               <button

@@ -14,13 +14,11 @@ import {
   alertSeverityToLevel,
   filterAlertOverlayFeatures,
   filterAlertsList,
-  formatAlertBadgeLabel,
   mergeAlertsOverlayWithNational,
 } from '@/lib/alerts';
 import { districtPcodeToSlug } from '@/lib/districtPcodes';
 import { computeV2MapPadding } from '@/components/map/sheetPadding';
 import { resolveV2PanelCamera } from '@/lib/mapPadding';
-import { formatNumber } from '@/i18n/map';
 import { moveCamera } from '@/lib/moveCamera';
 import { useMapStore } from '@/store/useMapStore';
 import type { SeverityLevel } from '@/types';
@@ -106,10 +104,6 @@ function applyOfficialAlertsToDistrictGeoJson(
         properties: {
           ...f.properties,
           alertCount,
-          alertCountEn: alertCount > 0 ? formatNumber(alertCount, 'en') : '',
-          alertCountBn: alertCount > 0 ? formatNumber(alertCount, 'bn') : '',
-          alertBadgeEn: formatAlertBadgeLabel(highestSeverity, alertCount, 'en'),
-          alertBadgeBn: formatAlertBadgeLabel(highestSeverity, alertCount, 'bn'),
           highestSeverity,
         },
       };

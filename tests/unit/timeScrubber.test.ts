@@ -108,6 +108,23 @@ describe('News & Weather desktop live bars and mobile Option A horizontal scrubb
       newsCategories: ['politics'],
     });
     assert.deepEqual(scrubbedAndCat, { total: 6, visible: 3, isFiltered: true });
+
+    // Stale previous-day 22:00 carryover is excluded from canonical day total on unscrubbed view
+    const prevCarryover = bstDateMinuteToEpoch('2026-12-24', 22 * 60 + 30);
+    const withCarryover = computeNewsDayCounts({
+      newsDaySlice: {
+        ...newsDaySlice,
+        features: [
+          ...newsDaySlice.features,
+          makeLocalFeature('prev-carry', 'politics', prevCarryover),
+        ],
+      },
+      newsNationalClusters,
+      newsDate: date,
+      newsScrubberMinute: null,
+      newsCategories: [],
+    });
+    assert.deepEqual(withCarryover, { total: 6, visible: 6, isFiltered: false });
   });
 
   it('wires LIVE indicator, dynamic story count, and mobile Option A slots into NewsTimeBar', () => {
@@ -123,6 +140,8 @@ describe('News & Weather desktop live bars and mobile Option A horizontal scrubb
     assert.equal(newsSrc.includes('selectedTravelPinId !== null'), true);
     assert.equal(newsSrc.includes('isMobile={isMobile}'), true);
     assert.equal(newsSrc.includes('mobileBadgeLabel='), true);
+    assert.equal(newsSrc.includes('!newsStatus.loading && !newsStatus.error'), true);
+    assert.equal(newsSrc.includes('mobileCollapsedNotice='), true);
     assert.equal(newsSrc.includes('export function isSelectableNewsDate'), true);
   });
 
@@ -134,6 +153,10 @@ describe('News & Weather desktop live bars and mobile Option A horizontal scrubb
     assert.equal(weatherSrc.includes('showLiveDot'), true);
     assert.equal(weatherSrc.includes('liveTone={isNow}'), true);
     assert.equal(weatherSrc.includes('mobileCollapsedSummary='), true);
+    assert.equal(weatherSrc.includes('mobileCollapsedNotice='), true);
+    assert.equal(weatherSrc.includes('WEATHER_TEMP_SCALE[theme].slice(0, 5)'), false);
+    assert.equal(weatherSrc.includes("weather.keyRain"), true);
+    assert.equal(weatherSrc.includes("weather.keyTemp"), true);
     assert.equal(weatherSrc.includes('maxWidthClass="max-w-[320px]"'), true);
     assert.equal(weatherSrc.includes('selectedTravelPinId !== null'), true);
     assert.equal(weatherSrc.includes('isMobile={isMobile}'), true);
@@ -153,6 +176,9 @@ describe('News & Weather desktop live bars and mobile Option A horizontal scrubb
     assert.equal(barSrc.includes('const showMobileLayout = isMobile && mobileCollapsible;'), true);
     assert.equal(barSrc.includes('aria-label={resetLabel}'), true);
     assert.equal(barSrc.includes('mobileBadgeLabel'), true);
+    assert.equal(barSrc.includes('mobileCollapsedNotice'), true);
+    assert.equal(barSrc.includes('onMobileOpenChangeRef.current?.(false)'), true);
+    assert.equal(barSrc.includes('effectiveMobileOpen'), true);
     const mobileBranch = barSrc.slice(barSrc.indexOf('if (showMobileLayout)'));
     assert.ok(mobileBranch.length > 0 && barSrc.includes('if (showMobileLayout)'));
     assert.equal(barSrc.includes('data-testid={resetTestId}'), true);
@@ -203,6 +229,8 @@ describe('News & Weather desktop live bars and mobile Option A horizontal scrubb
     assert.equal(hudSrc.includes('mobileScrubberOpen'), true);
     assert.equal(hudSrc.includes('onMobileOpenChange={setMobileScrubberOpen}'), true);
     assert.equal(hudSrc.includes('isMobileScrubberActive'), true);
+    assert.match(hudSrc, /setMobileScrubberOpen\(false\)/);
+    assert.equal(hudSrc.includes('isRightEdgeMobileScrubber'), false);
     assert.match(hudSrc, /isRankedListOpen\s*\|\|\s*isMobileScrubberActive/);
 
     assert.equal(

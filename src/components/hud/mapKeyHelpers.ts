@@ -10,8 +10,10 @@ export const MAP_KEY_DRAWER_WIDTH_PX = 240;
 export const MAP_KEY_RAIL_GAP_PX = 12;
 export const MAP_KEY_MAX_HEIGHT_RATIO = 0.25;
 export const MAP_KEY_MIN_HEIGHT_PX = 160;
+export const MAP_KEY_COMPACT_MIN_HEIGHT_PX = 88;
 export const MAP_KEY_COLLAPSED_HEIGHT_PX = 44;
 export const MAP_KEY_CONTROLS_GAP_PX = 12;
+export const MAP_KEY_BOTTOM_STACK_GAP_PX = 12;
 
 export interface ActiveMapKeyContext {
   lens: MapLens;
@@ -57,13 +59,67 @@ export function computeLeftRailOffsetPx({ gutterPx }: LeftRailOffsetInput): numb
 }
 
 /**
- * Maximum height (px) for the expanded lower-left desktop Map Key (~25% of viewport height).
+ * Left offset (px) for desktop ranked Food/Travel lists so they clear the
+ * expanded lower-left Map Key drawer when visible and sit beside MapControls otherwise.
  */
-export function computeMapKeyMaxHeightPx(viewportHeight: number): number {
-  return Math.max(
+export function computeRankedListLeftPx({
+  isMobile,
+  hasKey,
+  drawerExpanded,
+  gutterPx,
+}: LeftRailOffsetInput): number {
+  if (!isMobile && hasKey && drawerExpanded) {
+    return gutterPx + MAP_KEY_DRAWER_WIDTH_PX + MAP_KEY_RAIL_GAP_PX;
+  }
+  return gutterPx + 56;
+}
+
+export interface MapKeyLiftInput {
+  isTablet: boolean;
+  viewportWidth: number;
+  panelInsetRightPx: number;
+  gutterPx: number;
+  bottomCenterWidthPx: number;
+}
+
+/**
+ * Returns true when the lower-left desktop Map Key should sit above the bottom
+ * dock/time-bar stack to avoid colliding horizontally on tablet or narrow desktop widths.
+ */
+export function shouldLiftMapKeyAboveBottomStack({
+  isTablet,
+  viewportWidth,
+  panelInsetRightPx,
+  gutterPx,
+  bottomCenterWidthPx,
+}: MapKeyLiftInput): boolean {
+  if (isTablet) return true;
+  const canvasWidthPx = Math.max(0, viewportWidth - panelInsetRightPx);
+  const bottomCenterLeftPx = (canvasWidthPx - bottomCenterWidthPx) / 2;
+  const keyRightClearancePx =
+    gutterPx + MAP_KEY_DRAWER_WIDTH_PX + MAP_KEY_BOTTOM_STACK_GAP_PX;
+  return bottomCenterLeftPx < keyRightClearancePx;
+}
+
+/**
+ * Maximum height (px) for the expanded lower-left desktop Map Key (~25% of viewport height),
+ * optionally clamped to `maxAvailableHeightPx` on short screens so controls never overlap it.
+ */
+export function computeMapKeyMaxHeightPx(
+  viewportHeight: number,
+  maxAvailableHeightPx?: number
+): number {
+  const base = Math.max(
     MAP_KEY_MIN_HEIGHT_PX,
     Math.round(viewportHeight * MAP_KEY_MAX_HEIGHT_RATIO)
   );
+  if (maxAvailableHeightPx !== undefined) {
+    return Math.max(
+      MAP_KEY_COMPACT_MIN_HEIGHT_PX,
+      Math.min(base, Math.floor(maxAvailableHeightPx))
+    );
+  }
+  return base;
 }
 
 export interface DesktopControlsTopInput {

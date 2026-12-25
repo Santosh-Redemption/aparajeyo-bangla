@@ -184,7 +184,7 @@ function computeCoachCoords(
   x = Math.max(pad, Math.min(vw - cardWidth - pad, x));
   y = Math.max(pad + 56, Math.min(vh - cardHeight - pad, y));
 
-  // Keep the mobile onboarding coach card above the right-edge time scrubber pill so taps never get blocked
+  // Keep the mobile onboarding coach card above the mobile time scrubber pill so taps never get blocked
   if (typeof document !== 'undefined' && vw < 768) {
     const scrubberToggle = document.querySelector<HTMLElement>(
       '[data-testid="time-scrubber-mobile-toggle"]'

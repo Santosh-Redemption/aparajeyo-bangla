@@ -59,10 +59,16 @@ export function computeNewsDayCounts({
   newsScrubberMinute,
   newsCategories,
 }: NewsDayCountsInput): NewsDayCounts {
-  const localFeatures = (newsDaySlice?.features ?? []).filter(
-    (f) => (f.properties.location_precision as string) !== 'National'
+  const dayWindow = getNewsTimeWindow(newsDate, null);
+  const dayLocalFeatures = (newsDaySlice?.features ?? []).filter(
+    (f) =>
+      (f.properties.location_precision as string) !== 'National' &&
+      isEpochInNewsWindow(f.properties.event_time_epoch, dayWindow)
   );
-  const total = localFeatures.length + newsNationalClusters.length;
+  const dayNationalItems = newsNationalClusters.filter((item) =>
+    isEpochInNewsWindow(item.event_time_epoch, dayWindow)
+  );
+  const total = dayLocalFeatures.length + dayNationalItems.length;
   const isFiltered = newsScrubberMinute !== null || newsCategories.length > 0;
   if (!isFiltered) {
     return { total, visible: total, isFiltered: false };
@@ -71,14 +77,14 @@ export function computeNewsDayCounts({
   const categorySet = newsCategories.length > 0 ? new Set(newsCategories) : null;
   const window = getNewsTimeWindow(newsDate, newsScrubberMinute);
 
-  const visibleLocal = localFeatures.filter((f) => {
+  const visibleLocal = dayLocalFeatures.filter((f) => {
     if (categorySet && !categorySet.has(resolveNewsCategory(f.properties.category))) {
       return false;
     }
     return isEpochInNewsWindow(f.properties.event_time_epoch, window);
   }).length;
 
-  const visibleNational = newsNationalClusters.filter((item) => {
+  const visibleNational = dayNationalItems.filter((item) => {
     if (categorySet && !categorySet.has(resolveNewsCategory(item.category))) {
       return false;
     }
@@ -164,7 +170,9 @@ export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBa
     : formatBstMinute(sliderValue);
 
   const hasLoadedCounts =
-    newsDaySlice !== null || newsNationalClusters.length > 0 || !newsStatus.loading;
+    newsDaySlice !== null ||
+    newsNationalClusters.length > 0 ||
+    (!newsStatus.loading && !newsStatus.error);
   const resetLabel = isToday ? t('time.live', language) : isBn ? 'সারাদিন' : 'All Day';
   const countLabel = counts.isFiltered
     ? `${formatNumber(counts.visible, language)}/${formatNumber(counts.total, language)}`
@@ -236,7 +244,7 @@ export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBa
   const countPill = hasLoadedCounts ? (
     <span
       data-testid="news-day-count"
-      className="inline-flex shrink-0 items-center rounded-full bg-slate-900/6 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--hud-text)] tabular-nums dark:bg-white/10"
+      className="inline-flex shrink-0 items-center rounded-full bg-slate-900/6 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--hud-text)] tabular-nums md:px-2 dark:bg-white/10"
     >
       {countLabel}
     </span>
@@ -270,6 +278,13 @@ export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBa
       mobileBadgeLabel={
         newsCategories.length > 0 ? formatNumber(newsCategories.length, language) : undefined
       }
+      mobileCollapsedNotice={
+        newsStatus.error ? (
+          <p className="rounded-[var(--radius-hud-control)] border border-[var(--hud-border)] bg-[var(--hud-bg)] px-2.5 py-1.5 text-[11px] text-amber-700 shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)] dark:text-amber-300">
+            {newsStatus.error}
+          </p>
+        ) : undefined
+      }
       onMobileOpenChange={(open) => {
         if (!open) setShowFilters(false);
         onMobileOpenChange?.(open);
@@ -285,11 +300,11 @@ export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBa
         <label
           className={cn(
             TIME_BAR_CONTROL_CLASS,
-            'relative has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-[var(--map-brand)]'
+            'relative max-w-full min-w-0 shrink px-1.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-[var(--map-brand)] md:shrink-0 md:px-2.5'
           )}
         >
           <Calendar size={14} className="shrink-0 text-[var(--hud-text-muted)]" aria-hidden="true" />
-          <span className="whitespace-nowrap" aria-hidden="true">
+          <span className="min-w-0 truncate whitespace-nowrap" aria-hidden="true">
             {formatDateLabel(newsDate, todayBst, isBn)}
           </span>
           {renderDateInput('absolute inset-0 h-full w-full cursor-pointer text-base opacity-0')}

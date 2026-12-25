@@ -1139,7 +1139,7 @@ test.describe('Map UX time bar (slice 4)', () => {
 
   for (const vp of PHONE_VIEWPORTS) {
     for (const lang of ['bn', 'en']) {
-      test(`mobile scrubber collapses to right-edge toggle and expands to vertical rail at ${vp.width}x${vp.height} (${lang})`, async ({
+      test(`mobile scrubber collapses to horizontal pill and expands to horizontal card at ${vp.width}x${vp.height} (${lang})`, async ({
         page,
       }) => {
         test.setTimeout(90_000);
@@ -4563,7 +4563,7 @@ test.describe('Map UX UI polish pass 4', () => {
           await expect(toggle).toBeVisible();
           const tBox = (await toggle.boundingBox())!;
           const cBox = (await launcher(page).boundingBox())!;
-          expect(cBox.y - (tBox.y + tBox.height), `${state} Ora clearance`).toBeGreaterThanOrEqual(4);
+          expect(cBox.x - (tBox.x + tBox.width), `${state} Ora horizontal clearance`).toBeGreaterThanOrEqual(4);
           await expectTouchTarget(page, 'time-scrubber-mobile-toggle');
         }
       });

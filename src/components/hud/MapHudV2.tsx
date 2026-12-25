@@ -30,6 +30,8 @@ import {
   MAP_KEY_CONTROLS_GAP_PX,
   computeDesktopControlsTopPx,
   computeMapKeyMaxHeightPx,
+  computeRankedListLeftPx,
+  shouldLiftMapKeyAboveBottomStack,
 } from '@/components/hud/mapKeyHelpers';
 import MapPanel from '@/components/hud/MapPanel';
 import PassportMenuItem from '@/components/hud/PassportMenuItem';
@@ -732,13 +734,16 @@ export default function MapHudV2({
   }, [isMobile, isSheetMinimized, showDock, showBottomBar, isBarAboveLauncher]);
 
   // Measured up from the dock: the launcher row the tablet bar clears, then the bar's own bottom.
-  // On mobile, News/Weather scrubbers collapse onto the right edge and must not push Ora/controls up.
-  const isRightEdgeMobileScrubber = isMobile && showBottomBar && !showBottomEventStepper;
-  const isMobileScrubberActive = isRightEdgeMobileScrubber && mobileScrubberOpen;
+  // On mobile, News/Weather scrubbers collapse into a compact horizontal pill beside Ora and must not lift the stack.
+  const isCollapsibleMobileScrubber = isMobile && showBottomBar && !showBottomEventStepper;
+  const isMobileScrubberActive = isCollapsibleMobileScrubber && mobileScrubberOpen;
+  useEffect(() => {
+    queueMicrotask(() => setMobileScrubberOpen(false));
+  }, [isCollapsibleMobileScrubber, lens, showWeatherTimeBar]);
   const barLiftPx = isBarAboveLauncher ? launcherHeightPx + BOTTOM_STACK_GAP : 0;
   const bottomStackTopPx =
     dockTopPx +
-    (!isRightEdgeMobileScrubber && timeBarHeightPx > 0
+    (!isCollapsibleMobileScrubber && timeBarHeightPx > 0
       ? BOTTOM_STACK_GAP + barLiftPx + timeBarHeightPx
       : 0);
 
@@ -768,7 +773,23 @@ export default function MapHudV2({
     });
   const effectiveMapKeyOpen = mapKeyOpen && !(isTablet && isAnyDrawerOpen);
   const showDesktopMapKey = hasDesktopMapKey && !(isTablet && isAnyDrawerOpen);
-  const mapKeyMaxHeightPx = computeMapKeyMaxHeightPx(viewport.height);
+  const bottomCenterWidthPx =
+    showBottomBar && !showBottomEventStepper ? (showWeatherTimeBar ? 320 : 560) : 400;
+  const liftDesktopMapKey = shouldLiftMapKeyAboveBottomStack({
+    isTablet,
+    viewportWidth: viewport.width,
+    panelInsetRightPx: insets.panelInsetRightPx,
+    gutterPx,
+    bottomCenterWidthPx,
+  });
+  const desktopKeyBottomPx = liftDesktopMapKey ? bottomStackTopPx + 8 : 16;
+  const maxKeyRoomPx =
+    viewport.height -
+    (topColumnBottomPx + 8) -
+    MAP_CONTROLS_COMPACT_HEIGHT -
+    MAP_KEY_CONTROLS_GAP_PX -
+    desktopKeyBottomPx;
+  const mapKeyMaxHeightPx = computeMapKeyMaxHeightPx(viewport.height, maxKeyRoomPx);
 
   useEffect(() => {
     const el = mapKeyRef.current;
@@ -781,7 +802,10 @@ export default function MapHudV2({
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      setMapKeyHeightPx(0);
+    };
   }, [showDesktopMapKey, effectiveMapKeyOpen, lens, overlays]);
 
   const leftRailLeftPx = computeLeftRailOffsetPx({
@@ -790,11 +814,18 @@ export default function MapHudV2({
     drawerExpanded: effectiveMapKeyOpen,
     gutterPx,
   });
+  const rankedListLeftPx = computeRankedListLeftPx({
+    isMobile,
+    hasKey: showDesktopMapKey,
+    drawerExpanded: effectiveMapKeyOpen,
+    gutterPx,
+  });
 
   const rootStyle = {
     '--panel-inset-right': insets.panelInsetRightCss,
     '--sheet-inset-bottom': insets.sheetInsetBottomCss,
     '--hud-left-rail-left': `${leftRailLeftPx}px`,
+    '--hud-ranked-list-left': `${rankedListLeftPx}px`,
     // Where the right panel and drawers start: under the first top-bar row on tablets
     '--panel-top-offset': `${panelTopPx}px`,
     // Where the banner column starts: under every top-bar row, filters included
@@ -808,9 +839,8 @@ export default function MapHudV2({
   // Map controls stay centred unless the bottom stack or lower-left Map Key needs the space.
   // They then nudge up, and drop zoom buttons only when they would run into the banner column.
   // A phone sheet at peek or half also pushes them up, into the open map above it.
-  const desktopKeyBottomPx = isTablet ? bottomStackTopPx + 8 : 16;
   const effectiveKeyHeightPx =
-    mapKeyHeightPx > 0
+    showDesktopMapKey && mapKeyHeightPx > 0
       ? mapKeyHeightPx
       : effectiveMapKeyOpen
         ? mapKeyMaxHeightPx
@@ -839,6 +869,7 @@ export default function MapHudV2({
     controlsCentre(controlsHeight),
     topColumnBottomPx + 8 + controlsHeight / 2
   );
+  const centeredControlsTopPx = Math.round(controlsCentrePx - controlsHeight / 2);
   const desktopControlsTopPx = computeDesktopControlsTopPx({
     viewportHeight: viewport.height,
     topClearancePx: topColumnBottomPx + 8,
@@ -846,6 +877,8 @@ export default function MapHudV2({
     keyHeightPx: effectiveKeyHeightPx,
     controlsHeightPx: controlsHeight,
   });
+  const controlsTopPx =
+    showDesktopMapKey && effectiveMapKeyOpen ? desktopControlsTopPx : centeredControlsTopPx;
   const showMobileControls = !(
     isMobile &&
     ((isPanelOpen && !isSheetMinimized && panelDetent === 'full') ||
@@ -1171,7 +1204,7 @@ export default function MapHudV2({
           className="pointer-events-auto fixed z-20 flex flex-col"
           style={{
             left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
-            bottom: isTablet
+            bottom: liftDesktopMapKey
               ? 'calc(var(--hud-bottom-stack-top, 0px) + 8px)'
               : 'calc(16px + env(safe-area-inset-bottom, 0px))',
             maxHeight: effectiveMapKeyOpen ? `${mapKeyMaxHeightPx}px` : undefined,
@@ -1190,16 +1223,10 @@ export default function MapHudV2({
       {showMobileControls && (
         <div
           data-hud-zone="map-controls"
-          className={cn(
-            'pointer-events-auto fixed z-20 transition-[top,left] duration-[var(--motion-base)] ease-out',
-            showDesktopMapKey && effectiveMapKeyOpen ? 'translate-y-0' : '-translate-y-1/2'
-          )}
+          className="pointer-events-auto fixed z-20 transition-[top,left] duration-[var(--motion-base)] ease-out"
           style={{
             left: 'max(var(--hud-left-rail-left), env(safe-area-inset-left, 0px))',
-            top:
-              showDesktopMapKey && effectiveMapKeyOpen
-                ? `${desktopControlsTopPx}px`
-                : `${controlsCentrePx}px`,
+            top: `${controlsTopPx}px`,
           }}
         >
           <MapControls
@@ -1297,7 +1324,7 @@ export default function MapHudV2({
       <div
         className="contents"
         style={
-          isMobile && !isRightEdgeMobileScrubber && timeBarHeightPx > 0
+          isMobile && !isCollapsibleMobileScrubber && timeBarHeightPx > 0
             ? ({ '--hud-dock-top': `${bottomStackTopPx + ORA_BAR_GAP_EXTRA}px` } as CSSProperties)
             : undefined
         }
