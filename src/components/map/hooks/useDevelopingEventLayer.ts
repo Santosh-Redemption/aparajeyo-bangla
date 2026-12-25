@@ -40,6 +40,7 @@ export function useDevelopingEventLayer({
   const activeDevelopingEventDetail = useMapStore((s) => s.activeDevelopingEventDetail);
   const selectedEventBstDate = useMapStore((s) => s.selectedEventBstDate);
   const selectedEventStepId = useMapStore((s) => s.selectedEventStepId);
+  const selectedEventStepFocusNonce = useMapStore((s) => s.selectedEventStepFocusNonce);
 
   const lastFittedKeyRef = useRef<string | null>(null);
   const lastFlownStepKeyRef = useRef<string | null>(null);
@@ -197,7 +198,7 @@ export function useDevelopingEventLayer({
       return;
     }
 
-    const flyKey = `${activeDevelopingEventDetail.id}:${selectedEventStepId}`;
+    const flyKey = `${activeDevelopingEventDetail.id}:${selectedEventStepId}:${selectedEventStepFocusNonce}`;
     if (lastFlownStepKeyRef.current === flyKey) return;
     lastFlownStepKeyRef.current = flyKey;
 
@@ -228,6 +229,7 @@ export function useDevelopingEventLayer({
     containerRef,
     selectedEventStepIdRef,
     selectedEventStepId,
+    selectedEventStepFocusNonce,
     activeDevelopingEventDetail,
   ]);
 }

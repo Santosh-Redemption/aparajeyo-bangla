@@ -94,6 +94,10 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const redrawCanvasRef = useRef<(() => void) | null>(null);
+  const containerSizeRef = useRef({
+    width: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    height: typeof window !== 'undefined' ? window.innerHeight : 800,
+  });
   const clusterElRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const leaderGroupRefs = useRef<Map<string, SVGGElement>>(new Map());
   const milestoneElRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
@@ -276,12 +280,12 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
     );
     const { boxMap, boxes } = layoutEditorialCapsules(
       clusters,
-      { width: viewState.width, height: viewState.height },
+      { width: 1440, height: 900 },
       language,
       { unbounded: true }
     );
     return { clusters, boxMap, boxes };
-  }, [isActive, showEditorialPills, localizedSteps, viewState.clusterZoom, viewState.width, viewState.height, allDaysOrder, language]);
+  }, [isActive, showEditorialPills, localizedSteps, viewState.clusterZoom, allDaysOrder, language]);
 
   const worldLayoutRef = useRef(worldLayout);
   const clusterZoomRef = useRef(viewState.clusterZoom);
@@ -294,9 +298,7 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
 
   const syncOverlayPositions = useCallback(() => {
     if (!map || !isActive) return;
-    const el = containerRef.current;
-    const width = el?.clientWidth || window.innerWidth;
-    const height = el?.clientHeight || window.innerHeight;
+    const { width, height } = containerSizeRef.current;
     const bounds = safeBoundsRef.current;
     const insets = safeInsetsRef.current;
     const posMap = latestNodePosRef.current;
@@ -467,7 +469,7 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
         circle.setAttribute('cy', l.ay.toFixed(1));
       }
     }
-  }, [map, isActive, containerRef]);
+  }, [map, isActive]);
 
   useLayoutEffect(() => {
     measuredSizesRef.current.clear();
@@ -506,17 +508,22 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
     };
   }, [isActive, syncOverlayPositions]);
 
-  // Synchronous frame-locked updates on MapLibre move/zoom/resize (zero extra rAF lag)
+  // Synchronous frame-locked updates on MapLibre move/resize (zero extra rAF lag)
   useEffect(() => {
     if (!map || !isActive) return;
-    const handleMoveOrZoom = () => {
+    const measureContainerSize = () => {
+      const el = containerRef.current;
+      containerSizeRef.current = {
+        width: el?.clientWidth || window.innerWidth,
+        height: el?.clientHeight || window.innerHeight,
+      };
+    };
+    const handleMove = () => {
       syncOverlayPositions();
       const zoom = map.getZoom();
       const nextClusterZoom = quantizeClusterZoom(zoom);
       const nextIsDissolved = zoom >= HEATMAP_DISSOLVE_ZOOM;
-      const el = containerRef.current;
-      const nextWidth = el?.clientWidth || window.innerWidth;
-      const nextHeight = el?.clientHeight || window.innerHeight;
+      const { width: nextWidth, height: nextHeight } = containerSizeRef.current;
       setViewState((prev) =>
         prev.clusterZoom === nextClusterZoom &&
         prev.isDissolved === nextIsDissolved &&
@@ -531,20 +538,31 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
             }
       );
     };
+    const handleResize = () => {
+      measureContainerSize();
+      handleMove();
+    };
     const clearHover = () => {
       setHoveredCluster(null);
       setHoveredDistrictSlug(null);
     };
-    handleMoveOrZoom();
-    map.on('move', handleMoveOrZoom);
-    map.on('zoom', handleMoveOrZoom);
-    map.on('resize', handleMoveOrZoom);
+    let resizeObserver: ResizeObserver | null = null;
+    if (containerRef.current && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(handleResize);
+      resizeObserver.observe(containerRef.current);
+    }
+    measureContainerSize();
+    handleMove();
+    map.on('move', handleMove);
+    map.on('resize', handleResize);
     map.on('movestart', clearHover);
     map.on('zoomstart', clearHover);
+    window.addEventListener('resize', handleResize);
     return () => {
-      map.off('move', handleMoveOrZoom);
-      map.off('zoom', handleMoveOrZoom);
-      map.off('resize', handleMoveOrZoom);
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', handleResize);
+      map.off('move', handleMove);
+      map.off('resize', handleResize);
       map.off('movestart', clearHover);
       map.off('zoomstart', clearHover);
     };
@@ -618,8 +636,8 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
       lastNow = now;
       simTime += dt / 1000;
 
-      const w = containerRef.current?.clientWidth || window.innerWidth;
-      const h = containerRef.current?.clientHeight || window.innerHeight;
+      const w = containerSizeRef.current.width;
+      const h = containerSizeRef.current.height;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const tw = Math.round(w * dpr);
       const th = Math.round(h * dpr);
@@ -852,7 +870,6 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
       setHoveredDistrictSlug(null);
       if (c.isSingle) {
         selectEventStep(c.clusterIds[0], { focusDrawer: true });
-        flyToCoords([c.lng, c.lat], Math.max(curZoom, 10.5));
         return;
       }
       setEventLocationFilter(
@@ -874,10 +891,8 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
   const handleMilestoneClick = useCallback(
     (m: CrisisMilestone) => {
       if (!map) return;
-      const curZoom = map.getZoom();
       if (m.clusterId) {
         selectEventStep(m.clusterId, { focusDrawer: true });
-        flyToCoords([m.lng, m.lat], Math.max(curZoom, 9.6));
       } else if (m.districtSlug) {
         const matchingIds = localizedSteps
           .filter((s) => s.districtSlug === m.districtSlug)

@@ -268,11 +268,28 @@ export function DevelopingEventDrawer({
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
   const stepRowRefs = useRef<Map<string, HTMLLIElement>>(new Map());
   const lastHandledFocusNonceRef = useRef(0);
+  const stepPulseTimerRef = useRef<number | null>(null);
   const [focusPulseStepId, setFocusPulseStepId] = useState<string | null>(null);
   const timelineSectionRef = useRef<HTMLElement | null>(null);
   const timelineHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const lastHandledFilterFocusNonceRef = useRef(0);
+  const timelinePulseTimerRef = useRef<number | null>(null);
   const [focusPulseTimeline, setFocusPulseTimeline] = useState(false);
+
+  // Clear pending focus-pulse timers only when the drawer unmounts
+  useEffect(
+    () => () => {
+      if (stepPulseTimerRef.current !== null) {
+        window.clearTimeout(stepPulseTimerRef.current);
+        stepPulseTimerRef.current = null;
+      }
+      if (timelinePulseTimerRef.current !== null) {
+        window.clearTimeout(timelinePulseTimerRef.current);
+        timelinePulseTimerRef.current = null;
+      }
+    },
+    []
+  );
 
   // Clear bidirectional district hover when drawer unmounts
   useEffect(
@@ -349,11 +366,38 @@ export function DevelopingEventDrawer({
 
   // How far back the timeline reaches, kept per event and day so switching starts over
   const pageKey = `${activeDevelopingEventId}|${selectedEventBstDate}|${eventLocationFilter?.labelEn ?? ''}|${eventCategoryFilter ?? ''}`;
-  const [page, setPage] = useState({ key: pageKey, count: EVENT_PAGE_SIZE });
-  const { shown: shownSteps, hiddenCount } = paginateEventSteps(
-    visibleSteps,
-    page.key === pageKey ? page.count : EVENT_PAGE_SIZE,
-    selectedEventStepId
+  const [page, setPage] = useState<{
+    key: string;
+    anchorId: string | null;
+    count: number;
+    extraBefore: number;
+    extraAfter: number;
+  }>({
+    key: pageKey,
+    anchorId: selectedEventStepId,
+    count: EVENT_PAGE_SIZE,
+    extraBefore: 0,
+    extraAfter: 0,
+  });
+  const samePage = page.key === pageKey;
+  const sameAnchor = samePage && page.anchorId === selectedEventStepId;
+  const activeCount = samePage ? page.count : EVENT_PAGE_SIZE;
+  const activeExtraBefore = sameAnchor ? page.extraBefore : 0;
+  const activeExtraAfter = sameAnchor ? page.extraAfter : 0;
+  const {
+    shown: shownSteps,
+    hiddenCount,
+    hiddenNewerCount,
+  } = useMemo(
+    () =>
+      paginateEventSteps(
+        visibleSteps,
+        activeCount,
+        selectedEventStepId,
+        activeExtraBefore,
+        activeExtraAfter
+      ),
+    [visibleSteps, activeCount, selectedEventStepId, activeExtraBefore, activeExtraAfter]
   );
 
   const selectedShownIndex = selectedEventStepId
@@ -377,7 +421,6 @@ export function DevelopingEventDrawer({
 
     let raf1 = 0;
     let raf2 = 0;
-    let pulseTimer = 0;
     const nonce = selectedEventStepFocusNonce;
     const stepId = selectedEventStepId;
 
@@ -389,7 +432,11 @@ export function DevelopingEventDrawer({
 
         lastHandledFocusNonceRef.current = nonce;
         setFocusPulseStepId(stepId);
-        pulseTimer = window.setTimeout(() => {
+        if (stepPulseTimerRef.current !== null) {
+          window.clearTimeout(stepPulseTimerRef.current);
+        }
+        stepPulseTimerRef.current = window.setTimeout(() => {
+          stepPulseTimerRef.current = null;
           setFocusPulseStepId((curr) => (curr === stepId ? null : curr));
         }, 1400);
 
@@ -408,7 +455,6 @@ export function DevelopingEventDrawer({
     return () => {
       if (raf1) window.cancelAnimationFrame(raf1);
       if (raf2) window.cancelAnimationFrame(raf2);
-      if (pulseTimer) window.clearTimeout(pulseTimer);
     };
   }, [selectedEventStepId, selectedEventStepFocusNonce, detail, shownSteps]);
 
@@ -427,7 +473,6 @@ export function DevelopingEventDrawer({
 
     let raf1 = 0;
     let raf2 = 0;
-    let pulseTimer = 0;
     const nonce = eventLocationFilterFocusNonce;
 
     raf1 = window.requestAnimationFrame(() => {
@@ -438,7 +483,11 @@ export function DevelopingEventDrawer({
 
         lastHandledFilterFocusNonceRef.current = nonce;
         setFocusPulseTimeline(true);
-        pulseTimer = window.setTimeout(() => {
+        if (timelinePulseTimerRef.current !== null) {
+          window.clearTimeout(timelinePulseTimerRef.current);
+        }
+        timelinePulseTimerRef.current = window.setTimeout(() => {
+          timelinePulseTimerRef.current = null;
           setFocusPulseTimeline(false);
         }, 1400);
 
@@ -455,7 +504,6 @@ export function DevelopingEventDrawer({
     return () => {
       if (raf1) window.cancelAnimationFrame(raf1);
       if (raf2) window.cancelAnimationFrame(raf2);
-      if (pulseTimer) window.clearTimeout(pulseTimer);
     };
   }, [eventLocationFilter, eventLocationFilterFocusNonce, detail]);
 
@@ -744,7 +792,23 @@ export function DevelopingEventDrawer({
               type="button"
               data-testid="event-show-earlier"
               onClick={() =>
-                setPage({ key: pageKey, count: shownSteps.length + EVENT_PAGE_SIZE })
+                setPage(
+                  hiddenNewerCount > 0
+                    ? {
+                        key: pageKey,
+                        anchorId: selectedEventStepId,
+                        count: activeCount,
+                        extraBefore: activeExtraBefore + EVENT_PAGE_SIZE,
+                        extraAfter: activeExtraAfter,
+                      }
+                    : {
+                        key: pageKey,
+                        anchorId: selectedEventStepId,
+                        count: shownSteps.length + EVENT_PAGE_SIZE,
+                        extraBefore: 0,
+                        extraAfter: 0,
+                      }
+                )
               }
               className={cn(
                 'mb-2.5 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-xl border px-3 text-xs font-semibold text-[var(--hud-text)] tabular-nums focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
@@ -971,6 +1035,30 @@ export function DevelopingEventDrawer({
                 );
               })}
             </ol>
+          )}
+
+          {detail && hiddenNewerCount > 0 && (
+            <button
+              type="button"
+              data-testid="event-show-newer"
+              onClick={() =>
+                setPage({
+                  key: pageKey,
+                  anchorId: selectedEventStepId,
+                  count: activeCount,
+                  extraBefore: activeExtraBefore,
+                  extraAfter: activeExtraAfter + EVENT_PAGE_SIZE,
+                })
+              }
+              className={cn(
+                'mt-2.5 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-xl border px-3 text-xs font-semibold text-[var(--hud-text)] tabular-nums focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                isDark ? 'border-slate-800 bg-slate-900/60' : 'border-slate-200 bg-slate-50'
+              )}
+            >
+              {isBn
+                ? `পরের আপডেট দেখুন (${formatNumber(hiddenNewerCount, 'bn')}টি বাকি)`
+                : `Show newer updates (${hiddenNewerCount} left)`}
+            </button>
           )}
         </section>
 

@@ -215,8 +215,22 @@ export function shouldUseCrisisClusterMode(
   void _selectedBstDate;
   void _eventMapView;
   if (!detail) return false;
-  const localized = getLocalizedEventSteps(detail, null);
-  return localized.length > CRISIS_CLUSTER_THRESHOLD;
+  let count = 0;
+  for (const item of detail.developments) {
+    const { cluster } = item;
+    if (
+      cluster.location_precision === 'National' ||
+      !Array.isArray(cluster.coordinates) ||
+      cluster.coordinates.length < 2
+    ) {
+      continue;
+    }
+    const [lng, lat] = cluster.coordinates;
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
+    count += 1;
+    if (count > CRISIS_CLUSTER_THRESHOLD) return true;
+  }
+  return false;
 }
 
 export function countEventUpdatesByDistrictSlug(
@@ -728,10 +742,7 @@ export function layoutEditorialCapsules(
         b.x = boxSafe[0];
         b.y = boxSafe[1];
       }
-      if (!hitsBox || boxSafe) {
-        kept.push(b);
-        continue;
-      }
+      // Always keep tier-1 hub capsules even if no collision-free slot exists.
       kept.push(b);
       continue;
     }

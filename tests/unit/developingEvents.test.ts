@@ -322,6 +322,41 @@ describe('Contract v2.5 useMapStore Developing Events & mutual exclusion', () =>
     assert.equal(state.eventLocationFilter, null);
     assert.equal(state.eventLocationFilterFocusNonce, 2);
   });
+
+  it('resets focus nonces on event switch and stops replay on map-driven step/filter selection', () => {
+    const store = useMapStore.getState();
+    const stepId = 'c1a7e8f0-4b2d-4c9a-9f1e-100000000101';
+    const filter = {
+      labelEn: 'Dhaka · 2',
+      labelBn: 'ঢাকা · ২',
+      clusterIds: [stepId, 'other-step'],
+      districtSlug: 'dhaka',
+    };
+
+    store.enterDevelopingEvent(SPOTLIGHT_ID);
+    store.selectEventStep(stepId, { focusDrawer: true });
+    store.setEventLocationFilter(filter, { focusDrawer: true });
+    assert.equal(useMapStore.getState().selectedEventStepFocusNonce, 1);
+    assert.equal(useMapStore.getState().eventLocationFilterFocusNonce, 1);
+
+    // Switching to another event resets both focus nonces
+    store.enterDevelopingEvent(SECONDARY_ID);
+    let state = useMapStore.getState();
+    assert.equal(state.selectedEventStepFocusNonce, 0);
+    assert.equal(state.eventLocationFilterFocusNonce, 0);
+
+    // Map-selected step pauses active replay
+    store.setEventReplayPlaying(true);
+    store.selectEventStep(stepId, { focusDrawer: true });
+    state = useMapStore.getState();
+    assert.equal(state.eventReplayPlaying, false);
+
+    // Map-selected location filter pauses active replay
+    store.setEventReplayPlaying(true);
+    store.setEventLocationFilter(filter, { focusDrawer: true });
+    state = useMapStore.getState();
+    assert.equal(state.eventReplayPlaying, false);
+  });
 });
 
 describe('Contract v2.5 newsService Developing Events endpoints & SSE', () => {

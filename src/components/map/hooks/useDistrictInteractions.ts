@@ -1772,7 +1772,7 @@ export function useDistrictInteractions({
               containerRef.current?.clientHeight ||
               (typeof window !== 'undefined' ? window.innerHeight : 800);
             const padding = computeV2MapPadding({
-              ...resolveV2PanelCamera(clickState),
+              ...resolveV2PanelCamera(useMapStore.getState()),
               viewportWidth,
               viewportHeight,
             });

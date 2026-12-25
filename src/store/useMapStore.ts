@@ -2176,7 +2176,9 @@ export const useMapStore = create<MapState>((set, get) => ({
       activeDevelopingEventDetail: sameEvent ? state.activeDevelopingEventDetail : null,
       selectedEventBstDate: nextBstDate,
       selectedEventStepId: sameEvent ? state.selectedEventStepId : null,
+      selectedEventStepFocusNonce: sameEvent ? state.selectedEventStepFocusNonce : 0,
       eventLocationFilter: keepFilters ? state.eventLocationFilter : null,
+      eventLocationFilterFocusNonce: keepFilters ? state.eventLocationFilterFocusNonce : 0,
       eventCategoryFilter: keepFilters ? state.eventCategoryFilter : null,
       hoveredEventDistrictSlug: null,
       eventReplayPlaying: false,
@@ -2270,7 +2272,10 @@ export const useMapStore = create<MapState>((set, get) => ({
       if (clusterId === null) {
         return { selectedEventStepId: null };
       }
-      const next: Partial<MapState> = { selectedEventStepId: clusterId };
+      const next: Partial<MapState> = {
+        selectedEventStepId: clusterId,
+        eventReplayPlaying: false,
+      };
       if (
         state.eventLocationFilter &&
         !state.eventLocationFilter.clusterIds.includes(clusterId)
@@ -2310,6 +2315,7 @@ export const useMapStore = create<MapState>((set, get) => ({
         hoveredEventDistrictSlug: null,
       };
       if (eventLocationFilter !== null) {
+        next.eventReplayPlaying = false;
         // Clear any previously expanded step so the filtered timeline starts cleanly
         if (
           opts?.focusDrawer ||
