@@ -124,30 +124,20 @@ export default function MapPanel({
       !panel?.contains(active)
         ? active
         : null;
+    const openerTestId = opener?.dataset.testid ?? null;
     return () => {
       const now = document.activeElement;
       const focusIsFree = !now || now === document.body || Boolean(panel?.contains(now));
       if (!focusIsFree) return;
 
-      let target: HTMLElement | null = null;
-      if (
-        opener &&
-        opener.isConnected &&
-        !panel?.contains(opener) &&
-        opener.offsetParent !== null
-      ) {
-        if (
-          !(
-            isMobileRef.current &&
-            (opener.tagName === 'INPUT' || opener.tagName === 'TEXTAREA')
-          )
-        ) {
-          target = opener;
-        }
-      } else if (!isMobileRef.current) {
-        target = document.querySelector<HTMLElement>('[data-testid="search-input"]');
-      }
-      if (!target) return;
+      const isEligibleOpener = (el: HTMLElement | null): el is HTMLElement =>
+        Boolean(
+          el &&
+            el.isConnected &&
+            !panel?.contains(el) &&
+            el.offsetParent !== null &&
+            !(isMobileRef.current && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA'))
+        );
 
       const focusTarget = (el: HTMLElement) => {
         if (el.dataset.testid === 'search-input') {
@@ -161,6 +151,45 @@ export default function MapPanel({
         }
         el.focus({ preventScroll: true });
       };
+
+      const queryOpenerByTestId = () =>
+        openerTestId
+          ? document.querySelector<HTMLElement>(`[data-testid="${openerTestId}"]`)
+          : null;
+
+      const requery = queryOpenerByTestId();
+      let target: HTMLElement | null = isEligibleOpener(opener)
+        ? opener
+        : isEligibleOpener(requery)
+          ? requery
+          : null;
+
+      if (!target && openerTestId) {
+        // Mobile controls (including developing-menu-toggle) unmount at full detent and remount on
+        // close; re-query once on the next frame before falling back (desktop -> search-input).
+        window.requestAnimationFrame(() => {
+          const cur = document.activeElement;
+          const stillFree = !cur || cur === document.body || Boolean(panel?.contains(cur));
+          if (!stillFree) return;
+          const remounted = queryOpenerByTestId();
+          if (isEligibleOpener(remounted) && !remounted.closest('[inert]')) {
+            focusTarget(remounted);
+            return;
+          }
+          if (!isMobileRef.current) {
+            const search = document.querySelector<HTMLElement>('[data-testid="search-input"]');
+            if (search && search.offsetParent !== null && !search.closest('[inert]')) {
+              focusTarget(search);
+            }
+          }
+        });
+        return;
+      }
+
+      if (!target && !isMobileRef.current) {
+        target = document.querySelector<HTMLElement>('[data-testid="search-input"]');
+      }
+      if (!target) return;
 
       // When closing a full-height modal sheet, `onModalChange(false)` clears `[inert]` in a
       // passive `useEffect` after this layout cleanup; defer focus one frame until inert clears.

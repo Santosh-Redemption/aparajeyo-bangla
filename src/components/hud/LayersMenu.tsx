@@ -12,6 +12,7 @@ import {
   Switch,
 } from '@/components/hud/primitives';
 import { formatNumber, t } from '@/i18n/map';
+import type { WeatherUiMetric } from '@/lib/weatherUi';
 import { cn } from '@/lib/utils';
 import { shouldUseCrisisClusterMode } from '@/components/map/crisisLayout';
 import MapKeyV2 from './MapKeyV2';
@@ -52,6 +53,8 @@ export default function LayersMenu({
       (s.lens === 'travel' && s.travelPinsStatus.error !== null)
   );
   const overlays = useMapStore((s) => s.overlays);
+  const weatherMetric = useMapStore((s) => s.weatherMetric);
+  const setWeatherMetric = useMapStore((s) => s.setWeatherMetric);
   const language = useMapStore((s) => s.language);
   const alertsStoreStatus = useMapStore((s) => s.alertsStatus);
   const showExploredLayer = useProgressionStore((s) => s.showExploredLayer);
@@ -85,8 +88,9 @@ export default function LayersMenu({
   const layersLabel = t('hud.layers', language);
   const showAlertsFilters =
     isMobile && overlays.alerts && alertsStatus !== 'hidden' && !alertsStoreStatus.unsupported;
+  const showWeatherMetricFallback = isMobile && Boolean(overlays.weather) && lens !== 'map';
   const hasLensFilters =
-    isMobile && (lens === 'food' || lens === 'travel' || showAlertsFilters);
+    isMobile && (lens === 'food' || lens === 'travel' || showAlertsFilters || showWeatherMetricFallback);
   const buttonName = [
     layersLabel,
     indicator.badgeCount > 0 ? t('hud.filtersActive', language, { n: indicator.badgeCount }) : null,
@@ -183,6 +187,28 @@ export default function LayersMenu({
             )}
             {showAlertsFilters && (
               <AlertsFilterStripV2 embedded moreOpen onMoreOpenChange={onOpenChange} />
+            )}
+            {showWeatherMetricFallback && (
+              <SegmentedControl<WeatherUiMetric>
+                data-testid="weather-metric-fallback"
+                aria-label={t('weather.metricGroupLabel', language)}
+                options={[
+                  {
+                    value: 'rain',
+                    label: t('weather.metric.rain', language),
+                    testId: 'weather-metric-rain',
+                  },
+                  {
+                    value: 'temp',
+                    label: t('weather.metric.temp', language),
+                    testId: 'weather-metric-temp',
+                  },
+                ]}
+                value={weatherMetric}
+                onChange={setWeatherMetric}
+                fullWidth
+                className="shadow-none"
+              />
             )}
           </div>
         )}

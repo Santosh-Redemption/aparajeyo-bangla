@@ -47,4 +47,18 @@ describe('LayersMenu cleanup & WeatherTimeBar mobile metric contract', () => {
       assert.equal(src.includes(token), true, `Missing ${token} in WeatherTimeBar.tsx`);
     }
   });
+
+  it('keeps mobile Weather Rain/Temp accessible on non-map lenses via LayersMenu fallback without duplicating map-lens WeatherTimeBar controls', () => {
+    const src = readFileSync(
+      new URL('../../src/components/hud/LayersMenu.tsx', import.meta.url),
+      'utf8'
+    );
+
+    assert.match(src, /const showWeatherMetricFallback\s*=\s*isMobile\s*&&\s*Boolean\(overlays\.weather\)\s*&&\s*lens\s*!==\s*'map'/);
+    assert.equal(src.includes('weather-metric-fallback'), true);
+    assert.equal(src.includes('weather-metric-rain'), true);
+    assert.equal(src.includes('weather-metric-temp'), true);
+    assert.equal(src.includes('layers-weather-switch'), false);
+    assert.equal(src.includes('layers-weather-metric'), false);
+  });
 });
