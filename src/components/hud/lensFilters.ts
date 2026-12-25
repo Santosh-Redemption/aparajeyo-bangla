@@ -49,8 +49,8 @@ export function countActiveFilters(s: LensFilterState): number {
 export interface LayersButtonIndicatorInput {
   isMobile: boolean;
   lens: string;
-  overlays: { alerts: boolean; weather?: boolean };
-  hasDevelopingEvents: boolean;
+  overlays: { alerts: boolean };
+  showExploredLayer: boolean;
   lensFailed: boolean;
   filterCount: number;
 }
@@ -67,26 +67,28 @@ export function resolveLayersButtonIndicator({
   isMobile,
   lens,
   overlays,
-  hasDevelopingEvents,
+  showExploredLayer,
   lensFailed,
   filterCount,
 }: LayersButtonIndicatorInput): LayersButtonIndicator {
-  const overlayOn = overlays.alerts || Boolean(overlays.weather);
-  const mobileLensFilterActive = isMobile && (lens === 'food' || lens === 'travel');
+  const mobileAlertsFilterActive = isMobile && overlays.alerts;
+  const mobileLensFilterActive =
+    isMobile && (lens === 'food' || lens === 'travel' || mobileAlertsFilterActive);
+  const active = showExploredLayer || mobileLensFilterActive;
   const badgeCount = isMobile ? filterCount : 0;
   const showError = isMobile && lensFailed;
-  const active = overlayOn || mobileLensFilterActive;
-  const showDot =
-    hasDevelopingEvents || showError || ((overlayOn || mobileLensFilterActive) && badgeCount === 0);
+  const showDot = showError || (active && badgeCount === 0);
 
   let dotColor: string | null = null;
-  if (hasDevelopingEvents || showError || overlays.alerts) {
+  if (showError) {
     dotColor = 'var(--alert-critical)';
   } else if (isMobile && lens === 'travel') {
     dotColor = 'var(--lens-travel)';
   } else if (isMobile && lens === 'food') {
     dotColor = 'var(--lens-food)';
-  } else if (overlays.weather) {
+  } else if (mobileAlertsFilterActive) {
+    dotColor = 'var(--alert-critical)';
+  } else if (showExploredLayer) {
     dotColor = 'var(--map-brand)';
   }
 

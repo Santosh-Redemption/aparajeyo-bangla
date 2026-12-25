@@ -71,8 +71,8 @@ describe('resolveLayersButtonIndicator and eager LayersMenu imports', () => {
       resolveLayersButtonIndicator({
         isMobile: true,
         lens: 'travel',
-        overlays: { alerts: false, weather: false },
-        hasDevelopingEvents: false,
+        overlays: { alerts: false },
+        showExploredLayer: false,
         lensFailed: false,
         filterCount: 0,
       }),
@@ -88,8 +88,8 @@ describe('resolveLayersButtonIndicator and eager LayersMenu imports', () => {
       resolveLayersButtonIndicator({
         isMobile: true,
         lens: 'food',
-        overlays: { alerts: false, weather: false },
-        hasDevelopingEvents: false,
+        overlays: { alerts: false },
+        showExploredLayer: false,
         lensFailed: false,
         filterCount: 0,
       }),
@@ -102,13 +102,13 @@ describe('resolveLayersButtonIndicator and eager LayersMenu imports', () => {
     );
   });
 
-  it('does not highlight desktop Layers button for Travel/Food lenses alone', () => {
+  it('does not highlight desktop Layers button for Travel/Food lenses or Alerts overlay alone', () => {
     assert.deepEqual(
       resolveLayersButtonIndicator({
         isMobile: false,
         lens: 'travel',
-        overlays: { alerts: false, weather: false },
-        hasDevelopingEvents: false,
+        overlays: { alerts: false },
+        showExploredLayer: false,
         lensFailed: false,
         filterCount: 2,
       }),
@@ -119,16 +119,86 @@ describe('resolveLayersButtonIndicator and eager LayersMenu imports', () => {
         badgeCount: 0,
       }
     );
+
+    assert.deepEqual(
+      resolveLayersButtonIndicator({
+        isMobile: false,
+        lens: 'map',
+        overlays: { alerts: true },
+        showExploredLayer: false,
+        lensFailed: false,
+        filterCount: 0,
+      }),
+      {
+        active: false,
+        showDot: false,
+        dotColor: null,
+        badgeCount: 0,
+      }
+    );
   });
 
-  it('prioritizes critical dot color for developing events or failed lens fetches, and hides normal dot when badge is shown', () => {
+  it('highlights both desktop and mobile Layers button with brand dot when Explored districts is on and hides dot when mobile badge is shown', () => {
+    assert.deepEqual(
+      resolveLayersButtonIndicator({
+        isMobile: false,
+        lens: 'map',
+        overlays: { alerts: false },
+        showExploredLayer: true,
+        lensFailed: false,
+        filterCount: 0,
+      }),
+      {
+        active: true,
+        showDot: true,
+        dotColor: 'var(--map-brand)',
+        badgeCount: 0,
+      }
+    );
+
+    assert.deepEqual(
+      resolveLayersButtonIndicator({
+        isMobile: true,
+        lens: 'map',
+        overlays: { alerts: false },
+        showExploredLayer: true,
+        lensFailed: false,
+        filterCount: 0,
+      }),
+      {
+        active: true,
+        showDot: true,
+        dotColor: 'var(--map-brand)',
+        badgeCount: 0,
+      }
+    );
+
     assert.deepEqual(
       resolveLayersButtonIndicator({
         isMobile: true,
         lens: 'travel',
-        overlays: { alerts: false, weather: false },
-        hasDevelopingEvents: true,
+        overlays: { alerts: false },
+        showExploredLayer: true,
         lensFailed: false,
+        filterCount: 3,
+      }),
+      {
+        active: true,
+        showDot: false,
+        dotColor: 'var(--lens-travel)',
+        badgeCount: 3,
+      }
+    );
+  });
+
+  it('prioritizes critical dot color for failed mobile lens fetches even when badge is shown', () => {
+    assert.deepEqual(
+      resolveLayersButtonIndicator({
+        isMobile: true,
+        lens: 'travel',
+        overlays: { alerts: false },
+        showExploredLayer: false,
+        lensFailed: true,
         filterCount: 2,
       }),
       {
@@ -143,8 +213,8 @@ describe('resolveLayersButtonIndicator and eager LayersMenu imports', () => {
       resolveLayersButtonIndicator({
         isMobile: true,
         lens: 'travel',
-        overlays: { alerts: false, weather: false },
-        hasDevelopingEvents: false,
+        overlays: { alerts: false },
+        showExploredLayer: false,
         lensFailed: true,
         filterCount: 0,
       }),
@@ -155,21 +225,23 @@ describe('resolveLayersButtonIndicator and eager LayersMenu imports', () => {
         badgeCount: 0,
       }
     );
+  });
 
+  it('highlights mobile Layers button with critical dot when Alerts overlay is active and filterCount is 0', () => {
     assert.deepEqual(
       resolveLayersButtonIndicator({
         isMobile: true,
-        lens: 'travel',
-        overlays: { alerts: false, weather: false },
-        hasDevelopingEvents: false,
+        lens: 'map',
+        overlays: { alerts: true },
+        showExploredLayer: false,
         lensFailed: false,
-        filterCount: 3,
+        filterCount: 0,
       }),
       {
         active: true,
-        showDot: false,
-        dotColor: 'var(--lens-travel)',
-        badgeCount: 3,
+        showDot: true,
+        dotColor: 'var(--alert-critical)',
+        badgeCount: 0,
       }
     );
   });

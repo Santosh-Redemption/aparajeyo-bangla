@@ -6,7 +6,7 @@ import { AB_PANEL_HISTORY_KEY, AB_PANEL_HISTORY_VALUE } from './mapHistory';
  * first, so a Back meant for an overlay never re-applies an older URL over the live store.
  */
 
-export type MobileOverlay = 'ora' | 'passport' | 'layers';
+export type MobileOverlay = 'ora' | 'passport' | 'layers' | 'developing';
 
 export const AB_OVERLAY_HISTORY_KEY = 'abOverlay';
 

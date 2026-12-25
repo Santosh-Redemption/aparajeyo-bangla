@@ -208,4 +208,15 @@ describe('coexistence with the district and lens URL (AUD-164)', () => {
     assert.equal(t.browser.depth(), 1);
     assert.equal(t.browser.history.state?.abNav, 'panel');
   });
+
+  it('pushes one entry for developing menu and closes only developing on Back', () => {
+    const t = setup();
+    t.sync('developing');
+    t.sync('developing');
+    assert.equal(t.browser.depth(), 1);
+    assert.equal(t.browser.history.state?.abOverlay, 'developing');
+    assert.equal(t.userBack(), true);
+    assert.deepEqual(t.closed, ['developing']);
+    assert.equal(t.browser.depth(), 0);
+  });
 });
