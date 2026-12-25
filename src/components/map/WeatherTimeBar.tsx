@@ -16,6 +16,7 @@ import {
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 import type { Language, Theme } from '@/types';
+import { SegmentedControl } from '@/components/hud/primitives';
 import { BstTimeBar } from './BstTimeBar';
 import { WEATHER_RAIN_SCALE, WEATHER_TEMP_SCALE } from './layers/weather';
 
@@ -201,12 +202,38 @@ export function WeatherTimeBar({
       ? WEATHER_TEMP_SCALE[theme]
       : WEATHER_RAIN_SCALE[theme].filter((stop) => stop.value !== 0.2);
 
+  const mobileMetricSwitcher = isMobile ? (
+    <div className="px-2 pt-1">
+      <SegmentedControl<WeatherUiMetric>
+        data-testid="weather-metric-mobile"
+        aria-label={t('weather.metricGroupLabel', language)}
+        options={[
+          {
+            value: 'rain',
+            label: t('weather.metric.rain', language),
+            testId: 'weather-metric-rain',
+          },
+          {
+            value: 'temp',
+            label: t('weather.metric.temp', language),
+            testId: 'weather-metric-temp',
+          },
+        ]}
+        value={weatherMetric}
+        onChange={setWeatherMetric}
+        fullWidth
+        className="shadow-none"
+      />
+    </div>
+  ) : null;
+
   return (
     <BstTimeBar
       testId="weather-time-bar"
       topSlot={
-        dryNotice || colorKey ? (
+        mobileMetricSwitcher || dryNotice || colorKey ? (
           <>
+            {mobileMetricSwitcher}
             {dryNotice}
             {colorKey}
           </>
