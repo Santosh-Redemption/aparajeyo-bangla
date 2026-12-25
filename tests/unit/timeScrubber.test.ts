@@ -125,6 +125,22 @@ describe('News & Weather desktop live bars and mobile Option A horizontal scrubb
       newsCategories: [],
     });
     assert.deepEqual(withCarryover, { total: 6, visible: 6, isFiltered: false });
+
+    // Scrubbing to 00:30 includes previous-day 22:30 carryover in both visible and total (matches map pins)
+    const earlyCarryoverScrub = computeNewsDayCounts({
+      newsDaySlice: {
+        ...newsDaySlice,
+        features: [
+          ...newsDaySlice.features,
+          makeLocalFeature('prev-carry', 'politics', prevCarryover),
+        ],
+      },
+      newsNationalClusters,
+      newsDate: date,
+      newsScrubberMinute: 30,
+      newsCategories: [],
+    });
+    assert.deepEqual(earlyCarryoverScrub, { total: 7, visible: 1, isFiltered: true });
   });
 
   it('wires LIVE indicator, dynamic story count, and mobile Option A slots into NewsTimeBar', () => {

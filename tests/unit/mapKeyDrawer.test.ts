@@ -219,14 +219,36 @@ describe('MapKeyV2 lower-left 1/4 drawer helpers and layout contracts', () => {
       }),
       true
     );
-    // 1024px desktop Weather, no panel: bar starts at (1024-320)/2 = 352 >= 268 -> stays at bottom:16
+    // 1280px desktop Weather (320px bar above 400px LensDock) + 416px panel -> canvas 864, dock starts at 232 < 268 -> lifts
+    assert.equal(
+      shouldLiftMapKeyAboveBottomStack({
+        isTablet: false,
+        viewportWidth: 1280,
+        panelInsetRightPx: 416,
+        gutterPx: 16,
+        bottomCenterWidthPx: 400,
+      }),
+      true
+    );
+    // 1520px desktop News + 416px panel + 76px Ora reserve = 492 -> canvas 1028, bar starts at 234 < 268 -> lifts
+    assert.equal(
+      shouldLiftMapKeyAboveBottomStack({
+        isTablet: false,
+        viewportWidth: 1520,
+        panelInsetRightPx: 492,
+        gutterPx: 16,
+        bottomCenterWidthPx: 560,
+      }),
+      true
+    );
+    // 1024px desktop Weather, no panel, counting 400px LensDock: (1024-400)/2 = 312 >= 268 -> stays at bottom:16
     assert.equal(
       shouldLiftMapKeyAboveBottomStack({
         isTablet: false,
         viewportWidth: 1024,
         panelInsetRightPx: 0,
         gutterPx: 16,
-        bottomCenterWidthPx: 320,
+        bottomCenterWidthPx: 400,
       }),
       false
     );
@@ -286,9 +308,12 @@ describe('MapKeyV2 lower-left 1/4 drawer helpers and layout contracts', () => {
     assert.equal(hudSrc.includes('computeRankedListLeftPx'), true);
     assert.equal(hudSrc.includes('shouldLiftMapKeyAboveBottomStack'), true);
     assert.equal(hudSrc.includes('--hud-ranked-list-left'), true);
+    assert.equal(hudSrc.includes('--hud-ranked-list-bottom-clearance'), true);
     assert.equal(hudSrc.includes('--hud-bottom-stack-top'), true);
     assert.equal(foodListSrc.includes('var(--hud-ranked-list-left'), true);
+    assert.equal(foodListSrc.includes('var(--hud-ranked-list-bottom-clearance'), true);
     assert.equal(travelListSrc.includes('var(--hud-ranked-list-left'), true);
+    assert.equal(travelListSrc.includes('var(--hud-ranked-list-bottom-clearance'), true);
     assert.equal(hudSrc.includes('-translate-y-1/2'), false);
     assert.equal(hudSrc.includes('setMapKeyHeightPx(0)'), true);
     assert.equal(keySrc.includes('h-11 w-11'), true);

@@ -59,36 +59,49 @@ export function computeNewsDayCounts({
   newsScrubberMinute,
   newsCategories,
 }: NewsDayCountsInput): NewsDayCounts {
+  const allLocalFeatures = (newsDaySlice?.features ?? []).filter(
+    (f) => (f.properties.location_precision as string) !== 'National'
+  );
   const dayWindow = getNewsTimeWindow(newsDate, null);
-  const dayLocalFeatures = (newsDaySlice?.features ?? []).filter(
-    (f) =>
-      (f.properties.location_precision as string) !== 'National' &&
-      isEpochInNewsWindow(f.properties.event_time_epoch, dayWindow)
-  );
-  const dayNationalItems = newsNationalClusters.filter((item) =>
-    isEpochInNewsWindow(item.event_time_epoch, dayWindow)
-  );
-  const total = dayLocalFeatures.length + dayNationalItems.length;
+  const activeWindow =
+    newsScrubberMinute !== null
+      ? getNewsTimeWindow(newsDate, newsScrubberMinute)
+      : dayWindow;
+  const totalWindow = {
+    ...dayWindow,
+    startEpoch: Math.min(dayWindow.startEpoch, activeWindow.startEpoch),
+    endEpoch:
+      dayWindow.endEpoch === null || activeWindow.endEpoch === null
+        ? null
+        : Math.max(dayWindow.endEpoch, activeWindow.endEpoch),
+  };
+
+  const totalLocal = allLocalFeatures.filter((f) =>
+    isEpochInNewsWindow(f.properties.event_time_epoch, totalWindow)
+  ).length;
+  const totalNational = newsNationalClusters.filter((item) =>
+    isEpochInNewsWindow(item.event_time_epoch, totalWindow)
+  ).length;
+  const total = totalLocal + totalNational;
   const isFiltered = newsScrubberMinute !== null || newsCategories.length > 0;
   if (!isFiltered) {
     return { total, visible: total, isFiltered: false };
   }
 
   const categorySet = newsCategories.length > 0 ? new Set(newsCategories) : null;
-  const window = getNewsTimeWindow(newsDate, newsScrubberMinute);
 
-  const visibleLocal = dayLocalFeatures.filter((f) => {
+  const visibleLocal = allLocalFeatures.filter((f) => {
     if (categorySet && !categorySet.has(resolveNewsCategory(f.properties.category))) {
       return false;
     }
-    return isEpochInNewsWindow(f.properties.event_time_epoch, window);
+    return isEpochInNewsWindow(f.properties.event_time_epoch, activeWindow);
   }).length;
 
-  const visibleNational = dayNationalItems.filter((item) => {
+  const visibleNational = newsNationalClusters.filter((item) => {
     if (categorySet && !categorySet.has(resolveNewsCategory(item.category))) {
       return false;
     }
-    return isEpochInNewsWindow(item.event_time_epoch, window);
+    return isEpochInNewsWindow(item.event_time_epoch, activeWindow);
   }).length;
 
   return {

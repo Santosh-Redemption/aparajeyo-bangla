@@ -99,7 +99,7 @@ export function FoodRankedList() {
       aria-label={t('food.listAriaLabel', language)}
       className={cn(
         // Under the measured top column (ADR 0001); 112px stands in before the HUD measures it
-        'fixed top-[calc(var(--hud-top-column-bottom,112px)+8px)] left-4 sm:left-[var(--hud-ranked-list-left,72px)] transition-[left] duration-[var(--motion-base)] ease-out z-20 pointer-events-auto flex flex-col w-[320px] max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-var(--hud-top-column-bottom,112px)-80px)] rounded-xl border shadow-lg overflow-hidden',
+        'fixed top-[calc(var(--hud-top-column-bottom,112px)+8px)] left-4 sm:left-[var(--hud-ranked-list-left,72px)] transition-[left] duration-[var(--motion-base)] ease-out z-20 pointer-events-auto flex flex-col w-[320px] max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-var(--hud-top-column-bottom,112px)-var(--hud-ranked-list-bottom-clearance,80px))] rounded-xl border shadow-lg overflow-hidden',
         isDark
           ? 'bg-slate-950/95 border-slate-800 text-slate-100'
           : 'bg-white/98 border-slate-200 text-slate-900'

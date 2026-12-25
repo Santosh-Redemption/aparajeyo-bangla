@@ -141,7 +141,10 @@ export function BstTimeBar({
 
   useEffect(() => {
     onMobileOpenChangeRef.current?.(effectiveMobileOpen);
-  }, [effectiveMobileOpen]);
+    if (!showMobileLayout && mobileOpen) {
+      queueMicrotask(() => setMobileOpen(false));
+    }
+  }, [effectiveMobileOpen, showMobileLayout, mobileOpen]);
 
   useEffect(() => {
     return () => {
@@ -215,12 +218,13 @@ export function BstTimeBar({
         }}
       >
         {!effectiveMobileOpen ? (
-          <>
-            {mobileCollapsedNotice && <div className="mb-1.5">{mobileCollapsedNotice}</div>}
-            <div
-              data-hud-zone="time-bar"
-              className="flex h-11 min-w-0 items-center gap-0.5 rounded-full border border-[var(--hud-border)] bg-[var(--hud-bg)] px-1 text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]"
-            >
+          <div data-hud-zone="time-bar" className="flex flex-col">
+            {mobileCollapsedNotice && (
+              <div className="mb-1.5 [@media(max-height:600px)]:hidden">
+                {mobileCollapsedNotice}
+              </div>
+            )}
+            <div className="flex h-11 min-w-0 items-center gap-0.5 rounded-full border border-[var(--hud-border)] bg-[var(--hud-bg)] px-1 text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]">
               {renderResetPill()}
               <button
                 type="button"
@@ -245,7 +249,7 @@ export function BstTimeBar({
                 />
               </button>
             </div>
-          </>
+          </div>
         ) : (
           <div
             data-testid="time-scrubber-mobile-rail"

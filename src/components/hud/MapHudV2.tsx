@@ -773,12 +773,18 @@ export default function MapHudV2({
     });
   const effectiveMapKeyOpen = mapKeyOpen && !(isTablet && isAnyDrawerOpen);
   const showDesktopMapKey = hasDesktopMapKey && !(isTablet && isAnyDrawerOpen);
-  const bottomCenterWidthPx =
-    showBottomBar && !showBottomEventStepper ? (showWeatherTimeBar ? 320 : 560) : 400;
+  const bottomCenterWidthPx = Math.max(
+    400,
+    showBottomBar && !showBottomEventStepper ? (showWeatherTimeBar ? 320 : 560) : 400
+  );
+  const bottomBarOraReservePx =
+    showBottomBar && effectiveDrawerOpen && !showBottomEventStepper && !isBarAboveLauncher
+      ? 76
+      : 0;
   const liftDesktopMapKey = shouldLiftMapKeyAboveBottomStack({
     isTablet,
     viewportWidth: viewport.width,
-    panelInsetRightPx: insets.panelInsetRightPx,
+    panelInsetRightPx: insets.panelInsetRightPx + bottomBarOraReservePx,
     gutterPx,
     bottomCenterWidthPx,
   });
@@ -820,12 +826,17 @@ export default function MapHudV2({
     drawerExpanded: effectiveMapKeyOpen,
     gutterPx,
   });
+  const rankedListBottomClearancePx =
+    showDesktopMapKey && liftDesktopMapKey && !effectiveMapKeyOpen
+      ? desktopKeyBottomPx + MAP_KEY_COLLAPSED_HEIGHT_PX + 12
+      : 80;
 
   const rootStyle = {
     '--panel-inset-right': insets.panelInsetRightCss,
     '--sheet-inset-bottom': insets.sheetInsetBottomCss,
     '--hud-left-rail-left': `${leftRailLeftPx}px`,
     '--hud-ranked-list-left': `${rankedListLeftPx}px`,
+    '--hud-ranked-list-bottom-clearance': `${rankedListBottomClearancePx}px`,
     // Where the right panel and drawers start: under the first top-bar row on tablets
     '--panel-top-offset': `${panelTopPx}px`,
     // Where the banner column starts: under every top-bar row, filters included
