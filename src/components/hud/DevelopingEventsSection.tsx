@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, Radio } from 'lucide-react';
 import type { DevelopingEventSummary } from '@/features/news';
 import { formatNumber } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
+import type { Language } from '@/types';
 import { cn } from '@/lib/utils';
 
 export interface DevelopingEventsSectionProps {
@@ -18,13 +19,28 @@ export function useActiveDevelopingEvents(): DevelopingEventSummary[] {
   return spotlight ? [spotlight, ...others] : others;
 }
 
-function tierLabel(event: DevelopingEventSummary, isBn: boolean): string {
+export function getDevelopingTierLabel(event: DevelopingEventSummary, isBn: boolean): string {
   if (event.sensitivity_tier !== 'crisis') return isBn ? 'আলোচিত' : 'Trending';
   if (event.status === 'monitoring') return isBn ? 'নজরদারি' : 'Monitoring';
   return isBn ? 'চলমান সংকট' : 'Crisis';
 }
 
-function EventRow({
+export function orderDevelopingEvents(
+  events: readonly DevelopingEventSummary[],
+  activeId: string | null
+): { lead: DevelopingEventSummary; others: DevelopingEventSummary[] } | null {
+  if (events.length === 0) return null;
+  const lead = events.find((event) => event.id === activeId) ?? events[0];
+  const others = events.filter((event) => event !== lead);
+  return { lead, others };
+}
+
+export function formatDevelopingTriggerAriaLabel(count: number, language: Language): string {
+  const n = formatNumber(count, language);
+  return language === 'bn' ? `চলমান ঘটনা (${n})` : `Developing events (${n})`;
+}
+
+export function DevelopingEventRow({
   event,
   active,
   testId,
@@ -61,7 +77,7 @@ function EventRow({
               isCrisis ? 'text-[#b91c1c] dark:text-red-300' : 'text-[#1d4ed8] dark:text-blue-300'
             )}
           >
-            {tierLabel(event, isBn)}
+            {getDevelopingTierLabel(event, isBn)}
           </span>
           <span className="truncate">
             {isBn ? `· দিন ${days} · ${updates} আপডেট` : `· Day ${days} · ${updates} updates`}
@@ -91,11 +107,11 @@ export default function DevelopingEventsSection({ onOpenEvent }: DevelopingEvent
   const events = useActiveDevelopingEvents();
   const [expanded, setExpanded] = useState(false);
 
-  if (events.length === 0) return null;
+  const ordered = orderDevelopingEvents(events, activeId);
+  if (!ordered) return null;
 
   const isBn = language === 'bn';
-  const lead = events.find((event) => event.id === activeId) ?? events[0];
-  const others = events.filter((event) => event !== lead);
+  const { lead, others } = ordered;
   const count = formatNumber(events.length, language);
   const open = (id: string) => {
     onOpenEvent();
@@ -126,7 +142,7 @@ export default function DevelopingEventsSection({ onOpenEvent }: DevelopingEvent
             {isBn ? 'চলমান ঘটনা' : 'Developing'} ({count})
           </span>
           <span className="shrink-0 rounded-full bg-[#b91c1c]/10 px-2 py-0.5 text-xs font-semibold text-[#b91c1c] tabular-nums dark:bg-red-300/15 dark:text-red-300">
-            {tierLabel(lead, isBn)}
+            {getDevelopingTierLabel(lead, isBn)}
           </span>
           <ChevronDown
             size={16}
@@ -145,7 +161,7 @@ export default function DevelopingEventsSection({ onOpenEvent }: DevelopingEvent
           className="custom-scrollbar flex max-h-[min(40dvh,16rem)] flex-col divide-y divide-[var(--hud-border)] overflow-y-auto overscroll-contain"
         >
           <li className="py-0.5">
-            <EventRow
+            <DevelopingEventRow
               event={lead}
               active={lead.id === activeId}
               testId="developing-event-track"
@@ -154,7 +170,7 @@ export default function DevelopingEventsSection({ onOpenEvent }: DevelopingEvent
           </li>
           {others.map((event) => (
             <li key={event.id} className="py-0.5">
-              <EventRow
+              <DevelopingEventRow
                 event={event}
                 active={false}
                 testId={`developing-event-other-${event.id}`}
