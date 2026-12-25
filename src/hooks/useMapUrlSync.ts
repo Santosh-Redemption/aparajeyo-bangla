@@ -16,7 +16,12 @@ import {
   parseV2UrlState,
   serializeV2UrlSearch,
   type ParsedV2UrlState,
+  type UrlCameraState,
 } from '@/lib/mapUrlState';
+import {
+  resolvePopstateRestoreCamera,
+  restoreCameraOnPopstate,
+} from '@/lib/moveCamera';
 import { useMapStore, type MapState } from '@/store/useMapStore';
 
 const VIEWPORT_SYNC_DEBOUNCE_MS = 500;
@@ -158,8 +163,14 @@ function buildFullV2RelativeUrl(
  */
 export function useMapUrlSync(enabled: boolean): void {
   const map = useMapInstance();
+  const mapRef = useRef(map);
+  const preSelectionCameraRef = useRef<UrlCameraState | null>(null);
   const moveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const readyForMoveSyncRef = useRef(false);
+
+  useEffect(() => {
+    mapRef.current = map;
+  }, [map]);
 
   // Store -> URL subscription
   useEffect(() => {
@@ -219,6 +230,23 @@ export function useMapUrlSync(enabled: boolean): void {
         return;
       }
 
+      if (openingSelection) {
+        const currentMap = mapRef.current;
+        if (currentMap) {
+          try {
+            const c = currentMap.getCenter();
+            preSelectionCameraRef.current = {
+              center: [c.lng, c.lat],
+              zoom: currentMap.getZoom(),
+            };
+          } catch {
+            preSelectionCameraRef.current = null;
+          }
+        }
+      } else if (selectionChanged && nextSelKey === null) {
+        preSelectionCameraRef.current = null;
+      }
+
       const nextUrl = buildFullV2RelativeUrl();
       const currentUrl = `${window.location.pathname}${window.location.search}`;
       if (nextUrl === currentUrl && !openingSelection) return;
@@ -253,17 +281,29 @@ export function useMapUrlSync(enabled: boolean): void {
         });
         return;
       }
+      if (moveTimerRef.current) {
+        clearTimeout(moveTimerRef.current);
+        moveTimerRef.current = null;
+      }
       runWithPopstateLock(() => {
         applyParsedV2UrlToStore(parsed);
         applyV2NewsAndAlertsUrlState(parsed, { alertsStatus });
       });
 
-      if (map && parsed.camera) {
+      const postPopState = useMapStore.getState();
+      const hasSelection = getDrawerSelectionKey(postPopState) !== null;
+      const restoreTarget = resolvePopstateRestoreCamera(
+        parsed.camera,
+        preSelectionCameraRef.current,
+        hasSelection
+      );
+      if (parsed.camera || !hasSelection) {
+        preSelectionCameraRef.current = null;
+      }
+
+      if (map && restoreTarget) {
         try {
-          map.jumpTo({
-            center: parsed.camera.center,
-            zoom: parsed.camera.zoom ?? map.getZoom(),
-          });
+          restoreCameraOnPopstate(map, restoreTarget, postPopState);
         } catch {
           // Ignore if map is tearing down
         }
@@ -283,7 +323,12 @@ export function useMapUrlSync(enabled: boolean): void {
       readyForMoveSyncRef.current = true;
     }, 600);
 
-    const scheduleViewportSync = (e: { originalEvent?: unknown; userMove?: boolean }) => {
+    const scheduleViewportSync = (e: {
+      originalEvent?: unknown;
+      userMove?: boolean;
+      popstateRestore?: boolean;
+    }) => {
+      if (e.popstateRestore && !e.originalEvent) return;
       // The app's own flights follow from what is selected, and a shared link repeats them. Only a
       // view the user chose goes into the URL; from then on it is kept up to date.
       const byUser = Boolean(e.originalEvent) || e.userMove === true;
@@ -292,7 +337,7 @@ export function useMapUrlSync(enabled: boolean): void {
       if (moveTimerRef.current) clearTimeout(moveTimerRef.current);
 
       moveTimerRef.current = setTimeout(() => {
-        if (isApplyingV2Popstate()) return;
+        if (isApplyingV2Popstate() || map.isMoving()) return;
         const center = map.getCenter();
         const zoom = map.getZoom();
         const nextCam = { lng: center.lng, lat: center.lat, zoom };
