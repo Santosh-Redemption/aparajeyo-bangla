@@ -2687,9 +2687,10 @@ test.describe('Map UX drawers, blur and viewport (slice 9)', () => {
     }
   }
 
-  // From 700px tall, the dock starts 44px above the bottom edge on phones, so the whole 44x44
-  // target is reachable. On 360x640 the dock stays at 32px (see MapHudV2), so only 32px is.
+  // On phones (<768px), the compact attribution toggle sits top-right below the top bar,
+  // so the full 44x44 hit area is reachable even on 360x640.
   for (const vp of [
+    { width: 360, height: 640 },
     { width: 360, height: 800 },
     { width: 390, height: 844 },
   ]) {
@@ -2726,24 +2727,6 @@ test.describe('Map UX drawers, blur and viewport (slice 9)', () => {
       expect(report).toEqual([]);
     });
   }
-
-  test('the map attribution toggle stays 44px wide and 32px tall on 360x640', async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 640 });
-    await page.goto('/?alertsStatus=live');
-    await waitForMapReady(page);
-    const button = page.locator('.maplibregl-ctrl-attrib-button');
-    await expect(button).toBeVisible();
-    const report = await button.evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      return ([[-21, 0], [21, 0], [0, 21]] as const).flatMap(([dx, dy]) => {
-        const hit = document.elementFromPoint(cx + dx, cy + dy);
-        return hit === el || el.contains(hit) ? [] : [`${dx},${dy} ${hit?.className}`];
-      });
-    });
-    expect(report).toEqual([]);
-  });
 
   test('captures the drawer, panel and ranked list screenshot matrix', async ({ page }) => {
     const outDir = process.env.MAP_QA_OUT_DIR;
@@ -4640,13 +4623,16 @@ test.describe('Map UX UI polish pass 4', () => {
     console.log(`polish4 Layers popover height collapsed ${Math.round(collapsed)}, Map key open ${Math.round(keyOpen)}`);
   });
 
-  test('polish4 attribution is 9px and the dock keeps a gap above it', async ({ page }) => {
+  test('polish4 attribution sits top-right on phone and dock rests near bottom edge', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openStack(page, 'plain', { lang: 'en' });
+    const app = (await page.locator('[data-hud-zone="app"]').boundingBox())!;
     const dock = (await page.locator('[data-hud-zone="dock"]').boundingBox())!;
     const attrib = (await page.locator('.maplibregl-ctrl-attrib').boundingBox())!;
-    expect(attrib.y).toBeGreaterThanOrEqual(dock.y + dock.height);
-    console.log(`polish4 phone dock bottom gap ${Math.round(844 - (dock.y + dock.height))}, attribution top gap ${Math.round(attrib.y - (dock.y + dock.height))}`);
+    expect(attrib.y).toBeGreaterThanOrEqual(app.y + app.height);
+    expect(attrib.y + attrib.height).toBeLessThanOrEqual(dock.y);
+    expect(844 - (dock.y + dock.height)).toBeLessThanOrEqual(16);
+    console.log(`polish4 phone dock bottom gap ${Math.round(844 - (dock.y + dock.height))}, attribution top gap ${Math.round(attrib.y - (app.y + app.height))}`);
     await page.setViewportSize({ width: 1024, height: 768 });
     await openStack(page, 'plain', { lang: 'en' });
     const font = await page.locator('.maplibregl-ctrl-attrib').evaluate((el) => getComputedStyle(el).fontSize);

@@ -1063,12 +1063,32 @@ export default function BangladeshMap() {
       (window as unknown as Record<string, unknown>).__aparajeyo_map = map;
     }
 
-    const compactAttribution =
-      typeof window !== 'undefined' && window.innerWidth < 768;
-    map.addControl(
-      new AttributionControl({ compact: compactAttribution }),
-      'bottom-right'
+    const attribMql =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(max-width: 767px)')
+        : null;
+    let attributionControl: AttributionControl | null = null;
+    const syncAttributionControl = (isMobileViewport: boolean) => {
+      if (attributionControl) {
+        map.removeControl(attributionControl);
+      }
+      attributionControl = new AttributionControl({ compact: isMobileViewport });
+      map.addControl(
+        attributionControl,
+        isMobileViewport ? 'top-right' : 'bottom-right'
+      );
+    };
+    const handleAttribViewportChange = (e: MediaQueryListEvent) => {
+      if (!disposed) {
+        syncAttributionControl(e.matches);
+      }
+    };
+    syncAttributionControl(
+      attribMql
+        ? attribMql.matches
+        : typeof window !== 'undefined' && window.innerWidth < 768
     );
+    attribMql?.addEventListener('change', handleAttribViewportChange);
 
     const resizeObserver = new ResizeObserver(() => {
       map.resize();
@@ -1184,6 +1204,7 @@ export default function BangladeshMap() {
 
     return () => {
       disposed = true;
+      attribMql?.removeEventListener('change', handleAttribViewportChange);
       resizeObserver.disconnect();
       map.remove();
       mapRef.current = null;

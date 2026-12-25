@@ -166,8 +166,6 @@ export interface MapHudV2Props {
   dockSlot?: ReactNode;
 }
 
-/** Phones at least this tall lift the dock above the attribution toggle's 44px hit area. */
-const DOCK_LIFT_MIN_HEIGHT = 700;
 /** Vertical gap between neighbouring layers of the bottom stack. */
 const BOTTOM_STACK_GAP = 8;
 /** Height of the minimized district bar, and the gap kept between it and the desktop chat. */
@@ -710,11 +708,24 @@ export default function MapHudV2({
     viewport.height,
   ]);
 
+  const hasTopBanners = topColumnBottomPx > topBarBottomPx;
+  const mobileAttribTopPx = hasTopBanners ? topColumnBottomPx + 12 : topBarBottomPx + 4;
+
+  useEffect(() => {
+    const container = map?.getContainer();
+    if (!container) return;
+    container.style.setProperty('--hud-attrib-top', `${mobileAttribTopPx}px`);
+    return () => {
+      container.style.removeProperty('--hud-attrib-top');
+    };
+  }, [map, mobileAttribTopPx]);
+
   const isSheetMinimized = isMobile && isDistrictOpen && panelMinimized;
   const showDock = !(isMobile && isAnyDrawerOpen);
   const isDockFullWidth = isMobile && !isShortViewport;
-  // Below 1024px the labelled dock reaches the map attribution's corner, so it sits above that strip.
-  const isDockAboveAttribution = isMobile || (!isDesktopWide && !isShortViewport);
+  // Tablets (768–1023px, non-short) lift the labelled dock above the bottom-right attribution strip.
+  // On phones (<768px) the compact attribution sits top-right below the top bar, so the dock rests at the bottom gutter.
+  const isDockAboveAttribution = !isMobile && !isDesktopWide && !isShortViewport;
   const showWeatherTimeBar = showWeatherFilters && lens === 'map';
   const isRankedListOpen =
     (lens === 'food' && isFoodListOpen) || (lens === 'travel' && isTravelListOpen);
@@ -1320,13 +1331,13 @@ export default function MapHudV2({
                 ? `${gutterPx + MAP_KEY_DRAWER_WIDTH_PX + MAP_KEY_RAIL_GAP_PX}px`
                 : '0px',
             right: isMobile ? '0px' : 'var(--panel-inset-right, 0px)',
-            // Phones: the compact attribution toggle (24px, 6px margin) has a 44px hit area that
-            // reaches 40px up, so the dock starts above it. Tablets only clear the 24px strip.
-            // Phones under 700px tall have no 10px to spare (the map controls would lose their
-            // zoom buttons), so there the dock keeps 30px and the toggle is reachable for 30px.
+            // Tablets clear the 24px bottom-right attribution strip. Phones keep attribution top-right,
+            // so the dock sits tight near the bottom safe area.
             bottom: isDockAboveAttribution
-              ? `calc(${isMobile && viewport.height >= DOCK_LIFT_MIN_HEIGHT ? 40 : 30}px + env(safe-area-inset-bottom, 0px))`
-              : 'calc(16px + env(safe-area-inset-bottom, 0px))',
+              ? 'calc(30px + env(safe-area-inset-bottom, 0px))'
+              : isMobile
+                ? 'calc(4px + env(safe-area-inset-bottom, 0px))'
+                : 'calc(16px + env(safe-area-inset-bottom, 0px))',
             paddingLeft: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
             paddingRight: `max(${gutterPx}px, env(safe-area-inset-right, 0px))`,
           }}
