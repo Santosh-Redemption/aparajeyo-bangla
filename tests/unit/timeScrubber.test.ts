@@ -163,8 +163,9 @@ describe('News & Weather desktop live bars and mobile Option A horizontal scrubb
 
   it('wires matching mobile Option A horizontal bar and live dot into WeatherTimeBar', () => {
     const weatherSrc = read('../../src/components/map/WeatherTimeBar.tsx');
-    assert.equal(weatherSrc.includes('weather.metric.rain'), false);
-    assert.equal(weatherSrc.includes('weather.metric.temp'), false);
+    assert.match(weatherSrc, /const mobileMetricSwitcher = isMobile \? \(/);
+    assert.equal(weatherSrc.includes('weather.metric.rain'), true);
+    assert.equal(weatherSrc.includes('weather.metric.temp'), true);
     assert.equal(weatherSrc.includes('weather-mobile-key'), false);
     assert.equal(weatherSrc.includes('showLiveDot'), true);
     assert.equal(weatherSrc.includes('liveTone={isNow}'), true);

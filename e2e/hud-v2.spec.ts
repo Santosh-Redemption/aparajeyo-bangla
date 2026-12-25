@@ -316,15 +316,19 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
     await expect(foodOpt).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByTestId('food-filter-bar')).toHaveCount(0);
 
-    // LayersMenu toggles Alerts & Place names, shows formatted count, and has no stubs
+    // LayersMenu now holds only Explored districts (Alerts & Weather live in LensDock); no stubs
     await page.getByTestId('layers-menu-toggle').click();
     const layersPopover = page.getByTestId('layers-menu-popover');
     await expect(layersPopover).toBeVisible();
     await expect(layersPopover.locator('button:disabled')).toHaveCount(0);
     await expect(layersPopover).not.toContainText(/Coming soon|শীঘ্রই আসছে/i);
-    await expect(page.getByTestId('layers-alerts-count')).toBeVisible();
+    await expect(page.getByTestId('layers-explored-switch')).toBeVisible();
+    await expect(page.getByTestId('layers-alerts-switch')).toHaveCount(0);
+    await expect(page.getByTestId('layers-alerts-count')).toHaveCount(0);
+    await expect(page.getByTestId('layers-weather-switch')).toHaveCount(0);
 
-    const alertsSwitch = page.getByTestId('layers-alerts-switch');
+    // Alerts overlay toggles from the bottom LensDock
+    const alertsSwitch = page.getByTestId('overlay-option-alerts');
     await expect(alertsSwitch).toHaveAttribute('role', 'switch');
     await expect(alertsSwitch).toHaveAttribute('aria-checked', 'false');
     await alertsSwitch.click();
@@ -1263,8 +1267,9 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
 
     await page.getByTestId('layers-menu-toggle').click();
     await expect(page.getByTestId('layers-menu-popover')).not.toContainText(/Travel|ভ্রমণ/);
-    await page.getByTestId('layers-weather-switch').click();
+    await expect(page.getByTestId('layers-weather-switch')).toHaveCount(0);
     await page.keyboard.press('Escape');
+    await page.getByTestId('overlay-option-weather').click();
 
     await page.getByTestId('lens-option-food').click();
 

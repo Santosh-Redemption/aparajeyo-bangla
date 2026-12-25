@@ -119,15 +119,12 @@ async function getDhakaClickPoint(page: Page): Promise<{ x: number; y: number }>
 }
 
 async function setAlertsOverlay(page: Page, enabled: boolean) {
-  const layersBtn = page.getByTestId('layers-menu-toggle');
-  await layersBtn.click();
-  const alertsSwitch = page.getByTestId('layers-alerts-switch');
-  await expect(alertsSwitch).toBeVisible();
-  if ((await alertsSwitch.getAttribute('aria-checked')) !== String(enabled)) {
-    await alertsSwitch.click();
+  const alertsBtn = page.getByTestId('overlay-option-alerts');
+  await expect(alertsBtn).toBeVisible();
+  if ((await alertsBtn.getAttribute('aria-checked')) !== String(enabled)) {
+    await alertsBtn.click();
   }
-  await expect(alertsSwitch).toHaveAttribute('aria-checked', String(enabled));
-  await page.keyboard.press('Escape');
+  await expect(alertsBtn).toHaveAttribute('aria-checked', String(enabled));
 }
 
 async function turnAllLayersOff(page: Page) {
@@ -141,16 +138,14 @@ async function turnAllLayersOff(page: Page) {
   }
   await expect(foodOpt).toHaveAttribute('aria-checked', 'false');
   await expect(newsOpt).toHaveAttribute('aria-checked', 'false');
-  await page.getByTestId('layers-menu-toggle').click();
-  const alertsSwitch = page.getByTestId('layers-alerts-switch');
-  if ((await alertsSwitch.count()) > 0 && (await alertsSwitch.getAttribute('aria-checked')) === 'true') {
-    await alertsSwitch.click();
+  const alertsOpt = page.getByTestId('overlay-option-alerts');
+  if ((await alertsOpt.count()) > 0 && (await alertsOpt.getAttribute('aria-checked')) === 'true') {
+    await alertsOpt.click();
   }
-  const weatherSwitch = page.getByTestId('layers-weather-switch');
-  if ((await weatherSwitch.count()) > 0 && (await weatherSwitch.getAttribute('aria-checked')) === 'true') {
-    await weatherSwitch.click();
+  const weatherOpt = page.getByTestId('overlay-option-weather');
+  if ((await weatherOpt.count()) > 0 && (await weatherOpt.getAttribute('aria-checked')) === 'true') {
+    await weatherOpt.click();
   }
-  await page.keyboard.press('Escape');
 }
 
 test.describe('Map smoke suite', () => {

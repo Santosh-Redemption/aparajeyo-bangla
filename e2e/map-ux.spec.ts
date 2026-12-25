@@ -245,7 +245,8 @@ test.describe('Map UX baseline (slice 0)', () => {
       await waitForMapReady(page);
 
       await expect(page.getByTestId('critical-alert-banner')).toBeVisible();
-      await expect(page.getByTestId('layers-developing-dot')).toBeVisible();
+      await expect(page.getByTestId('developing-menu-toggle')).toBeVisible();
+      await expect(page.getByTestId('developing-menu-badge')).toBeVisible();
 
       const boxes = await getVisibleZoneBoxes(page);
       const zones = boxes.map((b) => b.zone);
@@ -337,12 +338,12 @@ async function openLayers(page: Page) {
   await expect(page.getByTestId('layers-menu-popover')).toBeVisible();
 }
 
-/** Opens the spotlight event from the Layers menu. */
+/** Opens the spotlight event from the detached left-rail DevelopingMenu. */
 async function openSpotlightEvent(page: Page) {
-  await openLayers(page);
-  await page.getByTestId('layers-developing-toggle').click();
+  await page.getByTestId('developing-menu-toggle').click();
+  await expect(page.getByTestId('developing-menu-popover')).toBeVisible();
   await page.getByTestId('developing-event-track').click();
-  await expect(page.getByTestId('layers-menu-popover')).toHaveCount(0);
+  await expect(page.getByTestId('developing-menu-popover')).toHaveCount(0);
 }
 
 async function expectTouchTarget(page: Page, testId: string) {
@@ -810,8 +811,8 @@ async function openStack(
   await page.goto(`${STACK_STATES[state]}${district ? '&d=dhaka' : ''}`);
   await waitForMapReady(page);
   await expect(page.getByTestId('critical-alert-banner')).toBeVisible();
-  // Developing events sit in the Layers menu; its button carries their dot
-  await expect(page.getByTestId('layers-developing-dot')).toBeAttached();
+  // Developing events sit in the detached left-rail trigger with their count badge
+  await expect(page.getByTestId('developing-menu-badge')).toBeAttached();
   if (district) await expect(page.getByTestId('district-panel-title')).toBeVisible();
 }
 
@@ -1218,7 +1219,6 @@ test.describe('Map UX time bar (slice 4)', () => {
     await expect(page.getByTestId('time-scrubber-mobile-toggle')).toBeVisible();
     await expectStackClear(page, ['map-controls', 'companion']);
     await openLayers(page);
-    await page.getByTestId('layers-developing-toggle').click();
     await page.getByTestId('map-key-toggle').click();
     await expectPopoverUncovered(page, 'layers-menu-popover');
     await page.getByTestId('map-key-weather').scrollIntoViewIfNeeded();
@@ -3131,7 +3131,7 @@ test.describe('Map UX motion (slice 10)', () => {
       await expect(page.getByTestId('search-input')).not.toBeFocused();
       await expect(page.getByTestId('search-results-dropdown')).toHaveCount(0);
       if (kind === 'event') {
-        await expect(page.getByTestId('layers-menu-toggle')).toBeFocused();
+        await expect(page.getByTestId('developing-menu-toggle')).toBeFocused();
       }
 
       // Reopen in-page -> must reset to peek (~30dvh)
@@ -3156,7 +3156,7 @@ test.describe('Map UX motion (slice 10)', () => {
       await expect(page.getByTestId('search-input')).not.toBeFocused();
       await expect(page.getByTestId('search-results-dropdown')).toHaveCount(0);
       if (kind === 'event') {
-        await expect(page.getByTestId('layers-menu-toggle')).toBeFocused();
+        await expect(page.getByTestId('developing-menu-toggle')).toBeFocused();
       }
 
       await reopenInPage();
@@ -3169,7 +3169,7 @@ test.describe('Map UX motion (slice 10)', () => {
       await expect(page.getByTestId('search-input')).not.toBeFocused();
       await expect(page.getByTestId('search-results-dropdown')).toHaveCount(0);
       if (kind === 'event') {
-        await expect(page.getByTestId('layers-menu-toggle')).toBeFocused();
+        await expect(page.getByTestId('developing-menu-toggle')).toBeFocused();
       }
 
       expect(errors).toEqual([]);
@@ -3363,7 +3363,7 @@ test.describe('Map core and polish', () => {
   const drawerCases = [
     { name: 'news', open: openNewsDrawer, drawer: newsDrawer, returnsTo: 'search-input' },
     { name: 'alert', open: openAlertDrawer, drawer: alertDrawer, returnsTo: 'search-input' },
-    { name: 'event', open: openEventDrawer, drawer: eventDrawer, returnsTo: 'layers-menu-toggle' },
+    { name: 'event', open: openEventDrawer, drawer: eventDrawer, returnsTo: 'developing-menu-toggle' },
   ];
 
   for (const c of drawerCases) {
@@ -4048,16 +4048,15 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
     }
   }
 
-  test('a click on the card edge opens the alert, and the Layers menu opens the event by keyboard', async ({ page }) => {
+  test('a click on the card edge opens the alert, and the Developing menu opens the event by keyboard', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openStack(page, 'plain');
     // The tag row, outside the headline button's own box
     await page.getByTestId('critical-alert-banner').click({ position: { x: 20, y: 14 } });
     await expect(alertDrawer(page)).toBeVisible();
     await page.keyboard.press('Escape');
-    await page.getByTestId('layers-menu-toggle').focus();
+    await page.getByTestId('developing-menu-toggle').focus();
     await page.keyboard.press('Enter');
-    await page.getByTestId('layers-developing-toggle').click();
     await page.getByTestId('developing-event-track').focus();
     await page.keyboard.press('Enter');
     await expect(eventDrawer(page)).toBeVisible();
@@ -4132,8 +4131,7 @@ test.describe('Map UX compact cards, News filter, minimized bar and tab peek', (
           await page.setViewportSize(vp);
           await openStack(page, 'plain', { lang, theme });
           await shot('cards');
-          await openLayers(page);
-          await page.getByTestId('layers-developing-toggle').click();
+          await page.getByTestId('developing-menu-toggle').click();
           await shot('others');
           await openStack(page, 'news', { lang, theme });
           await shot('news-lens');
@@ -4358,9 +4356,16 @@ test.describe('Map UX HUD refinement', () => {
       for (const id of ['developing-event-banner', 'map-legend', 'map-legend-toggle', 'developing-event-track']) {
         await expect(page.getByTestId(id)).toHaveCount(0);
       }
+      await page.getByTestId('developing-menu-toggle').click();
+      await expectPopoverUncovered(page, 'developing-menu-popover');
+      await expect(page.getByTestId('developing-menu-count')).toHaveText('Developing (20)');
+      await expect(page.locator('#developing-events-list')).toBeVisible();
+      await page.keyboard.press('Escape');
       await openLayers(page);
       await expectPopoverUncovered(page, 'layers-menu-popover');
-      await expect(page.getByTestId('layers-developing-count')).toHaveText('Developing (20)');
+      await expect(page.getByTestId('layers-explored-switch')).toBeVisible();
+      await expect(page.getByTestId('layers-alerts-switch')).toHaveCount(0);
+      await expect(page.getByTestId('layers-weather-switch')).toHaveCount(0);
       await expect(page.getByTestId('map-legend')).toHaveCount(0);
       await page.keyboard.press('Escape');
 
@@ -4392,8 +4397,8 @@ test.describe('Map UX HUD refinement', () => {
         }
       }
 
-      // Switching to another event from the list
-      await page.getByTestId('layers-developing-toggle').click();
+      // Switching to another event from the detached DevelopingMenu list
+      await page.getByTestId('developing-menu-toggle').click();
       const other = MOCK_DEVELOPING_EVENTS_LIST.other_active_events[0].id;
       await page.route(new RegExp(`/api/v1/news/events/${other}(?:\\?|$)`), (route) =>
         route.fulfill({
@@ -4406,8 +4411,7 @@ test.describe('Map UX HUD refinement', () => {
       await page.getByTestId(`developing-event-other-${other}`).click();
       await expect(page).toHaveURL(new RegExp(`event=${other}`));
       if (vp.width >= 768) {
-        await openLayers(page);
-        await page.getByTestId('layers-developing-toggle').click();
+        await page.getByTestId('developing-menu-toggle').click();
         await expect(page.getByTestId('developing-event-track')).toHaveAttribute('aria-current', 'true');
         await expect(page.getByTestId('developing-event-track')).toContainText(
           MOCK_DEVELOPING_EVENTS_LIST.other_active_events[0].title_en
@@ -4514,8 +4518,7 @@ test.describe('Map UX HUD refinement', () => {
           await shot('04-layers-alerts-key');
           await openNewsLens(page);
           await shot('05-news-time-bar');
-          await page.getByTestId('layers-menu-toggle').click();
-          await page.getByTestId('layers-developing-toggle').click();
+          await page.getByTestId('developing-menu-toggle').click();
           await shot('06-layers-news-key-events');
           await openStack(page, 'weather', { lang, theme });
           await shot('07-weather-time-bar');
@@ -4608,29 +4611,25 @@ test.describe('Map UX UI polish pass 4', () => {
     });
   }
 
-  test('polish4 Layers sections are collapsed rows that expand', async ({ page }) => {
+  test('polish4 Layers map key expands cleanly and DevelopingMenu opens directly', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openStack(page, 'news', { lang: 'en' });
+    await page.getByTestId('developing-menu-toggle').click();
+    await expect(page.getByTestId('developing-menu-popover')).toBeVisible();
+    await expect(page.locator('#developing-events-list')).toBeVisible();
+    await expectPopoverUncovered(page, 'developing-menu-popover');
+    await page.keyboard.press('Escape');
+
     await openLayers(page);
     const popover = page.getByTestId('layers-menu-popover');
-    const devToggle = page.getByTestId('layers-developing-toggle');
     const keyToggle = page.getByTestId('map-key-toggle');
-    await expect(devToggle).toHaveAttribute('aria-expanded', 'false');
     await expect(keyToggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.locator('#layers-developing-list')).toHaveCount(0);
     await expect(page.getByTestId('map-key-content')).toHaveCount(0);
-    for (const toggle of [devToggle, keyToggle]) {
-      expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    }
+    expect((await keyToggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     const collapsed = (await popover.boundingBox())!.height;
-    await devToggle.click();
-    await expect(page.locator('#layers-developing-list')).toBeVisible();
-    const devOpen = (await popover.boundingBox())!.height;
-    await devToggle.click();
     await keyToggle.click();
     await expect(page.getByTestId('map-key-news')).toBeVisible();
     const keyOpen = (await popover.boundingBox())!.height;
-    expect(devOpen).toBeGreaterThan(collapsed);
     expect(keyOpen).toBeGreaterThan(collapsed);
     await expectPopoverUncovered(page, 'layers-menu-popover');
     // Icon column: every key marker is centred in a 24px column
@@ -4638,7 +4637,7 @@ test.describe('Map UX UI polish pass 4', () => {
       Array.from(el.querySelectorAll('.grid > div > span:first-child'), (s) => Math.round(s.getBoundingClientRect().width))
     );
     expect(new Set(cols)).toEqual(new Set([24]));
-    console.log(`polish4 Layers popover height collapsed ${Math.round(collapsed)}, Developing open ${Math.round(devOpen)}, Map key open ${Math.round(keyOpen)}`);
+    console.log(`polish4 Layers popover height collapsed ${Math.round(collapsed)}, Map key open ${Math.round(keyOpen)}`);
   });
 
   test('polish4 attribution is 9px and the dock keeps a gap above it', async ({ page }) => {
@@ -4677,11 +4676,11 @@ test.describe('Map UX UI polish pass 4', () => {
     await openStack(page, 'news', { lang: 'en' });
     await openLayers(page);
     await shot('04-layers-collapsed');
-    await page.getByTestId('layers-developing-toggle').click();
-    await shot('05-layers-developing-expanded');
-    await page.getByTestId('layers-developing-toggle').click();
     await page.getByTestId('map-key-toggle').click();
     await shot('06-layers-map-key-expanded');
+    await page.keyboard.press('Escape');
+    await page.getByTestId('developing-menu-toggle').click();
+    await shot('05-developing-expanded');
   });
 });
 

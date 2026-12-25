@@ -59,28 +59,27 @@ test.describe('Contract v2.5 Developing Events & Event Story Mode', () => {
     await page.goto('/');
     await waitForMapReady(page);
 
-    // 1. The spotlight event is in the Layers menu, with nothing on the canvas
+    // 1. The spotlight event sits in the detached DevelopingMenu trigger with nothing on the canvas
     await expect(page.getByTestId('developing-event-banner')).toHaveCount(0);
-    await expect(page.getByTestId('layers-developing-dot')).toBeVisible();
-    const section = page.getByTestId('layers-developing');
-    await page.getByTestId('layers-menu-toggle').click();
-    await page.getByTestId('layers-developing-toggle').click();
-    await expect(section).toContainText(SPOTLIGHT.title_en);
+    await expect(page.getByTestId('developing-menu-toggle')).toBeVisible();
+    await expect(page.getByTestId('developing-menu-badge')).toBeVisible();
+    const popover = page.getByTestId('developing-menu-popover');
+    await page.getByTestId('developing-menu-toggle').click();
+    await expect(popover).toBeVisible();
+    await expect(popover).toContainText(SPOTLIGHT.title_en);
     await page.keyboard.press('Escape');
 
     // 2. It is there in the Food lens too
     await page.getByTestId('lens-option-food').click();
-    await page.getByTestId('layers-menu-toggle').click();
-    await page.getByTestId('layers-developing-toggle').click();
-    await expect(section).toContainText(SPOTLIGHT.title_en);
+    await page.getByTestId('developing-menu-toggle').click();
+    await expect(popover).toContainText(SPOTLIGHT.title_en);
     await page.keyboard.press('Escape');
     await page.getByTestId('lens-option-food').click();
 
     // 3. Track Event enters Event Story Mode and closes the menu
-    await page.getByTestId('layers-menu-toggle').click();
-    await page.getByTestId('layers-developing-toggle').click();
+    await page.getByTestId('developing-menu-toggle').click();
     await page.getByTestId('developing-event-track').click();
-    await expect(section).toHaveCount(0);
+    await expect(popover).toHaveCount(0);
 
     const drawer = page.getByTestId('developing-event-drawer');
     const stepper = page.getByTestId('developing-event-stepper');
@@ -150,8 +149,7 @@ test.describe('Contract v2.5 Developing Events & Event Story Mode', () => {
     await expect(stepper).toHaveCount(0);
 
     // 8. Re-enter and switch to Food lens -> auto-exits Event Story Mode
-    await page.getByTestId('layers-menu-toggle').click();
-    await page.getByTestId('layers-developing-toggle').click();
+    await page.getByTestId('developing-menu-toggle').click();
     await page.getByTestId('developing-event-track').click();
     await expect(drawer).toBeVisible();
     await page.getByTestId('lens-option-food').click();

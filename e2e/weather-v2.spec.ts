@@ -92,6 +92,7 @@ test.describe('Phase 3 Weather Overlay, 60fps BST Time-Bar & District WeatherTab
     await expect(page.getByTestId('map-key-weather')).toContainText(/mm|মিমি/);
 
     await page.getByTestId('weather-metric-temp').click();
+    await expect(page.getByTestId('weather-metric-temp')).toHaveCount(1);
     await expect(page).toHaveURL(/metric=temp/);
     await expect(page.getByTestId('map-key-weather')).toContainText(/°C|°সে/);
 
@@ -116,10 +117,17 @@ test.describe('Phase 3 Weather Overlay, 60fps BST Time-Bar & District WeatherTab
     await waitForWeatherMapReady(page);
     await expect(page.getByTestId('district-section-weather')).toBeVisible();
 
-    // 7. Mobile viewport verification (390x844)
+    // 7. Mobile viewport verification (390x844): Rain/Temp toggle lives inside expanded WeatherTimeBar
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByTestId('time-scrubber-mobile-toggle')).toBeVisible();
+    const mobileToggle = page.getByTestId('time-scrubber-mobile-toggle');
+    await expect(mobileToggle).toBeVisible();
+    await mobileToggle.click();
+    await expect(page.getByTestId('weather-metric-mobile')).toBeVisible();
+    await page.getByTestId('weather-metric-rain').click();
+    await expect(page.getByTestId('weather-metric-rain')).toHaveAttribute('aria-checked', 'true');
+    await page.getByTestId('weather-metric-temp').click();
+    await expect(page.getByTestId('weather-metric-temp')).toHaveAttribute('aria-checked', 'true');
 
     expect(openMeteoCalls).toEqual([]);
     expect(consoleErrors).toEqual([]);
