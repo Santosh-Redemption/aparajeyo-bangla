@@ -293,12 +293,14 @@ export interface MapState {
   activeDevelopingEventDetail: DevelopingEventDetail | null;
   selectedEventBstDate: string | null;
   selectedEventStepId: string | null;
+  selectedEventStepFocusNonce: number;
   eventMapView: DevelopingEventMapView;
   eventShowFlowArcs: boolean;
   eventShowDistrictHeat: boolean;
   eventShowMilestones: boolean;
   eventAutoDissolveHeatmap: boolean;
   eventLocationFilter: DevelopingEventLocationFilter | null;
+  eventLocationFilterFocusNonce: number;
   eventCategoryFilter: ContractNewsCategory | null;
   hoveredEventDistrictSlug: string | null;
   eventReplayPlaying: boolean;
@@ -442,13 +444,16 @@ export interface MapState {
   enterDevelopingEvent: (id: string, bstDate?: string | null) => void;
   exitDevelopingEvent: () => void;
   setEventDayFilter: (bstDate: string | null) => void;
-  selectEventStep: (clusterId: string | null) => void;
+  selectEventStep: (clusterId: string | null, opts?: { focusDrawer?: boolean }) => void;
   setEventMapView: (view: DevelopingEventMapView) => void;
   setEventShowFlowArcs: (show: boolean) => void;
   setEventShowDistrictHeat: (show: boolean) => void;
   setEventShowMilestones: (show: boolean) => void;
   setEventAutoDissolveHeatmap: (auto: boolean) => void;
-  setEventLocationFilter: (filter: DevelopingEventLocationFilter | null) => void;
+  setEventLocationFilter: (
+    filter: DevelopingEventLocationFilter | null,
+    opts?: { focusDrawer?: boolean }
+  ) => void;
   setEventCategoryFilter: (category: ContractNewsCategory | null) => void;
   setHoveredEventDistrictSlug: (slug: string | null) => void;
   setEventReplayPlaying: (playing: boolean) => void;
@@ -472,7 +477,9 @@ const CLEARED_DEVELOPING_EVENT_STATE = {
   activeDevelopingEventDetail: null,
   selectedEventBstDate: null,
   selectedEventStepId: null,
+  selectedEventStepFocusNonce: 0,
   eventLocationFilter: null,
+  eventLocationFilterFocusNonce: 0,
   eventCategoryFilter: null,
   hoveredEventDistrictSlug: null,
   eventReplayPlaying: false,
@@ -724,12 +731,14 @@ export const useMapStore = create<MapState>((set, get) => ({
   activeDevelopingEventDetail: null,
   selectedEventBstDate: null,
   selectedEventStepId: null,
+  selectedEventStepFocusNonce: 0,
   eventMapView: 'heatmap',
   eventShowFlowArcs: true,
   eventShowDistrictHeat: true,
   eventShowMilestones: true,
   eventAutoDissolveHeatmap: true,
   eventLocationFilter: null,
+  eventLocationFilterFocusNonce: 0,
   eventCategoryFilter: null,
   hoveredEventDistrictSlug: null,
   eventReplayPlaying: false,
@@ -2256,7 +2265,7 @@ export const useMapStore = create<MapState>((set, get) => ({
       };
     }),
 
-  selectEventStep: (clusterId) =>
+  selectEventStep: (clusterId, opts) =>
     set((state) => {
       if (clusterId === null) {
         return { selectedEventStepId: null };
@@ -2276,6 +2285,16 @@ export const useMapStore = create<MapState>((set, get) => ({
           next.eventCategoryFilter = null;
         }
       }
+      if (opts?.focusDrawer) {
+        next.selectedEventStepFocusNonce = state.selectedEventStepFocusNonce + 1;
+        if (state.panel.minimized || state.panel.detent === 'peek') {
+          next.panel = {
+            ...state.panel,
+            minimized: false,
+            detent: state.panel.detent === 'peek' ? 'half' : state.panel.detent,
+          };
+        }
+      }
       return next;
     }),
   setEventMapView: (eventMapView) => set({ eventMapView }),
@@ -2283,11 +2302,34 @@ export const useMapStore = create<MapState>((set, get) => ({
   setEventShowDistrictHeat: (eventShowDistrictHeat) => set({ eventShowDistrictHeat }),
   setEventShowMilestones: (eventShowMilestones) => set({ eventShowMilestones }),
   setEventAutoDissolveHeatmap: (eventAutoDissolveHeatmap) => set({ eventAutoDissolveHeatmap }),
-  setEventLocationFilter: (eventLocationFilter) =>
-    set({
-      eventLocationFilter,
-      eventCategoryFilter: null,
-      hoveredEventDistrictSlug: null,
+  setEventLocationFilter: (eventLocationFilter, opts) =>
+    set((state) => {
+      const next: Partial<MapState> = {
+        eventLocationFilter,
+        eventCategoryFilter: null,
+        hoveredEventDistrictSlug: null,
+      };
+      if (eventLocationFilter !== null) {
+        // Clear any previously expanded step so the filtered timeline starts cleanly
+        if (
+          opts?.focusDrawer ||
+          (state.selectedEventStepId &&
+            !eventLocationFilter.clusterIds.includes(state.selectedEventStepId))
+        ) {
+          next.selectedEventStepId = null;
+        }
+        if (opts?.focusDrawer) {
+          next.eventLocationFilterFocusNonce = state.eventLocationFilterFocusNonce + 1;
+          if (state.panel.minimized || state.panel.detent === 'peek') {
+            next.panel = {
+              ...state.panel,
+              minimized: false,
+              detent: state.panel.detent === 'peek' ? 'half' : state.panel.detent,
+            };
+          }
+        }
+      }
+      return next;
     }),
   setEventCategoryFilter: (eventCategoryFilter) =>
     set({ eventCategoryFilter, hoveredEventDistrictSlug: null }),

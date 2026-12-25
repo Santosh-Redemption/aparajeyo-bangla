@@ -250,6 +250,78 @@ describe('Contract v2.5 useMapStore Developing Events & mutual exclusion', () =>
     store.openAlertDetail('alert-1');
     assert.equal(useMapStore.getState().activeDevelopingEventId, null);
   });
+
+  it('tracks drawer focus nonce and panel reveal only when focusDrawer is requested', () => {
+    const store = useMapStore.getState();
+    const stepId = 'c1a7e8f0-4b2d-4c9a-9f1e-100000000101';
+    store.enterDevelopingEvent(SPOTLIGHT_ID);
+    assert.equal(useMapStore.getState().selectedEventStepFocusNonce, 0);
+
+    // Drawer click does not bump focus nonce
+    store.selectEventStep(stepId);
+    assert.equal(useMapStore.getState().selectedEventStepId, stepId);
+    assert.equal(useMapStore.getState().selectedEventStepFocusNonce, 0);
+
+    // Simulate minimized peek panel, then click from map with focusDrawer: true
+    store.setPanelMinimized(true);
+    store.setPanelDetent('peek');
+    store.selectEventStep(stepId, { focusDrawer: true });
+    let state = useMapStore.getState();
+    assert.equal(state.selectedEventStepFocusNonce, 1);
+    assert.equal(state.panel.minimized, false);
+    assert.equal(state.panel.detent, 'half');
+
+    // Re-clicking same step from map increments nonce again
+    store.selectEventStep(stepId, { focusDrawer: true });
+    state = useMapStore.getState();
+    assert.equal(state.selectedEventStepFocusNonce, 2);
+
+    // Clearing selection leaves focus nonce untouched
+    store.selectEventStep(null);
+    state = useMapStore.getState();
+    assert.equal(state.selectedEventStepId, null);
+    assert.equal(state.selectedEventStepFocusNonce, 2);
+  });
+
+  it('tracks location-filter focus nonce, clears selected step, and reveals panel on focusDrawer', () => {
+    const store = useMapStore.getState();
+    const stepId = 'c1a7e8f0-4b2d-4c9a-9f1e-100000000101';
+    const filter = {
+      labelEn: 'Dhaka · 2',
+      labelBn: 'ঢাকা · ২',
+      clusterIds: [stepId, 'other-step'],
+      districtSlug: 'dhaka',
+    };
+    store.enterDevelopingEvent(SPOTLIGHT_ID);
+    store.selectEventStep(stepId);
+    assert.equal(useMapStore.getState().eventLocationFilterFocusNonce, 0);
+
+    // Filter without focusDrawer leaves focus nonce at 0
+    store.setEventLocationFilter(filter);
+    assert.equal(useMapStore.getState().eventLocationFilterFocusNonce, 0);
+    assert.equal(useMapStore.getState().selectedEventStepId, stepId);
+
+    // Filter with focusDrawer clears selected step, bumps nonce, and reveals panel
+    store.setPanelMinimized(true);
+    store.setPanelDetent('peek');
+    store.setEventLocationFilter(filter, { focusDrawer: true });
+    let state = useMapStore.getState();
+    assert.equal(state.eventLocationFilterFocusNonce, 1);
+    assert.equal(state.selectedEventStepId, null);
+    assert.equal(state.panel.minimized, false);
+    assert.equal(state.panel.detent, 'half');
+
+    // Re-applying with focusDrawer increments nonce again
+    store.setEventLocationFilter(filter, { focusDrawer: true });
+    state = useMapStore.getState();
+    assert.equal(state.eventLocationFilterFocusNonce, 2);
+
+    // Clearing filter leaves focus nonce unchanged
+    store.setEventLocationFilter(null);
+    state = useMapStore.getState();
+    assert.equal(state.eventLocationFilter, null);
+    assert.equal(state.eventLocationFilterFocusNonce, 2);
+  });
 });
 
 describe('Contract v2.5 newsService Developing Events endpoints & SSE', () => {

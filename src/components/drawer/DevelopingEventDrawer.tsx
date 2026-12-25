@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -247,7 +247,9 @@ export function DevelopingEventDrawer({
   const developingEvents = useMapStore((s) => s.developingEvents);
   const selectedEventBstDate = useMapStore((s) => s.selectedEventBstDate);
   const selectedEventStepId = useMapStore((s) => s.selectedEventStepId);
+  const selectedEventStepFocusNonce = useMapStore((s) => s.selectedEventStepFocusNonce);
   const eventLocationFilter = useMapStore((s) => s.eventLocationFilter);
+  const eventLocationFilterFocusNonce = useMapStore((s) => s.eventLocationFilterFocusNonce);
   const eventCategoryFilter = useMapStore((s) => s.eventCategoryFilter);
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
@@ -262,6 +264,15 @@ export function DevelopingEventDrawer({
   const isOpen = activeDevelopingEventId !== null;
   const isDark = theme === 'dark';
   const isBn = language === 'bn';
+
+  const scrollBodyRef = useRef<HTMLDivElement | null>(null);
+  const stepRowRefs = useRef<Map<string, HTMLLIElement>>(new Map());
+  const lastHandledFocusNonceRef = useRef(0);
+  const [focusPulseStepId, setFocusPulseStepId] = useState<string | null>(null);
+  const timelineSectionRef = useRef<HTMLElement | null>(null);
+  const timelineHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const lastHandledFilterFocusNonceRef = useRef(0);
+  const [focusPulseTimeline, setFocusPulseTimeline] = useState(false);
 
   // Clear bidirectional district hover when drawer unmounts
   useEffect(
@@ -344,6 +355,109 @@ export function DevelopingEventDrawer({
     page.key === pageKey ? page.count : EVENT_PAGE_SIZE,
     selectedEventStepId
   );
+
+  const selectedShownIndex = selectedEventStepId
+    ? shownSteps.findIndex((s) => s.cluster.id === selectedEventStepId)
+    : -1;
+
+  // Auto-scroll, focus, and highlight expanded evidence when a step is selected from the map
+  useEffect(() => {
+    if (
+      !selectedEventStepId ||
+      !detail ||
+      selectedEventStepFocusNonce === 0 ||
+      selectedEventStepFocusNonce === lastHandledFocusNonceRef.current
+    ) {
+      return;
+    }
+
+    const rowEl = stepRowRefs.current.get(selectedEventStepId);
+    const container = scrollBodyRef.current;
+    if (!rowEl || !container) return;
+
+    let raf1 = 0;
+    let raf2 = 0;
+    let pulseTimer = 0;
+    const nonce = selectedEventStepFocusNonce;
+    const stepId = selectedEventStepId;
+
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        const c = scrollBodyRef.current;
+        const el = stepRowRefs.current.get(stepId);
+        if (!c || !el) return;
+
+        lastHandledFocusNonceRef.current = nonce;
+        setFocusPulseStepId(stepId);
+        pulseTimer = window.setTimeout(() => {
+          setFocusPulseStepId((curr) => (curr === stepId ? null : curr));
+        }, 1400);
+
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const targetTop = Math.max(
+          0,
+          c.scrollTop + (el.getBoundingClientRect().top - c.getBoundingClientRect().top) - 12
+        );
+        c.scrollTo({ top: targetTop, behavior: reducedMotion ? 'auto' : 'smooth' });
+        el.querySelector<HTMLButtonElement>('[data-event-step-toggle]')?.focus({
+          preventScroll: true,
+        });
+      });
+    });
+
+    return () => {
+      if (raf1) window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+      if (pulseTimer) window.clearTimeout(pulseTimer);
+    };
+  }, [selectedEventStepId, selectedEventStepFocusNonce, detail, shownSteps]);
+
+  // Auto-scroll, focus, and highlight filtered Timeline when a cluster or district milestone is clicked on the map
+  useEffect(() => {
+    if (
+      !eventLocationFilter ||
+      !detail ||
+      eventLocationFilterFocusNonce === 0 ||
+      eventLocationFilterFocusNonce === lastHandledFilterFocusNonceRef.current
+    ) {
+      return;
+    }
+
+    if (!timelineSectionRef.current || !scrollBodyRef.current) return;
+
+    let raf1 = 0;
+    let raf2 = 0;
+    let pulseTimer = 0;
+    const nonce = eventLocationFilterFocusNonce;
+
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        const c = scrollBodyRef.current;
+        const sec = timelineSectionRef.current;
+        if (!c || !sec) return;
+
+        lastHandledFilterFocusNonceRef.current = nonce;
+        setFocusPulseTimeline(true);
+        pulseTimer = window.setTimeout(() => {
+          setFocusPulseTimeline(false);
+        }, 1400);
+
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const targetTop = Math.max(
+          0,
+          c.scrollTop + (sec.getBoundingClientRect().top - c.getBoundingClientRect().top) - 12
+        );
+        c.scrollTo({ top: targetTop, behavior: reducedMotion ? 'auto' : 'smooth' });
+        timelineHeadingRef.current?.focus({ preventScroll: true });
+      });
+    });
+
+    return () => {
+      if (raf1) window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+      if (pulseTimer) window.clearTimeout(pulseTimer);
+    };
+  }, [eventLocationFilter, eventLocationFilterFocusNonce, detail]);
 
   if (!isOpen) return null;
 
@@ -468,10 +582,12 @@ export function DevelopingEventDrawer({
             <span
               data-testid="event-location-filter-chip"
               className={cn(
-                'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold',
+                'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-all duration-300 motion-reduce:transition-none',
                 isDark
                   ? 'border-amber-400/50 bg-amber-400/10 text-amber-200'
-                  : 'border-amber-500/60 bg-amber-50 text-amber-900'
+                  : 'border-amber-500/60 bg-amber-50 text-amber-900',
+                focusPulseTimeline &&
+                  'ring-2 ring-amber-500/70 dark:ring-amber-400/65 shadow-sm'
               )}
             >
               <span>{isBn ? eventLocationFilter.labelBn : eventLocationFilter.labelEn}</span>
@@ -489,7 +605,10 @@ export function DevelopingEventDrawer({
       </div>
 
       {/* Scrollable Body: Situation So Far + Chronological Step List */}
-      <div className="custom-scrollbar flex-1 overflow-y-auto scroll-py-4 px-4 py-3.5 space-y-4">
+      <div
+        ref={scrollBodyRef}
+        className="custom-scrollbar flex-1 overflow-y-auto scroll-py-4 px-4 py-3.5 space-y-4"
+      >
         {situationSummary && (
           <section
             aria-label={isBn ? 'সর্বশেষ পরিস্থিতি' : 'Situation so far'}
@@ -513,9 +632,23 @@ export function DevelopingEventDrawer({
           </section>
         )}
 
-        <section aria-label={isBn ? 'ধারাবাহিক অগ্রগতি' : 'Chronological developments'}>
+        <section
+          ref={timelineSectionRef}
+          data-testid="event-timeline-section"
+          aria-label={isBn ? 'ধারাবাহিক অগ্রগতি' : 'Chronological developments'}
+          className={cn(
+            'rounded-xl transition-all duration-300 motion-reduce:transition-none',
+            focusPulseTimeline &&
+              'ring-2 ring-amber-500/55 dark:ring-amber-400/50 ring-offset-4 ring-offset-[var(--hud-surface,#ffffff)] dark:ring-offset-slate-950'
+          )}
+        >
           <div className="mb-2 flex items-center justify-between">
-            <h3 className="text-xs font-semibold text-[var(--hud-text-muted)]">
+            <h3
+              ref={timelineHeadingRef}
+              tabIndex={-1}
+              data-testid="event-timeline-heading"
+              className="text-xs font-semibold text-[var(--hud-text-muted)] focus:outline-none"
+            >
               {isBn ? 'ধারাবাহিক অগ্রগতি' : 'Timeline'}
             </h3>
             {detail && (
@@ -626,9 +759,15 @@ export function DevelopingEventDrawer({
 
           {detail && visibleSteps.length > 0 && (
             <ol className="space-y-2.5">
-              {shownSteps.map((step) => {
+              {shownSteps.map((step, stepIdx) => {
                 const { cluster } = step;
                 const isSelected = selectedEventStepId === cluster.id;
+                const skipContentVisibility =
+                  isSelected ||
+                  (selectedShownIndex >= 0 &&
+                    selectedShownIndex <= 40 &&
+                    stepIdx <= selectedShownIndex);
+                const isFocusPulsing = focusPulseStepId === cluster.id;
                 const isNational = cluster.location_precision === 'National';
                 const headline = isBn
                   ? cluster.headline_bn || cluster.headline_en
@@ -657,26 +796,34 @@ export function DevelopingEventDrawer({
                 return (
                   <li
                     key={cluster.id}
+                    ref={(el) => {
+                      if (el) stepRowRefs.current.set(cluster.id, el);
+                      else stepRowRefs.current.delete(cluster.id);
+                    }}
                     data-testid={`event-step-row-${cluster.id}`}
                     onMouseEnter={() =>
                       setHoveredEventDistrictSlug(districtPcodeToSlug(cluster.district_id))
                     }
                     onMouseLeave={() => setHoveredEventDistrictSlug(null)}
                     className={cn(
-                      'rounded-xl border p-3 transition-colors duration-[var(--motion-fast)]',
-                      // Rows off screen skip layout and paint; the size is a collapsed row's
-                      '[content-visibility:auto] [contain-intrinsic-size:auto_96px]',
+                      'rounded-xl border p-3 transition-all duration-300 motion-reduce:transition-none',
+                      // Rows off screen skip layout and paint; disable for selected row and rows above it in typical paginations
+                      !skipContentVisibility &&
+                        '[content-visibility:auto] [contain-intrinsic-size:auto_96px]',
                       isSelected
                         ? isDark
-                          ? 'border-amber-400/70 bg-slate-900'
-                          : 'border-amber-500 bg-amber-50/30'
+                          ? 'border-amber-400/80 bg-slate-900 ring-1 ring-amber-400/35'
+                          : 'border-amber-500 bg-amber-50/40 ring-1 ring-amber-500/30'
                         : isDark
                           ? 'border-slate-800 bg-slate-900/50 hover:border-slate-700'
-                          : 'border-slate-200 bg-white hover:border-slate-300'
+                          : 'border-slate-200 bg-white hover:border-slate-300',
+                      isFocusPulsing &&
+                        'ring-2 ring-amber-500/75 dark:ring-amber-400/70 shadow-md'
                     )}
                   >
                     <button
                       type="button"
+                      data-event-step-toggle=""
                       data-testid={`event-step-toggle-${step.step_no}`}
                       aria-expanded={isSelected}
                       onClick={() => selectEventStep(isSelected ? null : cluster.id)}

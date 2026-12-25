@@ -1612,7 +1612,7 @@ export function useDistrictInteractions({
             const hit = eventHits[0];
             const clusterId = String(hit.properties?.cluster_id ?? hit.id ?? '');
             if (clusterId) {
-              selectEventStep(clusterId);
+              selectEventStep(clusterId, { focusDrawer: true });
             }
             return;
           }
@@ -1756,12 +1756,15 @@ export function useDistrictInteractions({
             const count = matchingSteps.length;
             const sumLng = matchingSteps.reduce((acc, s) => acc + s.lng, 0);
             const sumLat = matchingSteps.reduce((acc, s) => acc + s.lat, 0);
-            setEventLocationFilter({
-              labelEn: `${sample.districtNameEn} · ${count}`,
-              labelBn: `${sample.districtNameBn} · ${formatNumber(count, 'bn')}`,
-              clusterIds: matchingSteps.map((s) => s.clusterId),
-              districtSlug: code,
-            });
+            setEventLocationFilter(
+              {
+                labelEn: `${sample.districtNameEn} · ${count}`,
+                labelBn: `${sample.districtNameBn} · ${formatNumber(count, 'bn')}`,
+                clusterIds: matchingSteps.map((s) => s.clusterId),
+                districtSlug: code,
+              },
+              { focusDrawer: true }
+            );
             const viewportWidth =
               containerRef.current?.clientWidth ||
               (typeof window !== 'undefined' ? window.innerWidth : 1000);

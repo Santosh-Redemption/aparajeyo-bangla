@@ -851,16 +851,19 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
       setHoveredCluster(null);
       setHoveredDistrictSlug(null);
       if (c.isSingle) {
-        selectEventStep(c.clusterIds[0]);
+        selectEventStep(c.clusterIds[0], { focusDrawer: true });
         flyToCoords([c.lng, c.lat], Math.max(curZoom, 10.5));
         return;
       }
-      setEventLocationFilter({
-        labelEn: `${c.labelEn} · ${c.count}`,
-        labelBn: `${c.labelBn} · ${formatNumber(c.count, 'bn')}`,
-        clusterIds: c.clusterIds,
-        districtSlug: c.districtSlug,
-      });
+      setEventLocationFilter(
+        {
+          labelEn: `${c.labelEn} · ${c.count}`,
+          labelBn: `${c.labelBn} · ${formatNumber(c.count, 'bn')}`,
+          clusterIds: c.clusterIds,
+          districtSlug: c.districtSlug,
+        },
+        { focusDrawer: true }
+      );
       if (!c.isInseparable) {
         flyToCoords([c.lng, c.lat], Math.min(11.6, curZoom + 1.5));
       }
@@ -873,18 +876,21 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
       if (!map) return;
       const curZoom = map.getZoom();
       if (m.clusterId) {
-        selectEventStep(m.clusterId);
+        selectEventStep(m.clusterId, { focusDrawer: true });
         flyToCoords([m.lng, m.lat], Math.max(curZoom, 9.6));
       } else if (m.districtSlug) {
         const matchingIds = localizedSteps
           .filter((s) => s.districtSlug === m.districtSlug)
           .map((s) => s.clusterId);
-        setEventLocationFilter({
-          labelEn: `${m.districtNameEn ?? m.titleEn} · ${matchingIds.length}`,
-          labelBn: `${m.districtNameBn ?? m.titleBn} · ${formatNumber(matchingIds.length, 'bn')}`,
-          clusterIds: matchingIds,
-          districtSlug: m.districtSlug,
-        });
+        setEventLocationFilter(
+          {
+            labelEn: `${m.districtNameEn ?? m.titleEn} · ${matchingIds.length}`,
+            labelBn: `${m.districtNameBn ?? m.titleBn} · ${formatNumber(matchingIds.length, 'bn')}`,
+            clusterIds: matchingIds,
+            districtSlug: m.districtSlug,
+          },
+          { focusDrawer: true }
+        );
         flyToCoords([m.lng, m.lat], Math.max(9.5, HEATMAP_DISSOLVE_ZOOM + 0.5));
       }
     },
