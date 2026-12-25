@@ -684,6 +684,7 @@ export default function BangladeshMap() {
     developingEventPinsRef,
     developingEventTrajectoryRef,
     selectedEventStepIdRef,
+    districtsReady,
   });
 
   useWeatherSync({

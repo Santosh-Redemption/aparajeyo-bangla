@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   animate,
   motion,
@@ -75,12 +75,14 @@ function SweepGlyph({
   sweepProgress,
   inkColor,
   mutedColor,
+  isAnimating,
 }: {
   char: string;
   pos: number;
   sweepProgress: MotionValue<number>;
   inkColor: string;
   mutedColor: string;
+  isAnimating: boolean;
 }) {
   const color = useTransform(
     sweepProgress,
@@ -97,7 +99,7 @@ function SweepGlyph({
   return (
     <motion.span
       style={{ color, filter }}
-      className="inline-block will-change-[filter,color]"
+      className={cn('inline-block', isAnimating && 'will-change-[filter,color]')}
     >
       {char}
     </motion.span>
@@ -122,6 +124,7 @@ export default function EmeraldSweepHeading({
   const mutedColor = isDark ? 'rgba(163, 163, 163, 0.55)' : 'rgba(163, 163, 163, 0.7)';
 
   const sweepProgress = useMotionValue(-0.15);
+  const [isAnimating, setIsAnimating] = useState(false);
 
   const parsedLines = useMemo(() => {
     type RawItem =
@@ -194,13 +197,18 @@ export default function EmeraldSweepHeading({
     }
 
     sweepProgress.set(-0.15);
+    queueMicrotask(() => setIsAnimating(true));
     const controls = animate(sweepProgress, 1.15, {
       duration: 1.15,
       delay,
       ease: [0.22, 1, 0.36, 1],
+      onComplete: () => setIsAnimating(false),
     });
 
-    return () => controls.stop();
+    return () => {
+      controls.stop();
+      setIsAnimating(false);
+    };
   }, [isActive, playCount, delay, sweepProgress]);
 
   return (
@@ -229,6 +237,7 @@ export default function EmeraldSweepHeading({
                     sweepProgress={sweepProgress}
                     inkColor={inkColor}
                     mutedColor={mutedColor}
+                    isAnimating={isAnimating}
                   />
                 ))}
               </span>

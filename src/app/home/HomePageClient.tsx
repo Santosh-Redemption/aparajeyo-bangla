@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useRef, useSyncExternalStore } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { MotionConfig } from 'motion/react';
+import { syncThemeColorMeta } from '@/lib/themeColor';
 import { useMapStore, useSiteTheme } from '@/store/useMapStore';
 import HomeNavbar from '@/components/home/HomeNavbar';
 import HeroSection from '@/components/home/HeroSection';
@@ -21,8 +22,8 @@ export default function HomePageClient() {
   const language = hydrated ? savedLanguage : 'bn';
   const prevThemeRef = useRef<typeof theme | null>(null);
 
-  // Sync document theme classes with the saved site theme (light for first-time visitors)
-  useEffect(() => {
+  // Sync document theme classes & browser chrome color before paint
+  useLayoutEffect(() => {
     const root = document.documentElement;
     // Read the store: during hydration `theme` is still the server's light default
     const current = useMapStore.getState().theme;
@@ -34,6 +35,7 @@ export default function HomePageClient() {
     prevThemeRef.current = current;
     root.classList.toggle('dark', current === 'dark');
     root.setAttribute('data-theme', current);
+    syncThemeColorMeta(current, document);
     return () => {
       if (timer) clearTimeout(timer);
       root.classList.remove('theme-transitioning');
@@ -55,11 +57,12 @@ export default function HomePageClient() {
     window.addEventListener('hashchange', scrollToAnchor);
 
     // Initial check on mount if hash was present
-    if (window.location.hash) {
-      setTimeout(scrollToAnchor, 100);
-    }
+    const hashTimer = window.location.hash ? setTimeout(scrollToAnchor, 100) : null;
 
-    return () => window.removeEventListener('hashchange', scrollToAnchor);
+    return () => {
+      if (hashTimer !== null) clearTimeout(hashTimer);
+      window.removeEventListener('hashchange', scrollToAnchor);
+    };
   }, []);
 
   return (

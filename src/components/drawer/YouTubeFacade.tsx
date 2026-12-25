@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Play } from 'lucide-react';
 import { t } from '@/i18n/map';
 import type { Language } from '@/types';
@@ -13,21 +13,47 @@ export interface YouTubeFacadeProps {
   language: Language;
 }
 
+function getSafeYouTubeEmbedSrc(embedUrl: string): string | null {
+  try {
+    const parsed = new URL(embedUrl);
+    if (
+      parsed.protocol !== 'https:' ||
+      parsed.hostname !== 'www.youtube-nocookie.com' ||
+      !parsed.pathname.startsWith('/embed/')
+    ) {
+      return null;
+    }
+    parsed.searchParams.set('autoplay', '1');
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 /**
  * A video as a thumbnail with a play button. The YouTube player, which is heavy and makes its own
  * requests, is mounted only after a tap.
  */
 export function YouTubeFacade({ videoId, title, embedUrl, language }: YouTubeFacadeProps) {
   const [playing, setPlaying] = useState(false);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const safeEmbedSrc = useMemo(() => getSafeYouTubeEmbedSrc(embedUrl), [embedUrl]);
+
+  useEffect(() => {
+    if (playing) {
+      iframeRef.current?.focus();
+    }
+  }, [playing]);
+
+  if (!safeEmbedSrc) return null;
 
   return (
     <div className="relative aspect-video w-full bg-black">
       {playing ? (
         <iframe
-          // The button that had focus is gone, so the player takes it
-          ref={(el) => el?.focus()}
+          ref={iframeRef}
           // The tap already asked for playback, so a second tap inside the player is not needed
-          src={`${embedUrl}${embedUrl.includes('?') ? '&' : '?'}autoplay=1`}
+          src={safeEmbedSrc}
           title={title}
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           referrerPolicy="strict-origin-when-cross-origin"

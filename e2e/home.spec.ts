@@ -72,7 +72,9 @@ test('Bangla headlines keep whole words and are never slanted; English is unchan
 test('/home controls respond over 44px on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openHome(page, 'bn');
-  const footerLinks = page.getByRole('navigation', { name: 'Footer navigation' }).getByRole('link');
+  const footerLinks = page
+    .getByRole('navigation', { name: /Footer navigation|ফুটার নেভিগেশন/ })
+    .getByRole('link');
   await expect(footerLinks).toHaveCount(7);
   for (const control of [footerLinks, page.locator('#divisions button')]) {
     const sizes = await control.evaluateAll((els) =>

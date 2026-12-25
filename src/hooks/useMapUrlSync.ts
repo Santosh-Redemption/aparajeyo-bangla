@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useMapInstance } from '@/components/map/MapContext';
 import { getDataStatus, type DataSourceStatus } from '@/config/dataStatus';
 import {
+  AB_PANEL_HISTORY_KEY,
   getSelectionKey,
   getV2TrackedCamera,
   applyParsedV2UrlToStore,
@@ -66,6 +67,16 @@ export function applyV2NewsAndAlertsUrlState(
 
     if (parsed.newsDate) {
       patch.newsDate = parsed.newsDate;
+      if (parsed.newsDate !== state.newsDate) {
+        patch.newsDaySlice = null;
+        patch.travelNewsAlertsSlice = null;
+        patch.newsNationalClusters = [];
+        patch.newsColocatedFilterIds = null;
+        patch.newsColocatedTravelOnly = false;
+        patch.newsColocatedCategory = 'all';
+        patch.newsColocatedLabel = null;
+        patch.newsColocatedScopeKind = null;
+      }
     }
     if (parsed.newsScrubberMinute !== null) {
       patch.newsScrubberMinute = parsed.newsScrubberMinute;
@@ -254,7 +265,19 @@ export function useMapUrlSync(enabled: boolean): void {
       if (openingSelection) {
         pushPanelEntry(overlayHistory, window.history, nextUrl);
       } else {
-        window.history.replaceState(window.history.state, '', nextUrl);
+        let nextHistoryState = window.history.state;
+        if (
+          selectionChanged &&
+          nextSelKey === null &&
+          nextHistoryState &&
+          typeof nextHistoryState === 'object' &&
+          AB_PANEL_HISTORY_KEY in nextHistoryState
+        ) {
+          const cleaned = { ...(nextHistoryState as Record<string, unknown>) };
+          delete cleaned[AB_PANEL_HISTORY_KEY];
+          nextHistoryState = cleaned;
+        }
+        window.history.replaceState(nextHistoryState, '', nextUrl);
       }
     });
   }, [enabled]);

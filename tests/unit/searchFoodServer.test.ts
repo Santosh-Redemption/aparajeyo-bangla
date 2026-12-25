@@ -52,6 +52,11 @@ describe('server food search in the map search (AUD-020)', () => {
       ['f', 'e', 'd', 'c', 'b']
     );
   });
+
+  it('returns no remote food results for empty or whitespace queries', () => {
+    assert.deepEqual(food([pin('a', 'Kacchi Bhai')], [item('r1', 'Star Kabab')], '   '), []);
+    assert.deepEqual(food([pin('a', 'Kacchi Bhai')], [item('r1', 'Star Kabab')], ''), []);
+  });
 });
 
 describe('recent searches', () => {

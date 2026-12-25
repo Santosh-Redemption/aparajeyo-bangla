@@ -539,6 +539,7 @@ export function ExplorerPassportModal() {
             {/* 3 Tabs */}
             <div
               role="tablist"
+              aria-label={t('passport.title', language)}
               className="grid grid-cols-3 border-b border-[var(--hud-border)] px-3 pt-2"
             >
               {(
@@ -547,18 +548,34 @@ export function ExplorerPassportModal() {
                   { id: 'quests', key: 'passport.tab.quests' },
                   { id: 'card', key: 'passport.tab.card' },
                 ] as const
-              ).map((item) => {
+              ).map((item, idx, items) => {
                 const active = tab === item.id;
                 return (
                   <button
                     key={item.id}
+                    id={`passport-tab-btn-${item.id}`}
                     type="button"
                     role="tab"
                     aria-selected={active}
+                    aria-controls={`passport-tabpanel-${item.id}`}
+                    tabIndex={active ? 0 : -1}
                     data-testid={`passport-tab-${item.id}`}
                     onClick={() => setTab(item.id)}
+                    onKeyDown={(e) => {
+                      let nextIdx = -1;
+                      if (e.key === 'ArrowRight') nextIdx = (idx + 1) % items.length;
+                      else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + items.length) % items.length;
+                      else if (e.key === 'Home') nextIdx = 0;
+                      else if (e.key === 'End') nextIdx = items.length - 1;
+                      if (nextIdx >= 0) {
+                        e.preventDefault();
+                        const nextId = items[nextIdx].id;
+                        setTab(nextId);
+                        document.getElementById(`passport-tab-btn-${nextId}`)?.focus();
+                      }
+                    }}
                     className={cn(
-                      'relative pb-2.5 text-xs font-semibold transition-colors cursor-pointer',
+                      'relative pb-2.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)]',
                       active
                         ? 'text-[var(--map-brand)]'
                         : 'text-[var(--hud-text-muted)] hover:text-[var(--hud-text)]'
@@ -582,7 +599,12 @@ export function ExplorerPassportModal() {
             </div>
 
             {/* Body */}
-            <div className="flex-1 overflow-y-auto overscroll-contain px-4 pt-3.5 pb-[max(16px,env(safe-area-inset-bottom))]">
+            <div
+              id={`passport-tabpanel-${tab}`}
+              role="tabpanel"
+              aria-labelledby={`passport-tab-btn-${tab}`}
+              className="flex-1 overflow-y-auto overscroll-contain px-4 pt-3.5 pb-[max(16px,env(safe-area-inset-bottom))]"
+            >
               {tab === 'passport' && (
                 <div className="flex flex-col gap-3.5">
                   <p className="text-xs text-[var(--hud-text-muted)]">

@@ -20,11 +20,11 @@ describe('computeLeftRailHeights', () => {
   it('adds the detached trigger slot height and gap when developing events are active', () => {
     assert.deepEqual(
       computeLeftRailHeights({ isMobile: false, hasDevelopingEvents: true }),
-      { fullHeightPx: 256, compactHeightPx: 184 }
+      { fullHeightPx: 258, compactHeightPx: 186 }
     );
     assert.deepEqual(
       computeLeftRailHeights({ isMobile: true, hasDevelopingEvents: true }),
-      { fullHeightPx: 242, compactHeightPx: 166 }
+      { fullHeightPx: 244, compactHeightPx: 168 }
     );
   });
 
@@ -37,7 +37,7 @@ describe('computeLeftRailHeights', () => {
       keyHeightPx: 225,
       controlsHeightPx: withDev.fullHeightPx,
     });
-    assert.equal(topWithRoom, 900 - 16 - 225 - 12 - 256);
+    assert.equal(topWithRoom, 900 - 16 - 225 - 12 - 258);
     assert.ok(topWithRoom >= 120);
 
     const topClamped = computeDesktopControlsTopPx({

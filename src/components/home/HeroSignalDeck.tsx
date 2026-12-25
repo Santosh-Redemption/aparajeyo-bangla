@@ -24,14 +24,20 @@ function AnimatedVelocity({
   value,
   suffix,
   isBangla,
+  reduceMotion,
 }: {
   value: number;
   suffix: string;
   isBangla: boolean;
+  reduceMotion: boolean;
 }) {
   const [display, setDisplay] = useState(value);
 
   useEffect(() => {
+    if (reduceMotion) {
+      queueMicrotask(() => setDisplay(value));
+      return;
+    }
     const start = Math.max(0.4, value * 0.55);
     const duration = 420;
     const t0 = performance.now();
@@ -48,7 +54,7 @@ function AnimatedVelocity({
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [value]);
+  }, [value, reduceMotion]);
 
   const formatted = display.toFixed(1);
   const localizedSuffix = isBangla ? toBanglaDigits(suffix) : suffix;
@@ -199,6 +205,7 @@ export default function HeroSignalDeck({
                             value={signal.metricValue}
                             suffix={signal.metricSuffix}
                             isBangla={isBangla}
+                            reduceMotion={Boolean(reduceMotion)}
                           />
                         </div>
                         <span className="mt-1 text-[11px] font-medium text-neutral-500 dark:text-neutral-400">

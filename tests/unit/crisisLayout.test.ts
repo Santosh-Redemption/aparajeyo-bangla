@@ -560,4 +560,22 @@ describe('crisisLayout adaptive mode & zero-overlap engine', () => {
       }
     }
   });
+
+  it('promotes labeled capsules for small crisis events (2-7 updates)', () => {
+    const small = makeSpreadSmallEvent(5);
+    const steps = getLocalizedEventSteps(small, null);
+    const { clusters } = computeZeroOverlapClusters(
+      steps,
+      makeProjector(6.5),
+      6.5
+    );
+    const { boxes, boxOverlaps } = layoutEditorialCapsules(
+      clusters,
+      { width: 1280, height: 800 },
+      'en',
+      12
+    );
+    assert.equal(boxOverlaps, 0);
+    assert.ok(boxes.length > 0, 'expected at least one labeled capsule for small crisis event');
+  });
 });

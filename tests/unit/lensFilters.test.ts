@@ -246,6 +246,43 @@ describe('resolveLayersButtonIndicator and eager LayersMenu imports', () => {
     );
   });
 
+  it('highlights mobile Layers button with brand dot when Weather is active on non-map lenses', () => {
+    assert.deepEqual(
+      resolveLayersButtonIndicator({
+        isMobile: true,
+        lens: 'news',
+        overlays: { alerts: false, weather: true },
+        showExploredLayer: false,
+        lensFailed: false,
+        filterCount: 0,
+      }),
+      {
+        active: true,
+        showDot: true,
+        dotColor: 'var(--map-brand)',
+        badgeCount: 0,
+      }
+    );
+
+    assert.deepEqual(
+      resolveLayersButtonIndicator({
+        isMobile: true,
+        lens: 'news',
+        overlays: { alerts: false, weather: true },
+        weatherHidden: true,
+        showExploredLayer: false,
+        lensFailed: false,
+        filterCount: 0,
+      }),
+      {
+        active: false,
+        showDot: false,
+        dotColor: null,
+        badgeCount: 0,
+      }
+    );
+  });
+
   it('statically imports mobile filter strips in LayersMenu to avoid blank flash on open', () => {
     const src = readFileSync(
       new URL('../../src/components/hud/LayersMenu.tsx', import.meta.url),

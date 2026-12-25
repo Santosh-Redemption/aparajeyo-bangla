@@ -37,6 +37,7 @@ import {
   computeLeftRailHeights,
   computeMapKeyMaxHeightPx,
   computeRankedListLeftPx,
+  MAP_KEY_COMPACT_MIN_HEIGHT_PX,
   shouldAutoFoldDesktopScrubber,
 } from '@/components/hud/mapKeyHelpers';
 import MapPanel from '@/components/hud/MapPanel';
@@ -496,9 +497,10 @@ export default function MapHudV2({
     : undefined;
   const bannersBesidePanel = isTablet ? isAnyDrawerOpen : !isMobile && isPanelOpen;
   const isTopBarPopoverOverPanel =
-    !isMobile &&
-    isAnyDrawerOpen &&
-    (foodMoreOpen || travelMoreOpen || alertsMoreOpen);
+    (searchDropdownOpen && (isAnyDrawerOpen || (!isMobile && chatOpen))) ||
+    (!isMobile &&
+      (isAnyDrawerOpen || chatOpen) &&
+      (foodMoreOpen || travelMoreOpen || alertsMoreOpen));
 
   const handleClosePanel = useCallback(() => {
     requestCloseV2Panel();
@@ -770,7 +772,15 @@ export default function MapHudV2({
     if (bar) ro.observe(bar);
     if (launcher) ro.observe(launcher);
     return () => ro.disconnect();
-  }, [isMobile, isSheetMinimized, showDock, showBottomBar, isBarAboveLauncher]);
+  }, [
+    isMobile,
+    isSheetMinimized,
+    showDock,
+    showBottomBar,
+    isBarAboveLauncher,
+    isDockAboveAttribution,
+    isShortViewport,
+  ]);
 
   // Measured up from the dock: the launcher row the tablet bar clears, then the bar's own bottom.
   // On mobile, News/Weather scrubbers collapse into a compact horizontal pill beside Ora and must not lift the stack.
@@ -810,6 +820,17 @@ export default function MapHudV2({
       alertsStatus,
       newsStatus: getDataStatus('news'),
     });
+  const hasDevelopingEvents = useActiveDevelopingEvents().length > 0;
+  const { fullHeightPx: controlsFullHeight, compactHeightPx: controlsCompactHeight } =
+    computeLeftRailHeights({ isMobile, hasDevelopingEvents });
+  const desktopKeyBottomPx = 16;
+  const maxKeyRoomPx =
+    viewport.height -
+    (topColumnBottomPx + 8) -
+    controlsCompactHeight -
+    MAP_KEY_CONTROLS_GAP_PX -
+    desktopKeyBottomPx;
+  const mapKeyMaxHeightPx = computeMapKeyMaxHeightPx(viewport.height, maxKeyRoomPx);
   const desktopTimeBarInsetPx =
     isBarAboveLauncher ||
     (isDesktopWide && !effectiveDrawerOpen && !showBottomEventStepper)
@@ -823,7 +844,10 @@ export default function MapHudV2({
     dockWidthPx,
   });
   const showDesktopMapKey =
-    hasDesktopMapKey && canFitBottomLeftKey && !(isTablet && isAnyDrawerOpen);
+    hasDesktopMapKey &&
+    canFitBottomLeftKey &&
+    maxKeyRoomPx >= MAP_KEY_COMPACT_MIN_HEIGHT_PX &&
+    !(isTablet && isAnyDrawerOpen);
   const effectiveMapKeyOpen = showDesktopMapKey && mapKeyOpen;
   const expandedDesktopBarWidthPx =
     showBottomBar && !showBottomEventStepper ? (showWeatherTimeBar ? 356 : 592) : 0;
@@ -853,17 +877,6 @@ export default function MapHudV2({
       setDesktopScrubberOverride(false);
     }
   };
-  const hasDevelopingEvents = useActiveDevelopingEvents().length > 0;
-  const { fullHeightPx: controlsFullHeight, compactHeightPx: controlsCompactHeight } =
-    computeLeftRailHeights({ isMobile, hasDevelopingEvents });
-  const desktopKeyBottomPx = 16;
-  const maxKeyRoomPx =
-    viewport.height -
-    (topColumnBottomPx + 8) -
-    controlsCompactHeight -
-    MAP_KEY_CONTROLS_GAP_PX -
-    desktopKeyBottomPx;
-  const mapKeyMaxHeightPx = computeMapKeyMaxHeightPx(viewport.height, maxKeyRoomPx);
 
   useEffect(() => {
     const el = mapKeyRef.current;
@@ -880,7 +893,7 @@ export default function MapHudV2({
       ro.disconnect();
       setMapKeyHeightPx(0);
     };
-  }, [showDesktopMapKey, effectiveMapKeyOpen, lens, overlays]);
+  }, [showDesktopMapKey]);
 
   const leftRailLeftPx = computeLeftRailOffsetPx({
     isMobile,
@@ -894,7 +907,7 @@ export default function MapHudV2({
     drawerExpanded: effectiveMapKeyOpen,
     gutterPx,
   });
-  const rankedListBottomClearancePx = 80;
+  const rankedListBottomClearancePx = Math.max(80, dockTopPx + 16);
 
   const rootStyle = {
     '--panel-inset-right': insets.panelInsetRightCss,
@@ -957,6 +970,20 @@ export default function MapHudV2({
       // No room even for the short rail, as on a half-open sheet in landscape
       (isPanelOpen && controlsFloorPx - topColumnBottomPx - 8 < controlsCompactHeight))
   );
+  // Clear popover state if its trigger unmounts (full-detent sheet, rotation, or empty events)
+  useEffect(() => {
+    if (!showMobileControls) {
+      queueMicrotask(() => {
+        setLayersOpen(false);
+        setDevelopingOpen(false);
+      });
+    }
+  }, [showMobileControls]);
+  useEffect(() => {
+    if (!hasDevelopingEvents) {
+      queueMicrotask(() => setDevelopingOpen(false));
+    }
+  }, [hasDevelopingEvents]);
   const selectionKey = isDevelopingEventOpen
     ? `event:${activeDevelopingEventId}`
     : isAlertOpen
@@ -1203,11 +1230,11 @@ export default function MapHudV2({
           </div>
         )}
 
-        {/* Weather filter strip on <1024px */}
-        {showWeatherFilters && isTablet && !hasFilters && (
+        {/* Weather filter strip on tablet or desktop alongside Food/Travel */}
+        {showWeatherFilters && !isMobile && (isTablet || hasFilters) && (
           <div
             data-testid="weather-filters-row"
-            data-hud-zone="filters"
+            data-hud-zone={hasFilters ? 'weather-filters' : 'filters'}
             className="pointer-events-auto min-w-0"
             style={filterRowStyle}
           >

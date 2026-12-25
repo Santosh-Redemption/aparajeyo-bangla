@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { LngLatBounds, type GeoJSONSource, type Map as MapLibreMap } from 'maplibre-gl';
 import { computeV2MapPadding } from '@/components/map/sheetPadding';
 import { resolveV2PanelCamera } from '@/lib/mapPadding';
+import { parseV2UrlState } from '@/lib/mapUrlState';
 import { moveCamera } from '@/lib/moveCamera';
 import { useMapStore } from '@/store/useMapStore';
 import {
@@ -22,6 +23,7 @@ export interface UseDevelopingEventLayerParams {
   developingEventPinsRef: React.MutableRefObject<GeoJSON.FeatureCollection | null>;
   developingEventTrajectoryRef: React.MutableRefObject<GeoJSON.FeatureCollection | null>;
   selectedEventStepIdRef: React.MutableRefObject<string | null>;
+  districtsReady?: boolean;
 }
 
 /**
@@ -35,6 +37,7 @@ export function useDevelopingEventLayer({
   developingEventPinsRef,
   developingEventTrajectoryRef,
   selectedEventStepIdRef,
+  districtsReady = false,
 }: UseDevelopingEventLayerParams) {
   const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
   const activeDevelopingEventDetail = useMapStore((s) => s.activeDevelopingEventDetail);
@@ -44,6 +47,30 @@ export function useDevelopingEventLayer({
 
   const lastFittedKeyRef = useRef<string | null>(null);
   const lastFlownStepKeyRef = useRef<string | null>(null);
+  const cameraRestoredRef = useRef(false);
+  const initialUrlEventCameraRef = useRef<boolean | null>(null);
+
+  // Respect explicit URL cameras on cold load and Back/Forward `popstate`
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (initialUrlEventCameraRef.current === null) {
+      const initial = parseV2UrlState(window.location.search);
+      initialUrlEventCameraRef.current = Boolean(initial.developingEventId && initial.camera);
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const handlePopstate = () => {
+      cameraRestoredRef.current = parseV2UrlState(window.location.search).camera !== null;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        cameraRestoredRef.current = false;
+      }, 150);
+    };
+    window.addEventListener('popstate', handlePopstate, { capture: true });
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('popstate', handlePopstate, { capture: true });
+    };
+  }, []);
 
   // Push GeoJSON data & auto-fitBounds on event entry or day filter change
   useEffect(() => {
@@ -94,7 +121,12 @@ export function useDevelopingEventLayer({
 
     const fitKey = `${activeDevelopingEventDetail.id}:${selectedEventBstDate ?? 'all'}`;
     if (lastFittedKeyRef.current === fitKey) return;
-    lastFittedKeyRef.current = fitKey;
+
+    if (cameraRestoredRef.current || initialUrlEventCameraRef.current) {
+      initialUrlEventCameraRef.current = false;
+      lastFittedKeyRef.current = fitKey;
+      return;
+    }
 
     const bounds = new LngLatBounds();
     const uniqueCoords = new Set<string>();
@@ -107,7 +139,11 @@ export function useDevelopingEventLayer({
     }
 
     // Fall back / expand to affected district polygons when <= 1 unique coordinate exists
-    if (uniqueCoords.size <= 1 && enrichedGeoJsonRef.current) {
+    if (uniqueCoords.size <= 1) {
+      if (!enrichedGeoJsonRef.current) {
+        // Wait for district polygons to load before stamping lastFittedKeyRef
+        return;
+      }
       const slugs = new Set(getAffectedDistrictSlugs(activeDevelopingEventDetail));
       for (const feat of enrichedGeoJsonRef.current.features) {
         const code = String(feat.properties?.district_code ?? '');
@@ -120,6 +156,7 @@ export function useDevelopingEventLayer({
     }
 
     if (!bounds.isEmpty()) {
+      lastFittedKeyRef.current = fitKey;
       const viewportWidth =
         containerRef.current?.clientWidth ||
         (typeof window !== 'undefined' ? window.innerWidth : 1280);
@@ -159,6 +196,7 @@ export function useDevelopingEventLayer({
     activeDevelopingEventId,
     activeDevelopingEventDetail,
     selectedEventBstDate,
+    districtsReady,
   ]);
 
   // Sync selected step feature-state and flyTo localized step coordinates

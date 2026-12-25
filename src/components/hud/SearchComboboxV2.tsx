@@ -487,7 +487,12 @@ export default function SearchComboboxV2({
               onClick={() => {
                 setQuery('');
                 closeResults();
-                inputRef.current?.focus();
+                const input = inputRef.current;
+                if (input) {
+                  input.dataset.suppressSearchOpen = '1';
+                  input.focus();
+                  delete input.dataset.suppressSearchOpen;
+                }
               }}
               className={cn(
                 'relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors before:absolute before:-inset-2 before:content-[\'\']',

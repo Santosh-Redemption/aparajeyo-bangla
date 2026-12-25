@@ -333,15 +333,26 @@ export function OraSpotlightTour({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [tourShowing, completeCardShowing, skipOnboarding]);
 
-  // Stays mounted while the card moves, so a screen reader hears each new step without losing focus
-  const announcer = (message: string) => (
-    <span className="sr-only" aria-live="polite" aria-atomic="true">
-      {message}
-    </span>
+  const isCompleteVisible = hydrated && mapSettled && !paused && !arrivedViaDeepLink && showCompleteCard && onboardingStatus === 'completed';
+  const isFirstWelcomeStep = completedSteps.length === 0 && activeStep === 'district';
+  const liveMessage = isCompleteVisible
+    ? `${t('onboarding.completeTitle', language)}. ${t('onboarding.completeBody', language)}`
+    : hydrated && mapSettled && !paused && !arrivedViaDeepLink && isTourActive && activeStep && targetRect
+      ? `${t('onboarding.starterHeading', language, { done: STARTER_STEPS.indexOf(activeStep) + 1, total: STARTER_STEPS.length })}. ${t(STEP_TIP_KEY[activeStep], language)}`
+      : '';
+
+  // Stays mounted across every return branch so screen readers announce Step 1 and completion
+  const renderShell = (body: React.ReactNode) => (
+    <>
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {liveMessage}
+      </span>
+      {body}
+    </>
   );
 
   if (!hydrated || !mapSettled || paused || arrivedViaDeepLink) {
-    return announcer('');
+    return renderShell(null);
   }
 
   const handleStepHelperAction = (step: StarterStepId) => {
@@ -376,9 +387,7 @@ export function OraSpotlightTour({
 
   // ── Tour Completion Celebration Card ────────────────────────────────────
   if (showCompleteCard && onboardingStatus === 'completed') {
-    return (
-      <>
-      {announcer(`${t('onboarding.completeTitle', language)}. ${t('onboarding.completeBody', language)}`)}
+    return renderShell(
       <div
         className="pointer-events-none fixed inset-x-0 z-[45] flex justify-center px-3"
         style={{ bottom: 'calc(var(--hud-bottom-stack-top, 84px) + 14px)' }}
@@ -439,16 +448,14 @@ export function OraSpotlightTour({
           </div>
         </motion.section>
       </div>
-      </>
     );
   }
 
   // ── Auto-Started Flying Ora + Live Spotlight Ring (6 Feature Steps) ─────
   if (!isTourActive || !activeStep || !targetRect) {
-    return announcer('');
+    return renderShell(null);
   }
 
-  const isFirstWelcomeStep = completedSteps.length === 0 && activeStep === 'district';
   const cardWidth =
     typeof window !== 'undefined'
       ? Math.min(isFirstWelcomeStep ? 388 : 356, window.innerWidth - 24)
@@ -458,11 +465,7 @@ export function OraSpotlightTour({
   const doneCount = completedSteps.length;
   const stepIndex = STARTER_STEPS.indexOf(activeStep) + 1;
 
-  return (
-    <>
-    {announcer(
-      `${t('onboarding.starterHeading', language, { done: stepIndex, total: STARTER_STEPS.length })}. ${t(STEP_TIP_KEY[activeStep], language)}`
-    )}
+  return renderShell(
     <div
       data-testid="ora-spotlight-tour"
       className="pointer-events-none fixed inset-0 z-[45] overflow-hidden"
@@ -682,6 +685,5 @@ export function OraSpotlightTour({
         </div>
       </motion.div>
     </div>
-    </>
   );
 }

@@ -94,6 +94,8 @@ export default function HeroCivicCanvas({
   onInspectDistrict,
 }: HeroCivicCanvasProps) {
   const mountRef = useRef<HTMLDivElement>(null);
+  const hoverTooltipRef = useRef<HTMLDivElement>(null);
+  const hoverPosRef = useRef({ x: 0, y: 0 });
   const [hovered, setHovered] = useState<HoveredTooltip | null>(null);
 
   const latestRef = useRef({
@@ -169,7 +171,8 @@ export default function HeroCivicCanvas({
     const keyLight = new THREE.DirectionalLight(0xfffdf8, 1.45);
     keyLight.position.set(-5.8, 7.6, 9.2);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(2048, 2048);
+    const shadowSize = typeof window !== 'undefined' && window.innerWidth < 768 ? 1024 : 2048;
+    keyLight.shadow.mapSize.set(shadowSize, shadowSize);
     keyLight.shadow.radius = 4;
     keyLight.shadow.bias = -0.0005;
     keyLight.shadow.camera.left = -4.6;
@@ -562,6 +565,10 @@ export default function HeroCivicCanvas({
           if (hitCode) {
             const rt = runtimeByCode.get(hitCode);
             if (rt) {
+              hoverPosRef.current = { x: pointerScreen.x, y: pointerScreen.y };
+              if (hoverTooltipRef.current) {
+                hoverTooltipRef.current.style.transform = `translate3d(${pointerScreen.x + 14}px, ${pointerScreen.y - 18}px, 0)`;
+              }
               setHovered({
                 code: rt.code,
                 nameEn: rt.name,
@@ -575,11 +582,15 @@ export default function HeroCivicCanvas({
             setHovered(null);
           }
         } else if (hitCode) {
-          setHovered((prev) =>
-            prev && (prev.x !== pointerScreen.x || prev.y !== pointerScreen.y)
-              ? { ...prev, x: pointerScreen.x, y: pointerScreen.y }
-              : prev
-          );
+          if (
+            hoverPosRef.current.x !== pointerScreen.x ||
+            hoverPosRef.current.y !== pointerScreen.y
+          ) {
+            hoverPosRef.current = { x: pointerScreen.x, y: pointerScreen.y };
+            if (hoverTooltipRef.current) {
+              hoverTooltipRef.current.style.transform = `translate3d(${pointerScreen.x + 14}px, ${pointerScreen.y - 18}px, 0)`;
+            }
+          }
         }
         container.style.cursor = hitCode ? 'pointer' : 'default';
       } else if (hoveredCodeRef.current !== null) {
@@ -744,6 +755,8 @@ export default function HeroCivicCanvas({
 
       for (const g of geometriesToDispose) g.dispose();
       for (const m of materialsToDispose) m.dispose();
+      keyLight.shadow.map?.dispose();
+      keyLight.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
@@ -781,6 +794,7 @@ export default function HeroCivicCanvas({
       {/* Interactive Raycaster Hover Tooltip */}
       {hovered && (
         <div
+          ref={hoverTooltipRef}
           style={{
             transform: `translate3d(${hovered.x + 14}px, ${hovered.y - 18}px, 0)`,
           }}

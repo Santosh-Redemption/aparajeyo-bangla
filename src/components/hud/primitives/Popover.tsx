@@ -185,7 +185,12 @@ export function Popover({
     };
   }, [open, portal, centered, side, align]);
 
-  // Move focus in on open; return focus to trigger when closed
+  const setOpenRef = useRef(setOpen);
+  useEffect(() => {
+    setOpenRef.current = setOpen;
+  });
+
+  // Move focus in on open; return focus to trigger on close only if focus wasn't moved elsewhere
   useEffect(() => {
     if (open) {
       wasOpenRef.current = true;
@@ -196,7 +201,12 @@ export function Popover({
       }
     } else if (wasOpenRef.current) {
       wasOpenRef.current = false;
-      triggerRef.current?.focus();
+      queueMicrotask(() => {
+        const active = document.activeElement;
+        if (!active || active === document.body) {
+          triggerRef.current?.focus({ preventScroll: true });
+        }
+      });
     }
   }, [open]);
 
@@ -207,7 +217,7 @@ export function Popover({
     const onKeyDown = (e: KeyboardEvent) => {
       if (isPopoverDismissKey(e.key)) {
         e.stopPropagation();
-        setOpen(false);
+        setOpenRef.current(false);
       }
     };
 
@@ -217,7 +227,7 @@ export function Popover({
         isOutsideElement(rootRef.current, target) &&
         (!panelRef.current || isOutsideElement(panelRef.current, target))
       ) {
-        setOpen(false);
+        setOpenRef.current(false);
       }
     };
 
@@ -231,7 +241,7 @@ export function Popover({
       }
       document.removeEventListener('pointerdown', onPointerDown);
     };
-  });
+  }, [open, disableEscapeKey]);
 
   // A portalled panel sits at the end of the document, so Tab past either end closes it, which
   // returns focus to the trigger instead of dropping it outside the page.

@@ -78,6 +78,14 @@
   z-index: 30 !important;
 }
 
+.crisis-ed-pill:focus-visible,
+.crisis-quiet-node:focus-visible,
+.crisis-milestone-card:focus-visible {
+  outline: 2px solid var(--map-brand);
+  outline-offset: 2px;
+  z-index: 30 !important;
+}
+
 .crisis-ed-pill.has-latest {
   border-color: #fbbf24;
   box-shadow:
@@ -157,6 +165,18 @@
   align-items: center;
   justify-content: center;
   transition: scale 140ms ease, opacity 160ms ease;
+}
+
+@media (max-width: 767px) {
+  .crisis-quiet-node::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
 }
 
 .crisis-quiet-node.badge {

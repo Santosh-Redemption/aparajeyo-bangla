@@ -121,6 +121,15 @@ describe('useProgressionStore & 64-District Passport', () => {
     assert.equal(finalState.celebrationNotice?.kind, 'starter_complete');
   });
 
+  it('clears arrivedViaDeepLink when starting or replaying the guided tour', () => {
+    useProgressionStore.setState({ arrivedViaDeepLink: true, passportOpen: true });
+    useProgressionStore.getState().startGuidedTour();
+    const afterStart = useProgressionStore.getState();
+    assert.equal(afterStart.arrivedViaDeepLink, false);
+    assert.equal(afterStart.passportOpen, false);
+    assert.equal(afterStart.onboardingStatus, 'in_progress');
+  });
+
   it('advances streaks cleanly and applies forgiving weekly freezes on missed days', () => {
     const start: StreakState = {
       current: 3,

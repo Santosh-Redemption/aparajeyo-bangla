@@ -6,6 +6,7 @@ import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { ScrollRail } from '@/components/hud/primitives';
 import { cn } from '@/lib/utils';
+import { hasPushedPanelHistoryEntry } from '@/lib/mapHistory';
 import { shouldUseCrisisClusterMode } from './crisisLayout';
 
 export function formatShortBstDate(bstDate: string, lang: 'en' | 'bn'): string {
@@ -147,6 +148,14 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
     [detail]
   );
 
+  const handleExit = useCallback(() => {
+    if (typeof window !== 'undefined' && hasPushedPanelHistoryEntry()) {
+      window.history.back();
+    } else {
+      exitDevelopingEvent();
+    }
+  }, [exitDevelopingEvent]);
+
   if (lens !== 'news' || activeDevelopingEventId === null) {
     return null;
   }
@@ -186,7 +195,9 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
             onClick={toggleReplay}
             className={cn(
               'group inline-flex shrink-0 cursor-pointer items-center justify-center focus-visible:outline-none',
-              inColumn ? 'h-11 w-11 -my-1.5 -ml-2.5' : 'h-6 w-6 rounded-full'
+              inColumn
+                ? 'h-11 w-11 -my-1.5 -ml-2.5'
+                : 'relative h-6 w-6 rounded-full after:absolute after:-inset-2.5 lg:after:hidden'
             )}
           >
             <span
@@ -226,7 +237,9 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
             }}
             className={cn(
               'group inline-flex shrink-0 cursor-pointer items-center justify-center focus-visible:outline-none',
-              inColumn ? 'h-11 min-w-11' : 'h-6'
+              inColumn
+                ? 'h-11 min-w-11'
+                : 'relative h-6 after:absolute after:-inset-x-1 after:-inset-y-2.5 lg:after:hidden'
             )}
           >
             <span
@@ -262,7 +275,9 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
                 }}
                 className={cn(
                   'group inline-flex shrink-0 cursor-pointer items-center justify-center focus-visible:outline-none',
-                  inColumn ? 'h-11 min-w-11' : 'h-6'
+                  inColumn
+                    ? 'h-11 min-w-11'
+                    : 'relative h-6 after:absolute after:-inset-x-1 after:-inset-y-2.5 lg:after:hidden'
                 )}
               >
                 <span
@@ -306,12 +321,14 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
         <button
           type="button"
           data-testid="exit-event-mode"
-          onClick={exitDevelopingEvent}
+          onClick={handleExit}
           aria-label={t('news.backToAll', isBn ? 'bn' : 'en')}
           title={exitLabel}
           className={cn(
             'group inline-flex shrink-0 cursor-pointer items-center justify-center focus-visible:outline-none',
-            inColumn ? 'h-11 w-11 -my-1.5 -mr-2.5' : 'h-6 w-6 rounded-full'
+            inColumn
+              ? 'h-11 w-11 -my-1.5 -mr-2.5'
+              : 'relative h-6 w-6 rounded-full after:absolute after:-inset-2.5 lg:after:hidden'
           )}
         >
           <span

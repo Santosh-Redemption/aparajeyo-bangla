@@ -41,20 +41,14 @@ function quantizeClusterZoom(zoom: number): number {
   return Math.floor(zoom * 4) / 4;
 }
 
-function quadPoint(
-  x0: number,
-  y0: number,
-  mx: number,
-  my: number,
-  x2: number,
-  y2: number,
+function quadCoord(
+  p0: number,
+  pm: number,
+  p2: number,
   t: number
-): [number, number] {
+): number {
   const it = 1 - t;
-  return [
-    it * it * x0 + 2 * it * t * mx + t * t * x2,
-    it * it * y0 + 2 * it * t * my + t * t * y2,
-  ];
+  return it * it * p0 + 2 * it * t * pm + t * t * p2;
 }
 
 function buildSparkPath(bins: readonly number[], w: number, h: number): string {
@@ -113,6 +107,7 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
     height: 800,
   });
   const [mobileTopInset, setMobileTopInset] = useState(196);
+  const [mobileAttribClearance, setMobileAttribClearance] = useState(0);
   const [hoveredCluster, setHoveredCluster] = useState<{
     cluster: CrisisClusterNode;
     anchorX: number;
@@ -169,7 +164,7 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
     }
     return {
       leftInsetPx: 64,
-      rightInsetPx: 14,
+      rightInsetPx: Math.max(14, mobileAttribClearance),
       topInsetPx: mobileTopInset,
       bottomInsetPx: Math.max(108, panelInsets.sheetInsetBottomPx + 16),
     };
@@ -186,6 +181,7 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
     viewState.width,
     viewState.height,
     mobileTopInset,
+    mobileAttribClearance,
   ]);
 
   const safeBounds = useMemo(
@@ -235,33 +231,48 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
       ? '#ea580c'
       : '#fbbf24';
 
-  // Measure mobile stepper inset via ResizeObserver without per-frame layout reads in bump()
+  // Measure mobile stepper + top-right attribution inset via ResizeObserver without per-frame layout reads in bump()
   useEffect(() => {
     if (!isActive) return;
     let observer: ResizeObserver | null = null;
-    let observedEl: HTMLElement | null = null;
+    const observedEls = new Set<Element>();
 
     const measure = () => {
       const width = containerRef.current?.clientWidth || window.innerWidth;
       if (width >= 768) return;
       const stepperEl = document.querySelector<HTMLElement>('[data-hud-zone="event-stepper"]');
-      if (stepperEl && stepperEl !== observedEl && typeof ResizeObserver !== 'undefined') {
-        observer?.disconnect();
-        observer = new ResizeObserver(measure);
-        observer.observe(stepperEl);
-        observedEl = stepperEl;
+      const bannersEl = document.querySelector<HTMLElement>('[data-hud-zone="banners"]');
+      const attribEl = document.querySelector<HTMLElement>(
+        '.maplibregl-ctrl-top-right .maplibregl-ctrl-attrib'
+      );
+      if (typeof ResizeObserver !== 'undefined') {
+        if (!observer) observer = new ResizeObserver(measure);
+        for (const candidate of [stepperEl, bannersEl, attribEl]) {
+          if (candidate && !observedEls.has(candidate)) {
+            observer.observe(candidate);
+            observedEls.add(candidate);
+          }
+        }
       }
-      const nextInset = stepperEl
-        ? Math.max(124, Math.ceil(stepperEl.getBoundingClientRect().bottom) + 12)
-        : 196;
+      const hudBottom = Math.max(
+        stepperEl ? Math.ceil(stepperEl.getBoundingClientRect().bottom) + 12 : 0,
+        bannersEl ? Math.ceil(bannersEl.getBoundingClientRect().bottom) + 12 : 0
+      );
+      const nextInset = hudBottom > 0 ? Math.max(124, hudBottom) : 196;
+      const nextAttribRight = attribEl
+        ? Math.max(14, Math.ceil(width - attribEl.getBoundingClientRect().left) + 8)
+        : 52;
       setMobileTopInset((prev) => (prev === nextInset ? prev : nextInset));
+      setMobileAttribClearance((prev) => (prev === nextAttribRight ? prev : nextAttribRight));
     };
 
     measure();
     const settleTimer = window.setTimeout(measure, 250);
+    const lateTimer = window.setTimeout(measure, 800);
     window.addEventListener('resize', measure);
     return () => {
       window.clearTimeout(settleTimer);
+      window.clearTimeout(lateTimer);
       window.removeEventListener('resize', measure);
       observer?.disconnect();
     };
@@ -568,7 +579,7 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
     };
   }, [map, isActive, containerRef, setHoveredDistrictSlug, syncOverlayPositions]);
 
-  // Clear stuck hover state when editorial pills hide or overlay unmounts
+  // Clear stuck hover state when editorial pills hide, layout drops hovered key, or overlay unmounts
   useEffect(() => {
     if (!showEditorialPills || !isActive) {
       setHoveredDistrictSlug(null);
@@ -580,13 +591,29 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
     };
   }, [showEditorialPills, isActive, setHoveredDistrictSlug]);
 
+  useEffect(() => {
+    if (!hoveredCluster) return;
+    const stillPresent = worldLayout.clusters.some((c) => c.key === hoveredCluster.cluster.key);
+    if (!stillPresent) {
+      queueMicrotask(() => {
+        setHoveredCluster(null);
+        setHoveredDistrictSlug(null);
+      });
+    }
+  }, [worldLayout, hoveredCluster, setHoveredDistrictSlug]);
+
   // Scoped keyboard shortcut when a crisis event is active
   useEffect(() => {
     if (!isActive) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
       const target = e.target as HTMLElement | null;
-      if (target && (target.matches('input, textarea, select') || target.isContentEditable)) {
+      if (
+        target &&
+        (target.matches('input, textarea, select') ||
+          target.isContentEditable ||
+          Boolean(target.closest('[role="dialog"], [data-hud-zone="chat"]')))
+      ) {
         return;
       }
       if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -623,15 +650,49 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
     let simTime = 0;
     let lastNow = performance.now();
     let rafId = 0;
+    const canvasEl = canvasRef.current;
+    const ctx = canvasEl?.getContext('2d') ?? null;
     const glowZero = isTrending
       ? 'rgba(56,189,248,0)'
       : isLight
         ? 'rgba(234,88,12,0)'
         : 'rgba(251,191,36,0)';
 
+    // Pre-render comet head glow sprite once per effect to avoid per-frame createRadialGradient
+    const spriteSize = 64;
+    const halfSprite = spriteSize / 2;
+    const headSprite =
+      typeof document !== 'undefined' ? document.createElement('canvas') : null;
+    if (headSprite) {
+      headSprite.width = spriteSize;
+      headSprite.height = spriteSize;
+      const sctx = headSprite.getContext('2d');
+      if (sctx) {
+        const grad = sctx.createRadialGradient(
+          halfSprite,
+          halfSprite,
+          0,
+          halfSprite,
+          halfSprite,
+          halfSprite
+        );
+        if (isLight) {
+          grad.addColorStop(0, cometCore);
+          grad.addColorStop(0.45, cometTail);
+          grad.addColorStop(1, glowZero);
+        } else {
+          grad.addColorStop(0, 'rgba(255,255,255,1)');
+          grad.addColorStop(0.4, cometTail);
+          grad.addColorStop(1, glowZero);
+        }
+        sctx.fillStyle = grad;
+        sctx.fillRect(0, 0, spriteSize, spriteSize);
+      }
+    }
+
     const draw = (now: number, scheduleNext: boolean) => {
       const canvas = canvasRef.current;
-      if (!canvas) return;
+      if (!canvas || !ctx) return;
       const dt = Math.max(0, Math.min(80, now - lastNow));
       lastNow = now;
       simTime += dt / 1000;
@@ -646,8 +707,6 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
         canvas.height = th;
       }
 
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
@@ -689,64 +748,56 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
               prevTs.delete(`${cor.id}:${p}`);
             }
           } else {
-          ctx.save();
-          if (!isLight) ctx.globalCompositeOperation = 'lighter';
-          for (let p = 0; p < cor.packets; p++) {
-            const pk = `${cor.id}:${p}`;
-            const rawT = (simTime * cor.speed + cor.phase + p / cor.packets) % 1;
-            const prevT = prevTs.get(pk) ?? rawT;
-            prevTs.set(pk, rawT);
-            if (prevT > 0.8 && rawT < 0.25 && connected && zoomAtten > 0.35) {
-              shockwaves.push({
-                lng: cor.toLng,
-                lat: cor.toLat,
-                t0: now,
-                dur: 900,
-                maxR: 18 + cor.weight * 26,
-              });
-            }
-            const endFade = Math.min(1, rawT / 0.12) * Math.min(1, (1 - rawT) / 0.12);
-            const alpha = (0.65 + cor.weight * 0.35) * endFade * vis;
-            if (alpha <= 0.02) continue;
+            ctx.save();
+            if (!isLight) ctx.globalCompositeOperation = 'lighter';
+            for (let p = 0; p < cor.packets; p++) {
+              const pk = `${cor.id}:${p}`;
+              const rawT = (simTime * cor.speed + cor.phase + p / cor.packets) % 1;
+              const prevT = prevTs.get(pk) ?? rawT;
+              prevTs.set(pk, rawT);
+              if (prevT > 0.8 && rawT < 0.25 && connected && zoomAtten > 0.35) {
+                shockwaves.push({
+                  lng: cor.toLng,
+                  lat: cor.toLat,
+                  t0: now,
+                  dur: 900,
+                  maxR: 18 + cor.weight * 26,
+                });
+              }
+              const endFade = Math.min(1, rawT / 0.12) * Math.min(1, (1 - rawT) / 0.12);
+              const alpha = (0.65 + cor.weight * 0.35) * endFade * vis;
+              if (alpha <= 0.02) continue;
 
-            const tailLen = 0.28 + cor.weight * 0.14;
-            const segs = 10;
-            for (let s = 0; s < segs; s++) {
-              const tA = Math.max(0, rawT - (tailLen * (s + 1)) / segs);
-              const tB = Math.max(0, rawT - (tailLen * s) / segs);
-              if (tB <= tA) continue;
-              const [ax, ay] = quadPoint(p0.x, p0.y, mx, my, p2.x, p2.y, tA);
-              const [bx, by] = quadPoint(p0.x, p0.y, mx, my, p2.x, p2.y, tB);
-              const f = 1 - s / segs;
-              ctx.beginPath();
-              ctx.moveTo(ax, ay);
-              ctx.lineTo(bx, by);
-              ctx.strokeStyle = s < 3 && !isLight ? cometCore : cometTail;
-              ctx.globalAlpha = alpha * f * f;
-              ctx.lineWidth = (1.2 + cor.weight * 2.6) * f;
-              ctx.lineCap = 'round';
-              ctx.stroke();
-            }
+              const tailLen = 0.28 + cor.weight * 0.14;
+              const segs = 10;
+              for (let s = 0; s < segs; s++) {
+                const tA = Math.max(0, rawT - (tailLen * (s + 1)) / segs);
+                const tB = Math.max(0, rawT - (tailLen * s) / segs);
+                if (tB <= tA) continue;
+                const ax = quadCoord(p0.x, mx, p2.x, tA);
+                const ay = quadCoord(p0.y, my, p2.y, tA);
+                const bx = quadCoord(p0.x, mx, p2.x, tB);
+                const by = quadCoord(p0.y, my, p2.y, tB);
+                const f = 1 - s / segs;
+                ctx.beginPath();
+                ctx.moveTo(ax, ay);
+                ctx.lineTo(bx, by);
+                ctx.strokeStyle = s < 3 && !isLight ? cometCore : cometTail;
+                ctx.globalAlpha = alpha * f * f;
+                ctx.lineWidth = (1.2 + cor.weight * 2.6) * f;
+                ctx.lineCap = 'round';
+                ctx.stroke();
+              }
 
-            const [hx, hy] = quadPoint(p0.x, p0.y, mx, my, p2.x, p2.y, rawT);
-            const hr = 6 + cor.weight * 4.5;
-            const grad = ctx.createRadialGradient(hx, hy, 0, hx, hy, hr);
-            if (isLight) {
-              grad.addColorStop(0, cometCore);
-              grad.addColorStop(0.45, cometTail);
-              grad.addColorStop(1, glowZero);
-            } else {
-              grad.addColorStop(0, 'rgba(255,255,255,1)');
-              grad.addColorStop(0.4, cometTail);
-              grad.addColorStop(1, glowZero);
+              const hx = quadCoord(p0.x, mx, p2.x, rawT);
+              const hy = quadCoord(p0.y, my, p2.y, rawT);
+              const hr = 6 + cor.weight * 4.5;
+              if (headSprite) {
+                ctx.globalAlpha = alpha;
+                ctx.drawImage(headSprite, hx - hr, hy - hr, hr * 2, hr * 2);
+              }
             }
-            ctx.globalAlpha = alpha;
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(hx, hy, hr, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.restore();
+            ctx.restore();
           }
         }
       }
@@ -779,23 +830,27 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
       }
     };
 
-    let drawnThisFrame = false;
+    let mapRenderPending = false;
+    let lastDrawNow = 0;
     function onRaf() {
-      if (drawnThisFrame) {
-        drawnThisFrame = false;
-        if (!reducedMotion && document.visibilityState !== 'hidden') {
-          rafId = window.requestAnimationFrame(onRaf);
-        } else {
-          rafId = 0;
-        }
-        return;
-      }
-      draw(performance.now(), true);
+      const now = performance.now();
+      mapRenderPending = false;
+      lastDrawNow = now;
+      draw(now, true);
     }
 
     const onMapRender = () => {
-      draw(performance.now(), false);
-      drawnThisFrame = true;
+      const now = performance.now();
+      // Avoid double-drawing in the same animation frame when rAF already painted
+      if (now - lastDrawNow < 12) {
+        if (!mapRenderPending && !reducedMotion && document.visibilityState !== 'hidden') {
+          mapRenderPending = true;
+          if (!rafId) rafId = window.requestAnimationFrame(onRaf);
+        }
+        return;
+      }
+      lastDrawNow = now;
+      draw(now, false);
     };
 
     if (reducedMotion) {
@@ -817,7 +872,7 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
         }
       } else if (!rafId) {
         lastNow = performance.now();
-        drawnThisFrame = false;
+        mapRenderPending = false;
         rafId = window.requestAnimationFrame(onRaf);
       }
     };

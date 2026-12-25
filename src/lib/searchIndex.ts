@@ -172,6 +172,7 @@ export function searchFood(
   language: Language,
   apiItems: readonly FoodSearchItem[] = []
 ): FoodSearchResult[] {
+  if (!normalizeSearchText(query)) return [];
   const loaded = searchFoodPins(pins, query, language);
   const seen = new Set(loaded.map((r) => r.id));
   const remote: FoodSearchResult[] = [];

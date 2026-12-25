@@ -1,5 +1,6 @@
 'use client';
 
+import React, { memo, useMemo } from 'react';
 import { ChevronRight, Play, Star, X } from 'lucide-react';
 import { getFoodDisplayName, type FoodPinFeature } from '@/features/food';
 import { FOOD_GROUP_SVG_PATHS } from '@/components/map/icons';
@@ -31,7 +32,7 @@ const FOCUS =
  * The district card's food list: category rows that filter, then the places to open. It sits under
  * the place count.
  */
-export default function DistrictFoodPlaces({
+function DistrictFoodPlaces({
   pins,
   language,
   activeGroupId,
@@ -39,8 +40,8 @@ export default function DistrictFoodPlaces({
   onOpenPlace,
   cardClassName,
 }: DistrictFoodPlacesProps) {
-  const groups = getTopFoodGroups(pins, 3);
-  const places = getDistrictFoodPlaces(pins, activeGroupId);
+  const groups = useMemo(() => getTopFoodGroups(pins, 3), [pins]);
+  const places = useMemo(() => getDistrictFoodPlaces(pins, activeGroupId), [pins, activeGroupId]);
 
   return (
     <>
@@ -163,3 +164,5 @@ export default function DistrictFoodPlaces({
     </>
   );
 }
+
+export default memo(DistrictFoodPlaces);

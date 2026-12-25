@@ -206,7 +206,7 @@ function StepInlineEvidence({
                       href={href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      aria-label={`${outlet} article`}
+                      aria-label={isBn ? `${outlet} প্রতিবেদন` : `${outlet} article`}
                       className="shrink-0 rounded p-1 text-[var(--hud-text-muted)] hover:bg-slate-900/6 hover:text-[var(--hud-text)] dark:hover:bg-white/10"
                     >
                       <ExternalLink size={13} aria-hidden="true" />
@@ -440,7 +440,9 @@ export function DevelopingEventDrawer({
           setFocusPulseStepId((curr) => (curr === stepId ? null : curr));
         }, 1400);
 
-        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const reducedMotion = Boolean(
+          window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        );
         const targetTop = Math.max(
           0,
           c.scrollTop + (el.getBoundingClientRect().top - c.getBoundingClientRect().top) - 12
@@ -491,7 +493,9 @@ export function DevelopingEventDrawer({
           setFocusPulseTimeline(false);
         }, 1400);
 
-        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const reducedMotion = Boolean(
+          window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        );
         const targetTop = Math.max(
           0,
           c.scrollTop + (sec.getBoundingClientRect().top - c.getBoundingClientRect().top) - 12
@@ -781,9 +785,13 @@ export function DevelopingEventDrawer({
 
           {detail && visibleSteps.length === 0 && (
             <p className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-xs text-[var(--hud-text-muted)] dark:border-slate-800">
-              {isBn
-                ? 'এই দিনের জন্য কোনো আপডেট নেই।'
-                : 'No developments recorded for this day.'}
+              {selectedEventBstDate !== null
+                ? isBn
+                  ? 'এই দিনের জন্য কোনো আপডেট নেই।'
+                  : 'No developments recorded for this day.'
+                : isBn
+                  ? 'নির্বাচিত ফিল্টারের সাথে মিলছে এমন কোনো আপডেট নেই।'
+                  : 'No developments match the selected filters.'}
             </p>
           )}
 

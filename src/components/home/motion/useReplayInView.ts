@@ -23,11 +23,16 @@ export function observeFirstEntry(
   onEnter: () => void
 ): () => void {
   const clampedThreshold = Math.max(0.05, Math.min(0.95, enterThreshold));
+  const thresholds = Array.from(
+    new Set(
+      [0, 0.02, 0.05, 0.1, 0.15, clampedThreshold].filter((t) => t <= clampedThreshold)
+    )
+  ).sort((a, b) => a - b);
   let entered = false;
 
   const observer = new IntersectionObserver(
     (entries) => {
-      const entry = entries[0];
+      const entry = entries[entries.length - 1];
       if (entered || !entry || !entry.isIntersecting || entry.intersectionRatio <= 0) return;
 
       const viewportH = window.innerHeight || 800;
@@ -41,7 +46,7 @@ export function observeFirstEntry(
         onEnter();
       }
     },
-    { threshold: [0, clampedThreshold] }
+    { threshold: thresholds }
   );
 
   observer.observe(el);
@@ -61,7 +66,11 @@ export function useReplayInView(
 
   useEffect(() => {
     const el = ref.current;
-    if (!el || isActive || typeof IntersectionObserver === 'undefined') return;
+    if (!el || isActive) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      queueMicrotask(() => setIsActive(true));
+      return;
+    }
     return observeFirstEntry(el, enterThreshold, () => setIsActive(true));
   }, [ref, enterThreshold, isActive]);
 

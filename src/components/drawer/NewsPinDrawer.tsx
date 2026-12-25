@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -231,6 +231,7 @@ export function NewsPinDrawer({
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sourcesSectionRef = useRef<HTMLDivElement | null>(null);
+  const sourcesHeadingRef = useRef<HTMLDivElement | null>(null);
   const activePinIdRef = useRef<string | null>(selectedNewsPinId);
 
   useEffect(() => {
@@ -261,6 +262,7 @@ export function NewsPinDrawer({
       behavior: prefersReducedMotion ? 'auto' : 'smooth',
       block: 'start',
     });
+    sourcesHeadingRef.current?.focus({ preventScroll: true });
     setHighlightedSourcesPinId(pinId);
     if (highlightTimerRef.current !== null) {
       clearTimeout(highlightTimerRef.current);
@@ -278,6 +280,10 @@ export function NewsPinDrawer({
         : null,
     [newsNationalClusters, selectedNewsPinId]
   );
+  const cachedNationalDetailRef = useRef(cachedNationalDetail);
+  useLayoutEffect(() => {
+    cachedNationalDetailRef.current = cachedNationalDetail;
+  }, [cachedNationalDetail]);
 
   const isMatchedFetch =
     selectedNewsPinId !== null &&
@@ -307,11 +313,12 @@ export function NewsPinDrawer({
 
     if (!newsService) {
       queueMicrotask(() => {
+        const cached = cachedNationalDetailRef.current;
         setFetchState({
           pinId,
           retrySeq: seq,
-          detail: cachedNationalDetail,
-          error: cachedNationalDetail
+          detail: cached,
+          error: cached
             ? null
             : {
                 kind: 'unconfigured',
@@ -344,8 +351,9 @@ export function NewsPinDrawer({
         if (cancelled) return;
         // Codes and server messages are for us; the drawer says it in the visitor's words
         console.warn('[news] story failed to load', isNewsApiError(err) ? err.code : err);
-        if (cachedNationalDetail) {
-          setFetchState({ pinId, retrySeq: seq, detail: cachedNationalDetail, error: null });
+        const cached = cachedNationalDetailRef.current;
+        if (cached) {
+          setFetchState({ pinId, retrySeq: seq, detail: cached, error: null });
           return;
         }
         if (isNewsApiError(err)) {
@@ -386,7 +394,7 @@ export function NewsPinDrawer({
     return () => {
       cancelled = true;
     };
-  }, [selectedNewsPinId, retrySeq, cachedNationalDetail, setNewsFlyToCoordinates]);
+  }, [selectedNewsPinId, retrySeq, setNewsFlyToCoordinates]);
 
   const handleCopyDeepLink = async () => {
     if (!detail || typeof window === 'undefined') return;
@@ -602,7 +610,7 @@ export function NewsPinDrawer({
                       aria-controls={timeNoteOpen ? 'news-time-confidence-note' : undefined}
                       title={`${formatStoryTime(detail.event_time, language)} — ${isBangla ? 'সময়ের নিশ্চয়তা' : 'Time confidence'}: ${timeConfMeta.label}. ${timeConfMeta.hint}`}
                       className={cn(
-                        'inline-flex items-center gap-1 text-[11px] font-medium tabular-nums text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors duration-[var(--motion-fast)] cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                        'relative inline-flex items-center gap-1 text-[11px] font-medium tabular-nums text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors duration-[var(--motion-fast)] cursor-pointer rounded after:absolute after:-inset-x-1 after:-inset-y-2 max-md:after:-inset-y-3 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
                         timeConfMeta.isUncertain && 'underline decoration-dotted underline-offset-2'
                       )}
                     >
@@ -744,17 +752,17 @@ export function NewsPinDrawer({
                             : `Corroboration Index (CI) ${corrScoreText} (${corrMeta.label_en}), ${reportedByLabel(detail.sources, language)}. Jump to Publisher Sources`
                         }
                         className={cn(
-                          'group inline-flex items-stretch rounded-full border overflow-hidden text-[10px] tabular-nums transition-colors duration-[var(--motion-fast)] cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                          'group relative inline-flex items-stretch rounded-full border overflow-visible text-[10px] tabular-nums transition-colors duration-[var(--motion-fast)] cursor-pointer shrink-0 whitespace-nowrap after:absolute after:-inset-x-1 after:-inset-y-2 max-md:after:-inset-y-3 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
                           pillBorderClass
                         )}
                       >
-                        <span className={cn('inline-flex items-center gap-1 px-2 py-0.5 font-bold', ciSegmentClass)}>
+                        <span className={cn('inline-flex items-center gap-1 rounded-l-full px-2 py-0.5 font-bold', ciSegmentClass)}>
                           <span className="font-semibold tracking-wide opacity-80">CI</span>
                           <span>{corrScoreText}</span>
                         </span>
                         <span
                           className={cn(
-                            'inline-flex items-center px-2 py-0.5 font-semibold border-l transition-colors duration-[var(--motion-fast)] group-hover:underline underline-offset-2',
+                            'inline-flex items-center rounded-r-full px-2 py-0.5 font-semibold border-l transition-colors duration-[var(--motion-fast)] group-hover:underline underline-offset-2',
                             pillBorderClass,
                             rightSurfaceClass,
                             isDark ? 'group-hover:bg-slate-800' : 'group-hover:bg-slate-100'
@@ -852,7 +860,7 @@ export function NewsPinDrawer({
               {/* Bilingual Summary with Clickable [Outlet] Citations */}
               {summary && (
                 <div className="space-y-1.5">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <h3 className={cn('text-xs font-bold text-slate-500 dark:text-slate-400', latinCaps(language))}>
                     {isBangla ? 'সারসংক্ষেপ' : 'Summary'}
                   </h3>
                   <p className="text-sm leading-relaxed text-slate-800 dark:text-slate-200">
@@ -864,7 +872,7 @@ export function NewsPinDrawer({
               {/* Fact Attributions linked via outlet_ids */}
               {detail.fact_attributions.length > 0 && (
                 <div className="space-y-2.5">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <h3 className={cn('text-xs font-bold text-slate-500 dark:text-slate-400', latinCaps(language))}>
                     {t('news.agreedFacts', language)}
                   </h3>
                   <div className="space-y-2">
@@ -934,7 +942,14 @@ export function NewsPinDrawer({
                   )}
                 >
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <div
+                      ref={sourcesHeadingRef}
+                      tabIndex={-1}
+                      className={cn(
+                        'flex items-center gap-2 rounded text-xs font-bold text-slate-500 dark:text-slate-400 focus-visible:outline-2 focus-visible:outline-[var(--map-brand)]',
+                        latinCaps(language)
+                      )}
+                    >
                       <Newspaper size={13} className="text-[var(--hud-text-muted)]" />
                       <span>
                         {isBangla

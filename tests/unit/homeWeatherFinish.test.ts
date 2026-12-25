@@ -134,6 +134,46 @@ describe('scroll reveals play once (AUD-136)', () => {
       globals.window = prevWindow;
     }
   });
+
+  it('passes stepped thresholds and fires tallEnough fallback on short viewports', () => {
+    let notify: (entries: Entry[]) => void = () => {};
+    let receivedThresholds: number[] = [];
+    const globals = globalThis as Record<string, unknown>;
+    const prevObserver = globals.IntersectionObserver;
+    const prevWindow = globals.window;
+    globals.window = { innerHeight: 375 };
+    globals.IntersectionObserver = class {
+      constructor(
+        callback: (entries: Entry[]) => void,
+        options?: { threshold?: number | number[] }
+      ) {
+        notify = callback;
+        receivedThresholds = Array.isArray(options?.threshold) ? options.threshold : [];
+      }
+      observe() {}
+      disconnect() {}
+    };
+
+    try {
+      let entered = 0;
+      observeFirstEntry({} as Element, 0.22, () => entered++);
+      assert.ok(receivedThresholds.length > 2, 'expected intermediate thresholds');
+      assert.equal(receivedThresholds[receivedThresholds.length - 1], 0.22);
+      // Tall section (1850px) inside 375px viewport max ratio ~0.20 < 0.22, intersectionRect >= 375 * 0.22 = 82.5
+      notify([
+        {
+          isIntersecting: true,
+          intersectionRatio: 0.05,
+          boundingClientRect: { height: 1850 },
+          intersectionRect: { height: 95 },
+        },
+      ]);
+      assert.equal(entered, 1);
+    } finally {
+      globals.IntersectionObserver = prevObserver;
+      globals.window = prevWindow;
+    }
+  });
 });
 
 describe('/home follows the saved site theme (AUD-143)', () => {

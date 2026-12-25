@@ -4637,8 +4637,8 @@ test.describe('Map UX UI polish pass 4', () => {
     await openStack(page, 'plain', { lang: 'en' });
     const font = await page.locator('.maplibregl-ctrl-attrib').evaluate((el) => getComputedStyle(el).fontSize);
     const box = (await page.locator('.maplibregl-ctrl-attrib').boundingBox())!;
-    expect(font).toBe('9px');
-    console.log(`polish4 attribution strip ${Math.round(box.width)}x${Math.round(box.height)} at 9px`);
+    expect(font).toBe('11px');
+    console.log(`polish4 attribution strip ${Math.round(box.width)}x${Math.round(box.height)} at 11px`);
   });
 
   test('polish4 captures the screenshots', async ({ page }) => {

@@ -216,14 +216,30 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
 
         // 2. Food lens active (filters + key + dock zones visible too)
         await page.getByTestId('lens-option-food').click();
-        await expect(page.getByTestId('food-filter-bar')).toBeVisible();
-        // The key lives in the Layers menu, not on the canvas
-        await expect(page.getByTestId('map-legend')).toHaveCount(0);
-
+        if (vp.width >= 768) {
+          await expect(page.getByTestId('food-filter-bar')).toBeVisible();
+        } else {
+          await expect(page.getByTestId('food-filter-bar')).toHaveCount(0);
+        }
+        if (vp.width >= 1024) {
+          // Desktop keeps the collapsible bottom-left map key
+          await expect(page.getByTestId('map-legend')).toBeVisible();
+        } else {
+          // Phone/tablet keeps the key inside the Layers menu, not on the canvas
+          await expect(page.getByTestId('map-legend')).toHaveCount(0);
+        }
         const foodBoxes = await getVisibleZoneBoxes(page);
         const foodNames = foodBoxes.map((b) => b.zone);
-        expect(foodNames, `${vp.name}/${lang}/food missing filters`).toContain('filters');
-        expect(foodNames, `${vp.name}/${lang}/food key on the canvas`).not.toContain('key');
+        if (vp.width >= 768) {
+          expect(foodNames, `${vp.name}/${lang}/food missing filters`).toContain('filters');
+        } else {
+          expect(foodNames, `${vp.name}/${lang}/food mobile filters on canvas`).not.toContain('filters');
+        }
+        if (vp.width >= 1024) {
+          expect(foodNames, `${vp.name}/${lang}/food missing key`).toContain('map-key');
+        } else {
+          expect(foodNames, `${vp.name}/${lang}/food key on the canvas`).not.toContain('map-key');
+        }
         expect(foodNames, `${vp.name}/${lang}/food missing dock`).toContain('dock');
         expect(
           findCollisions(foodBoxes),

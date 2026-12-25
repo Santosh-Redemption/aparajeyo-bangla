@@ -1974,4 +1974,105 @@ describe('useMapStore sheet detent and minimized reset for News, Alerts & Develo
     assert.equal(store.getState().panel.detent, 'half');
     assert.equal(store.getState().panel.minimized, true);
   });
+
+  it('preserves eventLocationFilterFocusNonce on same-event day change and clears food list/hover', () => {
+    const store = useMapStore;
+    store.setState({
+      isFoodListOpen: true,
+      hoveredFoodPinId: 'food-1',
+      activeDevelopingEventId: 'ev-nonce-1',
+      selectedEventBstDate: '2026-12-20',
+      eventLocationFilterFocusNonce: 3,
+    });
+
+    store.getState().enterDevelopingEvent('ev-nonce-1', '2026-12-21');
+    assert.equal(store.getState().isFoodListOpen, false);
+    assert.equal(store.getState().hoveredFoodPinId, null);
+    assert.equal(store.getState().eventLocationFilterFocusNonce, 3);
+
+    store.getState().enterDevelopingEvent('ev-nonce-2', null);
+    assert.equal(store.getState().eventLocationFilterFocusNonce, 0);
+  });
+
+  it('updates reportedTotal and clears truncated across upsertAlert and expireAlert', () => {
+    const store = useMapStore;
+    store.setState({
+      alertsList: [
+        {
+          id: 'al-1',
+          pin_type: 'alert',
+          source_id: 'bmd',
+          external_id: 'ext-1',
+          source_name_en: 'BMD',
+          source_name_bn: 'বিএমডি',
+          agency_en: 'Bangladesh Meteorological Department',
+          agency_bn: 'বাংলাদেশ আবহাওয়া অধিদপ্তর',
+          domain: 'bmd.gov.bd',
+          priority_tier: 1,
+          alert_category: 'weather_cyclone',
+          severity: 'severe',
+          urgency: 'immediate',
+          certainty: 'observed',
+          is_high_priority: true,
+          headline_en: 'Heavy rain',
+          headline_bn: 'ভারী বৃষ্টি',
+          summary_en: '',
+          summary_bn: '',
+          instruction_en: null,
+          instruction_bn: null,
+          source_url: null,
+          primary_district_id: 'BD3026',
+          affected_district_ids: ['BD3026'],
+          location_precision: 'District-wide',
+          coordinates: [90.4, 23.8],
+          issued_at: '2026-12-25T00:00:00Z',
+          issued_at_epoch: 1798156800,
+          expires_at: null,
+          is_active: true,
+          updated_at: '2026-12-25T00:00:00Z',
+        },
+      ],
+      alertsStatus: {
+        loading: false,
+        unsupported: false,
+        sseConnected: true,
+        error: null,
+        truncated: true,
+        reportedTotal: 2,
+      },
+    });
+
+    store.getState().upsertAlert({
+      id: 'al-2',
+      source_id: 'bmd',
+      external_id: 'ext-2',
+      alert_category: 'weather_cyclone',
+      severity: 'extreme',
+      urgency: 'immediate',
+      certainty: 'observed',
+      is_high_priority: true,
+      headline_en: 'Storm warning',
+      headline_bn: 'ঝড় সতর্কতা',
+      summary_en: '',
+      summary_bn: '',
+      instruction_en: null,
+      instruction_bn: null,
+      source_url: null,
+      district_id: 'BD2015',
+      affected_district_ids: ['BD2015'],
+      location_precision: 'District-wide',
+      coordinates: [91.8, 22.3],
+      issued_at: '2026-12-25T01:00:00Z',
+      expires_at: null,
+      is_active: true,
+    });
+    assert.equal(store.getState().alertsStatus.reportedTotal, 3);
+
+    store.getState().expireAlert('al-1');
+    assert.equal(store.getState().alertsStatus.reportedTotal, 2);
+
+    store.getState().expireAlert('al-2');
+    assert.equal(store.getState().alertsStatus.reportedTotal, null);
+    assert.equal(store.getState().alertsStatus.truncated, false);
+  });
 });

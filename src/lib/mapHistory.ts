@@ -96,6 +96,8 @@ export function applyParsedV2UrlToStore(parsed: ParsedV2UrlState): void {
       lat: parsed.camera.center[1],
       zoom: parsed.camera.zoom ?? 12,
     };
+  } else {
+    lastKnownCamera = null;
   }
 }
 

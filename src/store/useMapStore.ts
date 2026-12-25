@@ -589,7 +589,23 @@ function sortDevelopingEventSummaries(
 }
 
 function removeAlertFromState(state: MapState, alertId: string): Partial<MapState> {
+  const prevAlert = state.alertsList.find((a) => a.id === alertId) ?? null;
   const nextList = state.alertsList.filter((a) => a.id !== alertId);
+  const removedActive = Boolean(prevAlert?.is_active);
+  const prevReportedTotal = state.alertsStatus.reportedTotal;
+  const nextAlertsStatus =
+    removedActive && typeof prevReportedTotal === 'number'
+      ? (() => {
+          const decremented = Math.max(0, prevReportedTotal - 1);
+          const nextActiveCount = state.alertsList.length === 0 ? 0 : nextList.filter((a) => a.is_active).length;
+          if (nextList.length === 0 || decremented <= nextActiveCount) {
+            return { ...state.alertsStatus, reportedTotal: null, truncated: false };
+          }
+          return { ...state.alertsStatus, reportedTotal: decremented };
+        })()
+      : removedActive && nextList.length === 0 && state.alertsStatus.truncated
+        ? { ...state.alertsStatus, truncated: false, reportedTotal: null }
+        : state.alertsStatus;
   const nextOverlay = state.alertsOverlay
     ? (() => {
         const filtered = state.alertsOverlay.features.filter((f) => f.id !== alertId);
@@ -610,6 +626,7 @@ function removeAlertFromState(state: MapState, alertId: string): Partial<MapStat
   return {
     alertsList: nextList.length !== state.alertsList.length ? nextList : state.alertsList,
     alertsOverlay: nextOverlay,
+    alertsStatus: nextAlertsStatus,
     selectedAlertId: clearedSelection ? null : state.selectedAlertId,
     alertFlyToCoordinates: clearedSelection ? null : state.alertFlyToCoordinates,
     hoveredAlertPinId: state.hoveredAlertPinId === alertId ? null : state.hoveredAlertPinId,
@@ -867,7 +884,10 @@ export const useMapStore = create<MapState>((set, get) => ({
         lens: nextLens,
         previewLens: null,
         ...nextOverlays,
-        panel: { ...state.panel, section: nextSection },
+        panel:
+          state.activeDevelopingEventId !== null && !state.panel.open
+            ? { ...resetSheetPanel(state.panel), section: nextSection }
+            : { ...state.panel, section: nextSection },
         selectedFoodPinId: leavingFood ? null : state.selectedFoodPinId,
         foodFlyToCoordinates: leavingFood ? null : state.foodFlyToCoordinates,
         hoveredFoodPinId: leavingFood ? null : state.hoveredFoodPinId,
@@ -923,7 +943,9 @@ export const useMapStore = create<MapState>((set, get) => ({
             selection: isDistrict ? state.selection : null,
             panel: isDistrict
               ? { ...state.panel, section: 'alerts', minimized: false }
-              : { ...state.panel, open: false, section: 'overview', minimized: false },
+              : state.activeDevelopingEventId !== null
+                ? { ...resetSheetPanel(state.panel), open: false, section: 'overview' }
+                : { ...state.panel, open: false, section: 'overview', minimized: false },
             selectedFoodPinId: null,
             foodFlyToCoordinates: null,
             hoveredFoodPinId: null,
@@ -974,7 +996,9 @@ export const useMapStore = create<MapState>((set, get) => ({
             selection: isDistrict ? state.selection : null,
             panel: isDistrict
               ? { ...state.panel, section: 'weather', minimized: false }
-              : { ...state.panel, open: false, section: 'weather', minimized: false },
+              : state.activeDevelopingEventId !== null
+                ? { ...resetSheetPanel(state.panel), open: false, section: 'weather' }
+                : { ...state.panel, open: false, section: 'weather', minimized: false },
             selectedFoodPinId: null,
             foodFlyToCoordinates: null,
             hoveredFoodPinId: null,
@@ -1909,9 +1933,19 @@ export const useMapStore = create<MapState>((set, get) => ({
         };
       }
 
+      const prevReportedTotal = state.alertsStatus.reportedTotal;
+      const nextAlertsStatus =
+        !hasDetail && typeof prevReportedTotal === 'number'
+          ? {
+              ...state.alertsStatus,
+              reportedTotal: prevReportedTotal + 1,
+            }
+          : state.alertsStatus;
+
       return {
         alertsList: nextList,
         alertsOverlay: nextOverlay,
+        alertsStatus: nextAlertsStatus,
       };
     }),
 
@@ -2163,6 +2197,8 @@ export const useMapStore = create<MapState>((set, get) => ({
       selectedDistrictPcode: null,
       selectedFoodPinId: null,
       foodFlyToCoordinates: null,
+      hoveredFoodPinId: null,
+      isFoodListOpen: false,
       selectedTravelPinId: null,
       travelFlyToCoordinates: null,
       hoveredTravelPinId: null,
@@ -2178,7 +2214,7 @@ export const useMapStore = create<MapState>((set, get) => ({
       selectedEventStepId: sameEvent ? state.selectedEventStepId : null,
       selectedEventStepFocusNonce: sameEvent ? state.selectedEventStepFocusNonce : 0,
       eventLocationFilter: keepFilters ? state.eventLocationFilter : null,
-      eventLocationFilterFocusNonce: keepFilters ? state.eventLocationFilterFocusNonce : 0,
+      eventLocationFilterFocusNonce: sameEvent ? state.eventLocationFilterFocusNonce : 0,
       eventCategoryFilter: keepFilters ? state.eventCategoryFilter : null,
       hoveredEventDistrictSlug: null,
       eventReplayPlaying: false,

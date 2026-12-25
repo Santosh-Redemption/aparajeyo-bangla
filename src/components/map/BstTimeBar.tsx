@@ -153,10 +153,10 @@ export function BstTimeBar({
 
   useEffect(() => {
     onMobileOpenChangeRef.current?.(effectiveMobileOpen);
-    if (!showMobileLayout && mobileOpen) {
+    if ((!showMobileLayout || anyRightDrawerOpen) && mobileOpen) {
       queueMicrotask(() => setMobileOpen(false));
     }
-  }, [effectiveMobileOpen, showMobileLayout, mobileOpen]);
+  }, [effectiveMobileOpen, showMobileLayout, anyRightDrawerOpen, mobileOpen]);
 
   useEffect(() => {
     return () => {
@@ -265,7 +265,7 @@ export function BstTimeBar({
                   {mobileCollapsedSummary ?? mobileCollapsedLabel ?? readoutText}
                 </span>
                 {mobileBadgeLabel && (
-                  <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--bar-accent)] px-1.5 text-[10px] leading-none font-bold text-white tabular-nums">
+                  <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--bar-accent)] px-1.5 text-[10px] leading-none font-bold text-white tabular-nums dark:text-slate-950">
                     {mobileBadgeLabel}
                   </span>
                 )}
@@ -377,7 +377,7 @@ export function BstTimeBar({
                 {mobileCollapsedSummary ?? mobileCollapsedLabel ?? readoutText}
               </span>
               {mobileBadgeLabel && (
-                <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--bar-accent)] px-1.5 text-[10px] leading-none font-bold text-white tabular-nums">
+                <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--bar-accent)] px-1.5 text-[10px] leading-none font-bold text-white tabular-nums dark:text-slate-950">
                   {mobileBadgeLabel}
                 </span>
               )}

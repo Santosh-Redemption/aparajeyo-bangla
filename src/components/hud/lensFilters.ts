@@ -49,7 +49,8 @@ export function countActiveFilters(s: LensFilterState): number {
 export interface LayersButtonIndicatorInput {
   isMobile: boolean;
   lens: string;
-  overlays: { alerts: boolean };
+  overlays: { alerts: boolean; weather?: boolean };
+  weatherHidden?: boolean;
   showExploredLayer: boolean;
   lensFailed: boolean;
   filterCount: number;
@@ -67,13 +68,20 @@ export function resolveLayersButtonIndicator({
   isMobile,
   lens,
   overlays,
+  weatherHidden = false,
   showExploredLayer,
   lensFailed,
   filterCount,
 }: LayersButtonIndicatorInput): LayersButtonIndicator {
   const mobileAlertsFilterActive = isMobile && overlays.alerts;
+  const mobileWeatherMetricActive =
+    isMobile && Boolean(overlays.weather) && !weatherHidden && lens !== 'map';
   const mobileLensFilterActive =
-    isMobile && (lens === 'food' || lens === 'travel' || mobileAlertsFilterActive);
+    isMobile &&
+    (lens === 'food' ||
+      lens === 'travel' ||
+      mobileAlertsFilterActive ||
+      mobileWeatherMetricActive);
   const active = showExploredLayer || mobileLensFilterActive;
   const badgeCount = isMobile ? filterCount : 0;
   const showError = isMobile && lensFailed;
@@ -88,7 +96,7 @@ export function resolveLayersButtonIndicator({
     dotColor = 'var(--lens-food)';
   } else if (mobileAlertsFilterActive) {
     dotColor = 'var(--alert-critical)';
-  } else if (showExploredLayer) {
+  } else if (mobileWeatherMetricActive || showExploredLayer) {
     dotColor = 'var(--map-brand)';
   }
 

@@ -576,6 +576,7 @@ export const useProgressionStore = create<ProgressionState>((set, get) => {
       set({
         onboardingGoal: goal,
         onboardingStatus: 'in_progress',
+        arrivedViaDeepLink: false,
       });
       persistCurrent();
     },
@@ -587,6 +588,7 @@ export const useProgressionStore = create<ProgressionState>((set, get) => {
       set((s) => ({
         onboardingStatus: 'in_progress',
         onboardingGoal: s.onboardingGoal ?? 'explore',
+        arrivedViaDeepLink: false,
         completedStarterSteps:
           s.onboardingStatus === 'completed' ? [] : s.completedStarterSteps,
         passportOpen: false,

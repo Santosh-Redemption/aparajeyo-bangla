@@ -77,10 +77,12 @@ export default function LayersMenu({
   const setEventAutoDissolveHeatmap = useMapStore((s) => s.setEventAutoDissolveHeatmap);
 
   const alertsStatus = providedAlertsStatus ?? getDataStatus('alerts');
+  const weatherStatus = getDataStatus('weather');
   const indicator = resolveLayersButtonIndicator({
     isMobile,
     lens,
     overlays,
+    weatherHidden: weatherStatus === 'hidden',
     showExploredLayer,
     lensFailed,
     filterCount,
@@ -89,8 +91,9 @@ export default function LayersMenu({
   const showAlertsFilters =
     isMobile && overlays.alerts && alertsStatus !== 'hidden' && !alertsStoreStatus.unsupported;
   const showWeatherMetricFallback = isMobile && Boolean(overlays.weather) && lens !== 'map';
+  const showWeatherMetricControls = showWeatherMetricFallback && weatherStatus !== 'hidden';
   const hasLensFilters =
-    isMobile && (lens === 'food' || lens === 'travel' || showAlertsFilters || showWeatherMetricFallback);
+    isMobile && (lens === 'food' || lens === 'travel' || showAlertsFilters || showWeatherMetricControls);
   const buttonName = [
     layersLabel,
     indicator.badgeCount > 0 ? t('hud.filtersActive', language, { n: indicator.badgeCount }) : null,
@@ -188,7 +191,7 @@ export default function LayersMenu({
             {showAlertsFilters && (
               <AlertsFilterStripV2 embedded moreOpen onMoreOpenChange={onOpenChange} />
             )}
-            {showWeatherMetricFallback && (
+            {showWeatherMetricControls && (
               <SegmentedControl<WeatherUiMetric>
                 data-testid="weather-metric-fallback"
                 aria-label={t('weather.metricGroupLabel', language)}

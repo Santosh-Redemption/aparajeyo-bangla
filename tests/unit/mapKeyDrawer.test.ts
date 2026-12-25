@@ -352,7 +352,10 @@ describe('MapKeyV2 lower-left 1/4 drawer helpers and layout contracts', () => {
     assert.match(layersSrc, /\{inlineMapKey\s*&&\s*<MapKeyV2\s*\/>\}/);
     assert.equal(hudSrc.includes('data-testid="map-key-drawer"'), true);
     assert.equal(hudSrc.includes('--hud-left-rail-left'), true);
-    assert.equal(hudSrc.includes('hasDesktopMapKey && canFitBottomLeftKey && !(isTablet && isAnyDrawerOpen)'), true);
+    assert.match(
+      hudSrc,
+      /hasDesktopMapKey\s*&&\s*canFitBottomLeftKey\s*&&\s*maxKeyRoomPx\s*>=\s*MAP_KEY_COMPACT_MIN_HEIGHT_PX\s*&&\s*!\(isTablet && isAnyDrawerOpen\)/
+    );
     assert.equal(hudSrc.includes('showInlineMapKey={isMobile || !showDesktopMapKey}'), true);
     assert.equal(hudSrc.includes('computeMapKeyMaxHeightPx'), true);
     assert.equal(hudSrc.includes('computeDesktopControlsTopPx'), true);

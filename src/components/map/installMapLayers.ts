@@ -274,6 +274,12 @@ function changedWritesOnly(map: MapLibreMap) {
   };
 }
 
+/** Tracks the last applied basemap label (theme, language) per map to avoid stringify-ing large expressions on every tick. */
+const appliedBasemapLabels = new WeakMap<
+  MapLibreMap,
+  { theme: MapLayerContext['theme']; language: MapLayerContext['language'] }
+>();
+
 /**
  * Re-applies active layer visibility, language text-fields, district filters,
  * and food pin feature-states onto an already-installed map style.
@@ -306,18 +312,22 @@ export function syncMapLayerState(rawMap: MapLibreMap, ctx: MapLayerContext): vo
     if (map.getLayer(id)) map.setPaintProperty(id, property, waterColor);
   }
   // Basemap names follow the language; English restores the style's own text and filter
-  for (const [id, variants] of getBasemapLabelVariants(ctx.theme)) {
-    if (!map.getLayer(id)) continue;
-    const { textField, filter } = variants[ctx.language];
-    map.setLayoutProperty(id, 'text-field', textField);
-    if (variants.en.filter !== undefined || variants.bn.filter !== undefined) {
-      map.setFilter(id, filter as Parameters<MapLibreMap['setFilter']>[1]);
+  const prevLabels = appliedBasemapLabels.get(rawMap);
+  if (!prevLabels || prevLabels.theme !== ctx.theme || prevLabels.language !== ctx.language) {
+    for (const [id, variants] of getBasemapLabelVariants(ctx.theme)) {
+      if (!map.getLayer(id)) continue;
+      const { textField, filter } = variants[ctx.language];
+      map.setLayoutProperty(id, 'text-field', textField);
+      if (variants.en.filter !== undefined || variants.bn.filter !== undefined) {
+        map.setFilter(id, filter as Parameters<MapLibreMap['setFilter']>[1]);
+      }
     }
-  }
-  for (const id of LIGHT_WATER_NAME_LAYER_IDS) {
-    if (map.getLayer(id)) {
-      map.setLayoutProperty(id, 'text-field', ['get', ctx.language === 'bn' ? 'bn' : 'en']);
+    for (const id of LIGHT_WATER_NAME_LAYER_IDS) {
+      if (map.getLayer(id)) {
+        map.setLayoutProperty(id, 'text-field', ['get', ctx.language === 'bn' ? 'bn' : 'en']);
+      }
     }
+    appliedBasemapLabels.set(rawMap, { theme: ctx.theme, language: ctx.language });
   }
 
   if (map.getLayer('districts-explored-fill')) {
@@ -1423,5 +1433,6 @@ export function installMapLayers(
     }
   }
 
+  appliedBasemapLabels.delete(map);
   syncMapLayerState(map, ctx);
 }

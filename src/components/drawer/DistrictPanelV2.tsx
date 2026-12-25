@@ -26,6 +26,8 @@ import { getDataStatus } from '@/config/dataStatus';
 import {
   ALERT_CATEGORY_STYLE,
   ALERT_SEVERITY_STYLE,
+  getNewsTimeWindow,
+  isEpochInNewsWindow,
 } from '@/features/news';
 import {
   MAP_REGISTRY,
@@ -319,6 +321,7 @@ export function DistrictPanelV2({
   const travelNewsAlertsSlice = useMapStore((s) => s.travelNewsAlertsSlice);
   const newsColocatedTravelOnly = useMapStore((s) => s.newsColocatedTravelOnly);
   const newsDate = useMapStore((s) => s.newsDate);
+  const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
   const isStamped = useProgressionStore((s) =>
@@ -611,10 +614,20 @@ export function DistrictPanelV2({
   const liveDistrictNewsCount = useMemo(() => {
     if (!hasLiveNewsApi || !newsDaySlice || !districtPcode) return null;
     const target = districtPcode.toUpperCase();
-    return newsDaySlice.features.filter(
-      (f) => f.properties.district_id.toUpperCase() === target
-    ).length;
-  }, [hasLiveNewsApi, newsDaySlice, districtPcode]);
+    const windowBounds =
+      newsScrubberMinute !== null
+        ? getNewsTimeWindow(newsDate, newsScrubberMinute)
+        : null;
+    return newsDaySlice.features.filter((f) => {
+      if ((f.properties.location_precision as string) === 'National') return false;
+      if (typeof f.properties.district_id !== 'string') return false;
+      if (f.properties.district_id.toUpperCase() !== target) return false;
+      if (windowBounds && !isEpochInNewsWindow(f.properties.event_time_epoch, windowBounds)) {
+        return false;
+      }
+      return true;
+    }).length;
+  }, [hasLiveNewsApi, newsDaySlice, districtPcode, newsDate, newsScrubberMinute]);
 
   // `null` while a live count is unknown: no badge is better than a wrong one
   const liveAlertsUnknown =

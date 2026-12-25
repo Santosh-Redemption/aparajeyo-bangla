@@ -287,7 +287,13 @@ export default function AlertsFilterStripV2({
         <LensFiltersHeader
           icon={AlertTriangle}
           title={t('overlay.alerts', language)}
-          count={formatNumber(visibleCount, language)}
+          count={
+            visibleCount === activeAlerts.length
+              ? totalText
+              : filtersActive
+                ? `${formatNumber(visibleCount, language)}/${totalText}`
+                : formatNumber(visibleCount, language)
+          }
           countTestId="alerts-filter-count"
           color="var(--alert-high)"
           onTurnOff={() => setOverlay('alerts', false)}
@@ -366,7 +372,7 @@ export default function AlertsFilterStripV2({
                 pressed={moreOpen || activeFilterCount > 0}
                 className={
                   activeFilterCount > 0
-                    ? 'bg-[var(--alert-high)] border-[var(--alert-high)] text-white'
+                    ? 'bg-[var(--alert-high)] border-[var(--alert-high)] text-white dark:text-slate-950'
                     : undefined
                 }
               >
@@ -375,7 +381,7 @@ export default function AlertsFilterStripV2({
                 {activeFilterCount > 0 && (
                   <span
                     data-testid="alerts-more-count"
-                    className="rounded-full bg-white/20 px-1.5 text-xs font-bold tabular-nums"
+                    className="rounded-full bg-white/20 px-1.5 text-xs font-bold tabular-nums dark:bg-slate-950/15"
                   >
                     {formatNumber(activeFilterCount, language)}
                   </span>

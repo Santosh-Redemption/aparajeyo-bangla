@@ -7,7 +7,8 @@ import {
   restoreCameraOnPopstate,
 } from '../../src/lib/moveCamera';
 import { computeV2MapPadding, type V2PanelCameraState } from '../../src/lib/mapPadding';
-import type { UrlCameraState } from '../../src/lib/mapUrlState';
+import { applyParsedV2UrlToStore, getV2TrackedCamera, setV2TrackedCamera } from '../../src/lib/mapHistory';
+import { parseV2UrlState, type UrlCameraState } from '../../src/lib/mapUrlState';
 
 function withReducedMotion(matches: boolean, run: () => void) {
   const g = globalThis as { window?: unknown };
@@ -162,5 +163,13 @@ describe('restoreCameraOnPopstate', () => {
     assert.equal(calls.length, 1);
     const padding = (calls[0].args[0] as { padding: { right: number } }).padding;
     assert.ok(padding.right >= 400, `expected right padding >= 400, got ${padding.right}`);
+  });
+
+  it('clears lastKnownCamera when applying a URL without camera coords', () => {
+    setV2TrackedCamera({ lng: 90.41, lat: 23.81, zoom: 14.5 });
+    assert.notEqual(getV2TrackedCamera(), null);
+
+    applyParsedV2UrlToStore(parseV2UrlState('?'));
+    assert.equal(getV2TrackedCamera(), null);
   });
 });

@@ -581,7 +581,33 @@ export function layoutEditorialCapsules(
   const boxes: EditorialCapsuleBox[] = [];
   const quietObstacles: { x: number; y: number; w: number; h: number }[] = [];
   const ranked = clusters.slice().sort((a, b) => b.count - a.count);
+  const totalSteps = clusters.reduce((sum, c) => sum + c.count, 0);
+  const minCapsuleCount = totalSteps < 20 ? 2 : 8;
+  const isBn = language === 'bn';
 
+  const makeBox = (c: CrisisClusterNode, tier: 1 | 2): EditorialCapsuleBox => {
+    const label = isBn ? c.labelBn : c.labelEn;
+    const estW =
+      tier === 1
+        ? Math.round(
+            68 + label.length * (isBn ? 7.2 : 6.0) + (c.surgeCount > 0 ? 32 : 0) + 28
+          )
+        : Math.round(52 + label.length * (isBn ? 6.6 : 5.6));
+    const estH = tier === 1 ? 32 : 26;
+    return {
+      key: c.key,
+      cluster: c,
+      tier,
+      ox: c.x,
+      oy: c.y,
+      x: c.x,
+      y: c.y,
+      w: estW,
+      h: estH,
+    };
+  };
+
+  const inBoundsClusters: CrisisClusterNode[] = [];
   for (const c of ranked) {
     if (
       !isUnbounded &&
@@ -592,29 +618,11 @@ export function layoutEditorialCapsules(
     ) {
       continue;
     }
+    inBoundsClusters.push(c);
 
-    if (c.count >= 8 && boxes.length < maxCapsules) {
+    if (c.count >= minCapsuleCount && boxes.length < maxCapsules) {
       const tier: 1 | 2 = c.count >= 40 || boxes.length < 3 ? 1 : 2;
-      const isBn = language === 'bn';
-      const label = isBn ? c.labelBn : c.labelEn;
-      const estW =
-        tier === 1
-          ? Math.round(
-              68 + label.length * (isBn ? 7.2 : 6.0) + (c.surgeCount > 0 ? 32 : 0) + 28
-            )
-          : Math.round(52 + label.length * (isBn ? 6.6 : 5.6));
-      const estH = tier === 1 ? 32 : 26;
-      boxes.push({
-        key: c.key,
-        cluster: c,
-        tier,
-        ox: c.x,
-        oy: c.y,
-        x: c.x,
-        y: c.y,
-        w: estW,
-        h: estH,
-      });
+      boxes.push(makeBox(c, tier));
     } else {
       quietObstacles.push({
         x: c.x,
@@ -623,6 +631,15 @@ export function layoutEditorialCapsules(
         h: c.outerR * 2 + 8,
       });
     }
+  }
+
+  // Ensure small/co-located crisis events (e.g. 2-7 updates) still show labeled capsules
+  if (boxes.length === 0 && inBoundsClusters.length > 0) {
+    const promoteCount = Math.min(3, maxCapsules, inBoundsClusters.length);
+    for (let i = 0; i < promoteCount; i++) {
+      boxes.push(makeBox(inBoundsClusters[i], 2));
+    }
+    quietObstacles.splice(0, promoteCount);
   }
 
   for (let iter = 0; iter < 60; iter++) {

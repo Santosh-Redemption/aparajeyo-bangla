@@ -124,8 +124,8 @@ export default function AlertBell({
     : getHighestAlertSeverity(sortedAlerts.filter((alert) => !seenIds.has(alert.id)));
   const unseenCount = open ? 0 : alerts.filter((alert) => !seenIds.has(alert.id)).length;
   const unseenText = formatNumber(unseenCount, language);
-  // All of a capped list unread is a floor too; the badge then matches the other counts
-  const unseenCapped = capped && unseenCount === alerts.length;
+  // All of a capped or truncated list unread is a floor too; the badge then matches the other counts
+  const unseenCapped = (capped || count > alerts.length) && unseenCount === alerts.length;
   const bellLabel = t('alerts.bellLabel', language, {
     n: formatAlertCount(count, capped, language),
   });

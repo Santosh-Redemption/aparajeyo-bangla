@@ -146,6 +146,7 @@ export function NewsTimeBar({
   const newsNationalClusters = useMapStore((s) => s.newsNationalClusters);
   const newsStatus = useMapStore((s) => s.newsStatus);
   const panelOpen = useMapStore((s) => s.panel.open);
+  const panelMinimized = useMapStore((s) => s.panel.minimized);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
   const selectedTravelPinId = useMapStore((s) => s.selectedTravelPinId);
   const selectedNewsPinId = useMapStore((s) => s.selectedNewsPinId);
@@ -181,7 +182,7 @@ export function NewsTimeBar({
 
   const isBn = language === 'bn';
   const anyRightDrawerOpen =
-    panelOpen ||
+    (panelOpen && !panelMinimized) ||
     selectedFoodPinId !== null ||
     selectedTravelPinId !== null ||
     selectedNewsPinId !== null ||
