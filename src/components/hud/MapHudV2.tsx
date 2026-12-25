@@ -28,10 +28,11 @@ import MapKeyV2, {
 import {
   MAP_KEY_COLLAPSED_HEIGHT_PX,
   MAP_KEY_CONTROLS_GAP_PX,
+  canShowBottomLeftMapKey,
   computeDesktopControlsTopPx,
   computeMapKeyMaxHeightPx,
   computeRankedListLeftPx,
-  shouldLiftMapKeyAboveBottomStack,
+  shouldAutoFoldDesktopScrubber,
 } from '@/components/hud/mapKeyHelpers';
 import MapPanel from '@/components/hud/MapPanel';
 import PassportMenuItem from '@/components/hud/PassportMenuItem';
@@ -230,6 +231,7 @@ export default function MapHudV2({
   const [bellOpen, setBellOpen] = useState(false);
   const [mapKeyOpen, setMapKeyOpen] = useState(true);
   const [mobileScrubberOpen, setMobileScrubberOpen] = useState(false);
+  const [desktopScrubberOverride, setDesktopScrubberOverride] = useState<boolean | null>(null);
   const [foodMoreOpen, setFoodMoreOpen] = useState(false);
   const [travelMoreOpen, setTravelMoreOpen] = useState(false);
   const [alertsMoreOpen, setAlertsMoreOpen] = useState(false);
@@ -254,6 +256,7 @@ export default function MapHudV2({
   const [alertIssues, setAlertIssues] = useState<PriorityIssue[]>([]);
   const [topColumnBottomPx, setTopColumnBottomPx] = useState(68);
   const [dockTopPx, setDockTopPx] = useState(75);
+  const [dockWidthPx, setDockWidthPx] = useState(480);
   const [timeBarHeightPx, setTimeBarHeightPx] = useState(0);
   const [mapKeyHeightPx, setMapKeyHeightPx] = useState(0);
 
@@ -723,6 +726,10 @@ export default function MapHudV2({
             ? base.offsetHeight
             : Math.ceil(root.getBoundingClientRect().bottom - base.getBoundingClientRect().top)
       );
+      if (dockRef.current) {
+        const nextDockWidth = Math.ceil(dockRef.current.getBoundingClientRect().width);
+        if (nextDockWidth > 0) setDockWidthPx(nextDockWidth);
+      }
       setTimeBarHeightPx(bar?.offsetHeight ?? 0);
     };
     measure();
@@ -771,24 +778,50 @@ export default function MapHudV2({
       alertsStatus,
       newsStatus: getDataStatus('news'),
     });
-  const effectiveMapKeyOpen = mapKeyOpen && !(isTablet && isAnyDrawerOpen);
-  const showDesktopMapKey = hasDesktopMapKey && !(isTablet && isAnyDrawerOpen);
-  const bottomCenterWidthPx = Math.max(
-    400,
-    showBottomBar && !showBottomEventStepper ? (showWeatherTimeBar ? 320 : 560) : 400
-  );
-  const bottomBarOraReservePx =
-    showBottomBar && effectiveDrawerOpen && !showBottomEventStepper && !isBarAboveLauncher
-      ? 76
-      : 0;
-  const liftDesktopMapKey = shouldLiftMapKeyAboveBottomStack({
-    isTablet,
+  const desktopTimeBarInsetPx =
+    isBarAboveLauncher ||
+    (isDesktopWide && !effectiveDrawerOpen && !showBottomEventStepper)
+      ? gutterPx
+      : 76;
+  const canFitBottomLeftKey = canShowBottomLeftMapKey({
+    isMobile,
     viewportWidth: viewport.width,
-    panelInsetRightPx: insets.panelInsetRightPx + bottomBarOraReservePx,
+    panelInsetRightPx: insets.panelInsetRightPx,
     gutterPx,
-    bottomCenterWidthPx,
+    dockWidthPx,
   });
-  const desktopKeyBottomPx = liftDesktopMapKey ? bottomStackTopPx + 8 : 16;
+  const showDesktopMapKey =
+    hasDesktopMapKey && canFitBottomLeftKey && !(isTablet && isAnyDrawerOpen);
+  const effectiveMapKeyOpen = showDesktopMapKey && mapKeyOpen;
+  const expandedDesktopBarWidthPx =
+    showBottomBar && !showBottomEventStepper ? (showWeatherTimeBar ? 356 : 592) : 0;
+  const autoFoldDesktopScrubber =
+    expandedDesktopBarWidthPx > 0 &&
+    shouldAutoFoldDesktopScrubber({
+      hasBottomLeftKey: showDesktopMapKey,
+      viewportWidth: viewport.width,
+      panelInsetRightPx: insets.panelInsetRightPx,
+      gutterPx,
+      expandedBarWidthPx: expandedDesktopBarWidthPx,
+      barHorizontalInsetPx: desktopTimeBarInsetPx,
+    });
+  useEffect(() => {
+    queueMicrotask(() => setDesktopScrubberOverride(null));
+  }, [autoFoldDesktopScrubber, lens, showWeatherTimeBar]);
+  const desktopScrubberOpen = desktopScrubberOverride ?? !autoFoldDesktopScrubber;
+  const handleDesktopScrubberOpenChange = (next: boolean) => {
+    setDesktopScrubberOverride(next);
+    if (next && autoFoldDesktopScrubber && mapKeyOpen) {
+      setMapKeyOpen(false);
+    }
+  };
+  const handleMapKeyOpenChange = (next: boolean) => {
+    setMapKeyOpen(next);
+    if (next && autoFoldDesktopScrubber && desktopScrubberOpen) {
+      setDesktopScrubberOverride(false);
+    }
+  };
+  const desktopKeyBottomPx = 16;
   const maxKeyRoomPx =
     viewport.height -
     (topColumnBottomPx + 8) -
@@ -826,10 +859,7 @@ export default function MapHudV2({
     drawerExpanded: effectiveMapKeyOpen,
     gutterPx,
   });
-  const rankedListBottomClearancePx =
-    showDesktopMapKey && liftDesktopMapKey && !effectiveMapKeyOpen
-      ? desktopKeyBottomPx + MAP_KEY_COLLAPSED_HEIGHT_PX + 12
-      : 80;
+  const rankedListBottomClearancePx = 80;
 
   const rootStyle = {
     '--panel-inset-right': insets.panelInsetRightCss,
@@ -1212,19 +1242,17 @@ export default function MapHudV2({
           ref={mapKeyRef}
           data-testid="map-key-drawer"
           data-hud-zone="map-key"
-          className="pointer-events-auto fixed z-20 flex flex-col"
+          className="pointer-events-auto fixed z-20 flex flex-col transition-[bottom] duration-[var(--motion-base)] ease-out"
           style={{
             left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
-            bottom: liftDesktopMapKey
-              ? 'calc(var(--hud-bottom-stack-top, 0px) + 8px)'
-              : 'calc(16px + env(safe-area-inset-bottom, 0px))',
+            bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))',
             maxHeight: effectiveMapKeyOpen ? `${mapKeyMaxHeightPx}px` : undefined,
           }}
         >
           <MapKeyV2
             variant="drawer"
             open={effectiveMapKeyOpen}
-            onOpenChange={setMapKeyOpen}
+            onOpenChange={handleMapKeyOpenChange}
             maxHeightPx={mapKeyMaxHeightPx}
           />
         </div>
@@ -1249,6 +1277,7 @@ export default function MapHudV2({
                   activeAlertCount={alertIssues.length}
                   alertsStatus={alertsStatus}
                   isMobile={isMobile}
+                  showInlineMapKey={isMobile || !showDesktopMapKey}
                 />
               )
             }
@@ -1296,18 +1325,14 @@ export default function MapHudV2({
       {showBottomBar && (
         <div
           ref={timeBarRef}
-          className="pointer-events-none fixed z-30 transition-[right] duration-[var(--motion-base)] ease-out"
+          className="pointer-events-none fixed z-30 transition-[left,right] duration-[var(--motion-base)] ease-out"
           style={{
-            left: `max(${gutterPx}px, env(safe-area-inset-left, 0px))`,
-            // Phones: full width, aligned with the dock; Ora docks above the bar, not beside it.
-            // Desktop (>=1024px) with no right panel keeps the compact bar centered above LensDock so
-            // expanding or folding the left Map Key drawer never shifts it horizontally.
+            left: isMobile
+              ? 'max(12px, env(safe-area-inset-left, 0px))'
+              : `max(${desktopTimeBarInsetPx}px, env(safe-area-inset-left, 0px))`,
             right: isMobile
               ? 'max(12px, env(safe-area-inset-right, 0px))'
-              : isBarAboveLauncher ||
-                  (isDesktopWide && !effectiveDrawerOpen && !showBottomEventStepper)
-                ? 'calc(var(--panel-inset-right, 0px) + 16px)'
-                : 'calc(var(--panel-inset-right, 0px) + 76px)',
+              : `calc(var(--panel-inset-right, 0px) + ${desktopTimeBarInsetPx}px)`,
             bottom: `calc(var(--hud-dock-top) + ${BOTTOM_STACK_GAP + barLiftPx}px)`,
           }}
         >
@@ -1315,6 +1340,8 @@ export default function MapHudV2({
             <WeatherTimeBar
               isMobile={isMobile}
               onMobileOpenChange={setMobileScrubberOpen}
+              desktopOpen={desktopScrubberOpen}
+              onDesktopOpenChange={handleDesktopScrubberOpenChange}
             />
           ) : showBottomEventStepper ? (
             <DevelopingEventStepper />
@@ -1322,6 +1349,8 @@ export default function MapHudV2({
             <NewsTimeBar
               isMobile={isMobile}
               onMobileOpenChange={setMobileScrubberOpen}
+              desktopOpen={desktopScrubberOpen}
+              onDesktopOpenChange={handleDesktopScrubberOpenChange}
             />
           )}
         </div>

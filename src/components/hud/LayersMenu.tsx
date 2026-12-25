@@ -37,6 +37,8 @@ export interface LayersMenuProps {
   entries?: readonly MapRegistryEntry[];
   /** Phones have no filter row under the search: the active lens's filters live in here. */
   isMobile?: boolean;
+  /** Forces showing the contextual Map Key inside LayersMenu (defaults to `isMobile`). */
+  showInlineMapKey?: boolean;
 }
 
 /**
@@ -51,7 +53,9 @@ export default function LayersMenu({
   alertsStatus: providedAlertsStatus,
   entries = MAP_REGISTRY,
   isMobile = false,
+  showInlineMapKey,
 }: LayersMenuProps) {
+  const inlineMapKey = showInlineMapKey ?? isMobile;
   const lens = useMapStore((s) => s.lens);
   const weatherMetric = useMapStore((s) => s.weatherMetric);
   const setWeatherMetric = useMapStore((s) => s.setWeatherMetric);
@@ -369,7 +373,7 @@ export default function LayersMenu({
 
         {/* Contextual: renders nothing, divider included, when no active layer needs a key */}
         <div className="border-t border-[var(--hud-border)] pt-2.5 empty:hidden">
-          {isMobile && <MapKeyV2 />}
+          {inlineMapKey && <MapKeyV2 />}
         </div>
       </div>
     </Popover>

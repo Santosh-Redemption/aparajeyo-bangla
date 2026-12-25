@@ -2,12 +2,13 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
+  canShowBottomLeftMapKey,
   computeDesktopControlsTopPx,
   computeLeftRailOffsetPx,
   computeMapKeyMaxHeightPx,
   computeRankedListLeftPx,
   hasActiveMapKey,
-  shouldLiftMapKeyAboveBottomStack,
+  shouldAutoFoldDesktopScrubber,
 } from '../../src/components/hud/mapKeyHelpers';
 
 describe('MapKeyV2 lower-left 1/4 drawer helpers and layout contracts', () => {
@@ -174,83 +175,132 @@ describe('MapKeyV2 lower-left 1/4 drawer helpers and layout contracts', () => {
     );
   });
 
-  it('lifts desktop Map Key above the bottom stack whenever centered dock/bar would collide', () => {
-    // 1440px desktop News, no panel: bar starts at (1440-560)/2 = 440 >= 268 -> stays at bottom:16
+  it('hides bottom-left Map Key into LayersMenu when it would collide with LensDock', () => {
+    // 1440px desktop, 380px dock -> dockLeft 530 >= 268 -> fits bottom-left
     assert.equal(
-      shouldLiftMapKeyAboveBottomStack({
-        isTablet: false,
+      canShowBottomLeftMapKey({
+        isMobile: false,
         viewportWidth: 1440,
         panelInsetRightPx: 0,
         gutterPx: 16,
-        bottomCenterWidthPx: 560,
+        dockWidthPx: 380,
+      }),
+      true
+    );
+    // 1050px desktop, 380px dock -> dockLeft 335 >= 268 -> fits bottom-left
+    assert.equal(
+      canShowBottomLeftMapKey({
+        isMobile: false,
+        viewportWidth: 1050,
+        panelInsetRightPx: 0,
+        gutterPx: 16,
+        dockWidthPx: 380,
+      }),
+      true
+    );
+    // 850px narrow desktop, 460px dock (with Alerts button) -> dockLeft 195 < 268 -> hides in LayersMenu
+    assert.equal(
+      canShowBottomLeftMapKey({
+        isMobile: false,
+        viewportWidth: 850,
+        panelInsetRightPx: 0,
+        gutterPx: 16,
+        dockWidthPx: 460,
       }),
       false
     );
-    // 1024px desktop News, no panel: bar starts at (1024-560)/2 = 232 < 268 -> lifts above stack
+    // 1280px desktop with 416px right panel (864px canvas), 400px dock -> dockLeft 232 < 268 -> hides in LayersMenu
     assert.equal(
-      shouldLiftMapKeyAboveBottomStack({
-        isTablet: false,
-        viewportWidth: 1024,
-        panelInsetRightPx: 0,
-        gutterPx: 16,
-        bottomCenterWidthPx: 560,
-      }),
-      true
-    );
-    // 1280px desktop News with 416px right panel: canvas 864, bar starts at 152 < 268 -> lifts
-    assert.equal(
-      shouldLiftMapKeyAboveBottomStack({
-        isTablet: false,
+      canShowBottomLeftMapKey({
+        isMobile: false,
         viewportWidth: 1280,
         panelInsetRightPx: 416,
         gutterPx: 16,
-        bottomCenterWidthPx: 560,
+        dockWidthPx: 400,
+      }),
+      false
+    );
+    // Mobile always uses LayersMenu
+    assert.equal(
+      canShowBottomLeftMapKey({
+        isMobile: true,
+        viewportWidth: 390,
+        panelInsetRightPx: 0,
+        gutterPx: 12,
+        dockWidthPx: 366,
+      }),
+      false
+    );
+  });
+
+  it('auto-folds desktop time scrubber when expanded bar would collide with bottom-left Map Key', () => {
+    // 1440px News (592px) -> barLeft 424 >= 268 -> stays expanded
+    assert.equal(
+      shouldAutoFoldDesktopScrubber({
+        hasBottomLeftKey: true,
+        viewportWidth: 1440,
+        panelInsetRightPx: 0,
+        gutterPx: 16,
+        expandedBarWidthPx: 592,
+      }),
+      false
+    );
+    // 1050px News (592px) -> barLeft 229 < 268 -> auto-folds
+    assert.equal(
+      shouldAutoFoldDesktopScrubber({
+        hasBottomLeftKey: true,
+        viewportWidth: 1050,
+        panelInsetRightPx: 0,
+        gutterPx: 16,
+        expandedBarWidthPx: 592,
       }),
       true
     );
-    // Tablet always lifts
+    // 1050px Weather (356px) -> barLeft 347 >= 268 -> stays expanded
     assert.equal(
-      shouldLiftMapKeyAboveBottomStack({
-        isTablet: true,
+      shouldAutoFoldDesktopScrubber({
+        hasBottomLeftKey: true,
+        viewportWidth: 1050,
+        panelInsetRightPx: 0,
+        gutterPx: 16,
+        expandedBarWidthPx: 356,
+      }),
+      false
+    );
+    // When Map Key is hidden in LayersMenu and bar fits (900 - 32 = 868 >= 592), scrubber does not auto-fold
+    assert.equal(
+      shouldAutoFoldDesktopScrubber({
+        hasBottomLeftKey: false,
         viewportWidth: 900,
         panelInsetRightPx: 0,
         gutterPx: 16,
-        bottomCenterWidthPx: 320,
-      }),
-      true
-    );
-    // 1280px desktop Weather (320px bar above 400px LensDock) + 416px panel -> canvas 864, dock starts at 232 < 268 -> lifts
-    assert.equal(
-      shouldLiftMapKeyAboveBottomStack({
-        isTablet: false,
-        viewportWidth: 1280,
-        panelInsetRightPx: 416,
-        gutterPx: 16,
-        bottomCenterWidthPx: 400,
-      }),
-      true
-    );
-    // 1520px desktop News + 416px panel + 76px Ora reserve = 492 -> canvas 1028, bar starts at 234 < 268 -> lifts
-    assert.equal(
-      shouldLiftMapKeyAboveBottomStack({
-        isTablet: false,
-        viewportWidth: 1520,
-        panelInsetRightPx: 492,
-        gutterPx: 16,
-        bottomCenterWidthPx: 560,
-      }),
-      true
-    );
-    // 1024px desktop Weather, no panel, counting 400px LensDock: (1024-400)/2 = 312 >= 268 -> stays at bottom:16
-    assert.equal(
-      shouldLiftMapKeyAboveBottomStack({
-        isTablet: false,
-        viewportWidth: 1024,
-        panelInsetRightPx: 0,
-        gutterPx: 16,
-        bottomCenterWidthPx: 400,
+        expandedBarWidthPx: 592,
       }),
       false
+    );
+    // 768px tablet + 376px panel (360px available < 592px) -> auto-folds even when Map Key is in LayersMenu
+    assert.equal(
+      shouldAutoFoldDesktopScrubber({
+        hasBottomLeftKey: false,
+        viewportWidth: 768,
+        panelInsetRightPx: 376,
+        gutterPx: 16,
+        expandedBarWidthPx: 592,
+        barHorizontalInsetPx: 16,
+      }),
+      true
+    );
+    // 1024px desktop + 416px panel + 76px symmetric inset (456px available < 592px) -> auto-folds
+    assert.equal(
+      shouldAutoFoldDesktopScrubber({
+        hasBottomLeftKey: false,
+        viewportWidth: 1024,
+        panelInsetRightPx: 416,
+        gutterPx: 16,
+        expandedBarWidthPx: 592,
+        barHorizontalInsetPx: 76,
+      }),
+      true
     );
   });
 
@@ -277,7 +327,7 @@ describe('MapKeyV2 lower-left 1/4 drawer helpers and layout contracts', () => {
     );
   });
 
-  it('wires lower-left drawer into MapHudV2, gates inline MapKeyV2 to mobile in LayersMenu, and keeps RankedLists aligned', () => {
+  it('wires lower-left drawer into MapHudV2, falls back to inline MapKeyV2 in LayersMenu, and keeps RankedLists aligned', () => {
     const layersSrc = readFileSync(
       new URL('../../src/components/hud/LayersMenu.tsx', import.meta.url),
       'utf8'
@@ -299,14 +349,16 @@ describe('MapKeyV2 lower-left 1/4 drawer helpers and layout contracts', () => {
       'utf8'
     );
 
-    assert.match(layersSrc, /\{isMobile\s*&&\s*<MapKeyV2\s*\/>\}/);
+    assert.match(layersSrc, /\{inlineMapKey\s*&&\s*<MapKeyV2\s*\/>\}/);
     assert.equal(hudSrc.includes('data-testid="map-key-drawer"'), true);
     assert.equal(hudSrc.includes('--hud-left-rail-left'), true);
-    assert.equal(hudSrc.includes('hasDesktopMapKey && !(isTablet && isAnyDrawerOpen)'), true);
+    assert.equal(hudSrc.includes('hasDesktopMapKey && canFitBottomLeftKey && !(isTablet && isAnyDrawerOpen)'), true);
+    assert.equal(hudSrc.includes('showInlineMapKey={isMobile || !showDesktopMapKey}'), true);
     assert.equal(hudSrc.includes('computeMapKeyMaxHeightPx'), true);
     assert.equal(hudSrc.includes('computeDesktopControlsTopPx'), true);
     assert.equal(hudSrc.includes('computeRankedListLeftPx'), true);
-    assert.equal(hudSrc.includes('shouldLiftMapKeyAboveBottomStack'), true);
+    assert.equal(hudSrc.includes('canShowBottomLeftMapKey'), true);
+    assert.equal(hudSrc.includes('shouldAutoFoldDesktopScrubber'), true);
     assert.equal(hudSrc.includes('--hud-ranked-list-left'), true);
     assert.equal(hudSrc.includes('--hud-ranked-list-bottom-clearance'), true);
     assert.equal(hudSrc.includes('--hud-bottom-stack-top'), true);

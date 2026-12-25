@@ -80,6 +80,10 @@ export interface BstTimeBarProps {
   hideLabel?: string;
   /** Fired whenever the mobile horizontal scrubber card opens or closes. */
   onMobileOpenChange?: (open: boolean) => void;
+  /** Controlled desktop expanded/folded state (defaults to internal state starting expanded). */
+  desktopOpen?: boolean;
+  /** Fired whenever the desktop scrubber bar expands or folds. */
+  onDesktopOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -127,12 +131,20 @@ export function BstTimeBar({
   openLabel = 'Open time scrubber',
   hideLabel = 'Hide time scrubber',
   onMobileOpenChange,
+  desktopOpen: desktopOpenProp,
+  onDesktopOpenChange,
 }: BstTimeBarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [internalDesktopOpen, setInternalDesktopOpen] = useState(true);
+  const effectiveDesktopOpen = desktopOpenProp ?? internalDesktopOpen;
   const onMobileOpenChangeRef = useRef(onMobileOpenChange);
+  const onDesktopOpenChangeRef = useRef(onDesktopOpenChange);
   useEffect(() => {
     onMobileOpenChangeRef.current = onMobileOpenChange;
   }, [onMobileOpenChange]);
+  useEffect(() => {
+    onDesktopOpenChangeRef.current = onDesktopOpenChange;
+  }, [onDesktopOpenChange]);
 
   const fill = max > min ? ((value - min) / (max - min)) * 100 : 0;
   const showReadout = !hideReadout && (!isDefaultMode || showReadoutWhenDefault);
@@ -156,9 +168,17 @@ export function BstTimeBar({
     setMobileOpen(next);
   };
 
+  const setDesktopExpanded = (next: boolean) => {
+    if (desktopOpenProp === undefined) {
+      setInternalDesktopOpen(next);
+    }
+    onDesktopOpenChangeRef.current?.(next);
+  };
+
   const surfaceVars = {
     '--bar-accent': accent,
   } as React.CSSProperties;
+  const rangeAccent = isDefaultMode && liveTone ? 'var(--map-brand)' : 'var(--bar-accent)';
 
   const renderResetPill = () => (
     <button
@@ -207,9 +227,13 @@ export function BstTimeBar({
     return (
       <div
         data-testid={testId}
-        className="pointer-events-auto fixed z-30"
+        className={cn(
+          'pointer-events-none fixed z-30 flex justify-center'
+        )}
         style={{
-          left: 'max(12px, env(safe-area-inset-left, 0px))',
+          left: effectiveMobileOpen
+            ? 'max(12px, env(safe-area-inset-left, 0px))'
+            : 'max(68px, calc(env(safe-area-inset-left, 0px) + 68px))',
           right: effectiveMobileOpen
             ? 'max(12px, env(safe-area-inset-right, 0px))'
             : 'max(68px, calc(env(safe-area-inset-right, 0px) + 68px))',
@@ -218,13 +242,16 @@ export function BstTimeBar({
         }}
       >
         {!effectiveMobileOpen ? (
-          <div data-hud-zone="time-bar" className="flex flex-col">
+          <div
+            data-hud-zone="time-bar"
+            className="pointer-events-auto flex w-fit max-w-full flex-col items-center"
+          >
             {mobileCollapsedNotice && (
               <div className="mb-1.5 [@media(max-height:600px)]:hidden">
                 {mobileCollapsedNotice}
               </div>
             )}
-            <div className="flex h-11 min-w-0 items-center gap-0.5 rounded-full border border-[var(--hud-border)] bg-[var(--hud-bg)] px-1 text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]">
+            <div className="flex h-11 w-fit max-w-full min-w-0 items-center gap-0.5 rounded-full border border-[var(--hud-border)] bg-[var(--hud-bg)] px-1 text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]">
               {renderResetPill()}
               <button
                 type="button"
@@ -232,9 +259,9 @@ export function BstTimeBar({
                 aria-expanded={false}
                 aria-label={collapsedAriaLabel}
                 onClick={() => setExpanded(true)}
-                className="relative flex h-11 min-h-11 min-w-11 flex-1 cursor-pointer items-center justify-between gap-1.5 rounded-full pr-2 pl-1 text-left transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)] dark:hover:bg-white/10"
+                className="relative flex h-11 min-h-11 min-w-11 cursor-pointer items-center justify-between gap-1.5 rounded-full pr-2 pl-1 text-left transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)] dark:hover:bg-white/10"
               >
-                <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-xs font-semibold tabular-nums">
+                <span className="flex min-w-0 items-center gap-1.5 truncate text-xs font-semibold tabular-nums">
                   {mobileCollapsedSummary ?? mobileCollapsedLabel ?? readoutText}
                 </span>
                 {mobileBadgeLabel && (
@@ -254,7 +281,7 @@ export function BstTimeBar({
           <div
             data-testid="time-scrubber-mobile-rail"
             data-hud-zone="time-bar"
-            className="flex w-full flex-col gap-1 border border-[var(--hud-border)] bg-[var(--hud-bg)] p-1.5 text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]"
+            className="pointer-events-auto flex w-full flex-col gap-1 border border-[var(--hud-border)] bg-[var(--hud-bg)] p-1.5 text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]"
             style={{ borderRadius: 'var(--radius-hud-container)' }}
           >
             {topSlot}
@@ -289,7 +316,7 @@ export function BstTimeBar({
                 className="hud-range h-11 min-w-14 flex-1"
                 style={
                   {
-                    '--range-accent': 'var(--bar-accent)',
+                    '--range-accent': rangeAccent,
                     '--range-fill': `${fill}%`,
                   } as React.CSSProperties
                 }
@@ -317,6 +344,51 @@ export function BstTimeBar({
             )}
           </div>
         )}
+      </div>
+    );
+  }
+
+  if (!effectiveDesktopOpen) {
+    return (
+      <div
+        data-testid={testId}
+        className={cn(
+          'pointer-events-none flex w-full justify-center',
+          anyRightDrawerOpen && 'max-md:hidden'
+        )}
+        style={surfaceVars}
+      >
+        <div
+          data-hud-zone="time-bar"
+          className="pointer-events-auto flex w-fit max-w-full flex-col items-center"
+        >
+          {mobileCollapsedNotice && <div className="mb-1.5">{mobileCollapsedNotice}</div>}
+          <div className="flex h-11 w-fit max-w-full min-w-0 items-center gap-0.5 rounded-full border border-[var(--hud-border)] bg-[var(--hud-bg)] px-1 text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)] md:h-10">
+            {renderResetPill()}
+            <button
+              type="button"
+              data-testid="time-scrubber-desktop-toggle"
+              aria-expanded={false}
+              aria-label={openLabel}
+              onClick={() => setDesktopExpanded(true)}
+              className="relative flex h-11 min-h-11 min-w-11 cursor-pointer items-center gap-2 rounded-full pr-2.5 pl-1 text-left transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)] md:h-9 md:min-h-9 dark:hover:bg-white/10"
+            >
+              <span className="flex min-w-0 items-center gap-1.5 truncate text-xs font-semibold tabular-nums">
+                {mobileCollapsedSummary ?? mobileCollapsedLabel ?? readoutText}
+              </span>
+              {mobileBadgeLabel && (
+                <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--bar-accent)] px-1.5 text-[10px] leading-none font-bold text-white tabular-nums">
+                  {mobileBadgeLabel}
+                </span>
+              )}
+              <ChevronUp
+                size={15}
+                aria-hidden="true"
+                className="shrink-0 text-[var(--hud-text-muted)]"
+              />
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -362,7 +434,7 @@ export function BstTimeBar({
               className="hud-range mx-1.5 h-11 min-w-14 flex-1 md:h-9"
               style={
                 {
-                  '--range-accent': 'var(--bar-accent)',
+                  '--range-accent': rangeAccent,
                   '--range-fill': `${fill}%`,
                 } as React.CSSProperties
               }
@@ -386,6 +458,17 @@ export function BstTimeBar({
           )}
 
           {rightSlot}
+
+          <button
+            type="button"
+            data-testid="time-scrubber-desktop-toggle"
+            aria-expanded={true}
+            aria-label={hideLabel}
+            onClick={() => setDesktopExpanded(false)}
+            className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-hud-control)] text-[var(--hud-text-muted)] transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 hover:text-[var(--hud-text)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)] md:h-9 md:w-9 dark:hover:bg-white/10"
+          >
+            <ChevronDown size={15} aria-hidden="true" />
+          </button>
         </div>
 
         {errorText && (

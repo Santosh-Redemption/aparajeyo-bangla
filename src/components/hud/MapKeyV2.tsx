@@ -295,6 +295,7 @@ export default function MapKeyV2({
     isTravelOn && t('lens.travel', language),
   ].filter((name): name is string => Boolean(name));
   const pill = blockNames.length === 1 ? blockNames[0] : formatNumber(blockNames.length, language);
+  const showBlockHeading = !(variant === 'drawer' && blockNames.length === 1);
 
   const weatherScale =
     weatherMetric === 'temp' ? WEATHER_TEMP_SCALE[theme] : WEATHER_RAIN_SCALE[theme];
@@ -375,9 +376,11 @@ export default function MapKeyV2({
               data-testid="map-key-alerts"
               className={cn('flex flex-col gap-1.5', isWeatherOn && KEY_BLOCK_DIVIDER)}
             >
-              <span className="font-semibold text-[var(--hud-text-muted)]">
-                {t('overlay.alerts', language)}
-              </span>
+              {showBlockHeading && (
+                <span className="font-semibold text-[var(--hud-text-muted)]">
+                  {t('overlay.alerts', language)}
+                </span>
+              )}
               {hasLiveNewsApi ? (
                 <>
                   <div className="flex flex-col gap-1.5">
@@ -533,9 +536,11 @@ export default function MapKeyV2({
               data-testid="map-key-news"
               className={cn('flex flex-col gap-2', (isAlertsOn || isWeatherOn) && KEY_BLOCK_DIVIDER)}
             >
-              <span className="font-semibold" style={{ color: 'var(--lens-news)' }}>
-                {t('lens.news', language)}
-              </span>
+              {showBlockHeading && (
+                <span className="font-semibold" style={{ color: 'var(--lens-news)' }}>
+                  {t('lens.news', language)}
+                </span>
+              )}
 
               <div className="flex flex-col gap-1.5">
                 <KeyRow
@@ -742,9 +747,11 @@ export default function MapKeyV2({
               data-testid="map-key-food"
               className={cn('flex flex-col gap-2', (isAlertsOn || isWeatherOn) && KEY_BLOCK_DIVIDER)}
             >
-              <span className="font-semibold" style={{ color: 'var(--lens-food)' }}>
-                {t('lens.food', language)}
-              </span>
+              {showBlockHeading && (
+                <span className="font-semibold" style={{ color: 'var(--lens-food)' }}>
+                  {t('lens.food', language)}
+                </span>
+              )}
 
               <div className="flex flex-col gap-1.5">
                 <KeyRow
@@ -806,9 +813,11 @@ export default function MapKeyV2({
               data-testid="map-key-travel"
               className={cn('flex flex-col gap-2', (isAlertsOn || isWeatherOn || isFoodOn) && KEY_BLOCK_DIVIDER)}
             >
-              <span className="font-semibold" style={{ color: 'var(--lens-travel)' }}>
-                {t('lens.travel', language)}
-              </span>
+              {showBlockHeading && (
+                <span className="font-semibold" style={{ color: 'var(--lens-travel)' }}>
+                  {t('lens.travel', language)}
+                </span>
+              )}
 
               <div className="flex flex-col gap-1.5">
                 <KeyRow
@@ -945,7 +954,7 @@ export default function MapKeyV2({
         <div
           id="map-key-content"
           data-testid="map-key-content"
-          className="custom-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3 py-3 text-xs text-[var(--hud-text)]"
+          className="custom-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-3 py-2 text-xs text-[var(--hud-text)]"
         >
           {keyBlocks}
         </div>

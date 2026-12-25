@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Calendar, Filter } from 'lucide-react';
 import {
   NEWS_CATEGORIES,
@@ -124,13 +124,20 @@ function formatDateLabel(date: string, today: string, isBn: boolean): string {
 export interface NewsTimeBarProps {
   isMobile?: boolean;
   onMobileOpenChange?: (open: boolean) => void;
+  desktopOpen?: boolean;
+  onDesktopOpenChange?: (open: boolean) => void;
 }
 
 /**
  * Compact floating BST Date + LIVE/All-Day indicator + 24h Time-Bar Scrubber + dynamic story count
  * + 9-category filter strip displayed when the News overlay is active, built on shared `BstTimeBar`.
  */
-export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBarProps) {
+export function NewsTimeBar({
+  isMobile = false,
+  onMobileOpenChange,
+  desktopOpen,
+  onDesktopOpenChange,
+}: NewsTimeBarProps) {
   const lens = useMapStore((s) => s.lens);
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
@@ -151,6 +158,12 @@ export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBa
   const clearNewsCategories = useMapStore((s) => s.clearNewsCategories);
 
   const [showFilters, setShowFilters] = useState(false);
+
+  useEffect(() => {
+    if (desktopOpen === false) {
+      queueMicrotask(() => setShowFilters(false));
+    }
+  }, [desktopOpen]);
 
   const counts = useMemo(
     () =>
@@ -267,7 +280,7 @@ export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBa
     <BstTimeBar
       accent="var(--lens-news)"
       isMobile={isMobile}
-      maxWidthClass="max-w-[560px]"
+      maxWidthClass="max-w-[592px]"
       anyRightDrawerOpen={anyRightDrawerOpen}
       openLabel={t('time.openScrubber', language)}
       hideLabel={t('time.hideScrubber', language)}
@@ -282,9 +295,17 @@ export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBa
           </>
         ) : (
           <span className="truncate text-[var(--hud-text)]">
-            {hasLoadedCounts
-              ? `${mobileShortCount} · ${formatDateLabel(newsDate, todayBst, isBn)}`
-              : formatDateLabel(newsDate, todayBst, isBn)}
+            {hasLoadedCounts ? (
+              <>
+                {mobileShortCount}
+                <span className="hidden min-[400px]:inline">
+                  {' · '}
+                  {formatDateLabel(newsDate, todayBst, isBn)}
+                </span>
+              </>
+            ) : (
+              formatDateLabel(newsDate, todayBst, isBn)
+            )}
           </span>
         )
       }
@@ -301,6 +322,11 @@ export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBa
       onMobileOpenChange={(open) => {
         if (!open) setShowFilters(false);
         onMobileOpenChange?.(open);
+      }}
+      desktopOpen={desktopOpen}
+      onDesktopOpenChange={(open) => {
+        if (!open) setShowFilters(false);
+        onDesktopOpenChange?.(open);
       }}
       topSlot={
         showFilters ? (
@@ -324,7 +350,7 @@ export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBa
         </label>
       }
       resetLabel={resetLabel}
-      resetLabelClassName={isToday ? latinCaps(language, 'tracking-wide') : undefined}
+      resetLabelClassName={isToday ? latinCaps(language, 'uppercase tracking-wide') : undefined}
       showLiveDot={isToday}
       liveTone={isLive}
       isDefaultMode={!isScrubbing}

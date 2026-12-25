@@ -150,7 +150,7 @@ describe('News & Weather desktop live bars and mobile Option A horizontal scrubb
     assert.equal(newsSrc.includes('data-testid="news-day-count"'), true);
     assert.equal(newsSrc.includes('showLiveDot={isToday}'), true);
     assert.equal(newsSrc.includes('liveTone={isLive}'), true);
-    assert.equal(newsSrc.includes('maxWidthClass="max-w-[560px]"'), true);
+    assert.equal(newsSrc.includes('maxWidthClass="max-w-[592px]"'), true);
     assert.equal(newsSrc.includes('mobileCollapsedSummary='), true);
     assert.equal(newsSrc.includes('mobileBottomSlot='), true);
     assert.equal(newsSrc.includes('selectedTravelPinId !== null'), true);
@@ -173,7 +173,7 @@ describe('News & Weather desktop live bars and mobile Option A horizontal scrubb
     assert.equal(weatherSrc.includes('WEATHER_TEMP_SCALE[theme].slice(0, 5)'), false);
     assert.equal(weatherSrc.includes("weather.keyRain"), true);
     assert.equal(weatherSrc.includes("weather.keyTemp"), true);
-    assert.equal(weatherSrc.includes('maxWidthClass="max-w-[320px]"'), true);
+    assert.equal(weatherSrc.includes('maxWidthClass="max-w-[356px]"'), true);
     assert.equal(weatherSrc.includes('selectedTravelPinId !== null'), true);
     assert.equal(weatherSrc.includes('isMobile={isMobile}'), true);
   });
@@ -182,6 +182,8 @@ describe('News & Weather desktop live bars and mobile Option A horizontal scrubb
     const barSrc = read('../../src/components/map/BstTimeBar.tsx');
     assert.equal(barSrc.includes('data-testid="time-scrubber-mobile-toggle"'), true);
     assert.equal(barSrc.includes('data-testid="time-scrubber-mobile-rail"'), true);
+    assert.equal(barSrc.includes('data-testid="time-scrubber-desktop-toggle"'), true);
+    assert.equal(barSrc.includes('onDesktopOpenChange'), true);
     assert.equal(barSrc.includes('hud-range-vertical'), false);
     assert.equal(barSrc.includes('animate-ping'), false);
     assert.equal(barSrc.includes('min-w-11'), true);
@@ -237,10 +239,9 @@ describe('News & Weather desktop live bars and mobile Option A horizontal scrubb
     const timeBarSlice = hudSrc.slice(timeBarStart, timeBarStart + 900);
     assert.equal(timeBarSlice.includes('effectiveMapKeyOpen'), false);
     assert.equal(timeBarSlice.includes('leftRailLeftPx'), false);
-    assert.equal(
-      timeBarSlice.includes('isDesktopWide && !effectiveDrawerOpen && !showBottomEventStepper'),
-      true
-    );
+    assert.equal(timeBarSlice.includes('desktopTimeBarInsetPx'), true);
+    assert.equal(hudSrc.includes('desktopScrubberOpen'), true);
+    assert.equal(hudSrc.includes('onDesktopOpenChange={handleDesktopScrubberOpenChange}'), true);
 
     assert.equal(hudSrc.includes('mobileScrubberOpen'), true);
     assert.equal(hudSrc.includes('onMobileOpenChange={setMobileScrubberOpen}'), true);

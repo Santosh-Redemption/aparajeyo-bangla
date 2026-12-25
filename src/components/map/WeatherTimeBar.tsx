@@ -22,6 +22,8 @@ import { WEATHER_RAIN_SCALE, WEATHER_TEMP_SCALE } from './layers/weather';
 export interface WeatherTimeBarProps {
   isMobile?: boolean;
   onMobileOpenChange?: (open: boolean) => void;
+  desktopOpen?: boolean;
+  onDesktopOpenChange?: (open: boolean) => void;
 }
 
 /** Says why a dry rain map looks plain, and offers the temperature map. */
@@ -122,6 +124,8 @@ export function WeatherColorKey({
 export function WeatherTimeBar({
   isMobile = false,
   onMobileOpenChange,
+  desktopOpen,
+  onDesktopOpenChange,
 }: WeatherTimeBarProps) {
   const weatherOn = useMapStore((s) => Boolean(s.overlays.weather));
   const weatherHour = useMapStore((s) => s.weatherHour);
@@ -209,12 +213,14 @@ export function WeatherTimeBar({
         ) : undefined
       }
       isMobile={isMobile}
-      maxWidthClass="max-w-[320px]"
+      maxWidthClass="max-w-[356px]"
       hideReadout
       anyRightDrawerOpen={anyRightDrawerOpen}
       openLabel={`${t('time.openScrubber', language)}, ${zonedTimeLabel}`}
       hideLabel={t('time.hideScrubber', language)}
       onMobileOpenChange={onMobileOpenChange}
+      desktopOpen={desktopOpen}
+      onDesktopOpenChange={onDesktopOpenChange}
       resetLabel={t('weather.now', language)}
       resetTestId="weather-time-now"
       showLiveDot
@@ -257,7 +263,10 @@ export function WeatherTimeBar({
                 ? t(weatherMetric === 'temp' ? 'weather.keyTemp' : 'weather.keyRain', language)
                 : zonedTimeLabel}
             </span>
-            <span aria-hidden="true" className="ml-auto flex shrink-0 items-center gap-0.5">
+            <span
+              aria-hidden="true"
+              className="hidden shrink-0 items-center gap-0.5 min-[390px]:flex"
+            >
               {miniScaleStops.map((stop) => (
                 <span
                   key={stop.value}

@@ -74,31 +74,64 @@ export function computeRankedListLeftPx({
   return gutterPx + 56;
 }
 
-export interface MapKeyLiftInput {
-  isTablet: boolean;
+export interface BottomLeftMapKeyFitInput {
+  isMobile: boolean;
   viewportWidth: number;
   panelInsetRightPx: number;
   gutterPx: number;
-  bottomCenterWidthPx: number;
+  dockWidthPx: number;
 }
 
 /**
- * Returns true when the lower-left desktop Map Key should sit above the bottom
- * dock/time-bar stack to avoid colliding horizontally on tablet or narrow desktop widths.
+ * Returns true when the expanded bottom-left desktop Map Key (240px wide) fits
+ * beside the centered `LensDock` overlay buttons without overlapping them.
+ * When false, the Map Key hides from the canvas and moves into `LayersMenu`.
  */
-export function shouldLiftMapKeyAboveBottomStack({
-  isTablet,
+export function canShowBottomLeftMapKey({
+  isMobile,
   viewportWidth,
   panelInsetRightPx,
   gutterPx,
-  bottomCenterWidthPx,
-}: MapKeyLiftInput): boolean {
-  if (isTablet) return true;
+  dockWidthPx,
+}: BottomLeftMapKeyFitInput): boolean {
+  if (isMobile) return false;
   const canvasWidthPx = Math.max(0, viewportWidth - panelInsetRightPx);
-  const bottomCenterLeftPx = (canvasWidthPx - bottomCenterWidthPx) / 2;
+  const dockLeftPx = (canvasWidthPx - dockWidthPx) / 2;
   const keyRightClearancePx =
     gutterPx + MAP_KEY_DRAWER_WIDTH_PX + MAP_KEY_BOTTOM_STACK_GAP_PX;
-  return bottomCenterLeftPx < keyRightClearancePx;
+  return dockLeftPx >= keyRightClearancePx;
+}
+
+export interface AutoFoldScrubberInput {
+  hasBottomLeftKey: boolean;
+  viewportWidth: number;
+  panelInsetRightPx: number;
+  gutterPx: number;
+  expandedBarWidthPx: number;
+  barHorizontalInsetPx?: number;
+}
+
+/**
+ * Returns true when the expanded desktop time scrubber would either overflow its
+ * available horizontal space or collide with the bottom-left Map Key, so the
+ * scrubber auto-folds into a compact centered pill.
+ */
+export function shouldAutoFoldDesktopScrubber({
+  hasBottomLeftKey,
+  viewportWidth,
+  panelInsetRightPx,
+  gutterPx,
+  expandedBarWidthPx,
+  barHorizontalInsetPx = gutterPx,
+}: AutoFoldScrubberInput): boolean {
+  const canvasWidthPx = Math.max(0, viewportWidth - panelInsetRightPx);
+  const availableBarWidthPx = canvasWidthPx - 2 * barHorizontalInsetPx;
+  if (availableBarWidthPx < expandedBarWidthPx) return true;
+  if (!hasBottomLeftKey) return false;
+  const barLeftPx = (canvasWidthPx - expandedBarWidthPx) / 2;
+  const keyRightClearancePx =
+    gutterPx + MAP_KEY_DRAWER_WIDTH_PX + MAP_KEY_BOTTOM_STACK_GAP_PX;
+  return barLeftPx < keyRightClearancePx;
 }
 
 /**

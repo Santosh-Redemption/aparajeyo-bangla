@@ -966,8 +966,8 @@ test.describe('Map UX bottom stack and companion (slice 3)', () => {
           await expectStackClear(page, ['map-controls', 'dock', 'companion']);
           await expect(page.getByTestId('map-controls').getByRole('button')).toHaveCount(5);
 
-          // On mobile the active key sits inside Layers; on desktop/tablet it is expanded in the Option C drawer
-          if (vp.width < 768) {
+          // On phones and narrow tablets (<1024px) the active key sits inside Layers; on wider desktops it renders bottom-left
+          if (vp.width < 1024) {
             await openLayers(page);
             await page.getByTestId('map-key-toggle').click();
             await expect(page.getByTestId(`map-key-${state}`)).toBeVisible();
@@ -4372,7 +4372,7 @@ test.describe('Map UX HUD refinement', () => {
       ]) {
         await page.goto(url);
         await waitForMapReady(page);
-        if (vp.width < 768) {
+        if (vp.width < 1024) {
           await openLayers(page);
           await page.getByTestId('map-key-toggle').click();
           const content = page.getByTestId('map-key-content');
