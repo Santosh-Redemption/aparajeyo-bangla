@@ -62,7 +62,6 @@ import {
 } from './layers';
 import { ALERT_SEVERITIES } from '@/features/news';
 import { MAP_TOKENS } from '@/styles/mapTokens';
-import { getAlertBadgeImageId, registerAlertBadgeIcons } from './alertBadgeIcons';
 import {
   ALERT_SEVERITY_PIN_FILL,
   ensureAlertPinIconsForFeatures,
@@ -108,7 +107,6 @@ export const CUSTOM_MAP_LAYER_IDS = [
   'districts-selected-outline',
   ...DEVELOPING_EVENT_DISTRICT_LAYER_IDS,
   'districts-alert-outline',
-  'districts-alert-badge',
   ...ALERT_PIN_LAYER_IDS,
   ...LIGHT_WATER_NAME_LAYER_IDS,
   'civic-labels',
@@ -372,7 +370,6 @@ export function syncMapLayerState(rawMap: MapLibreMap, ctx: MapLayerContext): vo
     );
   }
 
-  registerAlertBadgeIcons(rawMap, ctx.theme);
   registerFoodMapIcons(rawMap, ctx.theme);
   registerTravelMapIcons(rawMap, ctx.theme);
   registerFoodDirection3Icons(rawMap, ctx.theme);
@@ -384,30 +381,6 @@ export function syncMapLayerState(rawMap: MapLibreMap, ctx: MapLayerContext): vo
     const outlineState = resolveV2AlertOutlineState(ctx);
     map.setLayoutProperty('districts-alert-outline', 'visibility', outlineState.visibility);
     map.setFilter('districts-alert-outline', outlineState.filter);
-  }
-
-  if (map.getLayer('districts-alert-badge')) {
-    const alertsHidden = ctx.alertsStatus === 'hidden';
-    map.setLayoutProperty(
-      'districts-alert-badge',
-      'visibility',
-      !alertsHidden && showAlerts ? 'visible' : 'none'
-    );
-    map.setLayoutProperty('districts-alert-badge', 'text-field', [
-      'get',
-      ctx.language === 'bn' ? 'alertCountBn' : 'alertCountEn',
-    ]);
-    map.setLayoutProperty('districts-alert-badge', 'icon-image', [
-      'match',
-      ['get', 'highestSeverity'],
-      'Critical',
-      getAlertBadgeImageId('Critical', ctx.theme),
-      'High',
-      getAlertBadgeImageId('High', ctx.theme),
-      'Advisory',
-      getAlertBadgeImageId('Advisory', ctx.theme),
-      getAlertBadgeImageId('Advisory', ctx.theme),
-    ]);
   }
 
   const isDark = ctx.theme === 'dark';
@@ -1395,7 +1368,6 @@ export function installMapLayers(
     });
   }
 
-  registerAlertBadgeIcons(map, ctx.theme);
   registerFoodMapIcons(map, ctx.theme);
   registerTravelMapIcons(map, ctx.theme);
   registerFoodDirection3Icons(map, ctx.theme);

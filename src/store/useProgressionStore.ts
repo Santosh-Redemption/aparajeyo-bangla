@@ -17,6 +17,23 @@ export const TRANSFER_CODE_PREFIX = 'AB-PASS-1:';
 export const TOTAL_DISTRICTS = districts.length; // 64
 
 export type OnboardingStatus = 'new' | 'in_progress' | 'completed' | 'skipped';
+
+/**
+ * Returns true only when onboarding transitions to `'completed'` after hydration
+ * has already settled — never when refreshing a page whose stored status is
+ * already `'completed'`.
+ */
+export function shouldTriggerTourCompleteCard(
+  prevStatus: OnboardingStatus | null,
+  nextStatus: OnboardingStatus,
+  hydrated: boolean
+): boolean {
+  if (!hydrated || prevStatus === null) return false;
+  return (
+    (prevStatus === 'in_progress' || prevStatus === 'new') &&
+    nextStatus === 'completed'
+  );
+}
 export type OnboardingGoal = 'food' | 'weather' | 'news' | 'explore';
 export type StarterStepId =
   | 'district'

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, Map as MapGlyph } from 'lucide-react';
+import { ChevronDown, ChevronUp, Map as MapGlyph } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getDataStatus } from '@/config/dataStatus';
 import {
@@ -233,6 +233,8 @@ export interface MapKeyV2Props {
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Maximum height (px) for the expanded lower-left desktop drawer (~25% of viewport). */
+  maxHeightPx?: number;
 }
 
 /**
@@ -241,7 +243,7 @@ export interface MapKeyV2Props {
  * - Absent on the plain map, when no active overlay or lens has key entries.
  * - Shows ONLY active entries + data credits.
  * - `variant="inline"` renders inside mobile `LayersMenu`.
- * - `variant="drawer"` renders the Option C full-height foldable left drawer on `>= 768px`.
+ * - `variant="drawer"` renders the lower-left ~1/4-height foldable drawer on `>= 768px`.
  */
 export default function MapKeyV2({
   entries = MAP_REGISTRY,
@@ -249,6 +251,7 @@ export default function MapKeyV2({
   open,
   defaultOpen,
   onOpenChange,
+  maxHeightPx,
 }: MapKeyV2Props) {
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
@@ -901,7 +904,7 @@ export default function MapKeyV2({
             <span className="shrink-0 rounded-full bg-slate-900/8 px-2 py-0.5 text-xs font-semibold text-[var(--hud-text-muted)] tabular-nums dark:bg-white/10">
               {pill}
             </span>
-            <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-[var(--hud-text-muted)]" />
+            <ChevronUp size={16} aria-hidden="true" className="shrink-0 text-[var(--hud-text-muted)]" />
           </button>
         </section>
       );
@@ -911,7 +914,8 @@ export default function MapKeyV2({
       <section
         data-testid="map-legend"
         aria-labelledby="map-key-title"
-        className="flex h-full w-[240px] flex-col overflow-hidden rounded-[var(--radius-hud-container)] border border-[var(--hud-border)] bg-[var(--hud-bg)] text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]"
+        className="flex min-h-0 max-h-full w-[240px] flex-col overflow-hidden rounded-[var(--radius-hud-container)] border border-[var(--hud-border)] bg-[var(--hud-bg)] text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]"
+        style={maxHeightPx ? { maxHeight: `${maxHeightPx}px` } : undefined}
       >
         <div className="flex shrink-0 items-center gap-2 border-b border-[var(--hud-border)] py-1.5 pr-1.5 pl-3">
           <MapGlyph size={16} aria-hidden="true" className="shrink-0 text-[var(--hud-text-muted)]" />
@@ -934,14 +938,14 @@ export default function MapKeyV2({
               'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)]'
             )}
           >
-            <ChevronLeft size={16} aria-hidden="true" />
+            <ChevronDown size={16} aria-hidden="true" />
           </button>
         </div>
 
         <div
           id="map-key-content"
           data-testid="map-key-content"
-          className="custom-scrollbar flex flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3 py-3 text-xs text-[var(--hud-text)]"
+          className="custom-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3 py-3 text-xs text-[var(--hud-text)]"
         >
           {keyBlocks}
         </div>

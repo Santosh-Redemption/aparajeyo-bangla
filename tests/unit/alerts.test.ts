@@ -182,7 +182,11 @@ describe('Map alert layer specs', () => {
     assert.equal(districts.some((l) => l.id === 'districts-fill'), false);
     assert.deepEqual(
       priority.map((l) => l.id),
-      ['districts-alert-outline', 'districts-alert-badge']
+      ['districts-alert-outline']
+    );
+    assert.equal(
+      priority.some((l) => l.id === 'districts-alert-badge'),
+      false
     );
 
     // Sample + alerts OFF -> outline hidden

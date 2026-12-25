@@ -83,12 +83,12 @@ function buildOverlayLayers(ctx: MapLayerContext): LayerSpecification[] {
         ]
       : [...eventDistrictLayers, ...registryLayers];
 
-  const badgeIdx = withEventDistricts.findIndex((l) => l.id === 'districts-alert-badge');
-  if (badgeIdx >= 0) {
+  const outlineIdx = withEventDistricts.findIndex((l) => l.id === 'districts-alert-outline');
+  if (outlineIdx >= 0) {
     return [
-      ...withEventDistricts.slice(0, badgeIdx + 1),
+      ...withEventDistricts.slice(0, outlineIdx + 1),
       ...alertPinLayers,
-      ...withEventDistricts.slice(badgeIdx + 1),
+      ...withEventDistricts.slice(outlineIdx + 1),
       ...newsLayers,
       ...eventStoryLayers,
     ];

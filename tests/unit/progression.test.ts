@@ -9,6 +9,7 @@ import {
   encodeVisitedBitmask,
   getCompletedDivisions,
   resolveExplorerRank,
+  shouldTriggerTourCompleteCard,
   useProgressionStore,
   type StreakState,
 } from '../../src/store/useProgressionStore';
@@ -240,5 +241,19 @@ describe('sound is off until the reader turns it on (AUD-082)', () => {
     stored.set('ab.progress.v1', JSON.stringify({ version: 1, soundEnabled: true }));
     useProgressionStore.getState().hydrateProgress();
     assert.equal(useProgressionStore.getState().soundEnabled, true);
+  });
+});
+
+describe('shouldTriggerTourCompleteCard', () => {
+  it('never replays the completion card on refresh after hydration', () => {
+    assert.equal(shouldTriggerTourCompleteCard(null, 'completed', true), false);
+    assert.equal(shouldTriggerTourCompleteCard('in_progress', 'completed', false), false);
+    assert.equal(shouldTriggerTourCompleteCard('completed', 'completed', true), false);
+    assert.equal(shouldTriggerTourCompleteCard('skipped', 'completed', true), false);
+  });
+
+  it('triggers only on live post-hydration completion transitions', () => {
+    assert.equal(shouldTriggerTourCompleteCard('in_progress', 'completed', true), true);
+    assert.equal(shouldTriggerTourCompleteCard('new', 'completed', true), true);
   });
 });

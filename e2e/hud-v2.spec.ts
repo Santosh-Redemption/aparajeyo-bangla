@@ -337,12 +337,12 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
       return {
         hasFill: Boolean(map?.getLayer('districts-fill')),
         outlineVis: map?.getLayoutProperty('districts-alert-outline', 'visibility'),
-        badgeVis: map?.getLayoutProperty('districts-alert-badge', 'visibility'),
+        hasBadge: Boolean(map?.getLayer('districts-alert-badge')),
       };
     });
     expect(alertLayersState.hasFill).toBe(false);
     expect(alertLayersState.outlineVis).toBe('visible');
-    expect(alertLayersState.badgeVis).toBe('visible');
+    expect(alertLayersState.hasBadge).toBe(false);
 
     // Place names toggle was removed from LayersMenu; verify civic-labels remains visible
     const labelsOnVis = await page.evaluate(() => {
@@ -403,11 +403,11 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
         .__aparajeyo_map;
       return {
         outlineVis: map?.getLayoutProperty('districts-alert-outline', 'visibility'),
-        badgeVis: map?.getLayoutProperty('districts-alert-badge', 'visibility'),
+        hasBadge: Boolean(map?.getLayer('districts-alert-badge')),
       };
     });
     expect(quietMap.outlineVis).toBe('none');
-    expect(quietMap.badgeVis).toBe('none');
+    expect(quietMap.hasBadge).toBe(false);
 
     // Open AlertBell popover
     const bellBtn = page.getByTestId('alert-bell-toggle');
@@ -442,11 +442,11 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
         .__aparajeyo_map;
       return {
         outlineVis: map?.getLayoutProperty('districts-alert-outline', 'visibility'),
-        badgeVis: map?.getLayoutProperty('districts-alert-badge', 'visibility'),
+        hasBadge: Boolean(map?.getLayer('districts-alert-badge')),
       };
     });
     expect(afterSelectVis.outlineVis).toBe('visible');
-    expect(afterSelectVis.badgeVis).toBe('visible');
+    expect(afterSelectVis.hasBadge).toBe(false);
 
     // 2. Live critical fixture: the banner appears even with the alerts overlay OFF
     await mockLiveCriticalAlert(page);
@@ -462,12 +462,12 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
         .__aparajeyo_map;
       return {
         outlineVis: map?.getLayoutProperty('districts-alert-outline', 'visibility'),
-        badgeVis: map?.getLayoutProperty('districts-alert-badge', 'visibility'),
+        hasBadge: Boolean(map?.getLayer('districts-alert-badge')),
       };
     });
     // An unrequested outline stays off on a calm map (16210e7, tests/unit/alerts.test.ts): the banner is the signal.
     expect(liveOffState.outlineVis).toBe('none');
-    expect(liveOffState.badgeVis).toBe('none');
+    expect(liveOffState.hasBadge).toBe(false);
 
     // Dismissing banner persists across reloads for the session
     await page.getByTestId('critical-alert-dismiss').click();
@@ -488,7 +488,7 @@ test.describe('Map UI zones and collision matrix (Chunk 7)', () => {
       };
     });
     expect(afterThemeSwitch.hasOutline).toBe(true);
-    expect(afterThemeSwitch.hasBadge).toBe(true);
+    expect(afterThemeSwitch.hasBadge).toBe(false);
   });
 
   test('Chunk 10: grouped food filters, synced More popover, single status slot, contextual key, and food icons across theme switch', async ({

@@ -179,7 +179,8 @@ export function WeatherTimeBar({
       />
     ) : null;
 
-  // Phones collapse the bar into a pill, so the notice and the key sit above the dock, left of Ora
+  // On mobile, BstTimeBar collapses into a horizontal pill above the dock and renders
+  // `topSlot` (dry notice + color key) only while expanded.
   const colorKey = unavailable ? null : (
     <WeatherColorKey
       language={language}
@@ -191,16 +192,21 @@ export function WeatherTimeBar({
     />
   );
 
-  const timeBar = (
+  const miniScaleStops =
+    weatherMetric === 'temp'
+      ? WEATHER_TEMP_SCALE[theme].slice(0, 5)
+      : WEATHER_RAIN_SCALE[theme].filter((stop) => stop.value !== 0.2).slice(0, 5);
+
+  return (
     <BstTimeBar
       testId="weather-time-bar"
       topSlot={
-        isMobile ? undefined : (
+        dryNotice || colorKey ? (
           <>
             {dryNotice}
             {colorKey}
           </>
-        )
+        ) : undefined
       }
       isMobile={isMobile}
       maxWidthClass="max-w-[320px]"
@@ -211,6 +217,8 @@ export function WeatherTimeBar({
       onMobileOpenChange={onMobileOpenChange}
       resetLabel={t('weather.now', language)}
       resetTestId="weather-time-now"
+      showLiveDot
+      liveTone={isNow}
       isDefaultMode={isNow}
       onToggleDefaultMode={() => setWeatherHour(null)}
       min={0}
@@ -221,28 +229,30 @@ export function WeatherTimeBar({
       sliderAriaLabel={t('weather.timeScrubberAria', language)}
       sliderTestId="weather-time-slider"
       readoutText={zonedTimeLabel}
+      mobileCollapsedSummary={
+        <>
+          <span
+            data-testid="weather-time-offset"
+            className={cn(
+              'truncate tabular-nums',
+              !isNow ? 'text-[var(--map-brand)]' : 'text-[var(--hud-text)]'
+            )}
+          >
+            {zonedTimeLabel}
+          </span>
+          <span aria-hidden="true" className="ml-auto flex shrink-0 items-center gap-0.5">
+            {miniScaleStops.map((stop) => (
+              <span
+                key={stop.value}
+                className="h-2 w-2 rounded-full ring-1 ring-slate-900/15 ring-inset dark:ring-white/20"
+                style={{ backgroundColor: stop.color }}
+              />
+            ))}
+          </span>
+        </>
+      }
       // Phones have no filter strip to say this; never pass the raw load error through.
       errorText={isMobile && unavailable ? t('weather.forecastUnavailable', language) : null}
     />
-  );
-
-  if (!isMobile || anyRightDrawerOpen || (!dryNotice && !colorKey)) return timeBar;
-
-  return (
-    <>
-      <div
-        data-testid="weather-mobile-key"
-        className="pointer-events-auto fixed z-30 max-w-[320px] rounded-[var(--radius-hud-container)] border border-[var(--hud-border)] bg-[var(--hud-bg)] py-0.5 shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]"
-        style={{
-          left: 'max(12px, env(safe-area-inset-left, 0px))',
-          right: 'max(84px, env(safe-area-inset-right, 0px))',
-          bottom: 'calc(var(--hud-dock-top) + 8px)',
-        }}
-      >
-        {dryNotice}
-        {colorKey}
-      </div>
-      {timeBar}
-    </>
   );
 }

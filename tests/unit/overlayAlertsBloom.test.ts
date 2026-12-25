@@ -581,7 +581,7 @@ describe('Task 4 sync contracts', () => {
     const expectedIds =
       getDataStatus('alerts') === 'hidden'
         ? CUSTOM_MAP_LAYER_IDS.filter(
-            (id) => id !== 'districts-alert-outline' && id !== 'districts-alert-badge'
+            (id) => id !== 'districts-alert-outline'
           )
         : [...CUSTOM_MAP_LAYER_IDS];
     assert.deepEqual(

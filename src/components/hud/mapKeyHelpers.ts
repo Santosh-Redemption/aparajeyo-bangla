@@ -8,6 +8,10 @@ import type { MapLens, MapOverlays } from '@/store/useMapStore';
 
 export const MAP_KEY_DRAWER_WIDTH_PX = 240;
 export const MAP_KEY_RAIL_GAP_PX = 12;
+export const MAP_KEY_MAX_HEIGHT_RATIO = 0.25;
+export const MAP_KEY_MIN_HEIGHT_PX = 160;
+export const MAP_KEY_COLLAPSED_HEIGHT_PX = 44;
+export const MAP_KEY_CONTROLS_GAP_PX = 12;
 
 export interface ActiveMapKeyContext {
   lens: MapLens;
@@ -45,17 +49,48 @@ export interface LeftRailOffsetInput {
 }
 
 /**
- * Left offset (px) for the `MapControls` rail so it clears the Option C drawer
- * on `>= 768px` viewports when an active map key is expanded.
+ * Left offset (px) for the `MapControls` rail. The lower-left 1/4 Map Key drawer
+ * keeps controls anchored on the left edge (nudging them vertically instead).
  */
-export function computeLeftRailOffsetPx({
-  isMobile,
-  hasKey,
-  drawerExpanded,
-  gutterPx,
-}: LeftRailOffsetInput): number {
-  if (!isMobile && hasKey && drawerExpanded) {
-    return gutterPx + MAP_KEY_DRAWER_WIDTH_PX + MAP_KEY_RAIL_GAP_PX;
-  }
+export function computeLeftRailOffsetPx({ gutterPx }: LeftRailOffsetInput): number {
   return gutterPx;
+}
+
+/**
+ * Maximum height (px) for the expanded lower-left desktop Map Key (~25% of viewport height).
+ */
+export function computeMapKeyMaxHeightPx(viewportHeight: number): number {
+  return Math.max(
+    MAP_KEY_MIN_HEIGHT_PX,
+    Math.round(viewportHeight * MAP_KEY_MAX_HEIGHT_RATIO)
+  );
+}
+
+export interface DesktopControlsTopInput {
+  viewportHeight: number;
+  topClearancePx: number;
+  keyBottomPx: number;
+  keyHeightPx: number;
+  controlsHeightPx: number;
+}
+
+/**
+ * Top offset (px) for the left-edge `MapControls` rail when nudged cleanly above
+ * the expanded lower-left desktop Map Key drawer.
+ */
+export function computeDesktopControlsTopPx({
+  viewportHeight,
+  topClearancePx,
+  keyBottomPx,
+  keyHeightPx,
+  controlsHeightPx,
+}: DesktopControlsTopInput): number {
+  return Math.max(
+    topClearancePx,
+    viewportHeight -
+      keyBottomPx -
+      keyHeightPx -
+      MAP_KEY_CONTROLS_GAP_PX -
+      controlsHeightPx
+  );
 }

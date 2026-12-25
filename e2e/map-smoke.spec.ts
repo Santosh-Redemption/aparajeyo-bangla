@@ -65,7 +65,6 @@ async function getDhakaClickPoint(page: Page): Promise<{ x: number; y: number }>
       [90.22, 23.79],
     ];
     const overlayLayers = [
-      'districts-alert-badge',
       'news-pins-exact',
       'news-pins-upazila',
       'news-pins-district',
@@ -287,7 +286,7 @@ test.describe('Map smoke suite', () => {
 
     const initialLayers = await getCustomLayerIds();
     expect(initialLayers).toContain('districts-alert-outline');
-    expect(initialLayers).toContain('districts-alert-badge');
+    expect(initialLayers).not.toContain('districts-alert-badge');
     expect(initialLayers).not.toContain('districts-fill');
     expect(initialLayers).not.toContain('priority-beacons-circle');
     expect(initialLayers).toContain('food-pois-pin');
@@ -357,7 +356,7 @@ test.describe('Map smoke suite', () => {
     });
     expect(visibilities.districtsFill).toBeNull();
     expect(visibilities.alertOutline).toBe('none');
-    expect(visibilities.alertBadge).toBe('none');
+    expect(visibilities.alertBadge).toBeNull();
     expect(visibilities.newsDensityLegacy).toBeNull();
     expect(visibilities.newsClusters).toBe('none');
     expect(visibilities.newsExactPins).toBe('none');

@@ -1177,7 +1177,7 @@ test.describe('Map UX time bar (slice 4)', () => {
       await mobileToggle.click();
       await expect(page.getByTestId('time-scrubber-mobile-rail')).toBeVisible();
       const rail = page.getByTestId('time-scrubber-mobile-rail');
-      await expect(rail).not.toContainText(lang === 'bn' ? 'লাইভ' : 'Live');
+      await expect(rail).toContainText(lang === 'bn' ? 'লাইভ' : /live/i);
 
       const date = rail.getByLabel(lang === 'bn' ? 'সংবাদের তারিখ' : 'News date');
       await expect(date).toHaveAttribute('max', /^\d{4}-\d{2}-\d{2}$/);

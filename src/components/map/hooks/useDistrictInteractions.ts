@@ -209,7 +209,6 @@ export function useDistrictInteractions({
   );
 
   const selectDistrict = useMapStore((s) => s.selectDistrict);
-  const setOverlay = useMapStore((s) => s.setOverlay);
   const setHoveredDistrict = useMapStore((s) => s.setHoveredDistrict);
   const openFoodPin = useMapStore((s) => s.openFoodPin);
   const setHoveredFoodPinId = useMapStore((s) => s.setHoveredFoodPinId);
@@ -1185,7 +1184,6 @@ export function useDistrictInteractions({
       clearOverlayBloomHover();
 
       const interactiveLayers = [
-        'districts-alert-badge',
         'districts-hit',
       ].filter((id) => map.getLayer(id));
 
@@ -1673,7 +1671,6 @@ export function useDistrictInteractions({
       }
 
       const interactiveLayers = [
-        'districts-alert-badge',
         'districts-hit',
       ].filter((id) => map.getLayer(id));
 
@@ -1686,12 +1683,7 @@ export function useDistrictInteractions({
         const code = feat.properties?.district_code as string;
         if (!code) return;
 
-        if (feat.layer.id === 'districts-alert-badge') {
-          setOverlay('alerts', true);
-          selectDistrict(code, 'alert');
-        } else {
-          selectDistrict(code, lensRef.current === 'news' ? 'news' : 'map');
-        }
+        selectDistrict(code, lensRef.current === 'news' ? 'news' : 'map');
       }
     };
 
@@ -1740,7 +1732,6 @@ export function useDistrictInteractions({
     hoveredEventStepIdRef,
     weatherSnapshotsRef,
     selectDistrict,
-    setOverlay,
     openFoodPin,
     openTravelPin,
     openCoRenderedTravelAlertPin,

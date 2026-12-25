@@ -1,6 +1,5 @@
 import type { FilterSpecification, LayerSpecification } from 'maplibre-gl';
 import { MAP_TOKENS } from '@/styles/mapTokens';
-import { getAlertBadgeImageId } from '../alertBadgeIcons';
 import type { MapLayerContext } from './types';
 
 /** Computes the `districts-alert-outline` visibility & filter per SPEC.md §2.4. */
@@ -29,12 +28,10 @@ export function resolveV2AlertOutlineState(ctx: MapLayerContext): {
   };
 }
 
-/** Pure MapLibre layer specs for priority alerts (district outlines + glyph badges). */
+/** Pure MapLibre layer specs for priority alerts (district outlines). */
 export function buildPriorityLayers(ctx: MapLayerContext): LayerSpecification[] {
   const tokens = MAP_TOKENS[ctx.theme];
   const outlineState = resolveV2AlertOutlineState(ctx);
-  const alertsHidden = ctx.alertsStatus === 'hidden';
-  const badgeVisibility = !alertsHidden && ctx.overlays.alerts ? 'visible' : 'none';
 
   return [
     // Alerts Outline — coloured by highest severity token, 2.5px < z8, 3px >= z8
@@ -62,41 +59,6 @@ export function buildPriorityLayers(ctx: MapLayerContext): LayerSpecification[] 
         ],
         'line-width': ['step', ['zoom'], 1.25, 8, 2],
         'line-opacity': 0.55,
-      },
-    } as LayerSpecification,
-
-    // Alerts Badge — distinct geometric shape + glyph (! / ▲ / i) + localized count
-    {
-      id: 'districts-alert-badge',
-      type: 'symbol',
-      source: 'district-centroids',
-      filter: ['>', ['get', 'alertCount'], 0],
-      layout: {
-        visibility: badgeVisibility,
-        'icon-image': [
-          'match',
-          ['get', 'highestSeverity'],
-          'Critical',
-          getAlertBadgeImageId('Critical', ctx.theme),
-          'High',
-          getAlertBadgeImageId('High', ctx.theme),
-          'Advisory',
-          getAlertBadgeImageId('Advisory', ctx.theme),
-          getAlertBadgeImageId('Advisory', ctx.theme),
-        ],
-        'icon-size': 0.85,
-        'icon-allow-overlap': false,
-        'text-field': ['get', ctx.language === 'bn' ? 'alertCountBn' : 'alertCountEn'],
-        'text-font': ['Open Sans Bold'],
-        'text-size': 10,
-        'text-anchor': 'left',
-        'text-offset': [0.95, 0],
-        'text-allow-overlap': false,
-      },
-      paint: {
-        'text-color': tokens.hudText,
-        'text-halo-color': ctx.theme === 'dark' ? '#0f172a' : '#ffffff',
-        'text-halo-width': 2,
       },
     } as LayerSpecification,
   ];

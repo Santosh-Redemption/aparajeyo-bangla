@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Clock, X } from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /** Borderless 44px control for the slots (36px from 768px). */
@@ -22,16 +22,22 @@ export interface BstTimeBarProps {
   testId?: string;
   /** Compact desktop container width class. */
   maxWidthClass?: string;
-  /** Optional expandable row above the main scrubber (e.g. News category chips). */
+  /** Optional expandable row above the main scrubber (e.g. News category chips or Weather key). */
   topSlot?: React.ReactNode;
-  /** Left metadata slot (e.g. compact date picker or Weather forecast offset badge). */
+  /** Left metadata slot (e.g. compact date picker). */
   leftSlot?: React.ReactNode;
-  /** Reset / All-Day / Now button label. */
+  /** Reset / Live / All-Day / Now button label. */
   resetLabel: string;
+  /** Optional extra typography class for the reset label (e.g. uppercase tracking). */
+  resetLabelClassName?: string;
   resetTestId?: string;
   /** True when the bar is in its default live/unscrubbed mode. */
   isDefaultMode: boolean;
   onToggleDefaultMode: () => void;
+  /** Shows a subtle live status dot inside the reset pill. */
+  showLiveDot?: boolean;
+  /** Uses emerald tint when `isDefaultMode` is active. */
+  liveTone?: boolean;
   /** Range slider props. */
   min: number;
   max: number;
@@ -48,36 +54,36 @@ export interface BstTimeBarProps {
   showReadoutWhenDefault?: boolean;
   /** Keeps the readout for screen readers only, when the caller shows the time elsewhere. */
   hideReadout?: boolean;
+  /** Optional compact metadata badge (e.g. story count pill). */
+  metaSlot?: React.ReactNode;
   /** Small muted line under the controls. */
   note?: string | null;
   /** Optional right-side action slot (e.g. News Topics filter button). */
   rightSlot?: React.ReactNode;
   /** Optional error notice below main controls. */
   errorText?: string | null;
-  /** Collapses the mobile bar into a right-edge pill + vertical glass rail. */
+  /** Collapses the mobile bar into a compact horizontal pill above the dock. */
   mobileCollapsible?: boolean;
-  /** Short scrubbed label shown next to the Clock icon on the collapsed mobile pill. */
+  /** Short scrubbed label shown when mobile bar is collapsed (fallback if mobileCollapsedSummary unset). */
   mobileCollapsedLabel?: string | null;
-  /** Optional localized active count badge label on the collapsed mobile pill. */
+  /** Compact summary node rendered inside the collapsed mobile horizontal bar. */
+  mobileCollapsedSummary?: React.ReactNode;
+  /** Optional localized active count badge label on the collapsed mobile bar. */
   mobileBadgeLabel?: string;
-  /** Optional compact metadata rendered inside the expanded mobile rail when scrubbed (e.g. offset). */
-  mobileMetaSlot?: React.ReactNode;
-  /** Optional vertical icon buttons rendered below the mobile rail slider. */
-  mobileVerticalActions?: React.ReactNode;
-  /** Optional popover anchored immediately to the left of the expanded mobile rail. */
-  mobilePopoverSlot?: React.ReactNode;
+  /** Optional bottom strip inside the expanded mobile horizontal card (e.g. scrollable Topic chips). */
+  mobileBottomSlot?: React.ReactNode;
   /** Accessible label for opening the mobile scrubber. */
   openLabel?: string;
   /** Accessible label for hiding the mobile scrubber. */
   hideLabel?: string;
-  /** Fired whenever the mobile vertical rail opens or closes. */
+  /** Fired whenever the mobile horizontal scrubber card opens or closes. */
   onMobileOpenChange?: (open: boolean) => void;
 }
 
 /**
  * Shared 24-hour BST Time-Bar primitive used by both `NewsTimeBar` and `WeatherTimeBar`.
- * Mounts only the active layout (`isMobile` vertical rail vs desktop compact bar) to prevent
- * duplicate controls, duplicate `data-hud-zone="time-bar"` elements, and strict-mode selector conflicts.
+ * Mounts only the active layout (`isMobile` horizontal pill/card above dock vs desktop compact bar)
+ * to prevent duplicate controls, duplicate `data-hud-zone="time-bar"` elements, and selector conflicts.
  */
 export function BstTimeBar({
   anyRightDrawerOpen,
@@ -88,9 +94,12 @@ export function BstTimeBar({
   topSlot,
   leftSlot,
   resetLabel,
+  resetLabelClassName,
   resetTestId,
   isDefaultMode,
   onToggleDefaultMode,
+  showLiveDot = false,
+  liveTone = false,
   min,
   max,
   step,
@@ -103,15 +112,15 @@ export function BstTimeBar({
   readoutHighlighted = false,
   showReadoutWhenDefault = false,
   hideReadout = false,
+  metaSlot,
   note,
   rightSlot,
   errorText,
   mobileCollapsible = true,
   mobileCollapsedLabel,
+  mobileCollapsedSummary,
   mobileBadgeLabel,
-  mobileMetaSlot,
-  mobileVerticalActions,
-  mobilePopoverSlot,
+  mobileBottomSlot,
   openLabel = 'Open time scrubber',
   hideLabel = 'Hide time scrubber',
   onMobileOpenChange,
@@ -130,6 +139,43 @@ export function BstTimeBar({
     '--bar-accent': accent,
   } as React.CSSProperties;
 
+  const renderResetPill = () => (
+    <button
+      type="button"
+      data-testid={resetTestId}
+      onClick={onToggleDefaultMode}
+      aria-pressed={isDefaultMode}
+      aria-label={resetLabel}
+      className="group/reset inline-flex h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center px-0.5 focus-visible:outline-none md:h-9 md:px-1"
+    >
+      <span
+        className={cn(
+          'inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap transition-colors duration-[var(--motion-fast)]',
+          'group-focus-visible/reset:outline-2 group-focus-visible/reset:outline-offset-1 group-focus-visible/reset:outline-[var(--map-brand)]',
+          isDefaultMode && liveTone
+            ? 'bg-emerald-600/12 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300'
+            : isDefaultMode
+              ? 'bg-[color-mix(in_srgb,var(--bar-accent)_13%,transparent)] text-[var(--bar-accent)]'
+              : 'bg-slate-900/6 text-[var(--hud-text-muted)] group-hover/reset:text-[var(--hud-text)] dark:bg-white/10',
+          resetLabelClassName
+        )}
+      >
+        {showLiveDot && (
+          <span
+            aria-hidden="true"
+            className={cn(
+              'h-1.5 w-1.5 shrink-0 rounded-full',
+              isDefaultMode
+                ? 'bg-emerald-600 motion-safe:animate-pulse dark:bg-emerald-400'
+                : 'bg-[var(--hud-text-muted)]'
+            )}
+          />
+        )}
+        <span>{resetLabel}</span>
+      </span>
+    </button>
+  );
+
   if (showMobileLayout) {
     if (anyRightDrawerOpen) return null;
 
@@ -140,95 +186,71 @@ export function BstTimeBar({
     return (
       <div
         data-testid={testId}
-        className="pointer-events-auto fixed z-30 flex flex-col items-end"
+        className="pointer-events-auto fixed z-30"
         style={{
-          right: 'max(10px, env(safe-area-inset-right, 0px))',
-          bottom: 'calc(var(--hud-dock-top) + 56px)',
+          left: 'max(12px, env(safe-area-inset-left, 0px))',
+          right: mobileOpen
+            ? 'max(12px, env(safe-area-inset-right, 0px))'
+            : 'max(68px, calc(env(safe-area-inset-right, 0px) + 68px))',
+          bottom: 'calc(var(--hud-dock-top) + 8px)',
           ...surfaceVars,
         }}
       >
         {!mobileOpen ? (
-          <button
-            type="button"
-            data-testid="time-scrubber-mobile-toggle"
-            aria-expanded={false}
-            aria-label={collapsedAriaLabel}
-            onClick={() => setExpanded(true)}
-            className={cn(
-              'relative inline-flex h-11 min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--hud-border)] bg-[var(--hud-bg)] px-3 text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]',
-              'transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 dark:hover:bg-white/10',
-              'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
-            )}
+          <div
+            data-hud-zone="time-bar"
+            className="flex h-11 min-w-0 items-center gap-0.5 rounded-full border border-[var(--hud-border)] bg-[var(--hud-bg)] px-1 text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]"
           >
-            <Clock
-              size={18}
-              aria-hidden="true"
-              className={cn(
-                'shrink-0',
-                mobileCollapsedLabel ? 'text-[var(--bar-accent)]' : 'text-[var(--hud-text)]'
-              )}
-            />
-            {mobileCollapsedLabel && (
-              <span className="text-[11px] font-semibold whitespace-nowrap text-[var(--bar-accent)] tabular-nums">
-                {mobileCollapsedLabel}
-              </span>
-            )}
-            {mobileBadgeLabel && (
-              <span className="absolute -top-1 -right-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--bar-accent)] px-1 text-[10px] leading-none font-bold text-white tabular-nums">
-                {mobileBadgeLabel}
-              </span>
-            )}
-          </button>
-        ) : (
-          <div className="relative flex items-end">
-            {(mobilePopoverSlot || errorText) && (
-              <div className="absolute right-[calc(100%+8px)] bottom-0 z-40 flex flex-col items-end gap-1.5">
-                {mobilePopoverSlot}
-                {errorText && (
-                  <p className="max-w-[220px] rounded-[var(--radius-hud-control)] border border-[var(--hud-border)] bg-[var(--hud-bg)] px-2.5 py-1.5 text-[11px] text-amber-700 shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)] dark:text-amber-300">
-                    {errorText}
-                  </p>
-                )}
-              </div>
-            )}
-
-            <div
-              data-testid="time-scrubber-mobile-rail"
-              data-hud-zone="time-bar"
-              className="flex w-[52px] flex-col items-center gap-1 rounded-[16px] border border-[var(--hud-border)] bg-[var(--hud-bg)] py-1 text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]"
+            {renderResetPill()}
+            <button
+              type="button"
+              data-testid="time-scrubber-mobile-toggle"
+              aria-expanded={false}
+              aria-label={collapsedAriaLabel}
+              onClick={() => setExpanded(true)}
+              className="relative flex h-11 min-h-11 min-w-11 flex-1 cursor-pointer items-center justify-between gap-1.5 rounded-full pr-2 pl-1 text-left transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)] dark:hover:bg-white/10"
             >
+              <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-xs font-semibold tabular-nums">
+                {mobileCollapsedSummary ?? mobileCollapsedLabel ?? readoutText}
+              </span>
+              {mobileBadgeLabel && (
+                <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--bar-accent)] px-1.5 text-[10px] leading-none font-bold text-white tabular-nums">
+                  {mobileBadgeLabel}
+                </span>
+              )}
+              <ChevronUp
+                size={16}
+                aria-hidden="true"
+                className="shrink-0 text-[var(--hud-text-muted)]"
+              />
+            </button>
+          </div>
+        ) : (
+          <div
+            data-testid="time-scrubber-mobile-rail"
+            data-hud-zone="time-bar"
+            className="flex w-full flex-col gap-1 border border-[var(--hud-border)] bg-[var(--hud-bg)] p-1.5 text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]"
+            style={{ borderRadius: 'var(--radius-hud-container)' }}
+          >
+            {topSlot}
+
+            <div className="flex min-w-0 items-center gap-1">
+              {leftSlot && <div className="flex min-w-0 shrink-0 items-center">{leftSlot}</div>}
+              {renderResetPill()}
+              {metaSlot && <div className="flex min-w-0 shrink-0 items-center">{metaSlot}</div>}
               <button
                 type="button"
                 data-testid="time-scrubber-mobile-toggle"
                 aria-expanded={true}
                 aria-label={hideLabel}
                 onClick={() => setExpanded(false)}
-                className="inline-flex h-11 min-h-11 w-11 min-w-11 cursor-pointer items-center justify-center rounded-full text-[var(--hud-text-muted)] transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 hover:text-[var(--hud-text)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)] dark:hover:bg-white/10"
+                className="ml-auto inline-flex h-11 min-h-11 w-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--hud-text-muted)] transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 hover:text-[var(--hud-text)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)] dark:hover:bg-white/10"
               >
-                <X size={16} aria-hidden="true" />
+                <ChevronDown size={16} aria-hidden="true" />
               </button>
+            </div>
 
-              <button
-                type="button"
-                data-testid={resetTestId}
-                onClick={onToggleDefaultMode}
-                aria-pressed={isDefaultMode}
-                aria-label={resetLabel}
-                className="group/mreset inline-flex h-11 min-h-11 w-11 min-w-11 cursor-pointer items-center justify-center focus-visible:outline-none"
-              >
-                <span
-                  className={cn(
-                    'inline-flex max-w-[44px] items-center justify-center truncate rounded-full px-1.5 py-0.5 text-[10px] font-semibold transition-colors duration-[var(--motion-fast)]',
-                    'group-focus-visible/mreset:outline-2 group-focus-visible/mreset:outline-offset-1 group-focus-visible/mreset:outline-[var(--map-brand)]',
-                    isDefaultMode
-                      ? 'bg-[color-mix(in_srgb,var(--bar-accent)_13%,transparent)] text-[var(--bar-accent)]'
-                      : 'bg-slate-900/6 text-[var(--hud-text-muted)] dark:bg-white/10'
-                  )}
-                >
-                  {resetLabel}
-                </span>
-              </button>
-
+            <div className="flex items-center gap-2 px-1">
               <input
                 type="range"
                 data-testid={sliderTestId}
@@ -239,7 +261,7 @@ export function BstTimeBar({
                 onChange={(e) => onChange(Number(e.target.value))}
                 aria-label={sliderAriaLabel}
                 aria-valuetext={readoutText}
-                className="hud-range-vertical"
+                className="hud-range h-11 min-w-14 flex-1"
                 style={
                   {
                     '--range-accent': 'var(--bar-accent)',
@@ -247,29 +269,27 @@ export function BstTimeBar({
                   } as React.CSSProperties
                 }
               />
-
-              {mobileMetaSlot}
-
               {showReadout && (
                 <span
                   data-testid={readoutTestId}
                   className={cn(
-                    'max-w-[48px] px-0.5 text-center text-[10px] leading-tight font-semibold tabular-nums',
+                    'shrink-0 text-right text-[13px] font-semibold whitespace-nowrap tabular-nums',
                     readoutHighlighted ? 'text-[var(--bar-accent)]' : 'text-[var(--hud-text-muted)]'
                   )}
                 >
                   {readoutText}
                 </span>
               )}
-
-              {mobileVerticalActions}
-
-              {note && (
-                <span className="px-0.5 text-center text-[10px] leading-tight text-[var(--hud-text-muted)]">
-                  {note}
-                </span>
-              )}
             </div>
+
+            {mobileBottomSlot}
+
+            {errorText && (
+              <p className="px-2 pb-1 text-[11px] text-amber-700 dark:text-amber-300">{errorText}</p>
+            )}
+            {note && (
+              <p className="px-2 pb-0.5 text-right text-[11px] text-[var(--hud-text-muted)]">{note}</p>
+            )}
           </div>
         )}
       </div>
@@ -302,25 +322,7 @@ export function BstTimeBar({
           {leftSlot && <div className="flex min-w-0 shrink-0 items-center">{leftSlot}</div>}
 
           <div className="flex min-w-0 flex-1 items-center">
-            <button
-              type="button"
-              data-testid={resetTestId}
-              onClick={onToggleDefaultMode}
-              aria-pressed={isDefaultMode}
-              className="group/reset inline-flex h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center px-1 focus-visible:outline-none md:h-9"
-            >
-              <span
-                className={cn(
-                  'inline-flex h-7 items-center rounded-full px-2.5 text-xs font-semibold whitespace-nowrap transition-colors duration-[var(--motion-fast)]',
-                  'group-focus-visible/reset:outline-2 group-focus-visible/reset:outline-offset-1 group-focus-visible/reset:outline-[var(--map-brand)]',
-                  isDefaultMode
-                    ? 'bg-[color-mix(in_srgb,var(--bar-accent)_13%,transparent)] text-[var(--bar-accent)]'
-                    : 'bg-slate-900/6 text-[var(--hud-text-muted)] group-hover/reset:text-[var(--hud-text)] dark:bg-white/10'
-                )}
-              >
-                {resetLabel}
-              </span>
-            </button>
+            {renderResetPill()}
 
             <input
               type="range"
@@ -353,6 +355,10 @@ export function BstTimeBar({
               </span>
             )}
           </div>
+
+          {metaSlot && (
+            <div className="flex min-w-0 shrink-0 items-center pl-0.5">{metaSlot}</div>
+          )}
 
           {rightSlot}
         </div>

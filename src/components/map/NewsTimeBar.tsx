@@ -1,22 +1,28 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Calendar, Filter } from 'lucide-react';
 import {
   NEWS_CATEGORIES,
   NEWS_CATEGORY_STYLE,
   formatBstMinute,
   getCurrentBstMinute,
+  getNewsTimeWindow,
   getTodayBstDate,
+  isEpochInNewsWindow,
   isValidBstDate,
+  type NewsCategory as ContractNewsCategory,
+  type NewsDaySliceFeatureCollection,
+  type NewsPinDetail,
 } from '@/features/news';
 import { toBanglaDigits } from '@/features/weather';
 import { isOutsideDhakaTime } from '@/lib/weatherUi';
 import { NewsCategoryIcon } from '@/components/news/NewsCategoryIcon';
-import { formatNumber, t } from '@/i18n/map';
+import { formatNumber, latinCaps, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { cn } from '@/lib/utils';
 import { BstTimeBar, TIME_BAR_CONTROL_CLASS } from './BstTimeBar';
+import { resolveNewsCategory } from './newsIcons';
 
 /** A chosen category, or the filter button while a filter is on. */
 const CHIP_ACTIVE_CLASS =
@@ -25,6 +31,65 @@ const CHIP_ACTIVE_CLASS =
 /** Returns true when `value` is a valid BST date (`YYYY-MM-DD`) on or before `todayBst`. */
 export function isSelectableNewsDate(value: string, todayBst: string): boolean {
   return isValidBstDate(value) && isValidBstDate(todayBst) && value <= todayBst;
+}
+
+export interface NewsDayCountsInput {
+  newsDaySlice: NewsDaySliceFeatureCollection | null;
+  newsNationalClusters: readonly NewsPinDetail[];
+  newsDate: string;
+  newsScrubberMinute: number | null;
+  newsCategories: readonly ContractNewsCategory[];
+}
+
+export interface NewsDayCounts {
+  total: number;
+  visible: number;
+  isFiltered: boolean;
+}
+
+/**
+ * Counts local (non-National) stories + National stories for the active day,
+ * excluding National duplicates from `newsDaySlice`, and applies the active
+ * cumulative scrubber window and selected topic filters for `visible`.
+ */
+export function computeNewsDayCounts({
+  newsDaySlice,
+  newsNationalClusters,
+  newsDate,
+  newsScrubberMinute,
+  newsCategories,
+}: NewsDayCountsInput): NewsDayCounts {
+  const localFeatures = (newsDaySlice?.features ?? []).filter(
+    (f) => (f.properties.location_precision as string) !== 'National'
+  );
+  const total = localFeatures.length + newsNationalClusters.length;
+  const isFiltered = newsScrubberMinute !== null || newsCategories.length > 0;
+  if (!isFiltered) {
+    return { total, visible: total, isFiltered: false };
+  }
+
+  const categorySet = newsCategories.length > 0 ? new Set(newsCategories) : null;
+  const window = getNewsTimeWindow(newsDate, newsScrubberMinute);
+
+  const visibleLocal = localFeatures.filter((f) => {
+    if (categorySet && !categorySet.has(resolveNewsCategory(f.properties.category))) {
+      return false;
+    }
+    return isEpochInNewsWindow(f.properties.event_time_epoch, window);
+  }).length;
+
+  const visibleNational = newsNationalClusters.filter((item) => {
+    if (categorySet && !categorySet.has(resolveNewsCategory(item.category))) {
+      return false;
+    }
+    return isEpochInNewsWindow(item.event_time_epoch, window);
+  }).length;
+
+  return {
+    total,
+    visible: visibleLocal + visibleNational,
+    isFiltered: true,
+  };
 }
 
 /** Display form of a `YYYY-MM-DD` date: `১৭ ডিসেম্বর` / `17 Dec`, with the year only when it is not this year. */
@@ -43,14 +108,16 @@ export interface NewsTimeBarProps {
 }
 
 /**
- * Compact floating BST Date + 24h Time-Bar Scrubber + 9-category filter strip
- * displayed when the News overlay is active, built on shared `BstTimeBar`.
+ * Compact floating BST Date + LIVE/All-Day indicator + 24h Time-Bar Scrubber + dynamic story count
+ * + 9-category filter strip displayed when the News overlay is active, built on shared `BstTimeBar`.
  */
 export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBarProps) {
   const lens = useMapStore((s) => s.lens);
   const newsDate = useMapStore((s) => s.newsDate);
   const newsScrubberMinute = useMapStore((s) => s.newsScrubberMinute);
   const newsCategories = useMapStore((s) => s.newsCategories);
+  const newsDaySlice = useMapStore((s) => s.newsDaySlice);
+  const newsNationalClusters = useMapStore((s) => s.newsNationalClusters);
   const newsStatus = useMapStore((s) => s.newsStatus);
   const panelOpen = useMapStore((s) => s.panel.open);
   const selectedFoodPinId = useMapStore((s) => s.selectedFoodPinId);
@@ -66,6 +133,18 @@ export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBa
 
   const [showFilters, setShowFilters] = useState(false);
 
+  const counts = useMemo(
+    () =>
+      computeNewsDayCounts({
+        newsDaySlice,
+        newsNationalClusters,
+        newsDate,
+        newsScrubberMinute,
+        newsCategories,
+      }),
+    [newsDaySlice, newsNationalClusters, newsDate, newsScrubberMinute, newsCategories]
+  );
+
   if (lens !== 'news') return null;
 
   const isBn = language === 'bn';
@@ -76,11 +155,27 @@ export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBa
     selectedNewsPinId !== null ||
     selectedAlertId !== null;
   const isScrubbing = newsScrubberMinute !== null;
+  const todayBst = getTodayBstDate();
+  const isToday = newsDate === todayBst;
+  const isLive = isToday && !isScrubbing;
   const sliderValue = newsScrubberMinute ?? getCurrentBstMinute();
   const formattedMinute = isBn
     ? toBanglaDigits(formatBstMinute(sliderValue))
     : formatBstMinute(sliderValue);
-  const todayBst = getTodayBstDate();
+
+  const hasLoadedCounts =
+    newsDaySlice !== null || newsNationalClusters.length > 0 || !newsStatus.loading;
+  const resetLabel = isToday ? t('time.live', language) : isBn ? 'সারাদিন' : 'All Day';
+  const countLabel = counts.isFiltered
+    ? `${formatNumber(counts.visible, language)}/${formatNumber(counts.total, language)}`
+    : isBn
+      ? `${formatNumber(counts.total, language)}টি খবর`
+      : `${formatNumber(counts.total, language)} ${counts.total === 1 ? 'story' : 'stories'}`;
+  const mobileShortCount = counts.isFiltered
+    ? `${formatNumber(counts.visible, language)}/${formatNumber(counts.total, language)}`
+    : isBn
+      ? `${formatNumber(counts.total, language)}টি খবর`
+      : `${formatNumber(counts.total, language)} news`;
 
   const renderDateInput = (className: string) => (
     <input
@@ -105,15 +200,73 @@ export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBa
     />
   );
 
+  const renderTopicChips = () => (
+    <>
+      <button
+        type="button"
+        onClick={clearNewsCategories}
+        aria-pressed={newsCategories.length === 0}
+        className={cn(
+          TIME_BAR_CONTROL_CLASS,
+          newsCategories.length === 0 && CHIP_ACTIVE_CLASS
+        )}
+      >
+        {isBn ? 'সব ধরন' : 'All'}
+      </button>
+
+      {NEWS_CATEGORIES.map((cat) => {
+        const meta = NEWS_CATEGORY_STYLE[cat];
+        const active = newsCategories.includes(cat);
+        return (
+          <button
+            key={cat}
+            type="button"
+            onClick={() => toggleNewsCategory(cat)}
+            aria-pressed={active}
+            className={cn(TIME_BAR_CONTROL_CLASS, active && CHIP_ACTIVE_CLASS)}
+          >
+            <NewsCategoryIcon category={cat} size={13} className="shrink-0" />
+            <span>{isBn ? meta.label_bn : meta.label_en}</span>
+          </button>
+        );
+      })}
+    </>
+  );
+
+  const countPill = hasLoadedCounts ? (
+    <span
+      data-testid="news-day-count"
+      className="inline-flex shrink-0 items-center rounded-full bg-slate-900/6 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--hud-text)] tabular-nums dark:bg-white/10"
+    >
+      {countLabel}
+    </span>
+  ) : undefined;
+
   return (
     <BstTimeBar
       accent="var(--lens-news)"
       isMobile={isMobile}
-      maxWidthClass="max-w-[460px]"
+      maxWidthClass="max-w-[560px]"
       anyRightDrawerOpen={anyRightDrawerOpen}
       openLabel={t('time.openScrubber', language)}
       hideLabel={t('time.hideScrubber', language)}
       mobileCollapsedLabel={isScrubbing ? formattedMinute : null}
+      mobileCollapsedSummary={
+        isScrubbing ? (
+          <>
+            <span className="truncate text-[var(--bar-accent)]">{formattedMinute}</span>
+            {hasLoadedCounts && (
+              <span className="truncate text-[var(--hud-text-muted)]">· {mobileShortCount}</span>
+            )}
+          </>
+        ) : (
+          <span className="truncate text-[var(--hud-text)]">
+            {hasLoadedCounts
+              ? `${mobileShortCount} · ${formatDateLabel(newsDate, todayBst, isBn)}`
+              : formatDateLabel(newsDate, todayBst, isBn)}
+          </span>
+        )
+      }
       mobileBadgeLabel={
         newsCategories.length > 0 ? formatNumber(newsCategories.length, language) : undefined
       }
@@ -124,34 +277,7 @@ export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBa
       topSlot={
         showFilters ? (
           <div className="no-scrollbar flex items-center gap-1 overflow-x-auto border-b border-[var(--hud-border)] px-1 pb-1">
-            <button
-              type="button"
-              onClick={clearNewsCategories}
-              aria-pressed={newsCategories.length === 0}
-              className={cn(
-                TIME_BAR_CONTROL_CLASS,
-                newsCategories.length === 0 && CHIP_ACTIVE_CLASS
-              )}
-            >
-              {isBn ? 'সব ধরন' : 'All'}
-            </button>
-
-            {NEWS_CATEGORIES.map((cat) => {
-              const meta = NEWS_CATEGORY_STYLE[cat];
-              const active = newsCategories.includes(cat);
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => toggleNewsCategory(cat)}
-                  aria-pressed={active}
-                  className={cn(TIME_BAR_CONTROL_CLASS, active && CHIP_ACTIVE_CLASS)}
-                >
-                  <NewsCategoryIcon category={cat} size={13} className="shrink-0" />
-                  <span>{isBn ? meta.label_bn : meta.label_en}</span>
-                </button>
-              );
-            })}
+            {renderTopicChips()}
           </div>
         ) : undefined
       }
@@ -169,7 +295,10 @@ export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBa
           {renderDateInput('absolute inset-0 h-full w-full cursor-pointer text-base opacity-0')}
         </label>
       }
-      resetLabel={isBn ? 'সারাদিন' : 'All Day'}
+      resetLabel={resetLabel}
+      resetLabelClassName={isToday ? latinCaps(language, 'tracking-wide') : undefined}
+      showLiveDot={isToday}
+      liveTone={isLive}
       isDefaultMode={!isScrubbing}
       onToggleDefaultMode={() =>
         setNewsScrubberMinute(isScrubbing ? null : getCurrentBstMinute())
@@ -183,6 +312,8 @@ export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBa
       note={isOutsideDhakaTime() ? t('time.dhaka', language) : null}
       readoutText={formattedMinute}
       readoutHighlighted={isScrubbing}
+      showReadoutWhenDefault={isMobile}
+      metaSlot={countPill}
       rightSlot={
         <button
           type="button"
@@ -208,77 +339,10 @@ export function NewsTimeBar({ isMobile = false, onMobileOpenChange }: NewsTimeBa
           </span>
         </button>
       }
-      mobileVerticalActions={
-        <div className="flex flex-col items-center border-t border-[var(--hud-border)] pt-0.5">
-          <label className="relative inline-flex h-11 min-h-11 w-11 min-w-11 cursor-pointer items-center justify-center rounded-full text-[var(--hud-text-muted)] transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-[var(--map-brand)] dark:hover:bg-white/10">
-            <Calendar size={16} aria-hidden="true" />
-            {renderDateInput('absolute inset-0 h-full w-full cursor-pointer text-base opacity-0')}
-          </label>
-
-          <button
-            type="button"
-            onClick={() => setShowFilters((v) => !v)}
-            aria-expanded={showFilters}
-            aria-label={
-              newsCategories.length > 0
-                ? `${isBn ? 'ক্যাটাগরি' : 'Topics'} (${formatNumber(newsCategories.length, language)})`
-                : isBn
-                  ? 'ক্যাটাগরি'
-                  : 'Topics'
-            }
-            className={cn(
-              'relative inline-flex h-11 min-h-11 w-11 min-w-11 cursor-pointer items-center justify-center rounded-full text-[var(--hud-text-muted)] transition-colors duration-[var(--motion-fast)] hover:bg-slate-900/6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--map-brand)] dark:hover:bg-white/10',
-              (showFilters || newsCategories.length > 0) && CHIP_ACTIVE_CLASS
-            )}
-          >
-            <Filter size={16} aria-hidden="true" />
-            {newsCategories.length > 0 && (
-              <span className="absolute top-1.5 right-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--bar-accent)] px-1 text-[9px] leading-none font-bold text-white tabular-nums">
-                {formatNumber(newsCategories.length, language)}
-              </span>
-            )}
-          </button>
+      mobileBottomSlot={
+        <div className="no-scrollbar flex items-center gap-1 overflow-x-auto border-t border-[var(--hud-border)] px-1 pt-1">
+          {renderTopicChips()}
         </div>
-      }
-      mobilePopoverSlot={
-        showFilters ? (
-          <div className="flex w-[220px] max-w-[calc(100vw-88px)] flex-wrap gap-1 rounded-[var(--radius-hud-container)] border border-[var(--hud-border)] bg-[var(--hud-bg)] p-2 text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]">
-            <button
-              type="button"
-              onClick={clearNewsCategories}
-              aria-pressed={newsCategories.length === 0}
-              className={cn(
-                'inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-[var(--radius-hud-control)] px-2.5 text-xs font-semibold transition-colors duration-[var(--motion-fast)]',
-                newsCategories.length === 0
-                  ? CHIP_ACTIVE_CLASS
-                  : 'text-[var(--hud-text)] hover:bg-slate-900/6 dark:hover:bg-white/10'
-              )}
-            >
-              {isBn ? 'সব ধরন' : 'All'}
-            </button>
-            {NEWS_CATEGORIES.map((cat) => {
-              const meta = NEWS_CATEGORY_STYLE[cat];
-              const active = newsCategories.includes(cat);
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => toggleNewsCategory(cat)}
-                  aria-pressed={active}
-                  className={cn(
-                    'inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-[var(--radius-hud-control)] px-2.5 text-xs font-semibold transition-colors duration-[var(--motion-fast)]',
-                    active
-                      ? CHIP_ACTIVE_CLASS
-                      : 'text-[var(--hud-text)] hover:bg-slate-900/6 dark:hover:bg-white/10'
-                  )}
-                >
-                  <NewsCategoryIcon category={cat} size={13} className="shrink-0" />
-                  <span>{isBn ? meta.label_bn : meta.label_en}</span>
-                </button>
-              );
-            })}
-          </div>
-        ) : undefined
       }
       errorText={newsStatus.error}
     />

@@ -8,7 +8,9 @@ import { playOraGlide } from '@/lib/soundFx';
 import { useMapStore } from '@/store/useMapStore';
 import {
   STARTER_STEPS,
+  shouldTriggerTourCompleteCard,
   useProgressionStore,
+  type OnboardingStatus,
   type StarterStepId,
 } from '@/store/useProgressionStore';
 import { formatNumber, t, type MapCopyKey } from '@/i18n/map';
@@ -252,17 +254,19 @@ export function OraSpotlightTour({
   const [celebratingStep, setCelebratingStep] = useState(false);
   const [showCompleteCard, setShowCompleteCard] = useState(false);
 
-  // Track completion burst when moving from in_progress -> completed
-  const prevStatusRef = React.useRef(onboardingStatus);
+  // Track completion burst only after hydration settles so reloading a
+  // completed session never replays the "That's the tour" card.
+  const prevStatusRef = React.useRef<OnboardingStatus | null>(null);
   useEffect(() => {
-    if (
-      (prevStatusRef.current === 'in_progress' || prevStatusRef.current === 'new') &&
-      onboardingStatus === 'completed'
-    ) {
+    if (!hydrated) {
+      prevStatusRef.current = null;
+      return;
+    }
+    if (shouldTriggerTourCompleteCard(prevStatusRef.current, onboardingStatus, hydrated)) {
       queueMicrotask(() => setShowCompleteCard(true));
     }
     prevStatusRef.current = onboardingStatus;
-  }, [onboardingStatus]);
+  }, [hydrated, onboardingStatus]);
 
   // Play soft glide sound whenever Ora moves to a new step
   const prevStepRef = React.useRef<StarterStepId | null>(activeStep);
