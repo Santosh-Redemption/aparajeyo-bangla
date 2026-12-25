@@ -54,6 +54,8 @@ import {
   NEWS_CATEGORY_PIN_FILL,
   NEWS_PIN_PALETTE,
 } from '@/components/map/newsIcons';
+import { shouldUseCrisisClusterMode } from '@/components/map/crisisLayout';
+import { getDevelopingEventAccentColor } from '@/components/map/layers/developingEvent';
 import { NewsCategoryIcon } from '@/components/news/NewsCategoryIcon';
 import { SEVERITY_GLYPH } from '@/lib/alerts';
 import { useMapStore } from '@/store/useMapStore';
@@ -261,6 +263,10 @@ export default function MapKeyV2({
   const foodPinsStatus = useMapStore((s) => s.foodPinsStatus);
   const travelPinsStatus = useMapStore((s) => s.travelPinsStatus);
   const travelShowNewsAlerts = useMapStore((s) => s.travelShowNewsAlerts);
+  const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
+  const activeDevelopingEventDetail = useMapStore((s) => s.activeDevelopingEventDetail);
+  const selectedEventBstDate = useMapStore((s) => s.selectedEventBstDate);
+  const eventMapView = useMapStore((s) => s.eventMapView);
   const alertsStatus = getDataStatus('alerts');
 
   const activeKeys = useMemo(
@@ -272,6 +278,16 @@ export default function MapKeyV2({
   const isTravelOn = activeKeys.some((k) => k.kind === 'travel');
   // The registry has no key entry for news: its Broadsheet Ink pins carry the category fills and silhouettes listed here
   const isNewsOn = lens === 'news' && getDataStatus('news') !== 'hidden';
+  const isCrisisKeyActive = Boolean(
+    isNewsOn &&
+      activeDevelopingEventId &&
+      shouldUseCrisisClusterMode(activeDevelopingEventDetail, selectedEventBstDate, eventMapView)
+  );
+  const isCrisisTrending = activeDevelopingEventDetail?.sensitivity_tier === 'trending';
+  const eventAccentColor = getDevelopingEventAccentColor(
+    activeDevelopingEventDetail?.sensitivity_tier,
+    theme
+  );
   const isAlertsOn = activeKeys.some((k) => k.kind === 'alerts');
   const isWeatherOn = activeKeys.some((k) => k.kind === 'weather');
   const hasLiveNewsApi = getNewsService() !== null && alertsStatus === 'live';
@@ -530,8 +546,218 @@ export default function MapKeyV2({
             </div>
           )}
 
+          {/* News key (only in the News lens): Crisis Mode legend when active, else Broadsheet Ink pins */}
+          {isNewsOn && isCrisisKeyActive && (
+            <div
+              data-testid="map-key-crisis"
+              className={cn('flex flex-col gap-2', (isAlertsOn || isWeatherOn) && KEY_BLOCK_DIVIDER)}
+            >
+              <span
+                className="font-semibold"
+                style={{ color: eventAccentColor }}
+              >
+                {isCrisisTrending
+                  ? isBn
+                    ? 'আলোচিত ঘটনা ভিউ'
+                    : 'Trending Event View'
+                  : isBn
+                    ? 'সংকট মানচিত্র ভিউ'
+                    : 'Crisis Map View'}
+              </span>
+
+              {eventMapView === 'heatmap' ? (
+                <div className="flex flex-col gap-2">
+                  <div className="flex flex-col gap-1">
+                    <div
+                      aria-hidden="true"
+                      className="h-2.5 w-full rounded-full border border-slate-900/15 dark:border-white/15"
+                      style={{
+                        background: isCrisisTrending
+                          ? theme === 'light'
+                            ? 'linear-gradient(90deg, rgba(147,197,253,0.45), #3b82f6, #1e40af, #0f172a)'
+                            : 'linear-gradient(90deg, rgba(56,189,248,0.45), #3b82f6, #818cf8, #f8fafc)'
+                          : theme === 'light'
+                            ? 'linear-gradient(90deg, rgba(253,186,116,0.5), #f97316, #dc2626, #7f1d1d)'
+                            : 'linear-gradient(90deg, rgba(249,115,22,0.5), #ef4444, #facc15, #fffbeb)',
+                      }}
+                    />
+                    <div className="flex justify-between text-[10px] font-medium text-[var(--hud-text-muted)]">
+                      <span>{isBn ? 'কম' : 'Low'}</span>
+                      <span>{isBn ? 'সর্বোচ্চ' : 'Peak'}</span>
+                    </div>
+                  </div>
+                  <KeyRow
+                    icon={
+                      <span className="inline-flex h-4 w-5 items-center justify-center rounded-full border border-[var(--hud-border)] bg-[var(--hud-solid)] shadow-xs">
+                        <span
+                          className="h-2 w-2 rounded-full"
+                          style={{ backgroundColor: isCrisisTrending ? '#2563eb' : '#ef4444' }}
+                        />
+                      </span>
+                    }
+                  >
+                    {isBn ? 'গুরুত্বপূর্ণ মাইলফলক কলআউট' : 'Milestone callout'}
+                  </KeyRow>
+                  <p className="text-[11px] leading-snug text-[var(--hud-text-muted)]">
+                    {isBn
+                      ? 'জুম করলে এলাকাভিত্তিক পিল স্বয়ংক্রিয়ভাবে দেখা যাবে।'
+                      : 'Zoom in to dissolve into locality capsules.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  <KeyRow
+                    icon={
+                      <span className="inline-flex h-4 items-center gap-0.5 rounded-full border border-[var(--hud-border)] bg-[var(--hud-solid)] px-1 shadow-xs">
+                        <span
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{ backgroundColor: isCrisisTrending ? '#2563eb' : '#dc2626' }}
+                        />
+                        <span className="h-1 w-2 rounded-xs bg-[var(--hud-text-muted)]/70" />
+                      </span>
+                    }
+                  >
+                    {isBn ? 'এলাকা পিল (আপডেট ও বৃদ্ধি)' : 'Cluster pill (count & surge)'}
+                  </KeyRow>
+                  <KeyRow
+                    icon={
+                      <span
+                        className="inline-flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold text-white"
+                        style={{
+                          backgroundColor: isCrisisTrending ? '#2563eb' : '#dc2626',
+                          border: `1.5px solid ${pinRim}`,
+                        }}
+                      >
+                        {formatNumber(4, language)}
+                      </span>
+                    }
+                  >
+                    {isBn ? 'ছোট গুচ্ছ / একক আপডেট' : 'Quiet badge / single pip'}
+                  </KeyRow>
+                  <KeyRow
+                    icon={
+                      <span className="relative inline-flex h-3.5 w-3.5 items-center justify-center">
+                        <span className="h-3.5 w-3.5 rounded-full border border-amber-400 bg-amber-400/25" />
+                        <span className="absolute h-2 w-2 rounded-full bg-amber-400" />
+                      </span>
+                    }
+                  >
+                    {isBn ? 'সর্বশেষ / নির্বাচিত ধাপ' : 'Latest / selected step'}
+                  </KeyRow>
+                  <KeyRow
+                    icon={
+                      <svg viewBox="0 0 24 12" width="22" height="12" aria-hidden="true">
+                        <path
+                          d="M2 10 Q12 1 22 6"
+                          fill="none"
+                          stroke={isCrisisTrending ? '#0284c7' : '#ea580c'}
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                        />
+                        <circle cx="20" cy="5.2" r="2" fill="#fbbf24" />
+                      </svg>
+                    }
+                  >
+                    {isBn ? 'বিস্তারের ধারা (কমেট প্রবাহ)' : 'Spread corridor (comet flow)'}
+                  </KeyRow>
+                  <div className="flex flex-col gap-1 border-t border-[var(--hud-border)] pt-2">
+                    <div className="flex gap-0.5" aria-hidden="true">
+                      {(isCrisisTrending
+                        ? theme === 'light'
+                          ? ['#dbeafe', '#93c5fd', '#60a5fa', '#2563eb', '#1e3a8a']
+                          : ['#172554', '#1e3a8a', '#1d4ed8', '#2563eb', '#3b82f6']
+                        : theme === 'light'
+                          ? ['#fee2e2', '#fca5a5', '#f87171', '#dc2626', '#7f1d1d']
+                          : ['#2a0f18', '#5c141d', '#8c1a20', '#b91c1c', '#dc2626']
+                      ).map((color) => (
+                        <span
+                          key={color}
+                          className="h-2 flex-1 rounded-[2px]"
+                          style={{ backgroundColor: color }}
+                        />
+                      ))}
+                    </div>
+                    <div className="flex justify-between text-[10px] font-medium text-[var(--hud-text-muted)]">
+                      <span>{isBn ? 'কম' : 'Low'}</span>
+                      <span>{isBn ? 'মূল কেন্দ্র' : 'Epicenter'}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Classic Event Story Mode key (small events with numbered step trail) */}
+          {isNewsOn && activeDevelopingEventId !== null && !isCrisisKeyActive && (
+            <div
+              data-testid="map-key-event-classic"
+              className={cn('flex flex-col gap-1.5', (isAlertsOn || isWeatherOn) && KEY_BLOCK_DIVIDER)}
+            >
+              <span
+                className="font-semibold"
+                style={{ color: eventAccentColor }}
+              >
+                {isCrisisTrending
+                  ? isBn
+                    ? 'আলোচিত ঘটনা টাইমলাইন'
+                    : 'Trending Event Timeline'
+                  : isBn
+                    ? 'চলমান ঘটনা টাইমলাইন'
+                    : 'Event Story Timeline'}
+              </span>
+              <KeyRow
+                icon={
+                  <span
+                    className="inline-flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold text-white"
+                    style={{
+                      backgroundColor: isCrisisTrending ? '#2563eb' : '#dc2626',
+                      border: `1.5px solid ${pinRim}`,
+                    }}
+                  >
+                    {formatNumber(1, language)}
+                  </span>
+                }
+              >
+                {isBn ? 'ধারাবাহিক ঘটনার ধাপ' : 'Numbered event step'}
+              </KeyRow>
+              <KeyRow
+                icon={
+                  <svg viewBox="0 0 24 12" width="22" height="12" aria-hidden="true">
+                    <line
+                      x1="2"
+                      y1="6"
+                      x2="22"
+                      y2="6"
+                      stroke={isCrisisTrending ? '#2563eb' : '#dc2626'}
+                      strokeWidth="2"
+                      strokeDasharray="3 3"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                }
+              >
+                {isBn ? 'ঘটনার গতিপথ' : 'Event trajectory'}
+              </KeyRow>
+              <KeyRow
+                icon={
+                  <span
+                    className="inline-block h-3.5 w-3.5 rounded-[3px]"
+                    style={{
+                      backgroundColor: isCrisisTrending
+                        ? 'rgba(37,99,235,0.28)'
+                        : 'rgba(220,38,38,0.28)',
+                      border: `1.5px solid ${isCrisisTrending ? '#2563eb' : '#dc2626'}`,
+                    }}
+                  />
+                }
+              >
+                {isBn ? 'প্রভাবিত জেলা' : 'Affected district'}
+              </KeyRow>
+            </div>
+          )}
+
           {/* News key (only in the News lens): Broadsheet Ink pin anatomy + 9 category icons */}
-          {isNewsOn && (
+          {isNewsOn && activeDevelopingEventId === null && (
             <div
               data-testid="map-key-news"
               className={cn('flex flex-col gap-2', (isAlertsOn || isWeatherOn) && KEY_BLOCK_DIVIDER)}

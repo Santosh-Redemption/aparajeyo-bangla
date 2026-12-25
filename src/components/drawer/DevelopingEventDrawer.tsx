@@ -22,6 +22,7 @@ import {
 } from '@/features/news';
 import { getPortalClusterUrl, getPortalEventUrl } from '@/services/newsClient';
 import { renderSummaryWithCitations, safeHttpUrl } from '@/lib/newsCitations';
+import { districtPcodeToSlug } from '@/lib/districtPcodes';
 import { NewsCategoryIcon } from '@/components/news/NewsCategoryIcon';
 import { formatNumber, reportedByLabel, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
@@ -246,12 +247,17 @@ export function DevelopingEventDrawer({
   const developingEvents = useMapStore((s) => s.developingEvents);
   const selectedEventBstDate = useMapStore((s) => s.selectedEventBstDate);
   const selectedEventStepId = useMapStore((s) => s.selectedEventStepId);
+  const eventLocationFilter = useMapStore((s) => s.eventLocationFilter);
+  const eventCategoryFilter = useMapStore((s) => s.eventCategoryFilter);
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
 
   const enterDevelopingEvent = useMapStore((s) => s.enterDevelopingEvent);
   const exitDevelopingEvent = useMapStore((s) => s.exitDevelopingEvent);
   const selectEventStep = useMapStore((s) => s.selectEventStep);
+  const setEventLocationFilter = useMapStore((s) => s.setEventLocationFilter);
+  const setEventCategoryFilter = useMapStore((s) => s.setEventCategoryFilter);
+  const setHoveredEventDistrictSlug = useMapStore((s) => s.setHoveredEventDistrictSlug);
 
   const isOpen = activeDevelopingEventId !== null;
   const isDark = theme === 'dark';
@@ -290,16 +296,42 @@ export function DevelopingEventDrawer({
 
   const headerData = detail ?? fallbackSummary;
 
-  const visibleSteps = useMemo(() => {
+  const dayAndLocationSteps = useMemo(() => {
     if (!detail) return [];
+    const allowedIds = eventLocationFilter ? new Set(eventLocationFilter.clusterIds) : null;
     return detail.developments
-      .filter((d) => selectedEventBstDate === null || d.bst_date === selectedEventBstDate)
+      .filter((d) => {
+        if (selectedEventBstDate !== null && d.bst_date !== selectedEventBstDate) return false;
+        if (allowedIds && !allowedIds.has(d.cluster.id)) return false;
+        return true;
+      })
       .slice()
       .sort((a, b) => a.step_no - b.step_no);
-  }, [detail, selectedEventBstDate]);
+  }, [detail, selectedEventBstDate, eventLocationFilter]);
+
+  const categoryChips = useMemo(() => {
+    if (dayAndLocationSteps.length <= 5 && eventCategoryFilter === null) return [];
+    const counts = new Map<string, number>();
+    for (const step of dayAndLocationSteps) {
+      counts.set(step.cluster.category, (counts.get(step.cluster.category) ?? 0) + 1);
+    }
+    if (counts.size <= 1 && eventCategoryFilter === null) return [];
+    const top = Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4);
+    if (eventCategoryFilter && !top.some(([cat]) => cat === eventCategoryFilter)) {
+      top.push([eventCategoryFilter, counts.get(eventCategoryFilter) ?? 0]);
+    }
+    return top;
+  }, [dayAndLocationSteps, eventCategoryFilter]);
+
+  const visibleSteps = useMemo(() => {
+    if (!eventCategoryFilter) return dayAndLocationSteps;
+    return dayAndLocationSteps.filter((d) => d.cluster.category === eventCategoryFilter);
+  }, [dayAndLocationSteps, eventCategoryFilter]);
 
   // How far back the timeline reaches, kept per event and day so switching starts over
-  const pageKey = `${activeDevelopingEventId}|${selectedEventBstDate}`;
+  const pageKey = `${activeDevelopingEventId}|${selectedEventBstDate}|${eventLocationFilter?.labelEn ?? ''}|${eventCategoryFilter ?? ''}`;
   const [page, setPage] = useState({ key: pageKey, count: EVENT_PAGE_SIZE });
   const { shown: shownSteps, hiddenCount } = paginateEventSteps(
     visibleSteps,
@@ -424,6 +456,30 @@ export function DevelopingEventDrawer({
             </a>
           </div>
         )}
+
+        {eventLocationFilter && (
+          <div className="flex flex-wrap gap-1.5 pt-0.5">
+            <span
+              data-testid="event-location-filter-chip"
+              className={cn(
+                'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold',
+                isDark
+                  ? 'border-amber-400/50 bg-amber-400/10 text-amber-200'
+                  : 'border-amber-500/60 bg-amber-50 text-amber-900'
+              )}
+            >
+              <span>{isBn ? eventLocationFilter.labelBn : eventLocationFilter.labelEn}</span>
+              <button
+                type="button"
+                aria-label={isBn ? 'অবস্থান ফিল্টার মুছুন' : 'Clear location filter'}
+                onClick={() => setEventLocationFilter(null)}
+                className="cursor-pointer rounded-full p-0.5 hover:bg-black/10 dark:hover:bg-white/10"
+              >
+                <X size={11} aria-hidden="true" />
+              </button>
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Scrollable Body: Situation So Far + Chronological Step List */}
@@ -464,6 +520,63 @@ export function DevelopingEventDrawer({
               </span>
             )}
           </div>
+
+          {categoryChips.length > 0 && (
+            <div
+              data-testid="event-category-chips"
+              className="mb-2.5 flex flex-wrap gap-1.5"
+            >
+              <button
+                type="button"
+                onClick={() => setEventCategoryFilter(null)}
+                className={cn(
+                  'cursor-pointer rounded-full border px-2 py-0.5 text-[10.5px] font-semibold tabular-nums transition-colors',
+                  eventCategoryFilter === null
+                    ? isDark
+                      ? 'border-slate-100 bg-slate-100 text-slate-950'
+                      : 'border-slate-900 bg-slate-900 text-white'
+                    : isDark
+                      ? 'border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                )}
+              >
+                {isBn
+                  ? `সব (${formatNumber(dayAndLocationSteps.length, 'bn')})`
+                  : `All (${dayAndLocationSteps.length})`}
+              </button>
+              {categoryChips.map(([catKey, count]) => {
+                const meta =
+                  NEWS_CATEGORY_STYLE[catKey as keyof typeof NEWS_CATEGORY_STYLE] ??
+                  NEWS_CATEGORY_STYLE.other;
+                const active = eventCategoryFilter === catKey;
+                return (
+                  <button
+                    key={catKey}
+                    type="button"
+                    onClick={() =>
+                      setEventCategoryFilter(
+                        active ? null : (catKey as typeof eventCategoryFilter)
+                      )
+                    }
+                    className={cn(
+                      'cursor-pointer rounded-full border px-2 py-0.5 text-[10.5px] font-semibold tabular-nums transition-colors',
+                      active
+                        ? isDark
+                          ? 'border-slate-100 bg-slate-100 text-slate-950'
+                          : 'border-slate-900 bg-slate-900 text-white'
+                        : isDark
+                          ? 'border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    )}
+                  >
+                    {isBn
+                      ? `${meta.label_bn} (${formatNumber(count, 'bn')})`
+                      : `${meta.label_en} (${count})`}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {!detail && (
             <div className="space-y-2">
@@ -539,6 +652,10 @@ export function DevelopingEventDrawer({
                   <li
                     key={cluster.id}
                     data-testid={`event-step-row-${cluster.id}`}
+                    onMouseEnter={() =>
+                      setHoveredEventDistrictSlug(districtPcodeToSlug(cluster.district_id))
+                    }
+                    onMouseLeave={() => setHoveredEventDistrictSlug(null)}
                     className={cn(
                       'rounded-xl border p-3 transition-colors duration-[var(--motion-fast)]',
                       // Rows off screen skip layout and paint; the size is a collapsed row's

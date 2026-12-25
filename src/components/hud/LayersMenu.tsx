@@ -8,7 +8,7 @@ import {
   getVisibleOverlays,
   type MapRegistryEntry,
 } from '@/features/map/registry';
-import { useMapStore } from '@/store/useMapStore';
+import { useMapStore, type DevelopingEventMapView } from '@/store/useMapStore';
 import { TOTAL_DISTRICTS, useProgressionStore } from '@/store/useProgressionStore';
 import { getNationalPriorityIssues } from '@/services/dataService';
 import { getNewsService } from '@/services/newsClient';
@@ -21,6 +21,7 @@ import {
 import { formatNumber, t } from '@/i18n/map';
 import { cn } from '@/lib/utils';
 import DevelopingEventsSection, { useActiveDevelopingEvents } from './DevelopingEventsSection';
+import { shouldUseCrisisClusterMode } from '@/components/map/crisisLayout';
 import MapKeyV2 from './MapKeyV2';
 import { countActiveFilters, resolveLayersButtonIndicator } from './lensFilters';
 import { countActiveAlerts, formatAlertCountLabel } from '@/lib/alertCounts';
@@ -75,6 +76,19 @@ export default function LayersMenu({
   const exploredCount = useProgressionStore(
     (s) => Object.keys(s.visitedDistricts).length
   );
+  const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
+  const activeDevelopingEventDetail = useMapStore((s) => s.activeDevelopingEventDetail);
+  const selectedEventBstDate = useMapStore((s) => s.selectedEventBstDate);
+  const eventMapView = useMapStore((s) => s.eventMapView);
+  const eventShowFlowArcs = useMapStore((s) => s.eventShowFlowArcs);
+  const eventShowDistrictHeat = useMapStore((s) => s.eventShowDistrictHeat);
+  const eventShowMilestones = useMapStore((s) => s.eventShowMilestones);
+  const eventAutoDissolveHeatmap = useMapStore((s) => s.eventAutoDissolveHeatmap);
+  const setEventMapView = useMapStore((s) => s.setEventMapView);
+  const setEventShowFlowArcs = useMapStore((s) => s.setEventShowFlowArcs);
+  const setEventShowDistrictHeat = useMapStore((s) => s.setEventShowDistrictHeat);
+  const setEventShowMilestones = useMapStore((s) => s.setEventShowMilestones);
+  const setEventAutoDissolveHeatmap = useMapStore((s) => s.setEventAutoDissolveHeatmap);
 
   const hasLiveNewsApi = getNewsService() !== null;
   const alertsStatus = providedAlertsStatus ?? getDataStatus('alerts');
@@ -369,6 +383,102 @@ export default function LayersMenu({
               }}
             />
           </>
+        )}
+
+        {activeDevelopingEventId !== null &&
+          shouldUseCrisisClusterMode(
+            activeDevelopingEventDetail,
+            selectedEventBstDate,
+            eventMapView
+          ) && (
+          <div
+            data-testid="layers-crisis-controls"
+            className="flex flex-col gap-1.5 rounded-xl border border-[var(--hud-border)] bg-slate-900/4 p-2 dark:bg-white/5"
+          >
+            <span className="px-1 text-[11px] font-semibold text-[var(--hud-text-muted)]">
+              {language === 'bn' ? 'সংকট মানচিত্র ভিউ' : 'Crisis Map View'}
+            </span>
+            <SegmentedControl<DevelopingEventMapView>
+              data-testid="layers-crisis-view"
+              aria-label={language === 'bn' ? 'সংকট মানচিত্র ভিউ' : 'Crisis Map View'}
+              options={[
+                {
+                  value: 'heatmap',
+                  label: language === 'bn' ? 'হিটম্যাপ' : 'Heatmap',
+                  testId: 'crisis-view-heatmap',
+                },
+                {
+                  value: 'editorial',
+                  label: language === 'bn' ? 'এডিটোরিয়াল' : 'Editorial',
+                  testId: 'crisis-view-editorial',
+                },
+              ]}
+              value={eventMapView}
+              onChange={setEventMapView}
+              fullWidth
+              className="shadow-none"
+            />
+            <p className="px-1 text-[11px] leading-snug text-[var(--hud-text-muted)]">
+              {eventMapView === 'editorial'
+                ? language === 'bn'
+                  ? 'ওভারল্যাপ-মুক্ত ক্যাপসুল, লাইভ স্প্রেড ফ্লো ও ট্রেন্ড বার।'
+                  : 'Zero-overlap capsules with live spread flow and trend bars.'
+                : language === 'bn'
+                  ? 'হিটম্যাপ ও মূল মাইলস্টোন। জুম করলে ক্যাপসুল খুলবে।'
+                  : 'Density heatmap with key milestones. Zoom in to inspect pills.'}
+            </p>
+            {eventMapView === 'editorial' ? (
+              <>
+                <Switch
+                  data-testid="crisis-opt-flow"
+                  checked={eventShowFlowArcs}
+                  onCheckedChange={setEventShowFlowArcs}
+                  className="w-full px-1 text-xs"
+                  label={
+                    <span className="truncate font-medium text-[var(--hud-text)]">
+                      {language === 'bn' ? 'লাইভ স্প্রেড ফ্লো' : 'Live spread flow'}
+                    </span>
+                  }
+                />
+                <Switch
+                  data-testid="crisis-opt-district-heat"
+                  checked={eventShowDistrictHeat}
+                  onCheckedChange={setEventShowDistrictHeat}
+                  className="w-full px-1 text-xs"
+                  label={
+                    <span className="truncate font-medium text-[var(--hud-text)]">
+                      {language === 'bn' ? 'জেলা ঘনত্ব রঙ' : 'District density tint'}
+                    </span>
+                  }
+                />
+              </>
+            ) : (
+              <>
+                <Switch
+                  data-testid="crisis-opt-milestones"
+                  checked={eventShowMilestones}
+                  onCheckedChange={setEventShowMilestones}
+                  className="w-full px-1 text-xs"
+                  label={
+                    <span className="truncate font-medium text-[var(--hud-text)]">
+                      {language === 'bn' ? 'মূল মাইলস্টোন' : 'Key milestones'}
+                    </span>
+                  }
+                />
+                <Switch
+                  data-testid="crisis-opt-dissolve"
+                  checked={eventAutoDissolveHeatmap}
+                  onCheckedChange={setEventAutoDissolveHeatmap}
+                  className="w-full px-1 text-xs"
+                  label={
+                    <span className="truncate font-medium text-[var(--hud-text)]">
+                      {language === 'bn' ? 'জুম করলে এডিটোরিয়াল পিল' : 'Zoom to Editorial pills'}
+                    </span>
+                  }
+                />
+              </>
+            )}
+          </div>
         )}
 
         {/* Contextual: renders nothing, divider included, when no active layer needs a key */}

@@ -5,6 +5,7 @@ import { EMPTY_GEOJSON, type MapLayerContext } from './types';
 
 export const DEVELOPING_EVENT_PINS_SOURCE_ID = 'developing-event-pins';
 export const DEVELOPING_EVENT_TRAJECTORY_SOURCE_ID = 'developing-event-trajectory';
+export const DEVELOPING_EVENT_HEATMAP_LAYER_ID = 'developing-event-heatmap';
 
 export const DEVELOPING_EVENT_DISTRICT_LAYER_IDS = [
   'districts-event-affected-fill',
@@ -12,6 +13,7 @@ export const DEVELOPING_EVENT_DISTRICT_LAYER_IDS = [
 ] as const;
 
 export const DEVELOPING_EVENT_LAYER_IDS = [
+  DEVELOPING_EVENT_HEATMAP_LAYER_ID,
   'developing-event-trajectory-line',
   'developing-event-pins-halo',
   'developing-event-pins-circle',
@@ -148,6 +150,134 @@ export function getDevelopingEventAccentColor(
   return theme === 'dark' ? '#f87171' : '#dc2626';
 }
 
+/**
+ * 5-step graduated district choropleth color expression scaled by update count.
+ * Always falls back to a plain color string when there are no counted districts
+ * (MapLibre rejects a `match` expression with zero label/output pairs).
+ */
+export function buildDevelopingEventDistrictFillColorExpression(
+  countsBySlug: Readonly<Record<string, number>> | undefined,
+  tier: DevelopingEventTier | undefined,
+  theme: 'light' | 'dark'
+): string | unknown[] {
+  const accent = getDevelopingEventAccentColor(tier, theme);
+  if (!countsBySlug) return accent;
+
+  const entries = Object.entries(countsBySlug).filter(([, count]) => count > 0);
+  if (entries.length === 0) return accent;
+
+  const isTrend = tier === 'trending';
+  const ramp: readonly string[] = isTrend
+    ? theme === 'light'
+      ? ['#dbeafe', '#93c5fd', '#60a5fa', '#2563eb', '#1e3a8a']
+      : ['#172554', '#1e3a8a', '#1d4ed8', '#2563eb', '#3b82f6']
+    : theme === 'light'
+      ? ['#fee2e2', '#fca5a5', '#f87171', '#dc2626', '#7f1d1d']
+      : ['#2a0f18', '#5c141d', '#8c1a20', '#b91c1c', '#dc2626'];
+
+  const maxCount = Math.max(5, ...entries.map(([, count]) => count));
+  const fallbackColor = isTrend
+    ? theme === 'light'
+      ? '#eff6ff'
+      : '#0f172a'
+    : theme === 'light'
+      ? '#fef2f2'
+      : '#1f0d14';
+
+  const expr: unknown[] = ['match', ['get', 'district_code']];
+  for (const [slug, count] of entries) {
+    const ratio = count / maxCount;
+    const color =
+      ratio <= 0.12
+        ? ramp[0]
+        : ratio <= 0.30
+          ? ramp[1]
+          : ratio <= 0.55
+            ? ramp[2]
+            : ratio <= 0.80
+              ? ramp[3]
+              : ramp[4];
+    expr.push(slug, color);
+  }
+  expr.push(fallbackColor);
+  return expr;
+}
+
+export function buildDevelopingEventDistrictFillOpacityExpression(
+  countsBySlug: Readonly<Record<string, number>> | undefined,
+  showHeat: boolean,
+  isHeatmap: boolean,
+  theme: 'light' | 'dark'
+): number {
+  if (isHeatmap || !showHeat) {
+    return theme === 'dark' ? 0.08 : 0.06;
+  }
+  if (countsBySlug && Object.keys(countsBySlug).length > 0) {
+    return theme === 'dark' ? 0.56 : 0.46;
+  }
+  return theme === 'dark' ? 0.16 : 0.12;
+}
+
+/**
+ * Native MapLibre WebGL heatmap paint tuned for dark/light themes and Crisis/Trending tiers.
+ */
+export function buildDevelopingEventHeatmapPaint(
+  tier: DevelopingEventTier | undefined,
+  theme: 'light' | 'dark',
+  autoDissolve = true
+): Record<string, unknown> {
+  const isTrend = tier === 'trending';
+  const isLight = theme === 'light';
+
+  const colorRamp: unknown[] = isTrend
+    ? isLight
+      ? [
+          'interpolate', ['linear'], ['heatmap-density'],
+          0, 'rgba(147,197,253,0)',
+          0.25, 'rgba(147,197,253,0.45)',
+          0.55, 'rgba(59,130,246,0.68)',
+          0.82, 'rgba(30,64,175,0.82)',
+          1, 'rgba(15,23,42,0.90)',
+        ]
+      : [
+          'interpolate', ['linear'], ['heatmap-density'],
+          0, 'rgba(56,189,248,0)',
+          0.25, 'rgba(56,189,248,0.45)',
+          0.55, 'rgba(59,130,246,0.72)',
+          0.82, 'rgba(129,140,248,0.86)',
+          1, 'rgba(248,250,252,0.94)',
+        ]
+    : isLight
+      ? [
+          'interpolate', ['linear'], ['heatmap-density'],
+          0, 'rgba(253,186,116,0)',
+          0.25, 'rgba(253,186,116,0.48)',
+          0.55, 'rgba(249,115,22,0.72)',
+          0.82, 'rgba(220,38,38,0.86)',
+          1, 'rgba(127,29,29,0.92)',
+        ]
+      : [
+          'interpolate', ['linear'], ['heatmap-density'],
+          0, 'rgba(249,115,22,0)',
+          0.25, 'rgba(249,115,22,0.46)',
+          0.55, 'rgba(239,68,68,0.72)',
+          0.82, 'rgba(250,204,21,0.88)',
+          1, 'rgba(255,251,235,0.95)',
+        ];
+
+  return {
+    'heatmap-weight': ['interpolate', ['linear'], ['coalesce', ['get', 'corroboration_index'], 50], 0, 0.4, 100, 1],
+    'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 5, 0.9, 9, 1.8, 12, 2.2],
+    'heatmap-color': colorRamp,
+    'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 5, 22, 8, 34, 11, 46],
+    'heatmap-opacity': autoDissolve
+      ? ['interpolate', ['linear'], ['zoom'], 8.2, isLight ? 0.84 : 0.90, 9.4, 0]
+      : isLight
+        ? 0.84
+        : 0.90,
+  };
+}
+
 /** District polygon highlight layers for Event Story Mode. */
 export function buildDevelopingEventDistrictLayers(
   ctx: MapLayerContext
@@ -155,6 +285,26 @@ export function buildDevelopingEventDistrictLayers(
   const visibility = ctx.developingEventActive ? 'visible' : 'none';
   const slugs = ctx.developingEventAffectedSlugs ?? [];
   const accent = getDevelopingEventAccentColor(ctx.developingEventTier, ctx.theme);
+  const isHeatmap = Boolean(
+    ctx.developingEventActive &&
+      ctx.developingEventClustered &&
+      ctx.developingEventMapView === 'heatmap'
+  );
+  const showHeat = Boolean(ctx.developingEventClustered && ctx.developingEventShowDistrictHeat !== false);
+  const fillColor =
+    ctx.developingEventClustered && !isHeatmap && showHeat
+      ? buildDevelopingEventDistrictFillColorExpression(
+          ctx.developingEventDistrictCounts,
+          ctx.developingEventTier,
+          ctx.theme
+        )
+      : accent;
+  const fillOpacity = buildDevelopingEventDistrictFillOpacityExpression(
+    ctx.developingEventClustered ? ctx.developingEventDistrictCounts : undefined,
+    ctx.developingEventClustered ? showHeat : true,
+    isHeatmap,
+    ctx.theme
+  );
   const filter: unknown[] = ['in', ['get', 'district_code'], ['literal', slugs]];
 
   return [
@@ -165,8 +315,8 @@ export function buildDevelopingEventDistrictLayers(
       filter: filter as never,
       layout: { visibility },
       paint: {
-        'fill-color': accent,
-        'fill-opacity': ctx.theme === 'dark' ? 0.16 : 0.12,
+        'fill-color': fillColor as never,
+        'fill-opacity': fillOpacity,
       },
     } as LayerSpecification,
     {
@@ -177,17 +327,21 @@ export function buildDevelopingEventDistrictLayers(
       layout: { visibility },
       paint: {
         'line-color': accent,
-        'line-width': 2,
-        'line-opacity': 0.85,
+        'line-width': 1.6,
+        'line-opacity': isHeatmap ? 0.35 : 0.72,
       },
     } as LayerSpecification,
   ];
 }
 
-/** Trajectory + numbered step markers for Contract v2.5 Event Story Mode. */
+/** Heatmap + trajectory + numbered step markers for Contract v2.5 Event Story Mode. */
 export function buildDevelopingEventLayers(ctx: MapLayerContext): LayerSpecification[] {
   const isDark = ctx.theme === 'dark';
-  const visibility = ctx.developingEventActive ? 'visible' : 'none';
+  const eventActive = Boolean(ctx.developingEventActive);
+  const isClustered = eventActive && Boolean(ctx.developingEventClustered);
+  const isHeatmap = isClustered && ctx.developingEventMapView === 'heatmap';
+  const classicVisibility = eventActive && !isClustered ? 'visible' : 'none';
+  const heatmapVisibility = isHeatmap ? 'visible' : 'none';
   const accent = getDevelopingEventAccentColor(ctx.developingEventTier, ctx.theme);
 
   const labelField =
@@ -197,11 +351,22 @@ export function buildDevelopingEventLayers(ctx: MapLayerContext): LayerSpecifica
 
   return [
     {
+      id: DEVELOPING_EVENT_HEATMAP_LAYER_ID,
+      type: 'heatmap',
+      source: DEVELOPING_EVENT_PINS_SOURCE_ID,
+      layout: { visibility: heatmapVisibility },
+      paint: buildDevelopingEventHeatmapPaint(
+        ctx.developingEventTier,
+        ctx.theme,
+        ctx.developingEventAutoDissolveHeatmap ?? true
+      ) as never,
+    } as LayerSpecification,
+    {
       id: 'developing-event-trajectory-line',
       type: 'line',
       source: DEVELOPING_EVENT_TRAJECTORY_SOURCE_ID,
       layout: {
-        visibility,
+        visibility: classicVisibility,
         'line-cap': 'round',
         'line-join': 'round',
       },
@@ -216,7 +381,7 @@ export function buildDevelopingEventLayers(ctx: MapLayerContext): LayerSpecifica
       id: 'developing-event-pins-halo',
       type: 'circle',
       source: DEVELOPING_EVENT_PINS_SOURCE_ID,
-      layout: { visibility },
+      layout: { visibility: classicVisibility },
       paint: {
         'circle-radius': [
           'case',
@@ -248,7 +413,7 @@ export function buildDevelopingEventLayers(ctx: MapLayerContext): LayerSpecifica
       id: 'developing-event-pins-circle',
       type: 'circle',
       source: DEVELOPING_EVENT_PINS_SOURCE_ID,
-      layout: { visibility },
+      layout: { visibility: classicVisibility },
       paint: {
         'circle-radius': [
           'case',
@@ -279,7 +444,7 @@ export function buildDevelopingEventLayers(ctx: MapLayerContext): LayerSpecifica
       type: 'symbol',
       source: DEVELOPING_EVENT_PINS_SOURCE_ID,
       layout: {
-        visibility,
+        visibility: classicVisibility,
         'text-field': ['get', 'step_label'],
         'text-font': ['Open Sans Bold'],
         'text-size': 12,
@@ -296,7 +461,7 @@ export function buildDevelopingEventLayers(ctx: MapLayerContext): LayerSpecifica
       source: DEVELOPING_EVENT_PINS_SOURCE_ID,
       minzoom: 9,
       layout: {
-        visibility,
+        visibility: classicVisibility,
         'text-field': labelField as never,
         'text-font': ['Open Sans Regular'],
         'text-size': 11,

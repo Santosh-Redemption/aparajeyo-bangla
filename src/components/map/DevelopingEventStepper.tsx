@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useMemo } from 'react';
-import { CalendarDays, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo } from 'react';
+import { CalendarDays, Pause, Play, X } from 'lucide-react';
 import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { ScrollRail } from '@/components/hud/primitives';
 import { cn } from '@/lib/utils';
+import { CRISIS_CLUSTER_THRESHOLD, getLocalizedEventSteps } from './crisisLayout';
 
 export function formatShortBstDate(bstDate: string, lang: 'en' | 'bn'): string {
   const parts = bstDate.split('-').map(Number);
@@ -32,24 +33,102 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
   const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
   const detail = useMapStore((s) => s.activeDevelopingEventDetail);
   const selectedEventBstDate = useMapStore((s) => s.selectedEventBstDate);
+  const eventReplayPlaying = useMapStore((s) => s.eventReplayPlaying);
   const language = useMapStore((s) => s.language);
   const theme = useMapStore((s) => s.theme);
   const setEventDayFilter = useMapStore((s) => s.setEventDayFilter);
+  const setEventReplayPlaying = useMapStore((s) => s.setEventReplayPlaying);
   const exitDevelopingEvent = useMapStore((s) => s.exitDevelopingEvent);
 
   const dayEntries = useMemo(() => {
     if (!detail) return [];
-    const byDate = new Map<string, number>();
+    const byDate = new Map<string, { dayNumber: number; count: number }>();
     for (const item of detail.developments) {
       const existing = byDate.get(item.bst_date);
-      if (existing === undefined || item.day_number < existing) {
-        byDate.set(item.bst_date, item.day_number);
+      if (!existing) {
+        byDate.set(item.bst_date, { dayNumber: item.day_number, count: 1 });
+      } else {
+        existing.count += 1;
+        if (item.day_number < existing.dayNumber) {
+          existing.dayNumber = item.day_number;
+        }
       }
     }
     return Array.from(byDate.entries())
       .sort(([dateA], [dateB]) => dateA.localeCompare(dateB))
-      .map(([bstDate, dayNumber]) => ({ bstDate, dayNumber }));
+      .map(([bstDate, meta]) => ({ bstDate, dayNumber: meta.dayNumber, count: meta.count }));
   }, [detail]);
+
+  const maxDayCount = useMemo(
+    () => Math.max(1, ...dayEntries.map((e) => e.count)),
+    [dayEntries]
+  );
+
+  useEffect(() => {
+    if (!eventReplayPlaying || dayEntries.length < 2) return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = window.setInterval(() => {
+      const current = useMapStore.getState().selectedEventBstDate;
+      if (current === null) {
+        setEventDayFilter(dayEntries[0].bstDate);
+        return;
+      }
+      const idx = dayEntries.findIndex((d) => d.bstDate === current);
+      if (idx === -1 || idx >= dayEntries.length - 1) {
+        setEventReplayPlaying(false);
+      } else {
+        setEventDayFilter(dayEntries[idx + 1].bstDate);
+      }
+    }, reduced ? 2400 : 1800);
+    return () => window.clearInterval(timer);
+  }, [eventReplayPlaying, dayEntries, setEventDayFilter, setEventReplayPlaying]);
+
+  const toggleReplay = useCallback(() => {
+    const state = useMapStore.getState();
+    if (state.eventReplayPlaying) {
+      setEventReplayPlaying(false);
+      return;
+    }
+    if (
+      dayEntries.length > 0 &&
+      (state.selectedEventBstDate === null ||
+        state.selectedEventBstDate === dayEntries[dayEntries.length - 1].bstDate)
+    ) {
+      setEventDayFilter(dayEntries[0].bstDate);
+    }
+    setEventReplayPlaying(true);
+  }, [dayEntries, setEventDayFilter, setEventReplayPlaying]);
+
+  useEffect(() => {
+    if (lens !== 'news' || activeDevelopingEventId === null || dayEntries.length <= 1) {
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat || e.key !== ' ' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.matches('input, textarea, select') ||
+          target.isContentEditable ||
+          target.closest(
+            'button, a, [role="button"], [role="switch"], [data-testid="developing-event-drawer"], [role="dialog"], aside'
+          ))
+      ) {
+        return;
+      }
+      e.preventDefault();
+      toggleReplay();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lens, activeDevelopingEventId, dayEntries.length, toggleReplay]);
+
+  const showSparkbars = useMemo(
+    () => getLocalizedEventSteps(detail, null).length > CRISIS_CLUSTER_THRESHOLD,
+    [detail]
+  );
 
   if (lens !== 'news' || activeDevelopingEventId === null) {
     return null;
@@ -75,6 +154,37 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
       >
         {/* -my-1 cancels the rail padding so the card height is unchanged */}
         <ScrollRail className="-my-1 min-w-0 flex-1 gap-1.5">
+          {dayEntries.length > 1 && (
+            <button
+              type="button"
+              data-testid="event-replay-toggle"
+              aria-pressed={eventReplayPlaying}
+              aria-label={
+                eventReplayPlaying
+                  ? isBn
+                    ? 'রিপ্লে থামান'
+                    : 'Pause replay'
+                  : isBn
+                    ? 'দিনভিত্তিক রিপ্লে চালান'
+                    : 'Play day-by-day replay'
+              }
+              onClick={toggleReplay}
+              className={cn(
+                'inline-flex shrink-0 items-center justify-center gap-1 rounded-[8px] px-2 py-1 text-xs font-bold text-white cursor-pointer transition-colors',
+                inColumn && 'min-h-11 min-w-11',
+                detail?.sensitivity_tier === 'trending'
+                  ? 'bg-blue-600 hover:bg-blue-700'
+                  : 'bg-red-600 hover:bg-red-700'
+              )}
+            >
+              {eventReplayPlaying ? (
+                <Pause size={12} aria-hidden="true" />
+              ) : (
+                <Play size={12} aria-hidden="true" />
+              )}
+            </button>
+          )}
+
           <CalendarDays
             size={14}
             className="shrink-0 text-[var(--hud-text-muted)]"
@@ -86,7 +196,10 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
             data-testid="event-day-all"
             aria-pressed={selectedEventBstDate === null}
             data-rail-active={selectedEventBstDate === null}
-            onClick={() => setEventDayFilter(null)}
+            onClick={() => {
+              setEventReplayPlaying(false);
+              setEventDayFilter(null);
+            }}
             className={cn(
               'shrink-0 rounded-[8px] border px-2.5 py-1 text-xs font-semibold tabular-nums transition-colors duration-[var(--motion-fast)] cursor-pointer',
               inColumn && 'min-h-11 min-w-11 text-sm',
@@ -104,9 +217,10 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
               : `All Days (${totalCount})`}
           </button>
 
-          {dayEntries.map(({ bstDate, dayNumber }) => {
+          {dayEntries.map(({ bstDate, dayNumber, count }) => {
             const active = selectedEventBstDate === bstDate;
             const dateLabel = formatShortBstDate(bstDate, language);
+            const barPct = Math.max(14, Math.round((count / maxDayCount) * 100));
             return (
               <button
                 key={bstDate}
@@ -114,9 +228,13 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
                 data-testid={`event-day-${bstDate}`}
                 aria-pressed={active}
                 data-rail-active={active}
-                onClick={() => setEventDayFilter(bstDate)}
+                onClick={() => {
+                  setEventReplayPlaying(false);
+                  setEventDayFilter(bstDate);
+                }}
                 className={cn(
-                  'shrink-0 rounded-[8px] border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors duration-[var(--motion-fast)] cursor-pointer',
+                  'relative shrink-0 rounded-[8px] border px-2.5 text-xs font-medium tabular-nums transition-colors duration-[var(--motion-fast)] cursor-pointer',
+                  showSparkbars ? 'pt-1 pb-2' : 'py-1',
                   inColumn && 'min-h-11 text-sm',
                   active
                     ? isDark
@@ -127,9 +245,27 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
                       : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                 )}
               >
-                {isBn
-                  ? `দিন ${formatNumber(dayNumber, 'bn')} · ${dateLabel}`
-                  : `Day ${dayNumber} · ${dateLabel}`}
+                <span>
+                  {isBn
+                    ? `দিন ${formatNumber(dayNumber, 'bn')} · ${dateLabel}`
+                    : `Day ${dayNumber} · ${dateLabel}`}
+                </span>
+                {showSparkbars && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-2 bottom-0.5 h-[3px] overflow-hidden rounded-full bg-slate-400/25"
+                  >
+                    <span
+                      className={cn(
+                        'block h-full rounded-full',
+                        detail?.sensitivity_tier === 'trending'
+                          ? 'bg-blue-500'
+                          : 'bg-red-500'
+                      )}
+                      style={{ width: `${barPct}%` }}
+                    />
+                  </span>
+                )}
               </button>
             );
           })}

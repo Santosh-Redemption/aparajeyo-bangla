@@ -131,13 +131,18 @@ export function useDevelopingEventLayer({
         viewportHeight,
       });
 
+      const reducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
       try {
         // Without `absolutePadding` the fit adds `padding` to what the open drawer already set
         map.fitBounds(bounds, {
           padding,
           absolutePadding: true,
           maxZoom: 11.5,
-          duration: 700,
+          duration: reducedMotion ? 0 : 700,
         });
       } catch {
         // Ignore if map is tearing down

@@ -57,6 +57,15 @@ export const STORAGE_KEY_LANG = 'ab.lang';
 
 export type MapLens = 'map' | 'food' | 'news' | 'travel';
 
+export type DevelopingEventMapView = 'editorial' | 'heatmap';
+
+export interface DevelopingEventLocationFilter {
+  labelEn: string;
+  labelBn: string;
+  clusterIds: string[];
+  districtSlug: string | null;
+}
+
 export interface MapOverlays {
   alerts: boolean;
   weather?: boolean;
@@ -284,6 +293,15 @@ export interface MapState {
   activeDevelopingEventDetail: DevelopingEventDetail | null;
   selectedEventBstDate: string | null;
   selectedEventStepId: string | null;
+  eventMapView: DevelopingEventMapView;
+  eventShowFlowArcs: boolean;
+  eventShowDistrictHeat: boolean;
+  eventShowMilestones: boolean;
+  eventAutoDissolveHeatmap: boolean;
+  eventLocationFilter: DevelopingEventLocationFilter | null;
+  eventCategoryFilter: ContractNewsCategory | null;
+  hoveredEventDistrictSlug: string | null;
+  eventReplayPlaying: boolean;
 
   // Weather overlay state (Phase 3)
   weatherMetric: WeatherUiMetric;
@@ -425,6 +443,15 @@ export interface MapState {
   exitDevelopingEvent: () => void;
   setEventDayFilter: (bstDate: string | null) => void;
   selectEventStep: (clusterId: string | null) => void;
+  setEventMapView: (view: DevelopingEventMapView) => void;
+  setEventShowFlowArcs: (show: boolean) => void;
+  setEventShowDistrictHeat: (show: boolean) => void;
+  setEventShowMilestones: (show: boolean) => void;
+  setEventAutoDissolveHeatmap: (auto: boolean) => void;
+  setEventLocationFilter: (filter: DevelopingEventLocationFilter | null) => void;
+  setEventCategoryFilter: (category: ContractNewsCategory | null) => void;
+  setHoveredEventDistrictSlug: (slug: string | null) => void;
+  setEventReplayPlaying: (playing: boolean) => void;
 
   // Weather overlay actions (Phase 3)
   setWeatherMetric: (metric: WeatherUiMetric) => void;
@@ -445,6 +472,10 @@ const CLEARED_DEVELOPING_EVENT_STATE = {
   activeDevelopingEventDetail: null,
   selectedEventBstDate: null,
   selectedEventStepId: null,
+  eventLocationFilter: null,
+  eventCategoryFilter: null,
+  hoveredEventDistrictSlug: null,
+  eventReplayPlaying: false,
 } as const;
 
 const CLEARED_NEWS_COLOCATED_STATE = {
@@ -693,6 +724,15 @@ export const useMapStore = create<MapState>((set, get) => ({
   activeDevelopingEventDetail: null,
   selectedEventBstDate: null,
   selectedEventStepId: null,
+  eventMapView: 'heatmap',
+  eventShowFlowArcs: true,
+  eventShowDistrictHeat: true,
+  eventShowMilestones: true,
+  eventAutoDissolveHeatmap: true,
+  eventLocationFilter: null,
+  eventCategoryFilter: null,
+  hoveredEventDistrictSlug: null,
+  eventReplayPlaying: false,
 
   weatherMetric: 'rain',
   weatherHour: null,
@@ -2098,6 +2138,8 @@ export const useMapStore = create<MapState>((set, get) => ({
     const reqSeq = ++developingEventDetailSeq;
     const prev = get();
     const sameEvent = prev.activeDevelopingEventId === id;
+    const nextBstDate = bstDate ?? null;
+    const keepFilters = sameEvent && nextBstDate === prev.selectedEventBstDate;
 
     set((state) => ({
       lens: 'news',
@@ -2123,8 +2165,12 @@ export const useMapStore = create<MapState>((set, get) => ({
       alertFlyToCoordinates: null,
       activeDevelopingEventId: id,
       activeDevelopingEventDetail: sameEvent ? state.activeDevelopingEventDetail : null,
-      selectedEventBstDate: bstDate ?? null,
+      selectedEventBstDate: nextBstDate,
       selectedEventStepId: sameEvent ? state.selectedEventStepId : null,
+      eventLocationFilter: keepFilters ? state.eventLocationFilter : null,
+      eventCategoryFilter: keepFilters ? state.eventCategoryFilter : null,
+      hoveredEventDistrictSlug: null,
+      eventReplayPlaying: false,
       ...CLEARED_NEWS_COLOCATED_STATE,
       ...CLEARED_FOOD_COLOCATED_STATE,
       ...CLEARED_TRAVEL_COLOCATED_STATE,
@@ -2204,10 +2250,43 @@ export const useMapStore = create<MapState>((set, get) => ({
       return {
         selectedEventBstDate: bstDate,
         selectedEventStepId: keepStep ? state.selectedEventStepId : null,
+        eventLocationFilter: null,
+        eventCategoryFilter: null,
       };
     }),
 
-  selectEventStep: (clusterId) => set({ selectedEventStepId: clusterId }),
+  selectEventStep: (clusterId) =>
+    set((state) => {
+      if (clusterId === null) {
+        return { selectedEventStepId: null };
+      }
+      const next: Partial<MapState> = { selectedEventStepId: clusterId };
+      if (
+        state.eventLocationFilter &&
+        !state.eventLocationFilter.clusterIds.includes(clusterId)
+      ) {
+        next.eventLocationFilter = null;
+      }
+      if (state.eventCategoryFilter && state.activeDevelopingEventDetail) {
+        const step = state.activeDevelopingEventDetail.developments.find(
+          (d) => d.cluster.id === clusterId
+        );
+        if (step && step.cluster.category !== state.eventCategoryFilter) {
+          next.eventCategoryFilter = null;
+        }
+      }
+      return next;
+    }),
+  setEventMapView: (eventMapView) => set({ eventMapView }),
+  setEventShowFlowArcs: (eventShowFlowArcs) => set({ eventShowFlowArcs }),
+  setEventShowDistrictHeat: (eventShowDistrictHeat) => set({ eventShowDistrictHeat }),
+  setEventShowMilestones: (eventShowMilestones) => set({ eventShowMilestones }),
+  setEventAutoDissolveHeatmap: (eventAutoDissolveHeatmap) => set({ eventAutoDissolveHeatmap }),
+  setEventLocationFilter: (eventLocationFilter) =>
+    set({ eventLocationFilter, eventCategoryFilter: null }),
+  setEventCategoryFilter: (eventCategoryFilter) => set({ eventCategoryFilter }),
+  setHoveredEventDistrictSlug: (hoveredEventDistrictSlug) => set({ hoveredEventDistrictSlug }),
+  setEventReplayPlaying: (eventReplayPlaying) => set({ eventReplayPlaying }),
 
   // ── Weather Overlay Actions (Phase 3) ───────────────────────────────────
 

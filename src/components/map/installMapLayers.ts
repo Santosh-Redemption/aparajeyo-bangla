@@ -18,6 +18,7 @@ import {
   ALERT_PIN_LAYER_IDS,
   ALERT_PIN_SOURCE_OPTIONS,
   DEVELOPING_EVENT_DISTRICT_LAYER_IDS,
+  DEVELOPING_EVENT_HEATMAP_LAYER_ID,
   DEVELOPING_EVENT_LAYER_IDS,
   DEVELOPING_EVENT_PINS_SOURCE_ID,
   DEVELOPING_EVENT_PINS_SOURCE_OPTIONS,
@@ -37,6 +38,9 @@ import {
   buildAlertPinIconImageExpression,
   buildAlertStreetStackIconImageExpression,
   buildAllMapLayers,
+  buildDevelopingEventDistrictFillColorExpression,
+  buildDevelopingEventDistrictFillOpacityExpression,
+  buildDevelopingEventHeatmapPaint,
   buildFoodPinIconImageExpression,
   buildFoodStreetStackIconImageExpression,
   buildNewsPinIconImageExpression,
@@ -809,10 +813,29 @@ export function syncMapLayerState(rawMap: MapLibreMap, ctx: MapLayerContext): vo
     }
   }
 
-  // Event Story Mode (v2.5) layers & affected district highlight
+  // Event Story Mode (v2.5) + Editorial Glass / Heatmap Crisis Mode
   const eventActive = Boolean(ctx.developingEventActive);
   const eventVis = eventActive ? 'visible' : 'none';
+  const useCrisisMode = eventActive && Boolean(ctx.developingEventClustered);
+  const isHeatmap = useCrisisMode && ctx.developingEventMapView === 'heatmap';
+  const showDistrictHeat =
+    useCrisisMode && !isHeatmap && ctx.developingEventShowDistrictHeat !== false;
+  const classicEventVis = eventActive && !useCrisisMode ? 'visible' : 'none';
+  const heatmapVis = isHeatmap ? 'visible' : 'none';
   const eventAccent = getDevelopingEventAccentColor(ctx.developingEventTier, ctx.theme);
+  const eventFillColor = showDistrictHeat
+    ? buildDevelopingEventDistrictFillColorExpression(
+        ctx.developingEventDistrictCounts,
+        ctx.developingEventTier,
+        ctx.theme
+      )
+    : eventAccent;
+  const eventFillOpacity = buildDevelopingEventDistrictFillOpacityExpression(
+    useCrisisMode ? ctx.developingEventDistrictCounts : undefined,
+    useCrisisMode ? showDistrictHeat : true,
+    isHeatmap,
+    ctx.theme
+  );
   const affectedFilter = [
     'in',
     ['get', 'district_code'],
@@ -822,16 +845,32 @@ export function syncMapLayerState(rawMap: MapLibreMap, ctx: MapLayerContext): vo
   if (map.getLayer('districts-event-affected-fill')) {
     map.setLayoutProperty('districts-event-affected-fill', 'visibility', eventVis);
     map.setFilter('districts-event-affected-fill', affectedFilter as never);
-    map.setPaintProperty('districts-event-affected-fill', 'fill-color', eventAccent);
+    map.setPaintProperty('districts-event-affected-fill', 'fill-color', eventFillColor as never);
+    map.setPaintProperty('districts-event-affected-fill', 'fill-opacity', eventFillOpacity);
   }
   if (map.getLayer('districts-event-affected-outline')) {
     map.setLayoutProperty('districts-event-affected-outline', 'visibility', eventVis);
     map.setFilter('districts-event-affected-outline', affectedFilter as never);
     map.setPaintProperty('districts-event-affected-outline', 'line-color', eventAccent);
+    map.setPaintProperty('districts-event-affected-outline', 'line-opacity', isHeatmap ? 0.35 : 0.72);
+  }
+  if (map.getLayer(DEVELOPING_EVENT_HEATMAP_LAYER_ID)) {
+    map.setLayoutProperty(DEVELOPING_EVENT_HEATMAP_LAYER_ID, 'visibility', heatmapVis);
+    if (isHeatmap) {
+      const heatPaint = buildDevelopingEventHeatmapPaint(
+        ctx.developingEventTier,
+        ctx.theme,
+        ctx.developingEventAutoDissolveHeatmap ?? true
+      );
+      for (const [prop, val] of Object.entries(heatPaint)) {
+        map.setPaintProperty(DEVELOPING_EVENT_HEATMAP_LAYER_ID, prop as never, val as never);
+      }
+    }
   }
   for (const id of DEVELOPING_EVENT_LAYER_IDS) {
+    if (id === DEVELOPING_EVENT_HEATMAP_LAYER_ID) continue;
     if (map.getLayer(id)) {
-      map.setLayoutProperty(id, 'visibility', eventVis);
+      map.setLayoutProperty(id, 'visibility', classicEventVis);
     }
   }
   if (map.getLayer('developing-event-trajectory-line')) {

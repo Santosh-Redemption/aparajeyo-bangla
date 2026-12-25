@@ -22,6 +22,8 @@ import CriticalAlertBanner from '@/components/hud/CriticalAlertBanner';
 import LensDock from '@/components/hud/LensDock';
 import LayersMenu from '@/components/hud/LayersMenu';
 import MapKeyV2, {
+  MAP_KEY_DRAWER_WIDTH_PX,
+  MAP_KEY_RAIL_GAP_PX,
   computeLeftRailOffsetPx,
   hasActiveMapKey,
 } from '@/components/hud/MapKeyV2';
@@ -1289,8 +1291,12 @@ export default function MapHudV2({
       {/* Dock zone (bottom-centre of visible canvas; hidden on <768px while a panel or drawer is open) */}
       {showDock && (
         <div
-          className="@container pointer-events-none fixed left-0 z-20 flex justify-center transition-[right] duration-[var(--motion-base)] ease-out"
+          className="@container pointer-events-none fixed z-20 flex justify-center transition-[left,right] duration-[var(--motion-base)] ease-out"
           style={{
+            left:
+              showBottomEventStepper && showDesktopMapKey && effectiveMapKeyOpen && !isTablet
+                ? `${gutterPx + MAP_KEY_DRAWER_WIDTH_PX + MAP_KEY_RAIL_GAP_PX}px`
+                : '0px',
             right: isMobile ? '0px' : 'var(--panel-inset-right, 0px)',
             // Phones: the compact attribution toggle (24px, 6px margin) has a 44px hit area that
             // reaches 40px up, so the dock starts above it. Tablets only clear the 24px strip.
@@ -1329,7 +1335,9 @@ export default function MapHudV2({
           style={{
             left: isMobile
               ? 'max(12px, env(safe-area-inset-left, 0px))'
-              : `max(${desktopTimeBarInsetPx}px, env(safe-area-inset-left, 0px))`,
+              : showBottomEventStepper && showDesktopMapKey && effectiveMapKeyOpen && !isTablet
+                ? `max(${gutterPx + MAP_KEY_DRAWER_WIDTH_PX + MAP_KEY_RAIL_GAP_PX}px, env(safe-area-inset-left, 0px))`
+                : `max(${desktopTimeBarInsetPx}px, env(safe-area-inset-left, 0px))`,
             right: isMobile
               ? 'max(12px, env(safe-area-inset-right, 0px))'
               : `calc(var(--panel-inset-right, 0px) + ${desktopTimeBarInsetPx}px)`,

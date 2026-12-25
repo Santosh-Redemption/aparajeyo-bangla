@@ -28,7 +28,7 @@ import {
   type LocationPrecision,
   type NewsCategory as ContractNewsCategory,
 } from '@/features/news';
-import { formatCompactNumber, formatDecimal, t } from '@/i18n/map';
+import { formatCompactNumber, formatDecimal, formatNumber, t } from '@/i18n/map';
 import { getDataStatus } from '@/config/dataStatus';
 import { USER_MOVE } from '@/hooks/useMapUrlSync';
 import { districtPcodeToSlug } from '@/lib/districtPcodes';
@@ -51,6 +51,11 @@ import {
 } from '../layers';
 import { syncMapLayerState } from '../installMapLayers';
 import { ALERT_SEVERITY_META_V3, ALERT_SEVERITY_PIN_FILL } from '../alertIcons';
+import {
+  countEventUpdatesByDistrictSlug,
+  getLocalizedEventSteps,
+  shouldUseCrisisClusterMode,
+} from '../crisisLayout';
 import type { PinBloomOverlayKind } from '../PinBloomOverlay';
 import {
   renderAlertClusterTooltip,
@@ -194,7 +199,11 @@ export function useDistrictInteractions({
   const travelShowNewsAlerts = useMapStore((s) => s.travelShowNewsAlerts);
   const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
   const activeDevelopingEventDetail = useMapStore((s) => s.activeDevelopingEventDetail);
+  const selectedEventBstDate = useMapStore((s) => s.selectedEventBstDate);
   const selectedEventStepId = useMapStore((s) => s.selectedEventStepId);
+  const eventMapView = useMapStore((s) => s.eventMapView);
+  const eventShowDistrictHeat = useMapStore((s) => s.eventShowDistrictHeat);
+  const eventAutoDissolveHeatmap = useMapStore((s) => s.eventAutoDissolveHeatmap);
   const showExploredLayer = useProgressionStore((s) => s.showExploredLayer);
   const visitedDistricts = useProgressionStore((s) => s.visitedDistricts);
   const exploredDistrictSlugs = useMemo(
@@ -221,6 +230,30 @@ export function useDistrictInteractions({
   const openAlertDetail = useMapStore((s) => s.openAlertDetail);
   const setHoveredAlertPinId = useMapStore((s) => s.setHoveredAlertPinId);
   const selectEventStep = useMapStore((s) => s.selectEventStep);
+  const setEventLocationFilter = useMapStore((s) => s.setEventLocationFilter);
+
+  const isCrisisClustered = useMemo(
+    () =>
+      activeDevelopingEventId !== null &&
+      shouldUseCrisisClusterMode(
+        activeDevelopingEventDetail,
+        selectedEventBstDate,
+        eventMapView
+      ),
+    [activeDevelopingEventId, activeDevelopingEventDetail, selectedEventBstDate, eventMapView]
+  );
+
+  const crisisAffectedDistrictSlugs = useMemo(() => {
+    if (!isCrisisClustered) return new Set<string>();
+    const slugs = new Set<string>();
+    for (const step of getLocalizedEventSteps(
+      activeDevelopingEventDetail,
+      selectedEventBstDate
+    )) {
+      if (step.districtSlug) slugs.add(step.districtSlug);
+    }
+    return slugs;
+  }, [isCrisisClustered, activeDevelopingEventDetail, selectedEventBstDate]);
 
   const themeRef = useRef(theme);
   const languageRef = useRef(language);
@@ -228,6 +261,8 @@ export function useDistrictInteractions({
   const overlaysRef = useRef(overlays);
   const weatherMetricRef = useRef(weatherMetric);
   const activeDevelopingEventIdRef = useRef(activeDevelopingEventId);
+  const crisisClusteredRef = useRef(isCrisisClustered);
+  const crisisAffectedDistrictSlugsRef = useRef(crisisAffectedDistrictSlugs);
   const travelShowNewsAlertsRef = useRef(travelShowNewsAlerts);
   const onOpenBloomRef = useRef(onOpenBloom);
   const onCloseBloomRef = useRef(onCloseBloom);
@@ -243,6 +278,8 @@ export function useDistrictInteractions({
     overlaysRef.current = overlays;
     weatherMetricRef.current = weatherMetric;
     activeDevelopingEventIdRef.current = activeDevelopingEventId;
+    crisisClusteredRef.current = isCrisisClustered;
+    crisisAffectedDistrictSlugsRef.current = crisisAffectedDistrictSlugs;
     travelShowNewsAlertsRef.current = travelShowNewsAlerts;
     onOpenBloomRef.current = onOpenBloom;
     onCloseBloomRef.current = onCloseBloom;
@@ -257,6 +294,8 @@ export function useDistrictInteractions({
     overlays,
     weatherMetric,
     activeDevelopingEventId,
+    isCrisisClustered,
+    crisisAffectedDistrictSlugs,
     travelShowNewsAlerts,
     onOpenBloom,
     onCloseBloom,
@@ -1183,6 +1222,29 @@ export function useDistrictInteractions({
       setAlertHoverState(null);
       clearOverlayBloomHover();
 
+      if (crisisClusteredRef.current) {
+        if (map.getLayer('districts-hit')) {
+          const hit = map.queryRenderedFeatures(e.point, { layers: ['districts-hit'] })[0];
+          const code = (hit?.properties?.district_code as string) ?? '';
+          if (code && crisisAffectedDistrictSlugsRef.current.has(code)) {
+            canvas.style.cursor = 'pointer';
+            if (hoveredDistrictRef.current !== code) {
+              hoveredDistrictRef.current = code;
+              setHoveredDistrict(code);
+              if (map.getLayer('districts-hover-outline')) {
+                map.setFilter('districts-hover-outline', ['==', ['get', 'district_code'], code]);
+              }
+            }
+            hideTooltip();
+            return;
+          }
+        }
+        canvas.style.cursor = '';
+        clearDistrictHover();
+        hideTooltip();
+        return;
+      }
+
       const interactiveLayers = [
         'districts-hit',
       ].filter((id) => map.getLayer(id));
@@ -1683,6 +1745,44 @@ export function useDistrictInteractions({
         const code = feat.properties?.district_code as string;
         if (!code) return;
 
+        if (crisisClusteredRef.current) {
+          const clickState = useMapStore.getState();
+          const matchingSteps = getLocalizedEventSteps(
+            clickState.activeDevelopingEventDetail,
+            clickState.selectedEventBstDate
+          ).filter((step) => step.districtSlug === code);
+          if (matchingSteps.length > 0) {
+            const sample = matchingSteps[0];
+            const count = matchingSteps.length;
+            const sumLng = matchingSteps.reduce((acc, s) => acc + s.lng, 0);
+            const sumLat = matchingSteps.reduce((acc, s) => acc + s.lat, 0);
+            setEventLocationFilter({
+              labelEn: `${sample.districtNameEn} · ${count}`,
+              labelBn: `${sample.districtNameBn} · ${formatNumber(count, 'bn')}`,
+              clusterIds: matchingSteps.map((s) => s.clusterId),
+              districtSlug: code,
+            });
+            const viewportWidth =
+              containerRef.current?.clientWidth ||
+              (typeof window !== 'undefined' ? window.innerWidth : 1000);
+            const viewportHeight =
+              containerRef.current?.clientHeight ||
+              (typeof window !== 'undefined' ? window.innerHeight : 800);
+            const padding = computeV2MapPadding({
+              ...resolveV2PanelCamera(clickState),
+              viewportWidth,
+              viewportHeight,
+            });
+            moveCamera(map, {
+              center: [sumLng / count, sumLat / count],
+              zoom: Math.max(map.getZoom(), 9.4),
+              duration: 500,
+              padding,
+            });
+          }
+          return;
+        }
+
         selectDistrict(code, lensRef.current === 'news' ? 'news' : 'map');
       }
     };
@@ -1721,6 +1821,7 @@ export function useDistrictInteractions({
     };
   }, [
     map,
+    containerRef,
     tooltipRef,
     hoveredDistrictRef,
     hoveredFoodIdRef,
@@ -1739,6 +1840,7 @@ export function useDistrictInteractions({
     openNewsPin,
     openAlertDetail,
     selectEventStep,
+    setEventLocationFilter,
     setHoveredDistrict,
     setHoveredFoodPinId,
     setHoveredTravelPinId,
@@ -1802,6 +1904,16 @@ export function useDistrictInteractions({
     const developingEventAffectedSlugs = developingEventActive
       ? getAffectedDistrictSlugs(activeDevelopingEventDetail)
       : [];
+    const developingEventClustered =
+      developingEventActive &&
+      shouldUseCrisisClusterMode(
+        activeDevelopingEventDetail,
+        selectedEventBstDate,
+        eventMapView
+      );
+    const developingEventDistrictCounts = developingEventActive
+      ? countEventUpdatesByDistrictSlug(activeDevelopingEventDetail, selectedEventBstDate)
+      : undefined;
     const activeOverlayBloom = activeOverlayBloomRef?.current ?? null;
     const resolveRepId = (
       repMapRef: React.MutableRefObject<Map<string, string>> | undefined,
@@ -1838,6 +1950,11 @@ export function useDistrictInteractions({
       developingEventActive,
       developingEventTier: activeDevelopingEventDetail?.sensitivity_tier,
       developingEventAffectedSlugs,
+      developingEventMapView: eventMapView,
+      developingEventClustered,
+      developingEventDistrictCounts,
+      developingEventShowDistrictHeat: eventShowDistrictHeat,
+      developingEventAutoDissolveHeatmap: eventAutoDissolveHeatmap,
       hoveredEventStepId: hoveredEventStepIdRef.current,
       selectedEventStepId,
       showExploredLayer,
@@ -1930,7 +2047,11 @@ export function useDistrictInteractions({
     newsTimeWindow,
     activeDevelopingEventId,
     activeDevelopingEventDetail,
+    selectedEventBstDate,
     selectedEventStepId,
+    eventMapView,
+    eventShowDistrictHeat,
+    eventAutoDissolveHeatmap,
     showExploredLayer,
     exploredDistrictSlugs,
     hoveredDistrictRef,

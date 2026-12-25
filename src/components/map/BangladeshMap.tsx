@@ -11,6 +11,7 @@ import {
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './pinBloom.css';
+import './crisisOverlay.css';
 import type { FoodPinsFeatureCollection } from '@/features/food';
 import type { TravelPinsFeatureCollection } from '@/features/travel';
 import {
@@ -58,6 +59,11 @@ import {
 import { buildTransformedStyle, installMapLayers, syncMapLayerState } from './installMapLayers';
 import { advanceZoomWaterMark, shouldDismissBloomOnZoom } from './bloomEventGuards';
 import NewsBloomOverlay from './NewsBloomOverlay';
+import CrisisMapOverlay from './CrisisMapOverlay';
+import {
+  countEventUpdatesByDistrictSlug,
+  shouldUseCrisisClusterMode,
+} from './crisisLayout';
 import PinBloomOverlay, {
   alertGroupToBloomModel,
   foodGroupToBloomModel,
@@ -211,7 +217,11 @@ export default function BangladeshMap() {
   const openColocatedNews = useMapStore((s) => s.openColocatedNews);
   const activeDevelopingEventId = useMapStore((s) => s.activeDevelopingEventId);
   const activeDevelopingEventDetail = useMapStore((s) => s.activeDevelopingEventDetail);
+  const selectedEventBstDate = useMapStore((s) => s.selectedEventBstDate);
   const selectedEventStepId = useMapStore((s) => s.selectedEventStepId);
+  const eventMapView = useMapStore((s) => s.eventMapView);
+  const eventShowDistrictHeat = useMapStore((s) => s.eventShowDistrictHeat);
+  const eventAutoDissolveHeatmap = useMapStore((s) => s.eventAutoDissolveHeatmap);
   const showExploredLayer = useProgressionStore((s) => s.showExploredLayer);
   const visitedDistricts = useProgressionStore((s) => s.visitedDistricts);
   const exploredDistrictSlugs = useMemo(
@@ -235,7 +245,11 @@ export default function BangladeshMap() {
   const newsTimeWindowRef = useRef<NewsTimeWindow>(newsTimeWindow);
   const activeDevelopingEventIdRef = useRef(activeDevelopingEventId);
   const activeDevelopingEventDetailRef = useRef(activeDevelopingEventDetail);
+  const selectedEventBstDateRef = useRef(selectedEventBstDate);
   const selectedEventStepRef = useRef(selectedEventStepId);
+  const eventMapViewRef = useRef(eventMapView);
+  const eventShowDistrictHeatRef = useRef(eventShowDistrictHeat);
+  const eventAutoDissolveHeatmapRef = useRef(eventAutoDissolveHeatmap);
   const showExploredLayerRef = useRef(showExploredLayer);
   const exploredDistrictSlugsRef = useRef(exploredDistrictSlugs);
 
@@ -354,7 +368,11 @@ export default function BangladeshMap() {
     overlayBloomScopeKeyRef.current = overlayBloomScopeKey;
     activeDevelopingEventIdRef.current = activeDevelopingEventId;
     activeDevelopingEventDetailRef.current = activeDevelopingEventDetail;
+    selectedEventBstDateRef.current = selectedEventBstDate;
     selectedEventStepRef.current = selectedEventStepId;
+    eventMapViewRef.current = eventMapView;
+    eventShowDistrictHeatRef.current = eventShowDistrictHeat;
+    eventAutoDissolveHeatmapRef.current = eventAutoDissolveHeatmap;
     showExploredLayerRef.current = showExploredLayer;
     exploredDistrictSlugsRef.current = exploredDistrictSlugs;
   }, [
@@ -373,7 +391,11 @@ export default function BangladeshMap() {
     overlayBloomScopeKey,
     activeDevelopingEventId,
     activeDevelopingEventDetail,
+    selectedEventBstDate,
     selectedEventStepId,
+    eventMapView,
+    eventShowDistrictHeat,
+    eventAutoDissolveHeatmap,
     showExploredLayer,
     exploredDistrictSlugs,
   ]);
@@ -424,6 +446,23 @@ export default function BangladeshMap() {
         activeDevelopingEventIdRef.current !== null
           ? getAffectedDistrictSlugs(activeDevelopingEventDetailRef.current)
           : [],
+      developingEventMapView: eventMapViewRef.current,
+      developingEventClustered:
+        activeDevelopingEventIdRef.current !== null &&
+        shouldUseCrisisClusterMode(
+          activeDevelopingEventDetailRef.current,
+          selectedEventBstDateRef.current,
+          eventMapViewRef.current
+        ),
+      developingEventDistrictCounts:
+        activeDevelopingEventIdRef.current !== null
+          ? countEventUpdatesByDistrictSlug(
+              activeDevelopingEventDetailRef.current,
+              selectedEventBstDateRef.current
+            )
+          : undefined,
+      developingEventShowDistrictHeat: eventShowDistrictHeatRef.current,
+      developingEventAutoDissolveHeatmap: eventAutoDissolveHeatmapRef.current,
       hoveredEventStepId: hoveredEventStepIdRef.current,
       selectedEventStepId: selectedEventStepRef.current,
       showExploredLayer: showExploredLayerRef.current,
@@ -1225,6 +1264,7 @@ export default function BangladeshMap() {
         onSelectCategory={handleSelectOverlayBloomCategory}
         onSelectAll={handleSelectAllOverlayBloom}
       />
+      <CrisisMapOverlay map={mapInstance} containerRef={containerRef} />
       {boundariesFailed && (
         <div
           role="status"

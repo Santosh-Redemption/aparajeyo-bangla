@@ -11,7 +11,7 @@ import {
 } from '@/features/news';
 import type { DataSourceStatus } from '@/config/dataStatus';
 import type { WeatherUiMetric } from '@/lib/weatherUi';
-import type { MapLens, MapOverlays } from '@/store/useMapStore';
+import type { DevelopingEventMapView, MapLens, MapOverlays } from '@/store/useMapStore';
 import type { Language, Theme } from '@/types';
 
 export const STYLE_URLS = {
@@ -126,6 +126,11 @@ export interface MapLayerContext {
   developingEventActive?: boolean;
   developingEventTier?: DevelopingEventTier;
   developingEventAffectedSlugs?: string[];
+  developingEventMapView?: DevelopingEventMapView;
+  developingEventClustered?: boolean;
+  developingEventDistrictCounts?: Readonly<Record<string, number>>;
+  developingEventShowDistrictHeat?: boolean;
+  developingEventAutoDissolveHeatmap?: boolean;
   hoveredEventStepId?: string | null;
   selectedEventStepId?: string | null;
   showExploredLayer?: boolean;
