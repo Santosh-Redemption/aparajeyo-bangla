@@ -18,7 +18,8 @@
 /* 3-Tier Editorial Glass Capsules */
 .crisis-ed-pill {
   position: absolute;
-  transform: translate(-50%, -50%);
+  left: 0;
+  top: 0;
   pointer-events: auto;
   cursor: pointer;
   display: inline-flex;
@@ -38,7 +39,7 @@
     border-color 140ms ease,
     box-shadow 140ms ease,
     opacity 160ms ease,
-    transform 140ms ease;
+    scale 140ms ease;
 }
 
 .crisis-ed-pill.is-light {
@@ -70,7 +71,7 @@
 .crisis-ed-pill:hover,
 .crisis-ed-pill.sync-hover {
   border-color: #fbbf24;
-  transform: translate(-50%, -50%) scale(1.06);
+  scale: 1.06;
   box-shadow:
     0 0 0 3px rgba(251, 191, 36, 0.28),
     0 8px 24px rgba(2, 6, 23, 0.42);
@@ -147,17 +148,20 @@
 /* Tier 3: Quiet compact badges & single-update luminous pips */
 .crisis-quiet-node {
   position: absolute;
-  transform: translate(-50%, -50%);
+  left: 0;
+  top: 0;
   pointer-events: auto;
   cursor: pointer;
   border-radius: 999px;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: transform 140ms ease, opacity 160ms ease;
+  transition: scale 140ms ease, opacity 160ms ease;
 }
 
 .crisis-quiet-node.badge {
+  min-width: 22px;
+  padding: 0 5px;
   color: #fff;
   border: 1.5px solid var(--hud-solid, #0f172a);
   font-size: 9.5px;
@@ -180,7 +184,7 @@
 
 .crisis-quiet-node:hover,
 .crisis-quiet-node.sync-hover {
-  transform: translate(-50%, -50%) scale(1.25);
+  scale: 1.25;
   z-index: 30 !important;
 }
 
@@ -212,7 +216,8 @@
 /* Approach C Dynamic Milestone Callouts */
 .crisis-milestone-card {
   position: absolute;
-  transform: translate(-50%, -50%);
+  left: 0;
+  top: 0;
   pointer-events: auto;
   cursor: pointer;
   display: inline-flex;
@@ -228,11 +233,11 @@
   font-weight: 700;
   white-space: nowrap;
   z-index: 19;
-  transition: transform 140ms ease, border-color 140ms ease;
+  transition: scale 140ms ease, border-color 140ms ease;
 }
 
 .crisis-milestone-card:hover {
-  transform: translate(-50%, -50%) scale(1.06);
+  scale: 1.06;
   border-color: #fbbf24;
   z-index: 26;
 }

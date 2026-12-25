@@ -2252,6 +2252,7 @@ export const useMapStore = create<MapState>((set, get) => ({
         selectedEventStepId: keepStep ? state.selectedEventStepId : null,
         eventLocationFilter: null,
         eventCategoryFilter: null,
+        hoveredEventDistrictSlug: null,
       };
     }),
 
@@ -2283,8 +2284,13 @@ export const useMapStore = create<MapState>((set, get) => ({
   setEventShowMilestones: (eventShowMilestones) => set({ eventShowMilestones }),
   setEventAutoDissolveHeatmap: (eventAutoDissolveHeatmap) => set({ eventAutoDissolveHeatmap }),
   setEventLocationFilter: (eventLocationFilter) =>
-    set({ eventLocationFilter, eventCategoryFilter: null }),
-  setEventCategoryFilter: (eventCategoryFilter) => set({ eventCategoryFilter }),
+    set({
+      eventLocationFilter,
+      eventCategoryFilter: null,
+      hoveredEventDistrictSlug: null,
+    }),
+  setEventCategoryFilter: (eventCategoryFilter) =>
+    set({ eventCategoryFilter, hoveredEventDistrictSlug: null }),
   setHoveredEventDistrictSlug: (hoveredEventDistrictSlug) => set({ hoveredEventDistrictSlug }),
   setEventReplayPlaying: (eventReplayPlaying) => set({ eventReplayPlaying }),
 

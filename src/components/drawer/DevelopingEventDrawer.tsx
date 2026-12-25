@@ -263,6 +263,12 @@ export function DevelopingEventDrawer({
   const isDark = theme === 'dark';
   const isBn = language === 'bn';
 
+  // Clear bidirectional district hover when drawer unmounts
+  useEffect(
+    () => () => setHoveredEventDistrictSlug(null),
+    [setHoveredEventDistrictSlug]
+  );
+
   // Ensure heading receives focus when DevelopingEventDrawer finishes lazy-mounting
   useEffect(() => {
     if (!activeDevelopingEventId) return;

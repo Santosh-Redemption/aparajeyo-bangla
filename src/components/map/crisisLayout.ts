@@ -82,6 +82,8 @@ export interface CrisisSafeInsets {
   rightInsetPx?: number;
   topInsetPx?: number;
   bottomInsetPx?: number;
+  /** Disables viewport culling and edge clamping for pan-invariant world-space layout. */
+  unbounded?: boolean;
 }
 
 export interface LayoutedCrisisMilestone {
@@ -133,6 +135,22 @@ export interface CrisisMilestone {
 }
 
 export type ProjectFn = (lng: number, lat: number) => [number, number];
+
+/**
+ * Pan-invariant 512px Web Mercator world pixel projection matching MapLibre GL zoom scale.
+ */
+export function projectLngLatToWorldPx(
+  lng: number,
+  lat: number,
+  zoom: number
+): [number, number] {
+  const scale = 512 * Math.pow(2, zoom);
+  const clampedLat = Math.max(-85.051129, Math.min(85.051129, lat));
+  const sinLat = Math.sin((clampedLat * Math.PI) / 180);
+  const x = ((lng + 180) / 360) * scale;
+  const y = (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI)) * scale;
+  return [x, y];
+}
 
 export function getLocalizedEventSteps(
   detail: DevelopingEventDetail | null,
@@ -531,10 +549,12 @@ export function layoutEditorialCapsules(
   boxes: EditorialCapsuleBox[];
   boxOverlaps: number;
 } {
+  const isUnbounded = typeof insets === 'object' && insets.unbounded === true;
   const { minLeft, maxRight, minTop, maxBottom } = resolveCrisisSafeBounds(
     viewport,
     insets
   );
+  const maxCapsules = isUnbounded ? 40 : MAX_EDITORIAL_CAPSULES;
 
   const boxes: EditorialCapsuleBox[] = [];
   const quietObstacles: { x: number; y: number; w: number; h: number }[] = [];
@@ -542,15 +562,16 @@ export function layoutEditorialCapsules(
 
   for (const c of ranked) {
     if (
-      c.x < minLeft - 36 ||
-      c.x > maxRight + 36 ||
-      c.y < minTop - 36 ||
-      c.y > maxBottom + 36
+      !isUnbounded &&
+      (c.x < minLeft - 36 ||
+        c.x > maxRight + 36 ||
+        c.y < minTop - 36 ||
+        c.y > maxBottom + 36)
     ) {
       continue;
     }
 
-    if (c.count >= 8 && boxes.length < MAX_EDITORIAL_CAPSULES) {
+    if (c.count >= 8 && boxes.length < maxCapsules) {
       const tier: 1 | 2 = c.count >= 40 || boxes.length < 3 ? 1 : 2;
       const isBn = language === 'bn';
       const label = isBn ? c.labelBn : c.labelEn;
@@ -621,35 +642,106 @@ export function layoutEditorialCapsules(
         }
       }
     }
-    for (const b of boxes) {
-      b.x = clampCenter(b.x, minLeft, maxRight, b.w);
-      b.y = clampCenter(b.y, minTop, maxBottom, b.h);
+    if (!isUnbounded) {
+      for (const b of boxes) {
+        b.x = clampCenter(b.x, minLeft, maxRight, b.w);
+        b.y = clampCenter(b.y, minTop, maxBottom, b.h);
+      }
     }
     if (!moved) break;
   }
 
+  const collidesWithBoxes = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    list: readonly EditorialCapsuleBox[],
+    pad: number
+  ) =>
+    list.some(
+      (k) =>
+        Math.abs(x - k.x) < (w + k.w) / 2 + pad &&
+        Math.abs(y - k.y) < (h + k.h) / 2 + pad
+    );
+
+  const collidesWithQuiet = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    quiet: readonly { x: number; y: number; w: number; h: number }[],
+    pad: number
+  ) =>
+    quiet.some(
+      (q) =>
+        Math.abs(x - q.x) < (w + q.w) / 2 + pad &&
+        Math.abs(y - q.y) < (h + q.h) / 2 + pad
+    );
+
+  const findRadialPlacement = (
+    b: EditorialCapsuleBox,
+    list: readonly EditorialCapsuleBox[],
+    quiet: readonly { x: number; y: number; w: number; h: number }[],
+    allowQuietOverlap = false
+  ): [number, number] | null => {
+    const radii = [28, 48, 72, 98, 130, 168, 210, 260, 320];
+    const angles = 24;
+    for (const r of radii) {
+      for (let i = 0; i < angles; i++) {
+        const theta = (i / angles) * Math.PI * 2;
+        let cx = b.ox + Math.cos(theta) * r;
+        let cy = b.oy + Math.sin(theta) * r;
+        if (!isUnbounded) {
+          cx = clampCenter(cx, minLeft, maxRight, b.w);
+          cy = clampCenter(cy, minTop, maxBottom, b.h);
+        }
+        if (collidesWithBoxes(cx, cy, b.w, b.h, list, 4)) continue;
+        if (!allowQuietOverlap && collidesWithQuiet(cx, cy, b.w, b.h, quiet, 6)) continue;
+        return [cx, cy];
+      }
+    }
+    return null;
+  };
+
   let kept: EditorialCapsuleBox[] = [];
   for (const b of boxes) {
-    const collidesBox = kept.some(
-      (k) =>
-        Math.abs(b.x - k.x) < (b.w + k.w) / 2 + 4 &&
-        Math.abs(b.y - k.y) < (b.h + k.h) / 2 + 4
-    );
-    const collidesQuiet = quietObstacles.some(
-      (q) =>
-        Math.abs(b.x - q.x) < (b.w + q.w) / 2 + 6 &&
-        Math.abs(b.y - q.y) < (b.h + q.h) / 2 + 6
-    );
-    if (!collidesBox && !collidesQuiet) {
+    const hitsBox = collidesWithBoxes(b.x, b.y, b.w, b.h, kept, 4);
+    const hitsQuiet = collidesWithQuiet(b.x, b.y, b.w, b.h, quietObstacles, 6);
+    if (!hitsBox && !hitsQuiet) {
       kept.push(b);
-    } else {
-      quietObstacles.push({
-        x: b.cluster.x,
-        y: b.cluster.y,
-        w: b.cluster.outerR * 2 + 8,
-        h: b.cluster.outerR * 2 + 8,
-      });
+      continue;
     }
+
+    const radial = findRadialPlacement(b, kept, quietObstacles, false);
+    if (radial) {
+      b.x = radial[0];
+      b.y = radial[1];
+      kept.push(b);
+      continue;
+    }
+
+    // Protect tier-1 hubs from demotion into tiny nameless badges
+    if (b.tier === 1) {
+      const boxSafe = findRadialPlacement(b, kept, quietObstacles, true);
+      if (boxSafe) {
+        b.x = boxSafe[0];
+        b.y = boxSafe[1];
+      }
+      if (!hitsBox || boxSafe) {
+        kept.push(b);
+        continue;
+      }
+      kept.push(b);
+      continue;
+    }
+
+    quietObstacles.push({
+      x: b.cluster.x,
+      y: b.cluster.y,
+      w: b.cluster.outerR * 2 + 8,
+      h: b.cluster.outerR * 2 + 8,
+    });
   }
 
   // Re-verify earlier kept capsules against any later capsules that were demoted to quiet nodes.
@@ -657,23 +749,32 @@ export function layoutEditorialCapsules(
   while (changed) {
     changed = false;
     const nextKept: EditorialCapsuleBox[] = [];
-    for (const b of kept) {
-      const collidesQuiet = quietObstacles.some(
-        (q) =>
-          Math.abs(b.x - q.x) < (b.w + q.w) / 2 + 6 &&
-          Math.abs(b.y - q.y) < (b.h + q.h) / 2 + 6
-      );
-      if (collidesQuiet) {
-        quietObstacles.push({
-          x: b.cluster.x,
-          y: b.cluster.y,
-          w: b.cluster.outerR * 2 + 8,
-          h: b.cluster.outerR * 2 + 8,
-        });
-        changed = true;
-      } else {
+    for (let idx = 0; idx < kept.length; idx++) {
+      const b = kept[idx];
+      const collidesQuiet = collidesWithQuiet(b.x, b.y, b.w, b.h, quietObstacles, 6);
+      if (!collidesQuiet) {
         nextKept.push(b);
+        continue;
       }
+      const others = kept.filter((_, j) => j !== idx);
+      const radial = findRadialPlacement(b, others, quietObstacles, false);
+      if (radial) {
+        b.x = radial[0];
+        b.y = radial[1];
+        nextKept.push(b);
+        continue;
+      }
+      if (b.tier === 1) {
+        nextKept.push(b);
+        continue;
+      }
+      quietObstacles.push({
+        x: b.cluster.x,
+        y: b.cluster.y,
+        w: b.cluster.outerR * 2 + 8,
+        h: b.cluster.outerR * 2 + 8,
+      });
+      changed = true;
     }
     kept = nextKept;
   }

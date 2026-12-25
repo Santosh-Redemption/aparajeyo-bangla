@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { NEWS_CATEGORY_STYLE } from '@/features/news';
@@ -17,6 +17,7 @@ import {
   getLocalizedEventSteps,
   layoutCrisisMilestones,
   layoutEditorialCapsules,
+  projectLngLatToWorldPx,
   resolveCrisisSafeBounds,
   shouldUseCrisisClusterMode,
   type CrisisClusterNode,
@@ -29,11 +30,15 @@ export interface CrisisMapOverlayProps {
   containerRef: React.RefObject<HTMLDivElement | null>;
 }
 
-interface ProjectedState {
-  zoom: number;
+interface ViewState {
+  clusterZoom: number;
+  isDissolved: boolean;
   width: number;
   height: number;
-  version: number;
+}
+
+function quantizeClusterZoom(zoom: number): number {
+  return Math.floor(zoom * 4) / 4;
 }
 
 function quadPoint(
@@ -89,11 +94,19 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const redrawCanvasRef = useRef<(() => void) | null>(null);
-  const [projState, setProjState] = useState<ProjectedState>({
-    zoom: 6.5,
+  const clusterElRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const leaderGroupRefs = useRef<Map<string, SVGGElement>>(new Map());
+  const milestoneElRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const milestoneGroupRefs = useRef<Map<string, SVGGElement>>(new Map());
+  const latestNodePosRef = useRef<
+    Map<string, { x: number; y: number; halfW: number; halfH: number }>
+  >(new Map());
+  const measuredSizesRef = useRef<Map<string, { w: number; h: number }>>(new Map());
+  const [viewState, setViewState] = useState<ViewState>({
+    clusterZoom: 6.5,
+    isDissolved: false,
     width: 1280,
     height: 800,
-    version: 0,
   });
   const [mobileTopInset, setMobileTopInset] = useState(196);
   const [hoveredCluster, setHoveredCluster] = useState<{
@@ -126,7 +139,7 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
 
   const showEditorialPills =
     eventMapView === 'editorial' ||
-    (eventAutoDissolveHeatmap && projState.zoom >= HEATMAP_DISSOLVE_ZOOM);
+    (eventAutoDissolveHeatmap && viewState.isDissolved);
 
   const safeInsets = useMemo<CrisisSafeInsets>(() => {
     const panelInsets = computeV2PanelInsets({
@@ -139,10 +152,10 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
         selectedAlertId,
         activeDevelopingEventId: activeEventId,
       }),
-      viewportWidth: projState.width,
-      viewportHeight: projState.height,
+      viewportWidth: viewState.width,
+      viewportHeight: viewState.height,
     });
-    if (projState.width >= 768) {
+    if (viewState.width >= 768) {
       return {
         leftInsetPx: 68,
         rightInsetPx: panelInsets.panelInsetRightPx + 12,
@@ -166,14 +179,14 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
     selectedNewsPinId,
     selectedAlertId,
     activeEventId,
-    projState.width,
-    projState.height,
+    viewState.width,
+    viewState.height,
     mobileTopInset,
   ]);
 
   const safeBounds = useMemo(
-    () => resolveCrisisSafeBounds({ width: projState.width, height: projState.height }, safeInsets),
-    [projState.width, projState.height, safeInsets]
+    () => resolveCrisisSafeBounds({ width: viewState.width, height: viewState.height }, safeInsets),
+    [viewState.width, viewState.height, safeInsets]
   );
 
   const corridors = useMemo(
@@ -250,44 +263,292 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
     };
   }, [isActive, containerRef]);
 
-  // Keep projected viewport synced with MapLibre move/zoom/resize (throttled via rAF)
+  // Pan-invariant world-space clustering & capsule offsets (only re-runs on zoom band/data/lang change)
+  const worldLayout = useMemo(() => {
+    if (!isActive || !showEditorialPills) {
+      return { clusters: [] as CrisisClusterNode[], boxMap: new Map(), boxes: [] };
+    }
+    const { clusters } = computeZeroOverlapClusters(
+      localizedSteps,
+      (lng, lat) => projectLngLatToWorldPx(lng, lat, viewState.clusterZoom),
+      viewState.clusterZoom,
+      allDaysOrder
+    );
+    const { boxMap, boxes } = layoutEditorialCapsules(
+      clusters,
+      { width: viewState.width, height: viewState.height },
+      language,
+      { unbounded: true }
+    );
+    return { clusters, boxMap, boxes };
+  }, [isActive, showEditorialPills, localizedSteps, viewState.clusterZoom, viewState.width, viewState.height, allDaysOrder, language]);
+
+  const worldLayoutRef = useRef(worldLayout);
+  const clusterZoomRef = useRef(viewState.clusterZoom);
+  const safeInsetsRef = useRef(safeInsets);
+  const safeBoundsRef = useRef(safeBounds);
+  const showEditorialPillsRef = useRef(showEditorialPills);
+  const eventShowMilestonesRef = useRef(eventShowMilestones);
+  const milestonesRef = useRef(milestones);
+  const languageRef = useRef(language);
+
+  const syncOverlayPositions = useCallback(() => {
+    if (!map || !isActive) return;
+    const el = containerRef.current;
+    const width = el?.clientWidth || window.innerWidth;
+    const height = el?.clientHeight || window.innerHeight;
+    const bounds = safeBoundsRef.current;
+    const insets = safeInsetsRef.current;
+    const posMap = latestNodePosRef.current;
+    posMap.clear();
+
+    interface PendingPlacement {
+      key: string;
+      btn: HTMLButtonElement;
+      cx: number;
+      cy: number;
+      fallbackW: number;
+      fallbackH: number;
+      recordPos: boolean;
+    }
+    interface PendingLeader {
+      el: SVGGElement;
+      ax: number;
+      ay: number;
+      tx: number;
+      ty: number;
+    }
+    const placements: PendingPlacement[] = [];
+    const leaders: PendingLeader[] = [];
+
+    // Pass 1: Visibility culling + display writes only (no layout reads)
+    if (showEditorialPillsRef.current) {
+      const { clusters, boxMap } = worldLayoutRef.current;
+      const zoomScale = Math.pow(2, map.getZoom() - clusterZoomRef.current);
+      for (const c of clusters) {
+        const pt = map.project([c.lng, c.lat]);
+        const btn = clusterElRefs.current.get(c.key);
+        const box = boxMap.get(c.key);
+        if (box) {
+          const dx = (box.x - box.ox) * zoomScale;
+          const dy = (box.y - box.oy) * zoomScale;
+          const cx = pt.x + dx;
+          const cy = pt.y + dy;
+          const cached = measuredSizesRef.current.get(c.key);
+          const halfW = (cached?.w ?? box.w) / 2;
+          const halfH = (cached?.h ?? box.h) / 2;
+          const visible =
+            cx - halfW >= bounds.minLeft - 6 &&
+            cx + halfW <= bounds.maxRight + 6 &&
+            cy - halfH >= bounds.minTop - 6 &&
+            cy + halfH <= bounds.maxBottom + 6;
+          if (btn) {
+            if (visible) {
+              btn.style.display = '';
+              placements.push({
+                key: c.key,
+                btn,
+                cx,
+                cy,
+                fallbackW: box.w,
+                fallbackH: box.h,
+                recordPos: true,
+              });
+            } else {
+              btn.style.display = 'none';
+            }
+          }
+          const lg = leaderGroupRefs.current.get(c.key);
+          if (lg) {
+            const showLeader = visible && Math.hypot(dx, dy) > 8;
+            lg.style.display = showLeader ? '' : 'none';
+            if (showLeader) {
+              leaders.push({ el: lg, ax: pt.x, ay: pt.y, tx: cx, ty: cy });
+            }
+          }
+        } else {
+          const visible =
+            pt.x >= bounds.minLeft - 6 &&
+            pt.x <= bounds.maxRight + 6 &&
+            pt.y >= bounds.minTop - 6 &&
+            pt.y <= bounds.maxBottom + 6;
+          const fallbackSize = c.isSingle ? 14 : 22;
+          if (btn) {
+            if (visible) {
+              btn.style.display = '';
+              placements.push({
+                key: c.key,
+                btn,
+                cx: pt.x,
+                cy: pt.y,
+                fallbackW: fallbackSize,
+                fallbackH: fallbackSize,
+                recordPos: true,
+              });
+            } else {
+              btn.style.display = 'none';
+            }
+          }
+        }
+      }
+    } else if (eventShowMilestonesRef.current) {
+      const laidOut = layoutCrisisMilestones(
+        milestonesRef.current,
+        (lng, lat) => {
+          const pt = map.project([lng, lat]);
+          return [pt.x, pt.y];
+        },
+        { width, height },
+        languageRef.current,
+        insets
+      );
+      const byId = new Map(laidOut.map((item) => [item.id, item]));
+      for (const m of milestonesRef.current) {
+        const lm = byId.get(m.id);
+        const btn = milestoneElRefs.current.get(m.id);
+        const mg = milestoneGroupRefs.current.get(m.id);
+        if (!lm) {
+          if (btn) btn.style.display = 'none';
+          if (mg) mg.style.display = 'none';
+          continue;
+        }
+        if (btn) {
+          btn.style.display = '';
+          placements.push({
+            key: `ms:${m.id}`,
+            btn,
+            cx: lm.x,
+            cy: lm.y,
+            fallbackW: lm.w,
+            fallbackH: lm.h,
+            recordPos: false,
+          });
+        }
+        if (mg) {
+          mg.style.display = '';
+          leaders.push({ el: mg, ax: lm.ax, ay: lm.ay, tx: lm.x, ty: lm.y });
+        }
+      }
+    }
+
+    // Pass 2: Batched layout reads only for unmeasured elements (at most 1 reflow)
+    for (const p of placements) {
+      if (!measuredSizesRef.current.has(p.key)) {
+        const w = p.btn.offsetWidth || p.fallbackW;
+        const h = p.btn.offsetHeight || p.fallbackH;
+        measuredSizesRef.current.set(p.key, { w, h });
+      }
+    }
+
+    // Pass 3: Batched transform & SVG attribute writes
+    for (const p of placements) {
+      const size = measuredSizesRef.current.get(p.key) ?? {
+        w: p.fallbackW,
+        h: p.fallbackH,
+      };
+      const tx = Math.round(p.cx - size.w / 2);
+      const ty = Math.round(p.cy - size.h / 2);
+      p.btn.style.translate = `${tx}px ${ty}px`;
+      if (p.recordPos) {
+        posMap.set(p.key, { x: p.cx, y: p.cy, halfW: size.w / 2, halfH: size.h / 2 });
+      }
+    }
+    for (const l of leaders) {
+      const line = l.el.firstElementChild as SVGLineElement | null;
+      const circle = l.el.lastElementChild as SVGCircleElement | null;
+      if (line) {
+        line.setAttribute('x1', l.ax.toFixed(1));
+        line.setAttribute('y1', l.ay.toFixed(1));
+        line.setAttribute('x2', l.tx.toFixed(1));
+        line.setAttribute('y2', l.ty.toFixed(1));
+      }
+      if (circle) {
+        circle.setAttribute('cx', l.ax.toFixed(1));
+        circle.setAttribute('cy', l.ay.toFixed(1));
+      }
+    }
+  }, [map, isActive, containerRef]);
+
+  useLayoutEffect(() => {
+    measuredSizesRef.current.clear();
+    worldLayoutRef.current = worldLayout;
+    clusterZoomRef.current = viewState.clusterZoom;
+    safeInsetsRef.current = safeInsets;
+    safeBoundsRef.current = safeBounds;
+    showEditorialPillsRef.current = showEditorialPills;
+    eventShowMilestonesRef.current = eventShowMilestones;
+    milestonesRef.current = milestones;
+    languageRef.current = language;
+    syncOverlayPositions();
+  }, [
+    worldLayout,
+    viewState.clusterZoom,
+    safeInsets,
+    safeBounds,
+    showEditorialPills,
+    eventShowMilestones,
+    milestones,
+    language,
+    syncOverlayPositions,
+  ]);
+
+  // Invalidate cached capsule/milestone dimensions after swapped webfonts finish loading
+  useEffect(() => {
+    if (!isActive || typeof document === 'undefined' || !document.fonts?.ready) return;
+    let cancelled = false;
+    void document.fonts.ready.then(() => {
+      if (cancelled) return;
+      measuredSizesRef.current.clear();
+      syncOverlayPositions();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isActive, syncOverlayPositions]);
+
+  // Synchronous frame-locked updates on MapLibre move/zoom/resize (zero extra rAF lag)
   useEffect(() => {
     if (!map || !isActive) return;
-    let rafId: number | null = null;
-    const bump = () => {
-      if (rafId !== null) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = null;
-        const el = containerRef.current;
-        const width = el?.clientWidth || window.innerWidth;
-        const height = el?.clientHeight || window.innerHeight;
-        setProjState((prev) => ({
-          zoom: map.getZoom(),
-          width,
-          height,
-          version: prev.version + 1,
-        }));
-      });
+    const handleMoveOrZoom = () => {
+      syncOverlayPositions();
+      const zoom = map.getZoom();
+      const nextClusterZoom = quantizeClusterZoom(zoom);
+      const nextIsDissolved = zoom >= HEATMAP_DISSOLVE_ZOOM;
+      const el = containerRef.current;
+      const nextWidth = el?.clientWidth || window.innerWidth;
+      const nextHeight = el?.clientHeight || window.innerHeight;
+      setViewState((prev) =>
+        prev.clusterZoom === nextClusterZoom &&
+        prev.isDissolved === nextIsDissolved &&
+        prev.width === nextWidth &&
+        prev.height === nextHeight
+          ? prev
+          : {
+              clusterZoom: nextClusterZoom,
+              isDissolved: nextIsDissolved,
+              width: nextWidth,
+              height: nextHeight,
+            }
+      );
     };
     const clearHover = () => {
       setHoveredCluster(null);
       setHoveredDistrictSlug(null);
     };
-    bump();
-    map.on('move', bump);
-    map.on('zoom', bump);
-    map.on('resize', bump);
+    handleMoveOrZoom();
+    map.on('move', handleMoveOrZoom);
+    map.on('zoom', handleMoveOrZoom);
+    map.on('resize', handleMoveOrZoom);
     map.on('movestart', clearHover);
     map.on('zoomstart', clearHover);
     return () => {
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-      map.off('move', bump);
-      map.off('zoom', bump);
-      map.off('resize', bump);
+      map.off('move', handleMoveOrZoom);
+      map.off('zoom', handleMoveOrZoom);
+      map.off('resize', handleMoveOrZoom);
       map.off('movestart', clearHover);
       map.off('zoomstart', clearHover);
     };
-  }, [map, isActive, containerRef, setHoveredDistrictSlug]);
+  }, [map, isActive, containerRef, setHoveredDistrictSlug, syncOverlayPositions]);
 
   // Clear stuck hover state when editorial pills hide or overlay unmounts
   useEffect(() => {
@@ -350,7 +611,7 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
         ? 'rgba(234,88,12,0)'
         : 'rgba(251,191,36,0)';
 
-    const draw = (now: number) => {
+    const draw = (now: number, scheduleNext: boolean) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
       const dt = Math.max(0, Math.min(80, now - lastNow));
@@ -491,32 +752,42 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
         ctx.restore();
       }
 
-      if (!reducedMotion && document.visibilityState !== 'hidden') {
-        rafId = window.requestAnimationFrame(draw);
-      } else {
-        rafId = 0;
+      if (scheduleNext) {
+        if (!reducedMotion && document.visibilityState !== 'hidden') {
+          rafId = window.requestAnimationFrame(onRaf);
+        } else {
+          rafId = 0;
+        }
       }
     };
 
-    if (reducedMotion) {
-      const scheduleDraw = () => {
-        if (rafId) return;
-        rafId = window.requestAnimationFrame((t) => {
+    let drawnThisFrame = false;
+    function onRaf() {
+      if (drawnThisFrame) {
+        drawnThisFrame = false;
+        if (!reducedMotion && document.visibilityState !== 'hidden') {
+          rafId = window.requestAnimationFrame(onRaf);
+        } else {
           rafId = 0;
-          draw(t);
-        });
-      };
-      redrawCanvasRef.current = scheduleDraw;
-      draw(performance.now());
-      map.on('move', scheduleDraw);
-      map.on('zoom', scheduleDraw);
-      map.on('resize', scheduleDraw);
+        }
+        return;
+      }
+      draw(performance.now(), true);
+    }
+
+    const onMapRender = () => {
+      draw(performance.now(), false);
+      drawnThisFrame = true;
+    };
+
+    if (reducedMotion) {
+      const redrawStatic = () => draw(performance.now(), false);
+      redrawCanvasRef.current = redrawStatic;
+      redrawStatic();
+      map.on('render', onMapRender);
       return () => {
         redrawCanvasRef.current = null;
-        if (rafId) window.cancelAnimationFrame(rafId);
-        map.off('move', scheduleDraw);
-        map.off('zoom', scheduleDraw);
-        map.off('resize', scheduleDraw);
+        map.off('render', onMapRender);
       };
     }
 
@@ -528,16 +799,19 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
         }
       } else if (!rafId) {
         lastNow = performance.now();
-        rafId = window.requestAnimationFrame(draw);
+        drawnThisFrame = false;
+        rafId = window.requestAnimationFrame(onRaf);
       }
     };
 
     redrawCanvasRef.current = null;
+    map.on('render', onMapRender);
     document.addEventListener('visibilitychange', onVisibilityChange);
     if (document.visibilityState !== 'hidden') {
-      rafId = window.requestAnimationFrame(draw);
+      rafId = window.requestAnimationFrame(onRaf);
     }
     return () => {
+      map.off('render', onMapRender);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
@@ -570,49 +844,15 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
     selectedStepId ??
     (localizedSteps.length > 0 ? localizedSteps[localizedSteps.length - 1].clusterId : null);
 
-  const layoutData = useMemo(() => {
-    if (!map || !isActive || !showEditorialPills) {
-      return { clusters: [] as CrisisClusterNode[], boxMap: new Map(), boxes: [] };
-    }
-    const { clusters } = computeZeroOverlapClusters(
-      localizedSteps,
-      (lng, lat) => {
-        const pt = map.project([lng, lat]);
-        return [pt.x, pt.y];
-      },
-      projState.zoom,
-      allDaysOrder
-    );
-    const { boxMap, boxes } = layoutEditorialCapsules(
-      clusters,
-      { width: projState.width, height: projState.height },
-      language,
-      safeInsets
-    );
-    return { clusters, boxMap, boxes };
-  }, [map, isActive, showEditorialPills, localizedSteps, projState, allDaysOrder, language, safeInsets]);
-
-  const layoutMilestones = useMemo(() => {
-    if (!map || !isActive || showEditorialPills || !eventShowMilestones) return [];
-    return layoutCrisisMilestones(
-      milestones,
-      (lng, lat) => {
-        const pt = map.project([lng, lat]);
-        return [pt.x, pt.y];
-      },
-      { width: projState.width, height: projState.height },
-      language,
-      safeInsets
-    );
-  }, [map, isActive, showEditorialPills, eventShowMilestones, milestones, projState, language, safeInsets]);
-
   const handleClusterClick = useCallback(
     (c: CrisisClusterNode) => {
+      if (!map) return;
+      const curZoom = map.getZoom();
       setHoveredCluster(null);
       setHoveredDistrictSlug(null);
       if (c.isSingle) {
         selectEventStep(c.clusterIds[0]);
-        flyToCoords([c.lng, c.lat], Math.max(projState.zoom, 10.5));
+        flyToCoords([c.lng, c.lat], Math.max(curZoom, 10.5));
         return;
       }
       setEventLocationFilter({
@@ -622,17 +862,19 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
         districtSlug: c.districtSlug,
       });
       if (!c.isInseparable) {
-        flyToCoords([c.lng, c.lat], Math.min(11.6, projState.zoom + 1.5));
+        flyToCoords([c.lng, c.lat], Math.min(11.6, curZoom + 1.5));
       }
     },
-    [selectEventStep, setEventLocationFilter, setHoveredDistrictSlug, flyToCoords, projState.zoom]
+    [map, selectEventStep, setEventLocationFilter, setHoveredDistrictSlug, flyToCoords]
   );
 
   const handleMilestoneClick = useCallback(
     (m: CrisisMilestone) => {
+      if (!map) return;
+      const curZoom = map.getZoom();
       if (m.clusterId) {
         selectEventStep(m.clusterId);
-        flyToCoords([m.lng, m.lat], Math.max(projState.zoom, 9.6));
+        flyToCoords([m.lng, m.lat], Math.max(curZoom, 9.6));
       } else if (m.districtSlug) {
         const matchingIds = localizedSteps
           .filter((s) => s.districtSlug === m.districtSlug)
@@ -646,7 +888,7 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
         flyToCoords([m.lng, m.lat], Math.max(9.5, HEATMAP_DISSOLVE_ZOOM + 0.5));
       }
     },
-    [localizedSteps, selectEventStep, setEventLocationFilter, flyToCoords, projState.zoom]
+    [map, localizedSteps, selectEventStep, setEventLocationFilter, flyToCoords]
   );
 
   if (!isActive || !map) return null;
@@ -657,42 +899,35 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
 
       <svg className="crisis-leader-svg" aria-hidden="true">
         {showEditorialPills &&
-          layoutData.boxes.map((b) => {
-            if (Math.hypot(b.x - b.ox, b.y - b.oy) <= 8) return null;
-            return (
-              <g key={`leader-${b.key}`}>
-                <line
-                  x1={b.ox}
-                  y1={b.oy}
-                  x2={b.x}
-                  y2={b.y}
-                  stroke={accentGlow}
-                  strokeWidth={1.1}
-                  strokeOpacity={0.72}
-                />
-                <circle cx={b.ox} cy={b.oy} r={3.2} fill={accentGlow} />
-              </g>
-            );
-          })}
+          worldLayout.boxes.map((b) => (
+            <g
+              key={`leader-${b.key}`}
+              ref={(el) => {
+                if (el) leaderGroupRefs.current.set(b.key, el);
+                else leaderGroupRefs.current.delete(b.key);
+              }}
+              style={{ display: 'none' }}
+            >
+              <line stroke={accentGlow} strokeWidth={1.1} strokeOpacity={0.72} />
+              <circle r={3.2} fill={accentGlow} />
+            </g>
+          ))}
 
         {!showEditorialPills &&
           eventShowMilestones &&
-          layoutMilestones.map((lm) => (
-            <g key={`ms-line-${lm.id}`}>
-              <line
-                x1={lm.ax}
-                y1={lm.ay}
-                x2={lm.x}
-                y2={lm.y}
-                stroke={lm.milestone.color}
-                strokeWidth={1.4}
-                strokeDasharray="3 3"
-              />
+          milestones.map((m) => (
+            <g
+              key={`ms-line-${m.id}`}
+              ref={(el) => {
+                if (el) milestoneGroupRefs.current.set(m.id, el);
+                else milestoneGroupRefs.current.delete(m.id);
+              }}
+              style={{ display: 'none' }}
+            >
+              <line stroke={m.color} strokeWidth={1.4} strokeDasharray="3 3" />
               <circle
-                cx={lm.ax}
-                cy={lm.ay}
                 r={4.8}
-                fill={lm.milestone.color}
+                fill={m.color}
                 stroke={isLight ? '#ffffff' : '#0f172a'}
                 strokeWidth={2}
               />
@@ -702,7 +937,7 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
 
       {/* Editorial Glass Capsules + Quiet Badges/Pips */}
       {showEditorialPills &&
-        layoutData.clusters.map((c) => {
+        worldLayout.clusters.map((c) => {
           const hasLatest = targetStepId !== null && c.clusterIds.includes(targetStepId);
           const isDimmed =
             Boolean(hoveredDistrictSlug) &&
@@ -710,7 +945,7 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
             hoveredCluster?.cluster.key !== c.key;
           const isSyncHover =
             Boolean(hoveredDistrictSlug) && c.districtSlug === hoveredDistrictSlug;
-          const box = layoutData.boxMap.get(c.key);
+          const box = worldLayout.boxMap.get(c.key);
           const label = isBn ? c.labelBn : c.labelEn;
 
           if (box) {
@@ -718,6 +953,10 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
             return (
               <button
                 key={c.key}
+                ref={(el) => {
+                  if (el) clusterElRefs.current.set(c.key, el);
+                  else clusterElRefs.current.delete(c.key);
+                }}
                 type="button"
                 data-testid={`crisis-capsule-${c.districtSlug ?? 'area'}`}
                 className={[
@@ -732,18 +971,19 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
                   .filter(Boolean)
                   .join(' ')}
                 style={{
-                  left: `${box.x}px`,
-                  top: `${box.y}px`,
+                  display: 'none',
                   zIndex: (hasLatest ? 24 : 14) + Math.min(8, Math.round(c.count / 35)),
                 }}
-                onMouseEnter={() => {
+                onMouseEnter={(e) => {
+                  const pos = latestNodePosRef.current.get(c.key);
+                  const rect = pos ? null : e.currentTarget.getBoundingClientRect();
                   setHoveredDistrictSlug(c.districtSlug);
                   setHoveredCluster({
                     cluster: c,
-                    anchorX: box.x,
-                    anchorY: box.y,
-                    halfW: box.w / 2,
-                    halfH: box.h / 2,
+                    anchorX: pos ? pos.x : rect!.left + rect!.width / 2,
+                    anchorY: pos ? pos.y : rect!.top + rect!.height / 2,
+                    halfW: pos ? pos.halfW : rect!.width / 2,
+                    halfH: pos ? pos.halfH : rect!.height / 2,
                   });
                 }}
                 onMouseLeave={() => {
@@ -787,19 +1027,14 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
             );
           }
 
-          if (
-            c.x < safeBounds.minLeft - 6 ||
-            c.x > safeBounds.maxRight + 6 ||
-            c.y < safeBounds.minTop - 6 ||
-            c.y > safeBounds.maxBottom + 6
-          ) {
-            return null;
-          }
-
           const size = c.isSingle ? 14 : 22;
           return (
             <button
               key={c.key}
+              ref={(el) => {
+                if (el) clusterElRefs.current.set(c.key, el);
+                else clusterElRefs.current.delete(c.key);
+              }}
               type="button"
               className={[
                 'crisis-quiet-node',
@@ -811,9 +1046,8 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
                 .filter(Boolean)
                 .join(' ')}
               style={{
-                left: `${c.x}px`,
-                top: `${c.y}px`,
-                width: `${size}px`,
+                display: 'none',
+                width: c.isSingle ? '14px' : undefined,
                 height: `${size}px`,
                 zIndex: hasLatest ? 24 : 11,
                 background: c.isSingle
@@ -823,14 +1057,16 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
               aria-label={
                 c.isSingle ? label : `${label} (${c.count})`
               }
-              onMouseEnter={() => {
+              onMouseEnter={(e) => {
+                const pos = latestNodePosRef.current.get(c.key);
+                const rect = pos ? null : e.currentTarget.getBoundingClientRect();
                 setHoveredDistrictSlug(c.districtSlug);
                 setHoveredCluster({
                   cluster: c,
-                  anchorX: c.x,
-                  anchorY: c.y,
-                  halfW: size / 2,
-                  halfH: size / 2,
+                  anchorX: pos ? pos.x : rect!.left + rect!.width / 2,
+                  anchorY: pos ? pos.y : rect!.top + rect!.height / 2,
+                  halfW: pos ? pos.halfW : rect!.width / 2,
+                  halfH: pos ? pos.halfH : rect!.height / 2,
                 });
               }}
               onMouseLeave={() => {
@@ -848,28 +1084,29 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
       {/* Approach C Milestone Callouts */}
       {!showEditorialPills &&
         eventShowMilestones &&
-        layoutMilestones.map((lm) => {
-          const m = lm.milestone;
-          return (
-            <button
-              key={lm.id}
-              type="button"
-              data-testid={`crisis-milestone-${lm.id}`}
-              className="crisis-milestone-card"
-              style={{ left: `${lm.x}px`, top: `${lm.y}px` }}
-              onClick={() => handleMilestoneClick(m)}
-            >
-              <span
-                className="crisis-milestone-dot"
-                style={{ backgroundColor: m.color }}
-              />
-              <span>{isBn ? m.titleBn : m.titleEn}</span>
-              <span className="crisis-milestone-sub">
-                {isBn ? m.subBn : m.subEn}
-              </span>
-            </button>
-          );
-        })}
+        milestones.map((m) => (
+          <button
+            key={m.id}
+            ref={(el) => {
+              if (el) milestoneElRefs.current.set(m.id, el);
+              else milestoneElRefs.current.delete(m.id);
+            }}
+            type="button"
+            data-testid={`crisis-milestone-${m.id}`}
+            className="crisis-milestone-card"
+            style={{ display: 'none' }}
+            onClick={() => handleMilestoneClick(m)}
+          >
+            <span
+              className="crisis-milestone-dot"
+              style={{ backgroundColor: m.color }}
+            />
+            <span>{isBn ? m.titleBn : m.titleEn}</span>
+            <span className="crisis-milestone-sub">
+              {isBn ? m.subBn : m.subEn}
+            </span>
+          </button>
+        ))}
 
       {/* Rich Viewport-Clamped Hover Telemetry Card rendered via portal above HUD drawers */}
       {showEditorialPills &&

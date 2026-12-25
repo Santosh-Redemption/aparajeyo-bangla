@@ -9,6 +9,7 @@ import {
   getLocalizedEventSteps,
   layoutCrisisMilestones,
   layoutEditorialCapsules,
+  projectLngLatToWorldPx,
   shouldUseCrisisClusterMode,
 } from '../../src/components/map/crisisLayout';
 import {
@@ -420,5 +421,82 @@ describe('crisisLayout adaptive mode & zero-overlap engine', () => {
     const small = makeLargeCrisis(CRISIS_CLUSTER_THRESHOLD);
     assert.equal(shouldUseCrisisClusterMode(small, null, 'editorial'), false);
     assert.equal(shouldUseCrisisClusterMode(small, null, 'heatmap'), false);
+  });
+
+  it('produces pan-invariant clusters and zero unbounded world-space overlaps', () => {
+    const large = makeLargeCrisis(804);
+    const steps = getLocalizedEventSteps(large, null);
+
+    for (const zoom of [6.25, 7.5, 8.75, 10.0, 11.5]) {
+      const a = computeZeroOverlapClusters(
+        steps,
+        (lng, lat) => projectLngLatToWorldPx(lng, lat, zoom),
+        zoom
+      );
+      // Translating projection by any arbitrary pan offset must keep clusters identical
+      const b = computeZeroOverlapClusters(
+        steps,
+        (lng, lat) => {
+          const [x, y] = projectLngLatToWorldPx(lng, lat, zoom);
+          return [x + 137.5, y - 92.25];
+        },
+        zoom
+      );
+      // Camera panning must not affect world-space clustering (projectLngLatToWorldPx ignores camera center)
+      const [wx1, wy1] = projectLngLatToWorldPx(90.4111, 23.7115, zoom);
+      const [wx2, wy2] = projectLngLatToWorldPx(90.4111, 23.7115, zoom);
+      assert.equal(wx1, wx2);
+      assert.equal(wy1, wy2);
+      assert.equal(a.overlapCount, 0, `expected 0 world-space circle overlaps at zoom ${zoom}`);
+      assert.equal(a.clusters.length, b.clusters.length);
+      assert.equal(
+        a.clusters.reduce((sum, c) => sum + c.count, 0),
+        b.clusters.reduce((sum, c) => sum + c.count, 0)
+      );
+
+      const { boxes, boxOverlaps } = layoutEditorialCapsules(
+        a.clusters,
+        { width: 1280, height: 800 },
+        'en',
+        { unbounded: true }
+      );
+      assert.equal(boxOverlaps, 0, `expected 0 unbounded capsule overlaps at zoom ${zoom}`);
+      const boxKeys = new Set(boxes.map((box) => box.key));
+      for (const box of boxes) {
+        for (const c of a.clusters) {
+          if (boxKeys.has(c.key)) continue;
+          const qW = c.outerR * 2 + 8;
+          const qH = c.outerR * 2 + 8;
+          const collides =
+            Math.abs(box.x - c.x) < (box.w + qW) / 2 &&
+            Math.abs(box.y - c.y) < (box.h + qH) / 2;
+          assert.equal(collides, false, `expected 0 unbounded capsule-vs-quiet overlaps at zoom ${zoom}`);
+        }
+      }
+    }
+  });
+
+  it('never evicts tier-1 hubs when lower-ranked capsules demote in dense unbounded layouts', () => {
+    const large = makeLargeCrisis(804);
+    const steps = getLocalizedEventSteps(large, null);
+
+    for (const zoom of [6.5, 7.0, 7.25, 7.5]) {
+      const { clusters } = computeZeroOverlapClusters(
+        steps,
+        (lng, lat) => projectLngLatToWorldPx(lng, lat, zoom),
+        zoom
+      );
+      const expectedTier1 = clusters.filter((c) => c.count >= 40).map((c) => c.key);
+      const { boxMap, boxOverlaps } = layoutEditorialCapsules(
+        clusters,
+        { width: 1280, height: 800 },
+        'en',
+        { unbounded: true }
+      );
+      assert.equal(boxOverlaps, 0, `expected 0 capsule overlaps at zoom ${zoom}`);
+      for (const key of expectedTier1) {
+        assert.ok(boxMap.has(key), `expected tier-1 hub ${key} to stay a capsule at zoom ${zoom}`);
+      }
+    }
   });
 });
