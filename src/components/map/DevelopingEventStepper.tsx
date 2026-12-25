@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo } from 'react';
-import { CalendarDays, Pause, Play, X } from 'lucide-react';
+import { Pause, Play, X } from 'lucide-react';
 import { formatNumber, t } from '@/i18n/map';
 import { useMapStore } from '@/store/useMapStore';
 import { ScrollRail } from '@/components/hud/primitives';
@@ -21,6 +21,23 @@ export function formatShortBstDate(bstDate: string, lang: 'en' | 'bn'): string {
   } catch {
     return bstDate;
   }
+}
+
+export function formatEventAllDaysLabel(totalCount: number, lang: 'en' | 'bn'): string {
+  return lang === 'bn'
+    ? `সব · ${formatNumber(totalCount, 'bn')}`
+    : `All · ${totalCount}`;
+}
+
+export function formatEventDayChipLabel(
+  dayNumber: number,
+  bstDate: string,
+  lang: 'en' | 'bn'
+): string {
+  const dateLabel = formatShortBstDate(bstDate, lang);
+  return lang === 'bn'
+    ? `দিন ${formatNumber(dayNumber, 'bn')} · ${dateLabel}`
+    : `D${dayNumber} · ${dateLabel}`;
 }
 
 /**
@@ -137,6 +154,14 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
   const isDark = theme === 'dark';
   const isBn = language === 'bn';
   const totalCount = detail?.cluster_count ?? detail?.developments.length ?? 0;
+  const exitLabel = t('news.backToAll', isBn ? 'bn' : 'en');
+  const replayLabel = eventReplayPlaying
+    ? isBn
+      ? 'রিপ্লে থামান'
+      : 'Pause replay'
+    : isBn
+      ? 'দিনভিত্তিক রিপ্লে চালান'
+      : 'Play day-by-day replay';
 
   return (
     <div
@@ -146,51 +171,50 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
       <div
         data-hud-zone="event-stepper"
         className={cn(
-          'pointer-events-auto flex w-full max-w-[660px] items-center justify-between gap-2 rounded-xl border px-2.5 py-2 shadow-sm',
-          isDark
-            ? 'bg-slate-950/95 border-slate-800 text-slate-100'
-            : 'bg-white/95 border-slate-200 text-slate-900'
+          'pointer-events-auto flex max-w-[540px] items-center gap-1 rounded-full border px-1.5',
+          'bg-[var(--hud-bg)] border-[var(--hud-border)] text-[var(--hud-text)] shadow-[var(--hud-shadow)] backdrop-blur-[var(--hud-blur)]',
+          inColumn ? 'h-9 w-full' : 'h-8 w-fit'
         )}
       >
-        {/* -my-1 cancels the rail padding so the card height is unchanged */}
-        <ScrollRail className="-my-1 min-w-0 flex-1 gap-1.5">
-          {dayEntries.length > 1 && (
-            <button
-              type="button"
-              data-testid="event-replay-toggle"
-              aria-pressed={eventReplayPlaying}
-              aria-label={
-                eventReplayPlaying
-                  ? isBn
-                    ? 'রিপ্লে থামান'
-                    : 'Pause replay'
-                  : isBn
-                    ? 'দিনভিত্তিক রিপ্লে চালান'
-                    : 'Play day-by-day replay'
-              }
-              onClick={toggleReplay}
+        {dayEntries.length > 1 && (
+          <button
+            type="button"
+            data-testid="event-replay-toggle"
+            aria-pressed={eventReplayPlaying}
+            aria-label={replayLabel}
+            title={replayLabel}
+            onClick={toggleReplay}
+            className={cn(
+              'group inline-flex shrink-0 cursor-pointer items-center justify-center focus-visible:outline-none',
+              inColumn ? 'h-11 w-11 -my-1.5 -ml-2.5' : 'h-6 w-6 rounded-full'
+            )}
+          >
+            <span
               className={cn(
-                'inline-flex shrink-0 items-center justify-center gap-1 rounded-[8px] px-2 py-1 text-xs font-bold text-white cursor-pointer transition-colors',
-                inColumn && 'min-h-11 min-w-11',
+                'inline-flex h-6 w-6 items-center justify-center rounded-full text-white transition-colors duration-[var(--motion-fast)]',
+                'group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-[var(--map-brand)]',
                 detail?.sensitivity_tier === 'trending'
-                  ? 'bg-blue-600 hover:bg-blue-700'
-                  : 'bg-red-600 hover:bg-red-700'
+                  ? 'bg-blue-600 group-hover:bg-blue-700'
+                  : 'bg-red-600 group-hover:bg-red-700'
               )}
             >
               {eventReplayPlaying ? (
-                <Pause size={12} aria-hidden="true" />
+                <Pause size={10} aria-hidden="true" />
               ) : (
-                <Play size={12} aria-hidden="true" />
+                <Play size={10} aria-hidden="true" />
               )}
-            </button>
+            </span>
+          </button>
+        )}
+
+        {/* On mobile, overhang 4px invisibly above/below the 36px strip so 44px hit areas never clip */}
+        <ScrollRail
+          activeKey={selectedEventBstDate ?? 'all'}
+          className={cn(
+            'min-w-0 flex-1 gap-1',
+            inColumn ? '-my-1.5 -mx-1 h-11 px-1 py-0' : '-my-1 px-0.5 py-1'
           )}
-
-          <CalendarDays
-            size={14}
-            className="shrink-0 text-[var(--hud-text-muted)]"
-            aria-hidden="true"
-          />
-
+        >
           <button
             type="button"
             data-testid="event-day-all"
@@ -201,25 +225,29 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
               setEventDayFilter(null);
             }}
             className={cn(
-              'shrink-0 rounded-[8px] border px-2.5 py-1 text-xs font-semibold tabular-nums transition-colors duration-[var(--motion-fast)] cursor-pointer',
-              inColumn && 'min-h-11 min-w-11 text-sm',
-              selectedEventBstDate === null
-                ? isDark
-                  ? 'bg-slate-100 text-slate-950 border-slate-100'
-                  : 'bg-slate-900 text-white border-slate-900'
-                : isDark
-                  ? 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+              'group inline-flex shrink-0 cursor-pointer items-center justify-center focus-visible:outline-none',
+              inColumn ? 'h-11 min-w-11' : 'h-6'
             )}
           >
-            {isBn
-              ? `সব দিন (${formatNumber(totalCount, 'bn')})`
-              : `All Days (${totalCount})`}
+            <span
+              className={cn(
+                'inline-flex h-6 items-center justify-center rounded-full border px-2 text-xs font-semibold whitespace-nowrap tabular-nums transition-colors duration-[var(--motion-fast)]',
+                'group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-[var(--map-brand)]',
+                selectedEventBstDate === null
+                  ? isDark
+                    ? 'bg-slate-100 text-slate-950 border-slate-100'
+                    : 'bg-slate-900 text-white border-slate-900'
+                  : isDark
+                    ? 'bg-slate-900 text-slate-300 border-slate-800 group-hover:bg-slate-800'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 group-hover:bg-slate-100'
+              )}
+            >
+              {formatEventAllDaysLabel(totalCount, language)}
+            </span>
           </button>
 
           {dayEntries.map(({ bstDate, dayNumber, count }) => {
             const active = selectedEventBstDate === bstDate;
-            const dateLabel = formatShortBstDate(bstDate, language);
             const barPct = Math.max(14, Math.round((count / maxDayCount) * 100));
             return (
               <button
@@ -233,39 +261,43 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
                   setEventDayFilter(bstDate);
                 }}
                 className={cn(
-                  'relative shrink-0 rounded-[8px] border px-2.5 text-xs font-medium tabular-nums transition-colors duration-[var(--motion-fast)] cursor-pointer',
-                  showSparkbars ? 'pt-1 pb-2' : 'py-1',
-                  inColumn && 'min-h-11 text-sm',
-                  active
-                    ? isDark
-                      ? 'bg-slate-100 text-slate-950 border-slate-100 font-semibold'
-                      : 'bg-slate-900 text-white border-slate-900 font-semibold'
-                    : isDark
-                      ? 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800'
-                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  'group inline-flex shrink-0 cursor-pointer items-center justify-center focus-visible:outline-none',
+                  inColumn ? 'h-11 min-w-11' : 'h-6'
                 )}
               >
-                <span>
-                  {isBn
-                    ? `দিন ${formatNumber(dayNumber, 'bn')} · ${dateLabel}`
-                    : `Day ${dayNumber} · ${dateLabel}`}
-                </span>
-                {showSparkbars && (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-2 bottom-0.5 h-[3px] overflow-hidden rounded-full bg-slate-400/25"
-                  >
-                    <span
-                      className={cn(
-                        'block h-full rounded-full',
-                        detail?.sensitivity_tier === 'trending'
-                          ? 'bg-blue-500'
-                          : 'bg-red-500'
-                      )}
-                      style={{ width: `${barPct}%` }}
-                    />
+                <span
+                  className={cn(
+                    'relative inline-flex h-6 items-center justify-center rounded-full border px-2 text-xs font-medium whitespace-nowrap tabular-nums transition-colors duration-[var(--motion-fast)]',
+                    'group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-[var(--map-brand)]',
+                    active
+                      ? isDark
+                        ? 'bg-slate-100 text-slate-950 border-slate-100 font-semibold'
+                        : 'bg-slate-900 text-white border-slate-900 font-semibold'
+                      : isDark
+                        ? 'bg-slate-900 text-slate-300 border-slate-800 group-hover:bg-slate-800'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 group-hover:bg-slate-100'
+                  )}
+                >
+                  <span className={showSparkbars ? '-mt-0.5 leading-none' : 'leading-none'}>
+                    {formatEventDayChipLabel(dayNumber, bstDate, language)}
                   </span>
-                )}
+                  {showSparkbars && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-2.5 bottom-[2px] h-[2px] overflow-hidden rounded-full bg-slate-400/25"
+                    >
+                      <span
+                        className={cn(
+                          'block h-full rounded-full',
+                          detail?.sensitivity_tier === 'trending'
+                            ? 'bg-blue-500'
+                            : 'bg-red-500'
+                        )}
+                        style={{ width: `${barPct}%` }}
+                      />
+                    </span>
+                  )}
+                </span>
               </button>
             );
           })}
@@ -275,18 +307,24 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
           type="button"
           data-testid="exit-event-mode"
           onClick={exitDevelopingEvent}
-          aria-label={inColumn ? t('news.backToAll', isBn ? 'bn' : 'en') : undefined}
+          aria-label={t('news.backToAll', isBn ? 'bn' : 'en')}
+          title={exitLabel}
           className={cn(
-            'inline-flex shrink-0 items-center justify-center gap-1 rounded-[8px] border text-xs font-semibold transition-colors duration-[var(--motion-fast)] cursor-pointer',
-            inColumn ? 'h-11 w-11' : 'px-2.5 py-1',
-            isDark
-              ? 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
-              : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100',
-            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--map-brand)]'
+            'group inline-flex shrink-0 cursor-pointer items-center justify-center focus-visible:outline-none',
+            inColumn ? 'h-11 w-11 -my-1.5 -mr-2.5' : 'h-6 w-6 rounded-full'
           )}
         >
-          <X size={13} aria-hidden="true" />
-          {!inColumn && <span>{t('news.backToAll', isBn ? 'bn' : 'en')}</span>}
+          <span
+            className={cn(
+              'inline-flex h-6 w-6 items-center justify-center rounded-full transition-colors duration-[var(--motion-fast)]',
+              'group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-[var(--map-brand)]',
+              isDark
+                ? 'text-slate-300 group-hover:bg-white/10 group-hover:text-white'
+                : 'text-slate-600 group-hover:bg-slate-900/6 group-hover:text-slate-900'
+            )}
+          >
+            <X size={12} aria-hidden="true" />
+          </span>
         </button>
       </div>
     </div>
