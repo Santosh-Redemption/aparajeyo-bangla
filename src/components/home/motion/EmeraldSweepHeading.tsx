@@ -196,16 +196,22 @@ export default function EmeraldSweepHeading({
       return;
     }
 
+    let cancelled = false;
     sweepProgress.set(-0.15);
-    queueMicrotask(() => setIsAnimating(true));
+    queueMicrotask(() => {
+      if (!cancelled) setIsAnimating(true);
+    });
     const controls = animate(sweepProgress, 1.15, {
       duration: 1.15,
       delay,
       ease: [0.22, 1, 0.36, 1],
-      onComplete: () => setIsAnimating(false),
+      onComplete: () => {
+        if (!cancelled) setIsAnimating(false);
+      },
     });
 
     return () => {
+      cancelled = true;
       controls.stop();
       setIsAnimating(false);
     };

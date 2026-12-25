@@ -238,7 +238,8 @@ describe('News & Weather desktop live bars and mobile Option A horizontal scrubb
     const timeBarStart = hudSrc.indexOf('ref={timeBarRef}');
     assert.ok(timeBarStart >= 0, 'MapHudV2 must render timeBarRef wrapper');
     const timeBarSlice = hudSrc.slice(timeBarStart, timeBarStart + 900);
-    assert.equal(timeBarSlice.includes('effectiveMapKeyOpen'), false);
+    // Only the desktop event stepper shifts for the expanded Map Key; News/Weather bars stay on desktopTimeBarInsetPx
+    assert.match(timeBarSlice, /showBottomEventStepper\s*&&\s*showDesktopMapKey\s*&&\s*effectiveMapKeyOpen/);
     assert.equal(timeBarSlice.includes('leftRailLeftPx'), false);
     assert.equal(timeBarSlice.includes('desktopTimeBarInsetPx'), true);
     assert.equal(hudSrc.includes('desktopScrubberOpen'), true);

@@ -13,6 +13,7 @@ import DivisionExplorer from '@/components/home/DivisionExplorer';
 import DarkClosingBanner from '@/components/home/DarkClosingBanner';
 
 const noSubscription = () => () => {};
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 export default function HomePageClient() {
   const theme = useSiteTheme();
@@ -23,7 +24,7 @@ export default function HomePageClient() {
   const prevThemeRef = useRef<typeof theme | null>(null);
 
   // Sync document theme classes & browser chrome color before paint
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const root = document.documentElement;
     // Read the store: during hydration `theme` is still the server's light default
     const current = useMapStore.getState().theme;

@@ -107,7 +107,6 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
     height: 800,
   });
   const [mobileTopInset, setMobileTopInset] = useState(196);
-  const [mobileAttribClearance, setMobileAttribClearance] = useState(0);
   const [hoveredCluster, setHoveredCluster] = useState<{
     cluster: CrisisClusterNode;
     anchorX: number;
@@ -164,7 +163,7 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
     }
     return {
       leftInsetPx: 64,
-      rightInsetPx: Math.max(14, mobileAttribClearance),
+      rightInsetPx: 14,
       topInsetPx: mobileTopInset,
       bottomInsetPx: Math.max(108, panelInsets.sheetInsetBottomPx + 16),
     };
@@ -181,7 +180,6 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
     viewState.width,
     viewState.height,
     mobileTopInset,
-    mobileAttribClearance,
   ]);
 
   const safeBounds = useMemo(
@@ -254,16 +252,17 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
           }
         }
       }
+      const attribBottom =
+        attribEl && !attribEl.classList.contains('maplibregl-compact-show')
+          ? Math.ceil(attribEl.getBoundingClientRect().bottom) + 8
+          : 0;
       const hudBottom = Math.max(
         stepperEl ? Math.ceil(stepperEl.getBoundingClientRect().bottom) + 12 : 0,
-        bannersEl ? Math.ceil(bannersEl.getBoundingClientRect().bottom) + 12 : 0
+        bannersEl ? Math.ceil(bannersEl.getBoundingClientRect().bottom) + 12 : 0,
+        attribBottom
       );
       const nextInset = hudBottom > 0 ? Math.max(124, hudBottom) : 196;
-      const nextAttribRight = attribEl
-        ? Math.max(14, Math.ceil(width - attribEl.getBoundingClientRect().left) + 8)
-        : 52;
       setMobileTopInset((prev) => (prev === nextInset ? prev : nextInset));
-      setMobileAttribClearance((prev) => (prev === nextAttribRight ? prev : nextAttribRight));
     };
 
     measure();
@@ -830,27 +829,24 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
       }
     };
 
-    let mapRenderPending = false;
-    let lastDrawNow = 0;
+    let drawnThisFrame = false;
     function onRaf() {
-      const now = performance.now();
-      mapRenderPending = false;
-      lastDrawNow = now;
-      draw(now, true);
-    }
-
-    const onMapRender = () => {
-      const now = performance.now();
-      // Avoid double-drawing in the same animation frame when rAF already painted
-      if (now - lastDrawNow < 12) {
-        if (!mapRenderPending && !reducedMotion && document.visibilityState !== 'hidden') {
-          mapRenderPending = true;
-          if (!rafId) rafId = window.requestAnimationFrame(onRaf);
+      if (drawnThisFrame) {
+        drawnThisFrame = false;
+        if (!reducedMotion && document.visibilityState !== 'hidden') {
+          rafId = window.requestAnimationFrame(onRaf);
+        } else {
+          rafId = 0;
         }
         return;
       }
-      lastDrawNow = now;
-      draw(now, false);
+      draw(performance.now(), true);
+    }
+
+    const onMapRender = () => {
+      // Always redraw synchronously on MapLibre render so arcs stay frame-locked to WebGL
+      draw(performance.now(), false);
+      drawnThisFrame = true;
     };
 
     if (reducedMotion) {
@@ -872,7 +868,7 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
         }
       } else if (!rafId) {
         lastNow = performance.now();
-        mapRenderPending = false;
+        drawnThisFrame = false;
         rafId = window.requestAnimationFrame(onRaf);
       }
     };

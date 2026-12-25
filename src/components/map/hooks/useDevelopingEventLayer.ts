@@ -47,27 +47,29 @@ export function useDevelopingEventLayer({
 
   const lastFittedKeyRef = useRef<string | null>(null);
   const lastFlownStepKeyRef = useRef<string | null>(null);
-  const cameraRestoredRef = useRef(false);
-  const initialUrlEventCameraRef = useRef<boolean | null>(null);
+  const skipFitKeyRef = useRef<string | null>(null);
+  const initializedRef = useRef(false);
 
   // Respect explicit URL cameras on cold load and Back/Forward `popstate`
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (initialUrlEventCameraRef.current === null) {
+    if (!initializedRef.current) {
+      initializedRef.current = true;
       const initial = parseV2UrlState(window.location.search);
-      initialUrlEventCameraRef.current = Boolean(initial.developingEventId && initial.camera);
+      skipFitKeyRef.current =
+        initial.developingEventId && initial.camera
+          ? `${initial.developingEventId}:${initial.developingEventDate ?? 'all'}`
+          : null;
     }
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const handlePopstate = () => {
-      cameraRestoredRef.current = parseV2UrlState(window.location.search).camera !== null;
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        cameraRestoredRef.current = false;
-      }, 150);
+      const p = parseV2UrlState(window.location.search);
+      skipFitKeyRef.current =
+        p.developingEventId && p.camera
+          ? `${p.developingEventId}:${p.developingEventDate ?? 'all'}`
+          : null;
     };
     window.addEventListener('popstate', handlePopstate, { capture: true });
     return () => {
-      clearTimeout(timer);
       window.removeEventListener('popstate', handlePopstate, { capture: true });
     };
   }, []);
@@ -80,6 +82,7 @@ export function useDevelopingEventLayer({
       if (!activeDevelopingEventId) {
         lastFittedKeyRef.current = null;
         lastFlownStepKeyRef.current = null;
+        skipFitKeyRef.current = null;
       }
       if (map) {
         (map.getSource(DEVELOPING_EVENT_PINS_SOURCE_ID) as GeoJSONSource | undefined)?.setData(
@@ -122,8 +125,8 @@ export function useDevelopingEventLayer({
     const fitKey = `${activeDevelopingEventDetail.id}:${selectedEventBstDate ?? 'all'}`;
     if (lastFittedKeyRef.current === fitKey) return;
 
-    if (cameraRestoredRef.current || initialUrlEventCameraRef.current) {
-      initialUrlEventCameraRef.current = false;
+    if (skipFitKeyRef.current === fitKey) {
+      skipFitKeyRef.current = null;
       lastFittedKeyRef.current = fitKey;
       return;
     }

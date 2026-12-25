@@ -314,8 +314,10 @@ export function syncMapLayerState(rawMap: MapLibreMap, ctx: MapLayerContext): vo
   // Basemap names follow the language; English restores the style's own text and filter
   const prevLabels = appliedBasemapLabels.get(rawMap);
   if (!prevLabels || prevLabels.theme !== ctx.theme || prevLabels.language !== ctx.language) {
+    let appliedAny = false;
     for (const [id, variants] of getBasemapLabelVariants(ctx.theme)) {
       if (!map.getLayer(id)) continue;
+      appliedAny = true;
       const { textField, filter } = variants[ctx.language];
       map.setLayoutProperty(id, 'text-field', textField);
       if (variants.en.filter !== undefined || variants.bn.filter !== undefined) {
@@ -324,10 +326,13 @@ export function syncMapLayerState(rawMap: MapLibreMap, ctx: MapLayerContext): vo
     }
     for (const id of LIGHT_WATER_NAME_LAYER_IDS) {
       if (map.getLayer(id)) {
+        appliedAny = true;
         map.setLayoutProperty(id, 'text-field', ['get', ctx.language === 'bn' ? 'bn' : 'en']);
       }
     }
-    appliedBasemapLabels.set(rawMap, { theme: ctx.theme, language: ctx.language });
+    if (appliedAny) {
+      appliedBasemapLabels.set(rawMap, { theme: ctx.theme, language: ctx.language });
+    }
   }
 
   if (map.getLayer('districts-explored-fill')) {

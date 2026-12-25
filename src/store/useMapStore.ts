@@ -835,7 +835,7 @@ export const useMapStore = create<MapState>((set, get) => ({
           previewLens: null,
           ...nextOverlays,
           selection: null,
-          panel: { ...state.panel, open: false, section: nextSection, minimized: false },
+          panel: { ...resetSheetPanel(state.panel), open: false, section: nextSection },
           selectedFoodPinId: null,
           foodFlyToCoordinates: null,
           hoveredFoodPinId: leavingFood ? null : state.hoveredFoodPinId,
@@ -885,7 +885,8 @@ export const useMapStore = create<MapState>((set, get) => ({
         previewLens: null,
         ...nextOverlays,
         panel:
-          state.activeDevelopingEventId !== null && !state.panel.open
+          !state.panel.open &&
+          (state.activeDevelopingEventId !== null || state.selectedAlertId !== null)
             ? { ...resetSheetPanel(state.panel), section: nextSection }
             : { ...state.panel, section: nextSection },
         selectedFoodPinId: leavingFood ? null : state.selectedFoodPinId,
@@ -943,9 +944,7 @@ export const useMapStore = create<MapState>((set, get) => ({
             selection: isDistrict ? state.selection : null,
             panel: isDistrict
               ? { ...state.panel, section: 'alerts', minimized: false }
-              : state.activeDevelopingEventId !== null
-                ? { ...resetSheetPanel(state.panel), open: false, section: 'overview' }
-                : { ...state.panel, open: false, section: 'overview', minimized: false },
+              : { ...resetSheetPanel(state.panel), open: false, section: 'overview' },
             selectedFoodPinId: null,
             foodFlyToCoordinates: null,
             hoveredFoodPinId: null,
@@ -996,9 +995,7 @@ export const useMapStore = create<MapState>((set, get) => ({
             selection: isDistrict ? state.selection : null,
             panel: isDistrict
               ? { ...state.panel, section: 'weather', minimized: false }
-              : state.activeDevelopingEventId !== null
-                ? { ...resetSheetPanel(state.panel), open: false, section: 'weather' }
-                : { ...state.panel, open: false, section: 'weather', minimized: false },
+              : { ...resetSheetPanel(state.panel), open: false, section: 'weather' },
             selectedFoodPinId: null,
             foodFlyToCoordinates: null,
             hoveredFoodPinId: null,
@@ -1036,6 +1033,10 @@ export const useMapStore = create<MapState>((set, get) => ({
           overlays,
           selectedAlertId: null,
           alertFlyToCoordinates: null,
+          panel:
+            state.selectedAlertId !== null && !state.panel.open
+              ? resetSheetPanel(state.panel)
+              : state.panel,
           ...CLEARED_NEWS_COLOCATED_STATE,
           ...CLEARED_FOOD_COLOCATED_STATE,
           ...CLEARED_TRAVEL_COLOCATED_STATE,

@@ -218,12 +218,14 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
           </button>
         )}
 
-        {/* On mobile, overhang 4px invisibly above/below the 36px strip so 44px hit areas never clip */}
+        {/* On mobile/tablet, overhang invisibly above/below the strip so 44px hit areas never clip inside ScrollRail */}
         <ScrollRail
           activeKey={selectedEventBstDate ?? 'all'}
           className={cn(
             'min-w-0 flex-1 gap-1',
-            inColumn ? '-my-1.5 -mx-1 h-11 px-1 py-0' : '-my-1 px-0.5 py-1'
+            inColumn
+              ? '-my-1.5 -mx-1 h-11 px-1 py-0'
+              : '-my-1 px-0.5 py-1 max-lg:-my-1.5 max-lg:h-11 max-lg:py-0'
           )}
         >
           <button
@@ -237,9 +239,7 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
             }}
             className={cn(
               'group inline-flex shrink-0 cursor-pointer items-center justify-center focus-visible:outline-none',
-              inColumn
-                ? 'h-11 min-w-11'
-                : 'relative h-6 after:absolute after:-inset-x-1 after:-inset-y-2.5 lg:after:hidden'
+              inColumn ? 'h-11 min-w-11' : 'h-6 max-lg:h-11 max-lg:min-w-11'
             )}
           >
             <span
@@ -275,9 +275,7 @@ export function DevelopingEventStepper({ inColumn = false }: { inColumn?: boolea
                 }}
                 className={cn(
                   'group inline-flex shrink-0 cursor-pointer items-center justify-center focus-visible:outline-none',
-                  inColumn
-                    ? 'h-11 min-w-11'
-                    : 'relative h-6 after:absolute after:-inset-x-1 after:-inset-y-2.5 lg:after:hidden'
+                  inColumn ? 'h-11 min-w-11' : 'h-6 max-lg:h-11 max-lg:min-w-11'
                 )}
               >
                 <span

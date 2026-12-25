@@ -497,10 +497,17 @@ export default function MapHudV2({
     : undefined;
   const bannersBesidePanel = isTablet ? isAnyDrawerOpen : !isMobile && isPanelOpen;
   const isTopBarPopoverOverPanel =
-    (searchDropdownOpen && (isAnyDrawerOpen || (!isMobile && chatOpen))) ||
-    (!isMobile &&
-      (isAnyDrawerOpen || chatOpen) &&
-      (foodMoreOpen || travelMoreOpen || alertsMoreOpen));
+    !isSheetFullModal &&
+    !isMobileChatOpen &&
+    ((searchDropdownOpen && (isAnyDrawerOpen || (!isMobile && chatOpen))) ||
+      (!isMobile &&
+        (isAnyDrawerOpen || chatOpen) &&
+        (foodMoreOpen || travelMoreOpen || alertsMoreOpen)));
+  useEffect(() => {
+    if (isSheetFullModal || isMobileChatOpen) {
+      closeSearchRef.current?.();
+    }
+  }, [isSheetFullModal, isMobileChatOpen]);
 
   const handleClosePanel = useCallback(() => {
     requestCloseV2Panel();

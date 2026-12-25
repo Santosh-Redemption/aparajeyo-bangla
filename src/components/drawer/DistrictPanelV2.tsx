@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -394,6 +394,13 @@ export function DistrictPanelV2({
     ? slugToPcode(selectedDistrictCode)
     : null;
 
+  const handleOpenFoodPlace = useCallback(
+    (id: string, coordinates: [number, number]) => {
+      selectPlace(id, 'map', coordinates);
+    },
+    [selectPlace]
+  );
+
   const [loadedFood, setLoadedFood] = useState<DistrictFoodSummary | null>(null);
 
   // Fetched with the panel, whatever the section: the tab badge shows the count
@@ -436,6 +443,12 @@ export function DistrictPanelV2({
   // Kept with its district, so the next district opens unfiltered
   const [foodFilter, setFoodFilter] = useState<{ pcode: string; groupId: FoodGroupId } | null>(
     null
+  );
+  const handleSelectFoodGroup = useCallback(
+    (groupId: FoodGroupId | null) => {
+      setFoodFilter(groupId && districtPcode ? { pcode: districtPcode, groupId } : null);
+    },
+    [districtPcode]
   );
   const foodSummary =
     districtPcode && loadedFood?.pcode === districtPcode ? loadedFood : null;
@@ -1438,10 +1451,8 @@ export function DistrictPanelV2({
                           activeGroupId={
                             foodFilter?.pcode === districtPcode ? foodFilter.groupId : null
                           }
-                          onSelectGroup={(groupId) =>
-                            setFoodFilter(groupId ? { pcode: districtPcode, groupId } : null)
-                          }
-                          onOpenPlace={(id, coordinates) => selectPlace(id, 'map', coordinates)}
+                          onSelectGroup={handleSelectFoodGroup}
+                          onOpenPlace={handleOpenFoodPlace}
                           cardClassName={CARD_SURFACE_CLASS}
                         />
                       ) : (
