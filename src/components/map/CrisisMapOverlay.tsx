@@ -229,7 +229,7 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
       ? '#ea580c'
       : '#fbbf24';
 
-  // Measure mobile stepper + top-right attribution inset via ResizeObserver without per-frame layout reads in bump()
+  // Measure mobile stepper inset via ResizeObserver without per-frame layout reads in bump()
   useEffect(() => {
     if (!isActive) return;
     let observer: ResizeObserver | null = null;
@@ -240,26 +240,18 @@ export default function CrisisMapOverlay({ map, containerRef }: CrisisMapOverlay
       if (width >= 768) return;
       const stepperEl = document.querySelector<HTMLElement>('[data-hud-zone="event-stepper"]');
       const bannersEl = document.querySelector<HTMLElement>('[data-hud-zone="banners"]');
-      const attribEl = document.querySelector<HTMLElement>(
-        '.maplibregl-ctrl-top-right .maplibregl-ctrl-attrib'
-      );
       if (typeof ResizeObserver !== 'undefined') {
         if (!observer) observer = new ResizeObserver(measure);
-        for (const candidate of [stepperEl, bannersEl, attribEl]) {
+        for (const candidate of [stepperEl, bannersEl]) {
           if (candidate && !observedEls.has(candidate)) {
             observer.observe(candidate);
             observedEls.add(candidate);
           }
         }
       }
-      const attribBottom =
-        attribEl && !attribEl.classList.contains('maplibregl-compact-show')
-          ? Math.ceil(attribEl.getBoundingClientRect().bottom) + 8
-          : 0;
       const hudBottom = Math.max(
         stepperEl ? Math.ceil(stepperEl.getBoundingClientRect().bottom) + 12 : 0,
-        bannersEl ? Math.ceil(bannersEl.getBoundingClientRect().bottom) + 12 : 0,
-        attribBottom
+        bannersEl ? Math.ceil(bannersEl.getBoundingClientRect().bottom) + 12 : 0
       );
       const nextInset = hudBottom > 0 ? Math.max(124, hudBottom) : 196;
       setMobileTopInset((prev) => (prev === nextInset ? prev : nextInset));

@@ -5,6 +5,7 @@
 const BST_OFFSET_HOURS = 6;
 const BST_OFFSET_SECONDS = BST_OFFSET_HOURS * 3600;
 const BST_OFFSET_MS = BST_OFFSET_SECONDS * 1000;
+const BST_DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Include previous-day late-night news starting 22:00 BST during the first hour of a new day. */
 export const NEWS_OVERNIGHT_LOOKBACK_SECONDS = 2 * 3600;
@@ -42,6 +43,11 @@ export function getTodayBstDate(nowMs: number = Date.now()): string {
   const month = String(bst.getUTCMonth() + 1).padStart(2, '0');
   const day = String(bst.getUTCDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+/** Returns yesterday's calendar date (`YYYY-MM-DD`) in `Asia/Dhaka` (UTC+06:00). */
+export function getYesterdayBstDate(nowMs: number = Date.now()): string {
+  return getTodayBstDate(nowMs - BST_DAY_MS);
 }
 
 /** Returns the current minute of the day (`0..1439`) in `Asia/Dhaka` (UTC+06:00). */

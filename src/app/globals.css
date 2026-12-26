@@ -347,15 +347,15 @@
 /*
  * Keep the attribution clear of the notch and home indicator (`/` uses viewport-fit=cover).
  * The full strip (768px and up) stays on the bottom edge: lifted any higher, an open district
- * panel covers the credit. On phones (<768px), the compact control sits top-right below the
- * top bar (and any top banners) so the LensDock can rest at the bottom gutter.
+ * panel covers the credit. On phones (<768px), the compact control sits top-left below the
+ * left-side `map-controls` rail so the LensDock can rest at the bottom gutter.
  */
-.maplibregl-ctrl-top-right > .maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact {
+.maplibregl-ctrl-top-left > .maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact {
   margin-top: var(--hud-attrib-top, calc(72px + env(safe-area-inset-top, 0px)));
-  margin-right: calc(12px + env(safe-area-inset-right, 0px));
+  margin-left: calc(max(12px, env(safe-area-inset-left, 0px)) + 7px);
+  margin-right: 0;
   margin-bottom: 0;
-  margin-left: 0;
-  max-width: calc(100vw - 80px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  max-width: calc(100vw - 38px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
 }
 .maplibregl-ctrl-bottom-right > .maplibregl-ctrl.maplibregl-ctrl-attrib {
   margin-right: env(safe-area-inset-right, 0px);

@@ -8,6 +8,7 @@ import {
 import {
   bstDateMinuteToEpoch,
   getTodayBstDate,
+  getYesterdayBstDate,
   type AlertDetail,
   type AlertOverlayFeatureCollection,
   type AlertUpsertedPayload,
@@ -1319,6 +1320,24 @@ describe('useMapStore Task 2 state integrity & scoped colocated state', () => {
     assert.equal(store.getState().newsDate, getTodayBstDate());
     assert.equal(store.getState().newsScrubberMinute, null);
     assert.equal(store.getState().travelNewsAlertsSlice, null);
+  });
+
+  it("defaults newsDate to yesterday BST and restores yesterday when switching from travel to news", () => {
+    const initialNewsDate = useMapStore.getInitialState().newsDate;
+    assert.equal(initialNewsDate, getYesterdayBstDate());
+
+    const store = useMapStore;
+    store.getState().setLens('news');
+    store.getState().setNewsDate('2026-01-15');
+    store.getState().setNewsScrubberMinute(420);
+
+    store.getState().setLens('travel');
+    assert.equal(store.getState().newsDate, getTodayBstDate());
+    assert.equal(store.getState().newsScrubberMinute, null);
+
+    store.getState().setLens('news');
+    assert.equal(store.getState().newsDate, getYesterdayBstDate());
+    assert.equal(store.getState().newsScrubberMinute, null);
   });
 
   it('alert filter changes clear selectedAlertId when excluded, and openAlertDetail selectively relaxes only conflicting filters', () => {

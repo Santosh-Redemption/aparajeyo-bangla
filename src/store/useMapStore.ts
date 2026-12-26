@@ -20,6 +20,7 @@ import {
   bstDateMinuteToEpoch,
   getNewsTimeWindow,
   getTodayBstDate,
+  getYesterdayBstDate,
   isEpochInNewsWindow,
   isoToBstDate,
   type AlertCategory,
@@ -707,7 +708,7 @@ export const useMapStore = create<MapState>((set, get) => ({
   selectedNewsPinId: null,
   hoveredNewsPinId: null,
   newsFlyToCoordinates: null,
-  newsDate: getTodayBstDate(),
+  newsDate: getYesterdayBstDate(),
   newsScrubberMinute: null,
   newsCategories: [],
   newsColocatedFilterIds: null,
@@ -816,6 +817,15 @@ export const useMapStore = create<MapState>((set, get) => ({
               travelNewsAlertsSlice: null,
             }
           : {};
+      const enteringNewsFromTravelCleanup =
+        nextLens === 'news' && state.lens === 'travel'
+          ? {
+              newsDate: getYesterdayBstDate(),
+              newsScrubberMinute: null,
+              newsDaySlice: null,
+              newsNationalClusters: [],
+            }
+          : {};
       const colocatedCleanup = {
         ...CLEARED_NEWS_COLOCATED_STATE,
         ...(leavingFood ? CLEARED_FOOD_COLOCATED_STATE : {}),
@@ -848,6 +858,7 @@ export const useMapStore = create<MapState>((set, get) => ({
           alertFlyToCoordinates: null,
           ...colocatedCleanup,
           ...enteringTravelCleanup,
+          ...enteringNewsFromTravelCleanup,
           ...newsCleanup,
         };
       }
@@ -876,6 +887,7 @@ export const useMapStore = create<MapState>((set, get) => ({
           alertFlyToCoordinates: null,
           ...colocatedCleanup,
           ...enteringTravelCleanup,
+          ...enteringNewsFromTravelCleanup,
           ...newsCleanup,
         };
       }
@@ -901,6 +913,7 @@ export const useMapStore = create<MapState>((set, get) => ({
         alertFlyToCoordinates: null,
         ...colocatedCleanup,
         ...enteringTravelCleanup,
+        ...enteringNewsFromTravelCleanup,
         ...newsCleanup,
       };
     });

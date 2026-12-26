@@ -1076,7 +1076,7 @@ export default function BangladeshMap() {
       attributionControl = new AttributionControl({ compact: isMobileViewport });
       map.addControl(
         attributionControl,
-        isMobileViewport ? 'top-right' : 'bottom-right'
+        isMobileViewport ? 'top-left' : 'bottom-right'
       );
     };
     const handleAttribViewportChange = (e: MediaQueryListEvent) => {

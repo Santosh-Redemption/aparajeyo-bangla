@@ -178,6 +178,12 @@ const CHAT_MIN_HEIGHT = 200;
 const ORA_BAR_GAP_EXTRA = 3;
 /** Gap between the right panel column and the filter rows or banners beside it. */
 const BESIDE_PANEL_GAP = 12;
+/** Gap between the bottom of the mobile `map-controls` rail and the compact attribution icon.
+ * 12px keeps the 24px button's 44x44 touch halo (`inset: -10px`) 2-3px clear of the Locate button. */
+const MOBILE_ATTRIB_GAP_PX = 12;
+/** Vertical space reserved below the mobile `map-controls` rail for the 24px attribution icon
+ * plus its 12px top gap and 10px bottom touch halo. */
+const MOBILE_ATTRIB_RAIL_RESERVE_PX = 46;
 /** Launcher height before the first measurement (its 44px hit area, PRD decision 10). */
 const LAUNCHER_DEFAULT_HEIGHT = 44;
 
@@ -257,6 +263,7 @@ export default function MapHudV2({
   const [dockWidthPx, setDockWidthPx] = useState(480);
   const [timeBarHeightPx, setTimeBarHeightPx] = useState(0);
   const [mapKeyHeightPx, setMapKeyHeightPx] = useState(0);
+  const [measuredControlsHeightPx, setMeasuredControlsHeightPx] = useState(0);
 
   const closeSearchRef = useRef<(() => void) | null>(null);
   const chatRef = useRef<HTMLDivElement>(null);
@@ -264,6 +271,7 @@ export default function MapHudV2({
   const chatFocusReturnRef = useRef<'close' | 'link' | null>(null);
   const topBarRef = useRef<HTMLDivElement>(null);
   const mapKeyRef = useRef<HTMLDivElement>(null);
+  const mapControlsRef = useRef<HTMLDivElement>(null);
   const firstRowRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<HTMLDivElement>(null);
   const backgroundHudRef = useRef<HTMLDivElement>(null);
@@ -717,23 +725,11 @@ export default function MapHudV2({
     viewport.height,
   ]);
 
-  const hasTopBanners = topColumnBottomPx > topBarBottomPx;
-  const mobileAttribTopPx = hasTopBanners ? topColumnBottomPx + 12 : topBarBottomPx + 4;
-
-  useEffect(() => {
-    const container = map?.getContainer();
-    if (!container) return;
-    container.style.setProperty('--hud-attrib-top', `${mobileAttribTopPx}px`);
-    return () => {
-      container.style.removeProperty('--hud-attrib-top');
-    };
-  }, [map, mobileAttribTopPx]);
-
   const isSheetMinimized = isMobile && isDistrictOpen && panelMinimized;
   const showDock = !(isMobile && isAnyDrawerOpen);
   const isDockFullWidth = isMobile && !isShortViewport;
   // Tablets (768–1023px, non-short) lift the labelled dock above the bottom-right attribution strip.
-  // On phones (<768px) the compact attribution sits top-right below the top bar, so the dock rests at the bottom gutter.
+  // On phones (<768px) the compact attribution sits below the left-side `map-controls` rail, so the dock rests at the bottom gutter.
   const isDockAboveAttribution = !isMobile && !isDesktopWide && !isShortViewport;
   const showWeatherTimeBar = showWeatherFilters && lens === 'map';
   const isRankedListOpen =
@@ -944,10 +940,19 @@ export default function MapHudV2({
   const desktopKeyFloorPx = showDesktopMapKey
     ? viewport.height - desktopKeyBottomPx - effectiveKeyHeightPx - MAP_KEY_CONTROLS_GAP_PX
     : viewport.height;
+  const mobileCollapsedBarTopPx =
+    isCollapsibleMobileScrubber && timeBarHeightPx > 0
+      ? dockTopPx + BOTTOM_STACK_GAP + timeBarHeightPx
+      : 0;
   const baseControlsFloorPx =
     viewport.height -
     BOTTOM_STACK_GAP -
-    Math.max(bottomStackTopPx, isMobile && isPanelOpen ? insets.sheetInsetBottomPx : 0);
+    Math.max(
+      bottomStackTopPx,
+      mobileCollapsedBarTopPx,
+      isMobile && isPanelOpen ? insets.sheetInsetBottomPx : 0
+    ) -
+    (isMobile ? MOBILE_ATTRIB_RAIL_RESERVE_PX : 0);
   const controlsFloorPx = Math.min(baseControlsFloorPx, desktopKeyFloorPx);
   const controlsCentre = (height: number) =>
     Math.min(viewport.height / 2, controlsFloorPx - height / 2);
@@ -977,6 +982,39 @@ export default function MapHudV2({
       // No room even for the short rail, as on a half-open sheet in landscape
       (isPanelOpen && controlsFloorPx - topColumnBottomPx - 8 < controlsCompactHeight))
   );
+
+  useEffect(() => {
+    const el = mapControlsRef.current;
+    if (!isMobile || !showMobileControls || !el || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const measure = () => {
+      const height = Math.ceil(el.getBoundingClientRect().height);
+      if (height > 0) setMeasuredControlsHeightPx(height);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isMobile, showMobileControls]);
+
+  const hasTopBanners = topColumnBottomPx > topBarBottomPx;
+  const mobileRailHeightPx =
+    measuredControlsHeightPx > 0 ? measuredControlsHeightPx : controlsHeight;
+  const mobileAttribTopPx = showMobileControls
+    ? Math.round(controlsTopPx + mobileRailHeightPx + MOBILE_ATTRIB_GAP_PX)
+    : hasTopBanners
+      ? topColumnBottomPx + 12
+      : topBarBottomPx + 4;
+
+  useEffect(() => {
+    const container = map?.getContainer();
+    if (!container) return;
+    container.style.setProperty('--hud-attrib-top', `${mobileAttribTopPx}px`);
+    return () => {
+      container.style.removeProperty('--hud-attrib-top');
+    };
+  }, [map, mobileAttribTopPx]);
   // Clear popover state if its trigger unmounts (full-detent sheet, rotation, or empty events)
   useEffect(() => {
     if (!showMobileControls) {
@@ -1326,6 +1364,7 @@ export default function MapHudV2({
       {/* Map controls zone (left edge: DevelopingMenu above MapControls; nudges above expanded desktop key) */}
       {showMobileControls && (
         <div
+          ref={mapControlsRef}
           data-hud-zone="map-controls"
           className="pointer-events-auto fixed z-20 flex flex-col items-center gap-2 transition-[top,left] duration-[var(--motion-base)] ease-out max-md:gap-1.5"
           style={{
@@ -1365,8 +1404,8 @@ export default function MapHudV2({
                 ? `${gutterPx + MAP_KEY_DRAWER_WIDTH_PX + MAP_KEY_RAIL_GAP_PX}px`
                 : '0px',
             right: isMobile ? '0px' : 'var(--panel-inset-right, 0px)',
-            // Tablets clear the 24px bottom-right attribution strip. Phones keep attribution top-right,
-            // so the dock sits tight near the bottom safe area.
+            // Tablets clear the 24px bottom-right attribution strip. Phones keep attribution below
+            // the left-side `map-controls` rail, so the dock sits tight near the bottom safe area.
             bottom: isDockAboveAttribution
               ? 'calc(30px + env(safe-area-inset-bottom, 0px))'
               : isMobile

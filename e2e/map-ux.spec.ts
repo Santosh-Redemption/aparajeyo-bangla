@@ -1178,10 +1178,13 @@ test.describe('Map UX time bar (slice 4)', () => {
       await mobileToggle.click();
       await expect(page.getByTestId('time-scrubber-mobile-rail')).toBeVisible();
       const rail = page.getByTestId('time-scrubber-mobile-rail');
-      await expect(rail).toContainText(lang === 'bn' ? 'লাইভ' : /live/i);
+      await expect(rail).toContainText(lang === 'bn' ? 'সারাদিন' : /all day/i);
 
       const date = rail.getByLabel(lang === 'bn' ? 'সংবাদের তারিখ' : 'News date');
       await expect(date).toHaveAttribute('max', /^\d{4}-\d{2}-\d{2}$/);
+      const initialDate = await date.inputValue();
+      const maxDate = (await date.getAttribute('max'))!;
+      expect(initialDate < maxDate).toBe(true);
       // A tap anywhere on the localized label opens the native picker.
       await page.evaluate(() => {
         HTMLInputElement.prototype.showPicker = function () {
@@ -2687,7 +2690,7 @@ test.describe('Map UX drawers, blur and viewport (slice 9)', () => {
     }
   }
 
-  // On phones (<768px), the compact attribution toggle sits top-right below the top bar,
+  // On phones (<768px), the compact attribution toggle sits top-left below `map-controls`,
   // so the full 44x44 hit area is reachable even on 360x640.
   for (const vp of [
     { width: 360, height: 640 },
@@ -4623,16 +4626,20 @@ test.describe('Map UX UI polish pass 4', () => {
     console.log(`polish4 Layers popover height collapsed ${Math.round(collapsed)}, Map key open ${Math.round(keyOpen)}`);
   });
 
-  test('polish4 attribution sits top-right on phone and dock rests near bottom edge', async ({ page }) => {
+  test('polish4 attribution sits below map controls on phone and dock rests near bottom edge', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openStack(page, 'plain', { lang: 'en' });
-    const app = (await page.locator('[data-hud-zone="app"]').boundingBox())!;
+    const controls = (await page.locator('[data-hud-zone="map-controls"]').boundingBox())!;
     const dock = (await page.locator('[data-hud-zone="dock"]').boundingBox())!;
     const attrib = (await page.locator('.maplibregl-ctrl-attrib').boundingBox())!;
-    expect(attrib.y).toBeGreaterThanOrEqual(app.y + app.height);
+    const attribButton = (await page.locator('.maplibregl-ctrl-attrib-button').boundingBox())!;
+    expect(attrib.y).toBeGreaterThanOrEqual(controls.y + controls.height + 8);
     expect(attrib.y + attrib.height).toBeLessThanOrEqual(dock.y);
+    const controlsCenterX = controls.x + controls.width / 2;
+    const attribCenterX = attribButton.x + attribButton.width / 2;
+    expect(Math.abs(attribCenterX - controlsCenterX)).toBeLessThanOrEqual(2);
     expect(844 - (dock.y + dock.height)).toBeLessThanOrEqual(16);
-    console.log(`polish4 phone dock bottom gap ${Math.round(844 - (dock.y + dock.height))}, attribution top gap ${Math.round(attrib.y - (app.y + app.height))}`);
+    console.log(`polish4 phone dock bottom gap ${Math.round(844 - (dock.y + dock.height))}, attribution gap below controls ${Math.round(attrib.y - (controls.y + controls.height))}`);
     await page.setViewportSize({ width: 1024, height: 768 });
     await openStack(page, 'plain', { lang: 'en' });
     const font = await page.locator('.maplibregl-ctrl-attrib').evaluate((el) => getComputedStyle(el).fontSize);
@@ -4815,7 +4822,12 @@ test.describe('Map UX news calendar and desktop Ora clearance', () => {
         expect(box.y).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(vp.width);
         expect(box.y + box.height).toBeLessThanOrEqual(vp.height);
-        await expect(page.getByTestId('news-calendar-next')).toBeDisabled();
+        const nextMonthBtn = page.getByTestId('news-calendar-next');
+        if (await nextMonthBtn.isEnabled()) {
+          // On the 1st of a month, the default date (yesterday) opens in the previous month.
+          await nextMonthBtn.click();
+        }
+        await expect(nextMonthBtn).toBeDisabled();
         const surface = await page
           .getByTestId('news-calendar')
           .evaluate((el) => getComputedStyle(el.parentElement!).backdropFilter);

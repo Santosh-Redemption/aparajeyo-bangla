@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   bstDateMinuteToEpoch,
   getNewsTimeWindow,
+  getYesterdayBstDate,
   isEpochInNewsWindow,
   type NewsDaySliceFeatureCollection,
   type NewsPinFeature,
@@ -61,6 +62,20 @@ function epochBst(date: string, hour: number, minute: number, second = 0): numbe
 function msBst(date: string, hour: number, minute: number): number {
   return epochBst(date, hour, minute) * 1000;
 }
+
+describe('getYesterdayBstDate', () => {
+  it('returns the previous BST calendar date across normal days, rollovers, and midnight UTC+6', () => {
+    assert.equal(getYesterdayBstDate(Date.parse('2026-12-26T06:00:00+06:00')), '2026-12-25');
+    // Month rollover (non-leap year)
+    assert.equal(getYesterdayBstDate(Date.parse('2026-03-01T12:00:00+06:00')), '2026-02-28');
+    // Leap year rollover
+    assert.equal(getYesterdayBstDate(Date.parse('2024-03-01T12:00:00+06:00')), '2024-02-29');
+    // Year rollover
+    assert.equal(getYesterdayBstDate(Date.parse('2026-01-01T00:05:00+06:00')), '2025-12-31');
+    // UTC+6 midnight boundary: 2026-12-25T18:30:00Z is 2026-12-26 00:30 BST
+    assert.equal(getYesterdayBstDate(Date.parse('2026-12-25T18:30:00Z')), '2026-12-25');
+  });
+});
 
 describe('getNewsTimeWindow cumulative day-to-time + overnight carryover', () => {
   it('shows all news of the day from 00:00 up to 22:00 (10 PM) cumulatively', () => {
